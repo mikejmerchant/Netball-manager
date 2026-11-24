@@ -1,0 +1,14 @@
+/* Every screenshot the Help tab uses, by file name (public/help/<name>.webp).
+
+   capture.mjs takes all of these; check.mjs compares this list with the
+   `image:` fields in src/help.js. If you add a screenshot to an entry, add
+   its name here and a step for it in capture.mjs. */
+export const SHOTS = [
+  'tabs', 'new-game',
+  'squads-preseason', 'squad-table', 'player-detail', 'squads-after-moves', 'squad-layouts',
+  'training-week', 'training-session', 'training-plan', 'individual-focus', 'playbook-training', 'news', 'session-report',
+  'team-sheet-picker', 'lineup-layouts', 'team-plan', 'instructions', 'scouting',
+  'match', 'match-stats', 'commentary', 'quarter-break', 'quarter-break-panel', 'full-time',
+  'replays', 'recap', 'league', 'record', 'club',
+  'squads-festival', 'squads-arrivals',
+];

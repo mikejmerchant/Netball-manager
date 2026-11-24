@@ -1,0 +1,253 @@
+/* Takes every screenshot the Help tab uses from the real game, and writes
+   them to public/help/<name>.webp.
+
+   Needs: the game built and served, and the two saves from make-saves.mjs.
+     npm run build
+     npx vite preview --port 4173          (in another terminal)
+     node tools/help-screenshots/make-saves.mjs
+     node tools/help-screenshots/capture.mjs
+   Or all in one: npm run help:shots (see README.md in this folder).
+
+   Set HELP_URL to point somewhere else (default http://localhost:4173).
+   Exits with an error if any screenshot could not be taken, so a screen that
+   has changed shape is noticed rather than silently left out of date. */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright';
+import sharp from 'sharp';
+import { SHOTS } from './shots.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '../..');
+const OUT = path.join(ROOT, 'public', 'help');
+const SAVES = path.join(HERE, '.saves');
+const URL = process.env.HELP_URL || 'http://localhost:4173';
+const SAVE_KEY = 'netball-manager:save:help';
+fs.mkdirSync(OUT, { recursive: true });
+
+for (const f of ['week4.json', 'season4.json']) {
+  if (!fs.existsSync(path.join(SAVES, f))) {
+    console.error(`Missing ${f}. Run: node tools/help-screenshots/make-saves.mjs`);
+    process.exit(1);
+  }
+}
+
+const done = new Set();
+const failed = [];
+
+/* Resize for the help panel and keep very tall panels to their top part,
+   which is where the controls being described are. Captures are taken at
+   1.5x so text stays sharp after resizing. */
+async function save(name, png) {
+  const img = sharp(png);
+  const { width, height } = await img.metadata();
+  const w = width > 1200 ? 960 : 640;
+  const scale = Math.min(1, w / width);
+  const rw = Math.round(width * scale);
+  const rh = Math.round(height * scale);
+  const maxH = rw <= 640 ? Math.round(rw * 1.25) : Math.round(rw * 0.75);
+  let pipe = sharp(png).resize({ width: rw });
+  if (rh > maxH) pipe = pipe.extract({ left: 0, top: 0, width: rw, height: maxH });
+  await pipe.webp({ quality: 80 }).toFile(path.join(OUT, `${name}.webp`));
+  done.add(name);
+  console.log('ok  ', name);
+}
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 1280, height: 1000 }, deviceScaleFactor: 1.5 });
+const pageErrors = [];
+
+async function open(saveFile) {
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => pageErrors.push(e.message));
+  const save = saveFile ? fs.readFileSync(path.join(SAVES, saveFile), 'utf8') : null;
+  await p.addInitScript(([key, s]) => {
+    localStorage.clear();
+    if (s) localStorage.setItem(key, s);
+  }, [SAVE_KEY, save]);
+  await p.goto(URL);
+  await p.waitForTimeout(700);
+  if (saveFile) {
+    await p.click('text=LOAD');
+    await p.waitForTimeout(400);
+    await p.locator('button:has-text("LOAD")').last().click();
+    await p.waitForTimeout(800);
+  }
+  return p;
+}
+
+const button = (p, name) => p.getByRole('button', { name, exact: true });
+/* The panel a heading sits in, and the layout grid a whole screen sits in. */
+const panelOf = (p, text) => p.locator('h2', { hasText: text }).first().locator('xpath=..');
+const gridOf = (p, text) => p.locator('h2', { hasText: text }).first()
+  .locator("xpath=ancestor::div[contains(@style,'grid-template-columns')][1]");
+
+async function shot(loc, name) {
+  try {
+    await loc.scrollIntoViewIfNeeded();
+    await save(name, await loc.screenshot());
+  } catch (e) {
+    failed.push(name);
+    console.log('FAIL', name, '-', e.message.split('\n')[0]);
+  }
+}
+
+async function fillTeamSheet(p) {
+  for (let k = 0; k < 7; k++) {
+    if (!(await p.$('text=Empty — tap to fill'))) break;
+    await p.click('text=Empty — tap to fill');
+    await p.waitForTimeout(100);
+    const rows = p.locator('text=/· showing/i').first().locator('xpath=..').locator(':scope > div');
+    const n = await rows.count();
+    const before = await p.locator('text=Empty — tap to fill').count();
+    for (let r = 1; r < n; r++) {
+      await rows.nth(r).click({ timeout: 1000 }).catch(() => {});
+      await p.waitForTimeout(80);
+      if (await p.locator('text=Empty — tap to fill').count() < before) break;
+      if (!(await p.$('text=/· showing/i'))) await p.click('text=Empty — tap to fill');
+    }
+  }
+}
+
+try {
+  /* ---- A new career, through its first week ---------------------------- */
+  let p = await open(null);
+  await p.click('text=NEW GAME');
+  await p.waitForTimeout(300);
+  try { await save('new-game', await p.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 760 } })); }
+  catch (e) { failed.push('new-game'); }
+  await p.fill('input', 'Coach');
+  await p.click('text=Alderley Arrows');
+  await p.click('button:has-text("START WITH")');
+  await p.waitForTimeout(600);
+  await shot(button(p, 'SQUAD').locator('xpath=..'), 'tabs');
+
+  await button(p, 'SQUAD').click(); await p.waitForTimeout(300);
+  await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-preseason');
+  await shot(panelOf(p, 'Squad ·'), 'squad-table');
+  await p.locator('table tbody tr').first().click(); await p.waitForTimeout(300);
+  await shot(p.locator('table').first().locator('xpath=ancestor::div[2]').locator(':scope > div').nth(1), 'player-detail');
+  await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
+  await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
+  await p.locator('button:has-text("STAND DOWN")').last().click(); await p.waitForTimeout(250);
+  await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-after-moves');
+  // The layout button: switch to the Player layout, picture the bar and the
+  // picker beside a player's details, then go back to the default Overview.
+  for (let i = 0; i < 3; i++) { await p.getByRole('button', { name: 'Change layout' }).click(); await p.waitForTimeout(200); }
+  try {
+    const bar = await p.getByRole('button', { name: 'Change layout' }).locator('xpath=..').boundingBox();
+    await p.evaluate(() => window.scrollTo(0, 0));
+    const box = await p.getByRole('button', { name: 'Change layout' }).locator('xpath=..').boundingBox();
+    await save('squad-layouts', await p.screenshot({ clip: { x: box.x, y: box.y, width: Math.max(bar.width, 900), height: 520 } }));
+  } catch (e) { failed.push('squad-layouts'); console.log('FAIL squad-layouts -', e.message.split('\n')[0]); }
+  await button(p, 'Overview').click(); await p.waitForTimeout(200);
+
+  // TRAINING: the week bar and the four area pages.
+  await button(p, 'TRAINING').click(); await p.waitForTimeout(300);
+  const clipBetween = async (topLoc, bottomLoc, name, maxH = 640) => {
+    try {
+      await topLoc.scrollIntoViewIfNeeded();
+      const a = await topLoc.boundingBox(), b = await bottomLoc.boundingBox();
+      const x = Math.min(a.x, b.x), y = a.y, w = Math.max(a.x + a.width, b.x + b.width) - x;
+      await save(name, await p.screenshot({ clip: { x, y, width: w, height: Math.min(b.y + b.height - y, maxH) } }));
+    } catch (e) { failed.push(name); console.log('FAIL', name, '-', e.message.split('\n')[0]); }
+  };
+  const weekBar = p.locator('text=Squad session:').first().locator('xpath=../../..');
+  await clipBetween(weekBar, panelOf(p, 'Instead of training'), 'training-week', 560);
+  await button(p, 'PLAYERS').click(); await p.waitForTimeout(250);
+  await p.click('button:has-text("Shooting practice")'); await p.waitForTimeout(150);
+  await shot(p.locator('text=Squad sessions').first().locator('xpath=..'), 'training-session');
+  await button(p, 'THE TEAM').click(); await p.waitForTimeout(250);
+  await shot(panelOf(p, 'The playbook'), 'playbook-training');
+  await button(p, 'THE PLAN').click(); await p.waitForTimeout(250);
+  await clipBetween(panelOf(p, 'How settled the side'), panelOf(p, 'Which plan to drill'), 'training-plan', 700);
+  await button(p, 'PLAYERS').click(); await p.waitForTimeout(250);
+  await p.click("button:has-text(\"RUN THIS WEEK'S TRAINING\")"); await p.waitForTimeout(400);
+  await button(p, 'THIS WEEK').click(); await p.waitForTimeout(250);
+  await shot(panelOf(p, 'News'), 'news');
+  await shot(panelOf(p, 'Session report'), 'session-report');
+
+  await button(p, 'LINEUP').click(); await p.waitForTimeout(300);
+  await p.click('text=Empty — tap to fill'); await p.waitForTimeout(250);
+  await shot(panelOf(p, 'Team sheet'), 'team-sheet-picker');
+  await p.click('text=Empty — tap to fill').catch(() => {});
+  await fillTeamSheet(p);
+  await shot(panelOf(p, 'Team plan').locator('xpath=..'), 'team-plan');
+  await shot(panelOf(p, 'Match instructions'), 'instructions');
+  await shot(panelOf(p, 'Scouting'), 'scouting');
+
+  // The Team sheet layout with GS being chosen, then back to Overview.
+  await button(p, 'Team sheet').click(); await p.waitForTimeout(250);
+  await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(200);
+  await shot(gridOf(p, 'Player statistics'), 'lineup-layouts');
+  await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(150);
+  await button(p, 'Overview').click(); await p.waitForTimeout(250);
+
+  await p.click('button:has-text("PLAY MATCH")'); await p.waitForTimeout(300);
+  await button(p, '4×').click(); await p.waitForTimeout(9000);
+  await button(p, 'PAUSE').click(); await p.waitForTimeout(300);
+  await shot(gridOf(p, 'Commentary'), 'match');
+  await shot(panelOf(p, 'Match stats'), 'match-stats');
+  await shot(panelOf(p, 'Commentary'), 'commentary');
+  await button(p, 'PLAY').click();
+  await button(p, '20×').click();
+  await p.waitForSelector('button:has-text("START QUARTER 2")', { timeout: 120000 });
+  await shot(panelOf(p, 'Pick your seven'), 'quarter-break');
+  await shot(p.locator('h2', { hasText: 'End of Q' }).first().locator('xpath=../..'), 'quarter-break-panel');
+  for (let q = 2; q <= 4; q++) {
+    await p.waitForSelector(`button:has-text("START QUARTER ${q}")`, { timeout: 120000 });
+    await fillTeamSheet(p);
+    await p.click(`button:has-text("START QUARTER ${q}")`); await p.waitForTimeout(250);
+    await button(p, '20×').click();
+  }
+  await p.waitForSelector('text=THE WEEK IN REVIEW', { timeout: 180000 });
+  await shot(p.locator('text=Full time.').locator('xpath=ancestor::div[2]'), 'full-time');
+  await button(p, 'REPLAYS').click(); await p.waitForTimeout(400);
+  await shot(gridOf(p, 'Key moments'), 'replays');
+  await button(p, 'MATCH').click(); await p.waitForTimeout(300);
+  await p.click('text=THE WEEK IN REVIEW'); await p.waitForTimeout(400);
+  await shot(gridOf(p, 'From the changing room'), 'recap');
+  await p.click("button:has-text('FINISH WEEK')"); await p.waitForTimeout(600);
+  // Individual focus is its own sub-tab. Pictured after the first match, so
+  // the rows have a match of form to show; then back to the week's page.
+  await button(p, 'TRAINING').click(); await p.waitForTimeout(300);
+  await button(p, 'PLAYERS').click(); await p.waitForTimeout(250);
+  try {
+    const box = await panelOf(p, 'Individual focus ·').locator('xpath=..').boundingBox();
+    await save('individual-focus', await p.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, 470) } }));
+  } catch (e) { failed.push('individual-focus'); console.log('FAIL individual-focus -', e.message.split('\n')[0]); }
+  await button(p, 'THIS WEEK').click(); await p.waitForTimeout(250);
+  await button(p, 'LEAGUE').click(); await p.waitForTimeout(300);
+  await shot(gridOf(p, 'Recent results'), 'league');
+  await button(p, 'RECORD').click(); await p.waitForTimeout(300);
+  await shot(gridOf(p, 'Manager record'), 'record');
+  await button(p, 'CLUB').click(); await p.waitForTimeout(300);
+  await shot(gridOf(p, 'Club name'), 'club');
+  await p.close();
+
+  /* ---- Week 4: a festival has been played ------------------------------ */
+  p = await open('week4.json');
+  await button(p, 'SQUAD').click(); await p.waitForTimeout(400);
+  await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-festival');
+  await p.close();
+
+  /* ---- Season 4 pre-season: arrivals, girls coming up, helpers -------- */
+  p = await open('season4.json');
+  await button(p, 'SQUAD').click(); await p.waitForTimeout(400);
+  await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-arrivals');
+  await p.close();
+} catch (e) {
+  console.log('STOPPED:', e.message.split('\n')[0]);
+} finally {
+  await browser.close();
+}
+
+const missing = SHOTS.filter((n) => !done.has(n));
+if (pageErrors.length) console.log('Errors in the game while capturing:', pageErrors);
+if (missing.length || pageErrors.length) {
+  console.error(`\n${missing.length} screenshot(s) not taken: ${missing.join(', ') || '-'}`);
+  console.error('A screen has probably changed. Update the step for it in capture.mjs, then run again.');
+  process.exit(1);
+}
+console.log(`\nAll ${SHOTS.length} screenshots written to public/help/.`);

@@ -1,0 +1,38 @@
+const FIRST_NAMES = [
+  // Original & Initial Batch
+  'Aaliyah', 'Aisha', 'Amara', 'Amber', 'Ananya', 'Aoife', 'Ayla', 'Beth', 
+  'Cerys', 'Chloe', 'Daisy', 'Dervla', 'Eleanor', 'Ellie', 'Esme', 'Esra', 
+  'Fatima', 'Florence', 'Freya', 'Georgia', 'Grace', 'Hana', 'Hannah', 'Imani', 
+  'Iris', 'Isla', 'Jasmine', 'Jaya', 'Khadija', 'Kira', 'Layla', 'Lena', 
+  'Lia', 'Lily', 'Macy', 'Maria', 'Maryam', 'Maya', 'Mia', 'Molly', 
+  'Nia', 'Niamh', 'Olivia', 'Orla', 'Phoebe', 'Pippa', 'Rosa', 'Roisin', 
+  'Ruby', 'Saffron', 'Sana', 'Siobhan', 'Sophia', 'Tess', 'Tia', 'Uma', 
+  'Yara', 'Zahra', 'Zoe',
+
+  // Expanded Additions
+  'Ada', 'Amina', 'Anaya', 'Aria', 'Avani', 'Bia', 'Cara', 'Carys', 
+  'Daria', 'Eilidh', 'Eliza', 'Elora', 'Enfys', 'Evelyn', 'Faye', 'Freja', 
+  'Harper', 'Harriet', 'Hattie', 'Heidi', 'Iona', 'Isla', 'Kaja', 'Ines', 
+  'Ivy', 'Kiera', 'Laila', 'Lottie', 'Mina', 'Mira', 'Nadia', 'Nala', 
+  'Noor', 'Oliwia', 'Penelope', 'Rae', 'Rhea', 'Safiya', 'Sienna', 'Talia', 
+  'Zara'
+];
+
+const LAST_NAMES = [
+  // Original & Initial Batch
+  'Ahmed', 'Ali', 'Ashcroft', 'Begum', 'Bennett', 'Bramley', 'Breen', 'Calder', 
+  'Doyle', 'Ellery', 'Fenwick', 'Gale', 'Gallagher', 'Hargreaves', 'Hollis', 'Hussain', 
+  'Ivory', 'Jackson', 'Jarrow', 'Kaur', 'Keeley', 'Kelly', 'Kershaw', 'Khan', 
+  'Larkin', 'Merrow', 'Miah', 'Murphy', 'Nesbit', 'Ockley', 'O’Connor', 'O’Neill', 
+  'Patel', 'Pryor', 'Quayle', 'Redfern', 'Raza', 'Shah', 'Shaw', 'Siddiqui', 
+  'Stanmore', 'Taylor', 'Thorne', 'Tonge', 'Walsh', 'Whittaker', 'Williams', 'Wright', 
+  'Yates',
+
+  // Expanded Additions
+  'Adekoya', 'Bassi', 'Butterworth', 'Chen', 'Choudhury', 'Clegg', 'Coyle', 'Davenport', 
+  'Fletcher', 'Garside', 'Gill', 'Glover', 'Greenwood', 'Ibrahim', 'Kowalczyk', 'Ling', 
+  'Lowe', 'Mahmood', 'McGrath', 'Mistry', 'Molyneux', 'Novak', 'Nwadike', 'O’Brien', 
+  'Okeke', 'Park', 'Pickering', 'Rahman', 'Riaz', 'Riley', 'Rostron', 'Schofield', 
+  'Sharma', 'Sutcliffe', 'Tariq', 'Unsworth', 'Wainwright', 'Wild', 'Wong', 'Wood', 
+  'Yeboah', 'Zhao'
+];

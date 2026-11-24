@@ -1,0 +1,89 @@
+# Netball Manager — deployable build
+
+The **emulation engine** ships here. The simulation is still in the tree and
+still passes its own tests, but it no longer runs the matches you play.
+
+Verified: `npm run build` succeeds, every asset serves 200 from `dist/`, the
+component renders 5/5 clean headlessly, and the full test suite passes.
+
+## Versions
+
+Everything is pinned in `package.json` and resolved exactly in
+`package-lock.json`, so `npm install` gets the same versions here and on
+Netlify. You do not pick a Vite version yourself.
+
+| | version | why |
+|---|---|---|
+| Vite | 8.3.4 | verified building this project; `npm audit` clean |
+| @vitejs/plugin-react | 6.1.2 | matches Vite 8 |
+| React | 18.3.1 | what the app is written against |
+| Node | 20 | set in `netlify.toml`; 18+ works locally |
+
+Vite 5 also builds this fine, but carries four known dev-server advisories
+(esbuild request forgery, a path traversal in optimized-deps `.map` handling,
+and two Windows-only `server.fs.deny` issues). None of them affect the built
+output that Netlify serves — they are all about the local `npm run dev`
+server — but there is no reason to stay behind.
+
+## Deploy
+
+```bash
+npm install
+npm run build        # -> dist/
+```
+
+Push to a Git repo, then Netlify → **Add new site → Import an existing
+project** → pick the repo → accept the settings. `netlify.toml` sets build
+command `npm run build`, publish `dist`, Node 20. No env vars, no redirects,
+no backend.
+
+One-off without Git: `npm run build`, then drag `dist/` onto Netlify's Sites
+page.
+
+## What changed from the previous deploy
+
+**It builds from source now.** The old folder carried a pre-concatenated
+`netball-manager.jsx` plus loose engine files for the worker, which was fragile
+and needed hand-assembly. Vite resolves the module graph itself, so `src/` is
+just the project's `src/`. Copy the folder across after any engine change and
+rebuild — nothing to stitch together.
+
+That also removes the trap from last time: the worker needed its own copy of
+the engine beside the artifact, and leaving it out failed the build with
+*Could not resolve entry module "src/match-worker.js"*.
+
+## The two engines
+
+| file | what |
+|---|---|
+| `src/emulate.js` | the possession model — management state in, outcomes out |
+| `src/picture.js` | choreography — an outcome in, a watchable picture out |
+| `src/emulate-match.js` | the adapter: the emulation wearing the simulation's interface |
+| `src/match.js` | the simulation. Still drives the training-screen rehearsal |
+| `src/engine.js` | the façade. Re-exports the match functions from the emulation |
+
+The swap happens in `engine.js` alone, so `app.jsx` and `match-worker.js` drive
+the new engine unchanged.
+
+## Two things worth knowing
+
+**Saves live in the browser's localStorage**, keyed to origin. A save made on
+`localhost` will not appear on the Netlify URL, and a deploy preview gets its
+own URL and therefore its own saves.
+
+**Save version is 10.** Careers saved before the ninth understanding concept
+(`switching`) migrate automatically.
+
+## Rebuilding after engine changes
+
+```bash
+# in the project
+npm test                          # regression, guards, fingerprints, render
+
+# then
+cp <project>/src/*.js  <project>/src/app.jsx  src/
+npm run build
+```
+
+
+Changing anything the player sees? Update the Help tab too: see docs/HELP_MAINTENANCE.md

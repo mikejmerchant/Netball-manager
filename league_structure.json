@@ -1,0 +1,199 @@
+{
+  "promotion_mechanics": {
+    "standard_season_rules": {
+      "description": "Applies to intra-band seasons (e.g., Season 1 to 2, Season 4 to 5).",
+      "rules": [
+        {
+          "from_division": "D2",
+          "condition": "finish_position <= 2",
+          "action": "PROMOTE",
+          "target_division": "D1"
+        },
+        {
+          "from_division": "D1",
+          "condition": "finish_position >= 7",
+          "action": "RELEGATE",
+          "target_division": "D2"
+        },
+        {
+          "from_division": "D1",
+          "condition": "finish_position <= 6",
+          "action": "RETAIN",
+          "target_division": "D1"
+        },
+        {
+          "from_division": "D2",
+          "condition": "finish_position >= 3",
+          "action": "RETAIN",
+          "target_division": "D2"
+        }
+      ]
+    },
+    "graduation_season_rules": {
+      "description": "Applies on Seasons 3, 6, and 9 when transitioning to a higher age band.",
+      "rebrand_club_suffix": {
+        "season_3": "U15s",
+        "season_6": "U17s",
+        "season_9": "Seniors"
+      },
+      "placement_matrix": [
+        {
+          "current_tier": 1,
+          "current_div": "D1",
+          "finish_position_max": 2,
+          "next_tier": 2,
+          "next_div": "D1",
+          "note": "Top U13 teams fast-tracked to U15 Div 1"
+        },
+        {
+          "current_tier": 1,
+          "current_div": "D1",
+          "finish_position_min": 3,
+          "next_tier": 2,
+          "next_div": "D2",
+          "note": "Mid/lower D1 teams enter U15 Div 2"
+        },
+        {
+          "current_tier": 1,
+          "current_div": "D2",
+          "finish_position_min": 1,
+          "next_tier": 2,
+          "next_div": "D2",
+          "note": "All U13 D2 teams enter U15 Div 2"
+        },
+        {
+          "current_tier": 2,
+          "current_div": "D1",
+          "finish_position_max": 2,
+          "next_tier": 3,
+          "next_div": "D1",
+          "note": "Top U15 teams qualify for U17 NPL Premier"
+        },
+        {
+          "current_tier": 2,
+          "current_div": "D1",
+          "finish_position_min": 3,
+          "next_tier": 3,
+          "next_div": "D2",
+          "note": "Enters U17 NPL Championship"
+        },
+        {
+          "current_tier": 3,
+          "current_div": "D1",
+          "finish_position_max": 2,
+          "next_tier": 4,
+          "next_div": "D1",
+          "note": "Graduates straight into Senior Regional Div 1"
+        },
+        {
+          "current_tier": 3,
+          "current_div": "D1",
+          "finish_position_min": 3,
+          "next_tier": 4,
+          "next_div": "D2",
+          "note": "Graduates into Senior Regional Div 2"
+        }
+      ]
+    },
+    "senior_pyramid_rules": {
+      "description": "Applies continuously from Season 10 onwards (Seniors). No automatic age jumps.",
+      "promotion_relegation": [
+        { "tier": 4, "div": "D1", "promote_pos": 1, "target_tier": 5, "target_div": "D2" },
+        { "tier": 5, "div": "D2", "relegate_pos": 9, "target_tier": 4, "target_div": "D1" },
+        { "tier": 5, "div": "D1", "promote_pos": 1, "target_tier": 6, "target_div": "NSL" },
+        { "tier": 6, "div": "NSL", "relegate_pos": 8, "target_tier": 5, "target_div": "D1" }
+      ]
+    }
+  },
+  "awards_system": [
+    {
+      "award_id": "TEAM_CHAMPIONS",
+      "category": "Team",
+      "name": "League Champions Shield",
+      "trigger_condition": "finish_position == 1 in any division",
+      "rewards": {
+        "club_prestige_points": 50,
+        "board_confidence_boost": 20,
+        "cash_bonus": 500
+      }
+    },
+    {
+      "award_id": "TEAM_PROMOTION",
+      "category": "Team",
+      "name": "Promotion Badge",
+      "trigger_condition": "action == 'PROMOTE'",
+      "rewards": {
+        "club_prestige_points": 25,
+        "board_confidence_boost": 10
+      }
+    },
+    {
+      "award_id": "PLAYER_GOLDEN_HAND",
+      "category": "Player",
+      "name": "Golden Hand (Top Shooter)",
+      "trigger_condition": "max(goals_scored) in division",
+      "eligible_positions": ["GS", "GA"],
+      "rewards": {
+        "player_morale_boost": 30,
+        "market_value_multiplier": 1.25,
+        "thunder_scout_interest": 15
+      }
+    },
+    {
+      "award_id": "PLAYER_DEFENSIVE_WALL",
+      "category": "Player",
+      "name": "Defensive Wall (Most Interceptions/Tips)",
+      "trigger_condition": "max(defensive_actions) in division",
+      "eligible_positions": ["GK", "GD", "WD"],
+      "rewards": {
+        "player_morale_boost": 30,
+        "market_value_multiplier": 1.2,
+        "thunder_scout_interest": 15
+      }
+    },
+    {
+      "award_id": "PLAYER_PLAYMAKER",
+      "category": "Player",
+      "name": "Center Pass Queen (Most Goal Assists)",
+      "trigger_condition": "max(assists) in division",
+      "eligible_positions": ["WA", "C"],
+      "rewards": {
+        "player_morale_boost": 30,
+        "market_value_multiplier": 1.2,
+        "thunder_scout_interest": 15
+      }
+    },
+    {
+      "award_id": "PLAYER_MOST_IMPROVED",
+      "category": "Player",
+      "name": "Most Improved Player",
+      "trigger_condition": "max(attribute_growth) on squad",
+      "eligible_positions": ["ANY"],
+      "rewards": {
+        "player_morale_boost": 20
+      }
+    },
+    {
+      "award_id": "PLAYER_COUNTY_CALL_UP",
+      "category": "Player",
+      "name": "GMCNA County Honors",
+      "trigger_condition": "selected_for_county_academy == true",
+      "eligible_positions": ["ANY"],
+      "rewards": {
+        "player_morale_boost": 40,
+        "reputation_boost": 50
+      }
+    },
+    {
+      "award_id": "MANAGER_OF_SEASON",
+      "category": "Manager",
+      "name": "Coach of the Season",
+      "trigger_condition": "finish_position == 1 OR (finish_position <= 2 AND promoted_last_season == true)",
+      "rewards": {
+        "manager_reputation": 100,
+        "parent_satisfaction_boost": 25,
+        "job_security": 100
+      }
+    }
+  ]
+}
