@@ -286,7 +286,8 @@ test('match experience credits every bib she wore', () => {
   const gained = (k) => (p.attr[k] - before[k]) * 100 + (dev.skillProg[k] || 0);
   for (const k of ['leading', 'feed', 'driving']) assert.ok(gained(k) > 0, `WA's ${k} gained`);
   for (const k of ['stamina', 'accuracy']) assert.ok(gained(k) > 0, `C's ${k} gained`);
-  assert.equal(gained('marking'), 0, 'nothing for a bib she did not wear');
+  // Since P3.1 a little reaches every attribute, but far less than her bibs' own.
+  assert.ok(gained('marking') < gained('feed') / 3, 'little for a bib she did not wear');
 });
 
 /* P2.3: positional fit counts in the live match. */
@@ -304,4 +305,64 @@ test('a girl plays her own bib at full value and a strange one for less', () => 
   assert.ok(fitFactor(p, 'GS') < 0.92, 'a keeper at goal shooter is worth less');
   E.addBibQuarters(p, 'GS', 80);
   assert.ok(fitFactor(p, 'GS') > fitFactor({ ...p, bibQuarters: { GK: 60 } }, 'GS'), 'experience at GS helps');
+});
+
+/* P3.1: a match teaches by what it was. */
+import { matchLessonValue, matchLesson, applyInstructionLearning } from '../src/career.js';
+
+test('the first quarter of a match teaches most, and four quarters are worth four', () => {
+  assert.equal(matchLessonValue(4, null), 1);
+  assert.equal(matchLessonValue(1, null), 1.15);
+  assert.ok(Math.abs(matchLessonValue(4, { involvement: 1.1, challenge: 1.2 }) - 1.32) < 1e-9);
+});
+
+test('match growth reaches beyond her bib\'s key attributes, mostly not', () => {
+  const p = structuredClone(E.makeLeague(4).clubs[0].team.players.find((x) => x.pos === 'GS'));
+  for (const k of Object.keys(p.attr)) { p.attr[k] = 8; p.hidden.potential.byAttr[k] = 20; }
+  const dev = { skillProg: {}, matchMinutes: 0 };
+  E.applyMatchExperience(() => 0.5, p, dev, 4, 'GS');
+  const keys = E.POS_KEY_ATTRS.GS;
+  const key = keys.reduce((s, k) => s + (dev.skillProg[k] || 0), 0);
+  const all = Object.values(dev.skillProg).reduce((s, v) => s + v, 0);
+  assert.ok(dev.skillProg.marking > 0, 'a goal shooter learns a little marking');
+  assert.ok(Math.abs(key / all - 0.85) < 0.02, `key share ${(key / all).toFixed(3)}`);
+});
+
+test('involvement and challenge stay in their ranges', () => {
+  const L = E.makeLeague(123);
+  const [a, b] = L.clubs;
+  const m = E.playAIMatch(a, b, 42);
+  for (const [isHome, team] of [[true, a.team], [false, b.team]]) {
+    for (const p of team.players) {
+      const part = m.participation[isHome ? 'home' : 'away'][p.id];
+      if (!part || !part.quarters) continue;
+      const { involvement, challenge } = matchLesson(m, p, part, isHome);
+      assert.ok(involvement >= 0.85 && involvement <= 1.15, `involvement ${involvement}`);
+      assert.ok(challenge >= 0.9 && challenge <= 1.2, `challenge ${challenge}`);
+    }
+  }
+});
+
+/* P3.2: briefs follow the session rules. */
+test('a brief teaches less at each tier, and less when she goes in tired', () => {
+  const brief = 'stay_goalside'; // needs denyFront
+  const need = E.INSTRUCTIONS[brief].needs;
+  const run = (cur, cond) => {
+    const L = E.makeLeague(6);
+    const club = L.clubs.find((c) => c.isPlayer);
+    const p = club.team.players[0];
+    p.understanding[need] = cur;
+    p.hidden.tierCap[need] = 3;
+    const dev = club.dev[p.id];
+    dev.tierProg[need] = 0;
+    const match = { participation: { home: { [p.id]: {
+      playerId: p.id, quarters: 4,
+      instructions: { [brief]: { key: brief, outcome: 'stretched', ticks: 1, quarters: 4 } },
+    } } } };
+    applyInstructionLearning(E.makeSeededRng(1), match, club, { [p.id]: cond });
+    return dev.tierProg[need];
+  };
+  const t0 = run(0, 100), t2 = run(2, 100), tired = run(0, 50);
+  assert.ok(Math.abs(t2 / t0 - 1 / 2.1) < 1e-9, `tier 2 vs 0: ${t2 / t0}`);
+  assert.ok(Math.abs(tired / t0 - 0.5) < 1e-9, `tired vs fresh: ${tired / t0}`);
 });

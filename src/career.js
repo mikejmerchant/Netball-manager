@@ -1312,19 +1312,35 @@ function trainPlayer(rng, player, dev, avail, teamSession, individual, track = n
 
 
 /* Match experience: minutes on court give slow, broad improvement,
-   concentrated in whatever the player actually did.                 */
-function applyMatchExperience(rng, player, dev, quartersPlayed, pos) {
+   concentrated in whatever the player actually did.
+
+   Most of it lands on her bib's key attributes; MATCH_SECONDARY_SHARE of it is
+   spread thinly over everything else she did on court, so it is broad as
+   well as concentrated. Work ethic counts at half weight (a dedicated girl
+   gets more out of a match too, but less than out of a session). `mult` is
+   what the match itself was worth: how many of her quarters counted, how
+   involved she was and how hard the opposition (applyMatchExperienceByBib). */
+const MATCH_SECONDARY_SHARE = 0.15;
+const ATTR_KEYS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'feed',
+  'marking', 'intercepting', 'rebounding', 'speed', 'stamina'];
+
+function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1) {
   const results = [];
   if (!quartersPlayed) return results;
   const h = player.hidden;
   const keys = POS_KEY_ATTRS[pos] || [];
+  const others = ATTR_KEYS.filter((k) => !keys.includes(k) && player.attr[k] !== undefined);
   // Playing out of her best position teaches her less
   const apt = h ? h.aptitude[pos] ?? 1 : 1;
-  for (const attr of keys) {
+  const ethic = h ? (1 + h.application.training) / 2 : 1;
+  const keyWeight = 1 - MATCH_SECONDARY_SHARE;
+  const otherWeight = others.length ? MATCH_SECONDARY_SHARE * keys.length / others.length : 0;
+  for (const attr of [...keys, ...others]) {
     if (atCeiling(player, attr)) continue;
     const rate = learningRate(player, attr, dev);
     if (rate <= 0) continue;
-    const gain = quartersPlayed * rate * apt * (2.2 + rng() * 2.2);
+    const share = keys.includes(attr) ? keyWeight : otherWeight;
+    const gain = quartersPlayed * mult * share * ethic * rate * apt * (2.2 + rng() * 2.2);
     dev.skillProg[attr] = (dev.skillProg[attr] || 0) + gain;
     if (dev.skillProg[attr] >= SKILL_PROGRESS) {
       dev.skillProg[attr] -= SKILL_PROGRESS;
@@ -1344,14 +1360,56 @@ function applyMatchExperience(rng, player, dev, quartersPlayed, pos) {
    the first recorded at festivals. `spread` is the participation ledger's
    { pos: quarters }; any quarters it does not account for go to the most-worn
    bib, or to `fallbackPos` when there is no ledger. */
-function applyMatchExperienceByBib(rng, player, dev, quartersPlayed, spread, fallbackPos) {
+function applyMatchExperienceByBib(rng, player, dev, quartersPlayed, spread, fallbackPos, lesson = null) {
+  const mult = matchLessonValue(quartersPlayed, lesson);
   const bibs = Object.entries(spread || {}).filter(([, q]) => q > 0).sort((a, b) => b[1] - a[1]);
-  if (!bibs.length) return applyMatchExperience(rng, player, dev, quartersPlayed, fallbackPos);
+  if (!bibs.length) return applyMatchExperience(rng, player, dev, quartersPlayed, fallbackPos, mult);
   const counted = bibs.reduce((n, [, q]) => n + q, 0);
   if (quartersPlayed > counted) bibs[0][1] += quartersPlayed - counted;
   const results = [];
-  for (const [pos, q] of bibs) results.push(...applyMatchExperience(rng, player, dev, q, pos));
+  for (const [pos, q] of bibs) results.push(...applyMatchExperience(rng, player, dev, q, pos, mult));
   return results;
+}
+
+/* WHAT A MATCH WAS WORTH TO HER (development plan P3.1). Three things, each
+   averaging about 1 so a season's match growth stays where it was:
+   - Diminishing returns: her first quarter of a match teaches most and her
+     fourth least (QUARTER_LESSON), so four quarters are worth exactly four,
+     and a girl who comes on for one gets a little more from it.
+   - Involvement: how much she did, judged for her bib against every other
+     match in that bib (performanceScore, the recap's measure), 0.85–1.15.
+   - Challenge: stronger opposition teaches more, weaker less, 0.9–1.2. */
+const QUARTER_LESSON = [1.15, 1.05, 0.95, 0.85];
+
+function matchLessonValue(quarters, lesson) {
+  if (!quarters) return 0;
+  let eff = 0;
+  for (let i = 0; i < quarters; i++) eff += QUARTER_LESSON[Math.min(i, QUARTER_LESSON.length - 1)];
+  let mult = eff / quarters;
+  if (lesson) mult *= (lesson.involvement ?? 1) * (lesson.challenge ?? 1);
+  return mult;
+}
+
+/* Involvement and challenge for one girl in one match, from the match's own
+   ledger. `isHome` is the side she played for. */
+function matchLesson(match, player, part, isHome) {
+  const spread = part.positions || {};
+  const main = Object.keys(spread).sort((a, b) => spread[b] - spread[a])[0] || player.pos;
+  const score = performanceScore(player, part.stats, part.quarters, main);
+  const involvement = 0.85 + 0.30 * clamp(score, 0, 1);
+  const strength = (team, lineup) => {
+    if (!team || !lineup) return 0;
+    let sum = 0, n = 0;
+    for (const pos of POS_ORDER) {
+      const pl = team.players.find((x) => x.id === lineup[pos]);
+      if (pl) { sum += positionRating(pl, pos); n++; }
+    }
+    return n ? sum / n : 0;
+  };
+  const ours = isHome ? strength(match.homeTeam, match.homeLineup) : strength(match.awayTeam, match.awayLineup);
+  const theirs = isHome ? strength(match.awayTeam, match.awayLineup) : strength(match.homeTeam, match.homeLineup);
+  const challenge = ours && theirs ? clamp(1 + 0.8 * (theirs / ours - 1), 0.9, 1.2) : 1;
+  return { involvement, challenge };
 }
 
 const INSTRUCTION_KEYS = Object.keys(INSTRUCTIONS);
@@ -2362,7 +2420,7 @@ function assignClubTactics(rng, clubs, seasonNo = 1) {
 /* Progress earned by carrying out an instruction during a match.
    Being stretched — asked for something just beyond her — teaches most.
    Floundering teaches nothing.                                        */
-function applyInstructionLearning(rng, match, club) {
+function applyInstructionLearning(rng, match, club, conditionBefore = null) {
   const results = [];
   const durable = match.participation && match.participation.home;
 
@@ -2406,8 +2464,16 @@ function applyInstructionLearning(rng, match, club) {
       const involvement = clamp(quarters / QUARTERS_PER_MATCH, 0.25, 1);
       let gain = 0;
       const rate = understandingRate(p, dev);
-      if (use.outcome === 'stretched') gain = 26 * involvement * rate;
-      else if (use.outcome === 'executes') gain = 11 * involvement * rate;
+      /* The same rules as a training session (development plan P3.2): each
+         tier is harder than the last, and a tired girl takes in less. Fresh
+         is her condition going into the match, as a session reads it going
+         into the session. */
+      const resist = 1 + cur * 0.55;
+      const cond = conditionBefore && conditionBefore[p.id] !== undefined
+        ? conditionBefore[p.id] : (club.avail && club.avail[p.id] ? club.avail[p.id].condition : 100);
+      const fresh = clamp(cond / 100, 0.5, 1);
+      if (use.outcome === 'stretched') gain = 26 * involvement * rate * fresh / resist;
+      else if (use.outcome === 'executes') gain = 11 * involvement * rate * fresh / resist;
       else gain = 0;
       if (!gain) {
         results.push({
@@ -2438,6 +2504,10 @@ function applyInstructionLearning(rng, match, club) {
 function processMatchEnd(rng, match, club) {
   const news = [];
 
+  // Condition going into the match, for brief learning below.
+  const conditionBefore = Object.fromEntries(club.team.players
+    .map((p) => [p.id, club.avail[p.id] ? club.avail[p.id].condition : 100]));
+
   // Match experience for everyone who played. Agents may have been replaced
   // several times, so use the durable participation ledger rather than the
   // final seven on court.
@@ -2451,13 +2521,14 @@ function processMatchEnd(rng, match, club) {
       || (match.lineupHistory.find((h) => Object.values(h.lineup).includes(p.id))
         && POS_ORDER.find((po) => match.lineupHistory.find((h) => h.lineup[po] === p.id)))
       || p.pos;
-    news.push(...applyMatchExperienceByBib(rng, p, club.dev[p.id], q, spread, fallback));
+    const lesson = part ? matchLesson(match, p, part, true) : null;
+    news.push(...applyMatchExperienceByBib(rng, p, club.dev[p.id], q, spread, fallback, lesson));
     // Playing takes it out of them, less if they are fit
     club.avail[p.id].condition = Math.max(15, club.avail[p.id].condition - q * conditionCost(p));
   }
 
   // Learning from instructions
-  news.push(...applyInstructionLearning(rng, match, club));
+  news.push(...applyInstructionLearning(rng, match, club, conditionBefore));
 
   /* Rare: it arrives all at once. She plays a match and at some point during it
      or on the way home the thing lands, and she is suddenly a long way further
@@ -5249,7 +5320,10 @@ function processAIMatchEnd(rng, match, club, isHome, opts = {}) {
   for (const p of club.team.players) {
     const part = participantFor(match, p.id, isHome);
     if (!part || !part.quarters) continue;
-    if (club.dev && club.dev[p.id]) applyMatchExperienceByBib(rng, p, club.dev[p.id], part.quarters, part.positions, p.pos);
+    if (club.dev && club.dev[p.id]) {
+      applyMatchExperienceByBib(rng, p, club.dev[p.id], part.quarters, part.positions, p.pos,
+        matchLesson(match, p, part, isHome));
+    }
     const av = club.avail && club.avail[p.id];
     if (av) av.condition = Math.max(15, av.condition - part.quarters * conditionCost(p));
   }
@@ -6081,6 +6155,8 @@ export {
   applyGraduation,
   applyInstructionLearning,
   applyMatchExperience,
+  matchLessonValue,
+  matchLesson,
   applySeniorMovement,
   applyStandardMovement,
   assignClubTactics,

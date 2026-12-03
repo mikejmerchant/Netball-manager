@@ -220,7 +220,7 @@ flowchart LR
   <div class="phases">
     <div class="phase">
       <h3><span class="tag">Phase 0</span>Groundwork</h3>
-      <p>Decide which copy of <code>src/</code> is the master: most files here are read-only and were copied in from another project. Add a development harness to <code>tests/</code> that reruns the audit's measurements: one-year regimes on 1,200 U13 girls, and three 12-season careers. Record today's numbers as the baseline. Goals per AI match today average 42 (80% between 34 and 50); every later phase keeps to that.</p>
+      <p>Decide which copy of <code>src/</code> is the master: most files here are read-only and were copied in from another project. (Started: <code>tools/dev-harness/</code> has match-growth and understanding harnesses; the one-year and 12-season runs are still to build.) Add a development harness to <code>tests/</code> that reruns the audit's measurements: one-year regimes on 1,200 U13 girls, and three 12-season careers. Record today's numbers as the baseline. Goals per AI match today average 42 (80% between 34 and 50); every later phase keeps to that.</p>
     </div>
     <div class="phase">
       <h3><span class="tag">Phase 1</span>Fix the bugs</h3>
@@ -287,16 +287,16 @@ flowchart LR
         <td class="id">P2.3</td>
         <td>In <code>unitStrength</code>, multiply by 0.85 + 0.15 × fit so it tilts rather than decides. Retune <code>BASE_SHOT</code> (0.535) so goals stay at an average of 42 and 34–50 for 80% of matches.</td>
         <td><strong>Done 3 Dec.</strong> Built at 0.70 + 0.30 × fit, applied to unit strength and shooting accuracy; 0.85 + 0.15 was too gentle to measure. BASE_SHOT 0.535 → 0.555. Measured: AI goals average 42.1 (80% between 34 and 52); a scrambled seven now loses by 8.3 more goals than the right seven (was 4.8). Fingerprint updated.</td></tr>
-      <tr><td class="id">G8 <span class="pill gap">gap</span></td>
+      <tr><td class="id">G8 <span class="pill keep">fixed</span></td>
         <td>Match growth ignores how she played, the opposition, tiredness and work ethic, and the fourth quarter teaches as much as the first. It is narrow: key attributes only.<span class="src">career.js:1303–1325</span></td>
         <td class="id">P3.1</td>
         <td>Scale by involvement (touches, contests) and challenge (stronger opposition teaches more, capped at +20%); diminishing returns per quarter; half-weight ethic; a fifth of the gain spread over secondary attributes.</td>
-        <td>Harness: total match growth per year within ±10% of today for an average starter; spread across opposition strength visible.</td></tr>
-      <tr><td class="id">G9 <span class="pill gap">gap</span></td>
+        <td><strong>Done 3 Dec.</strong> Quarters worth 1.15, 1.05, 0.95, 0.85; involvement 0.85–1.15 from the recap's performance score; challenge 0.9–1.2; ethic at half weight; 15% spread beyond key attributes. Tiredness is left to the diminishing returns. Measured (<code>tools/dev-harness/match-growth.mjs</code>, 8,050 girl-matches): growth per match 24.6 → 26.3 (+7%); per quarter against weaker / stronger sides 10.5 / 12.0 (was 10.7 / 10.2); 14% now lands beyond key attributes (was 0%).</td></tr>
+      <tr><td class="id">G9 <span class="pill keep">fixed</span></td>
         <td>Briefs pay the same at every tier with no tiredness factor, while sessions get harder each tier.<span class="src">career.js:2379</span></td>
         <td class="id">P3.2</td>
         <td>Apply ÷ (1 + tier × 0.55) and the freshness factor to brief learning; raise squad understanding sessions so a week on one concept is worth about one brief carried all match.</td>
-        <td>Harness: tier 2→3 by brief takes longer than 0→1; session and brief routes comparable.</td></tr>
+        <td><strong>Done 3 Dec.</strong> Resistance and freshness (condition going into the match) applied. Squad sessions were not raised: once both routes follow the same rules, a full-match brief is worth 0.8 of a focused week at every tier (<code>tools/dev-harness/understanding.mjs</code>). Brief progress per match, tier 0 / 1 / 2: 25.4 / 25.4 / 25.4 → 18.0 / 11.6 / 8.6.  Understanding now comes more slowly at higher tiers; decided 3 Dec to keep it that way.</td></tr>
       <tr><td class="id">G11 <span class="pill gap">gap</span></td>
         <td>Age moves in two-year jumps and stops at 18. The learning curve counts tournaments (three a year), so it runs three times too fast. Seniors never age, decline or reopen a ceiling.<span class="src">career.js:4647–4654, 958–963, 4720</span></td>
         <td class="id">P4.1–P4.2</td>
