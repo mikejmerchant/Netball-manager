@@ -1324,6 +1324,22 @@ function applyMatchExperience(rng, player, dev, quartersPlayed, pos) {
   return results;
 }
 
+/* Match experience for every bib she wore, each with its own quarters. Two
+   quarters at WA and two at C teach WA's attributes for two quarters and C's
+   for two. It used to credit all four to one bib: the most-worn in matches,
+   the first recorded at festivals. `spread` is the participation ledger's
+   { pos: quarters }; any quarters it does not account for go to the most-worn
+   bib, or to `fallbackPos` when there is no ledger. */
+function applyMatchExperienceByBib(rng, player, dev, quartersPlayed, spread, fallbackPos) {
+  const bibs = Object.entries(spread || {}).filter(([, q]) => q > 0).sort((a, b) => b[1] - a[1]);
+  if (!bibs.length) return applyMatchExperience(rng, player, dev, quartersPlayed, fallbackPos);
+  const counted = bibs.reduce((n, [, q]) => n + q, 0);
+  if (quartersPlayed > counted) bibs[0][1] += quartersPlayed - counted;
+  const results = [];
+  for (const [pos, q] of bibs) results.push(...applyMatchExperience(rng, player, dev, q, pos));
+  return results;
+}
+
 const INSTRUCTION_KEYS = Object.keys(INSTRUCTIONS);
 
 
@@ -2416,13 +2432,12 @@ function processMatchEnd(rng, match, club) {
     const q = part ? part.quarters : (match.quartersPlayed[p.id] || 0);
     if (!q) continue;
     const spread = part ? part.positions : null;
-    const pos = spread && Object.keys(spread).length
-      ? Object.keys(spread).sort((a, b) => spread[b] - spread[a])[0]
-      : (POS_ORDER.find((po) => match.homeLineup[po] === p.id)
-        || (match.lineupHistory.find((h) => Object.values(h.lineup).includes(p.id))
-          && POS_ORDER.find((po) => match.lineupHistory.find((h) => h.lineup[po] === p.id)))
-        || p.pos);
-    news.push(...applyMatchExperience(rng, p, club.dev[p.id], q, pos));
+    // Without a ledger (old in-memory matches), fall back to where she was seen.
+    const fallback = POS_ORDER.find((po) => match.homeLineup[po] === p.id)
+      || (match.lineupHistory.find((h) => Object.values(h.lineup).includes(p.id))
+        && POS_ORDER.find((po) => match.lineupHistory.find((h) => h.lineup[po] === p.id)))
+      || p.pos;
+    news.push(...applyMatchExperienceByBib(rng, p, club.dev[p.id], q, spread, fallback));
     // Playing takes it out of them, less if they are fit
     club.avail[p.id].condition = Math.max(15, club.avail[p.id].condition - q * conditionCost(p));
   }
@@ -3853,7 +3868,7 @@ function creditFestival(rng, club, side, match, isHome, squad) {
   for (const p of squad.players) {
     const part = match.participation[sideKey][p.id];
     if (!part || !part.quarters) continue;
-    if (club.dev[p.id]) applyMatchExperience(rng, p, club.dev[p.id], part.quarters, Object.keys(part.positions)[0] || p.pos);
+    if (club.dev[p.id]) applyMatchExperienceByBib(rng, p, club.dev[p.id], part.quarters, part.positions, p.pos);
     const av = club.avail[p.id];
     if (av) av.condition = Math.max(15, av.condition - part.quarters * conditionCost(p) * 0.55);
     const fs = club.festivalStats[p.id] || (club.festivalStats[p.id] = { matches: 0, goals: 0, shots: 0, assists: 0, intercepts: 0, rebounds: 0 });
@@ -5191,9 +5206,7 @@ function processAIMatchEnd(rng, match, club, isHome, opts = {}) {
   for (const p of club.team.players) {
     const part = participantFor(match, p.id, isHome);
     if (!part || !part.quarters) continue;
-    const spread = part.positions || {};
-    const pos = Object.keys(spread).sort((a, b) => spread[b] - spread[a])[0] || p.pos;
-    if (club.dev && club.dev[p.id]) applyMatchExperience(rng, p, club.dev[p.id], part.quarters, pos);
+    if (club.dev && club.dev[p.id]) applyMatchExperienceByBib(rng, p, club.dev[p.id], part.quarters, part.positions, p.pos);
     const av = club.avail && club.avail[p.id];
     if (av) av.condition = Math.max(15, av.condition - part.quarters * conditionCost(p));
   }

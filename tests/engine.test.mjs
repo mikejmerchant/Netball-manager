@@ -196,3 +196,39 @@ test('a girl at her speed ceiling still gains from growing', () => {
   }
   assert.ok(checked > 10, `enough girls actually grew (${checked})`);
 });
+
+/* G4 (fixed). Every quarter used to be credited to the bib she wore most, so
+   two quarters at WA and two at C taught only one of them. */
+test('match experience credits every bib she wore', () => {
+  const L = E.makeLeague(123);
+  const club = L.clubs.find((c) => c.isPlayer);
+  const opp = L.clubs.find((c) => !c.isPlayer);
+  const lineup = E.aiLineup(club.team, club.avail, null);
+  const id = lineup.WA;
+  const p = club.team.players.find((x) => x.id === id);
+  for (const k of Object.keys(p.attr)) p.hidden.potential.byAttr[k] = 20; // room everywhere
+  const dev = club.dev[id];
+  for (const k of Object.keys(p.attr)) dev.skillProg[k] = 0;
+
+  const m = E.createMatch(club.team, opp.team, club.tactics, 5, lineup, {}, opp.avail,
+    { managedAvail: club.avail });
+  E.centrePass(m);
+  m.lastCentre = 'away';
+  while (!m.finished) {
+    if (m.awaitingLineup) {
+      // At half time she swaps WA for C.
+      const lu = { ...m.homeLineup };
+      if (m.quartersPlayed[id] === 2) [lu.WA, lu.C] = [lu.C, lu.WA];
+      E.applyLineup(m, lu, {});
+    }
+    E.tick(m);
+  }
+  assert.deepEqual(m.participation.home[id].positions, { WA: 2, C: 2 });
+
+  const before = { ...p.attr };
+  E.processMatchEnd(E.makeSeededRng(3), m, club);
+  const gained = (k) => (p.attr[k] - before[k]) * 100 + (dev.skillProg[k] || 0);
+  for (const k of ['leading', 'feed', 'driving']) assert.ok(gained(k) > 0, `WA's ${k} gained`);
+  for (const k of ['stamina', 'accuracy']) assert.ok(gained(k) > 0, `C's ${k} gained`);
+  assert.equal(gained('marking'), 0, 'nothing for a bib she did not wear');
+});
