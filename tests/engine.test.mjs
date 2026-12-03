@@ -109,3 +109,28 @@ const FINGERPRINT = {
   bc7: { home: 11, away: 23 },
   managed7: { home: 19, away: 19 },
 };
+
+/* DOUBLING UP IS DELIBERATE (decided 3 Dec 2026, plan item G3). When a girl's
+   individual focus is the same session as the squad session, BOTH slots get the
+   ×1.35 focus bonus: 2.7 squad sessions' worth, not 2.35. Keep this unless the
+   decision changes. */
+test('doubling up on one session counts the focus bonus in both slots', () => {
+  const L = E.makeLeague(123);
+  const club = L.clubs[0];
+  const attr = 'accuracy';
+  const p = club.team.players.find((pl) => !E.atCeiling(pl, attr) && pl.hidden.potential.byAttr[attr] - pl.attr[attr] >= 3);
+  assert.ok(p, 'a girl with room to improve accuracy');
+  const progress = (team, indiv) => {
+    const player = structuredClone(p);
+    const dev = structuredClone(club.dev[p.id]);
+    dev.skillProg[attr] = 0;
+    const avail = { ...club.avail[p.id], condition: 100 };
+    E.trainPlayer(() => 0.5, player, dev, avail, team, indiv);
+    assert.equal(player.attr[attr], p.attr[attr], 'no point gained mid-test');
+    return dev.skillProg[attr];
+  };
+  const squadOnly = progress('passing_drill', null);
+  const doubled = progress('passing_drill', 'passing_drill');
+  assert.ok(squadOnly > 0);
+  assert.ok(Math.abs(doubled / squadOnly - 2.7) < 1e-9, `ratio ${doubled / squadOnly}`);
+});

@@ -1,0 +1,376 @@
+<meta charset="utf-8">
+<title>Player Development Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: one reading column; diagrams and the plan table break wider inside their own scrollers. */
+:root {
+  --bg: #f6f8fa;
+  --surface: #ffffff;
+  --fg: #16202b;
+  --muted: #566475;
+  --line: #d9e0e7;
+  --court: #1d5c8c;      /* accent: court blue */
+  --gap: #b4361f;        /* a gap or bug */
+  --gap-soft: #fbe6e1;
+  --fix: #1f7a4a;        /* a planned change */
+  --fix-soft: #e0f2e7;
+  --decide: #9a6400;     /* needs a decision */
+  --decide-soft: #fbf0d9;
+  --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f151c; --surface: #17202a; --fg: #e5ebf1; --muted: #9aa8b6; --line: #2a3644;
+    --court: #6fb0e3; --gap: #f08a73; --gap-soft: #3a1f19; --fix: #6fcf97; --fix-soft: #16301f;
+    --decide: #e3b45a; --decide-soft: #33280f; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f151c; --surface: #17202a; --fg: #e5ebf1; --muted: #9aa8b6; --line: #2a3644;
+  --court: #6fb0e3; --gap: #f08a73; --gap-soft: #3a1f19; --fix: #6fcf97; --fix-soft: #16301f;
+  --decide: #e3b45a; --decide-soft: #33280f; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font: 17px/1.55 var(--body); }
+.wrap {
+  max-width: 980px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px;
+  display: grid; gap: 44px;
+}
+.prose { max-width: 68ch; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.1; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.2rem); letter-spacing: 0.01em; }
+h2 { font-size: 1.85rem; margin-bottom: 10px; }
+h3 { font-size: 1.3rem; }
+p { margin: 0 0 12px; }
+a { color: var(--court); }
+code { font-family: var(--mono); font-size: 0.84em; }
+.eyebrow { font: 600 0.78rem/1 var(--body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--court); margin-bottom: 10px; }
+.lede { font-size: 1.12rem; color: var(--muted); }
+header { display: grid; gap: 14px; }
+.meta { font-size: 0.92rem; color: var(--muted); }
+
+.key { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.9rem; color: var(--muted); margin: 6px 0 14px; }
+.key span { display: inline-flex; align-items: center; gap: 7px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; border: 2px solid; display: inline-block; }
+.sw.gap { background: var(--gap-soft); border-color: var(--gap); }
+.sw.fix { background: var(--fix-soft); border-color: var(--fix); }
+.sw.dec { background: var(--decide-soft); border-color: var(--decide); }
+
+.figure { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; overflow-x: auto; }
+.figure pre.mermaid { margin: 0; min-width: 640px; background: transparent; text-align: center; }
+.figure figcaption { font-size: 0.9rem; color: var(--muted); margin-top: 10px; }
+
+.pair { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.pair > * { min-width: 0; }
+
+.phases { display: grid; gap: 14px; }
+.phase { border-top: 3px solid var(--court); padding-top: 12px; display: grid; gap: 8px; }
+.phase h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.phase h3 .tag { font: 700 0.8rem/1 var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--court); }
+.phase p { color: var(--muted); margin: 0; max-width: 72ch; }
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 860px; font-size: 0.93rem; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+th { font: 600 0.75rem/1.2 var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); background: var(--bg); position: sticky; top: 0; }
+tr:last-child td { border-bottom: 0; }
+td.id { font-family: var(--mono); white-space: nowrap; font-size: 0.85rem; }
+.pill { display: inline-block; font: 700 0.72rem/1 var(--body); letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 7px; border-radius: 99px; white-space: nowrap; }
+.pill.bug { color: var(--gap); background: var(--gap-soft); }
+.pill.gap { color: var(--court); background: color-mix(in srgb, var(--court) 14%, transparent); }
+.pill.dec { color: var(--decide); background: var(--decide-soft); }
+.pill.keep { color: var(--muted); background: var(--bg); border: 1px solid var(--line); }
+td .src { color: var(--muted); font-size: 0.86rem; display: block; margin-top: 3px; }
+td .vis { color: var(--decide); font-size: 0.86rem; display: block; margin-top: 3px; }
+
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.rule { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.rule h3 { font-size: 1.15rem; margin-bottom: 6px; }
+.rule p { color: var(--muted); font-size: 0.95rem; margin: 0; }
+
+.bibs { display: inline-flex; gap: 4px; flex-wrap: wrap; vertical-align: middle; }
+.bib { font: 700 0.72rem/1 var(--display); letter-spacing: 0.04em; width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--court); color: var(--bg); }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+
+<header>
+  <div class="eyebrow">Netball Manager · development plan</div>
+  <h1>Player Development Plan</h1>
+  <p class="lede prose">How a girl develops today, where the <a href="https://claude.ai/artifact/7Te93StJYBJ5yfrFT12ZK7">player development audit</a> found it falls short, and the order to fix it in. Every gap has an id (G1–G17) and every change says which gap it closes.</p>
+  <p class="meta">3 December 2026 · checked against <code>src/</code> at commit <code>c78345f</code></p>
+</header>
+
+<section>
+  <h2>How a girl develops</h2>
+  <p class="prose">First, the game today, with each gap pinned to the step where it happens. Second, the same pipeline once the plan is done. Green is new or changed.</p>
+  <div class="key">
+    <span><i class="sw gap"></i>Gap or bug (G-number)</span>
+    <span><i class="sw fix"></i>Planned change (P-number)</span>
+    <span><i class="sw dec"></i>Needs your decision</span>
+    <span>Dotted line: a hidden multiplier</span>
+  </div>
+  <div class="pair">
+    <figure class="figure" style="margin:0">
+<pre class="mermaid">
+flowchart TD
+  subgraph BORN["Fixed at birth, hidden"]
+    direction LR
+    POT["Ceilings"]
+    RATE["Learning rate and curve"]
+    ETH["Work ethic<br/>G13 never changes"]:::gap
+    APT["Aptitude per bib<br/>G5 differs from Prefers for 57%"]:::gap
+    TMP["Temperament<br/>G15 only colours mood"]:::gap
+  end
+  REC["Condition recovers"] --> TRN["Squad session + individual focus"]
+  TRN --> MAT["Match, 0 to 4 quarters"]
+  MAT --> AFT["After the whistle<br/>G1 brief grading bug · G4 one bib credited<br/>G8 ignores how she played · G9 briefs flat"]:::gap
+  TRN -- "progress" --> BANK[("Progress banks<br/>100 = 1 point or tier")]
+  AFT -- "match growth, briefs, breakthroughs" --> BANK
+  RATE -.-> TRN
+  ETH -.-> TRN
+  APT -.-> AFT
+  BANK --> CEIL{"Below her ceiling?"}
+  POT -.-> CEIL
+  CEIL -- "yes" --> ATTR["Attributes and understanding"]
+  CEIL -- "no" --> STALL["Stalls until graduation<br/>G10"]:::gap
+  ATTR --> STR["Match strength = raw attributes x fatigue<br/>G6 ignores position · G7 no bib experience"]:::gap
+  STR --> MAT
+  ATTR --> MOOD["Mood<br/>G12 feeds nothing back · G14 punishes the ceiling"]:::gap
+  STALL -- "Not improving" --> MOOD
+  TMP -.-> MOOD
+  MOOD --> LEAVE["Leaves at season end?"]
+  GRAD["Graduation every 3rd season<br/>+2 years, stops at 18<br/>G2 growth clamped · G11 seniors frozen"]:::gap
+  GRAD -- "opens" --> POT
+  GRAD -- "growth" --> ATTR
+  classDef gap fill:#fbe6e1,stroke:#b4361f,stroke-width:2px,color:#5a1a0d
+  classDef dec fill:#fbf0d9,stroke:#9a6400,stroke-width:2px,color:#4a3000
+</pre>
+      <figcaption>Today. Mood reads whether she is improving, but nothing reads mood except the decision to leave.</figcaption>
+    </figure>
+    <figure class="figure" style="margin:0">
+<pre class="mermaid">
+flowchart TD
+  subgraph BORN["Fixed at birth, hidden"]
+    direction LR
+    POT["Ceilings"]
+    RATE["Learning rate<br/>curve runs on years P4.2"]:::fix
+    ETH["Work ethic<br/>moves slowly P5.3"]:::fix
+    APT["Aptitude per bib<br/>natural bib = Prefers P2.1"]:::fix
+    TMP["Temperament"]
+  end
+  REC["Condition recovers"] --> TRN["Squad session + individual focus"]
+  TRN --> MAT["Match, 0 to 4 quarters"]
+  MAT --> AFT["After the whistle<br/>every bib credited P1.3<br/>scaled by involvement and opposition P3.1<br/>briefs graded right P1.1, harder each tier P3.2"]:::fix
+  MAT --> BIBQ["Quarters in each bib<br/>new record P2.2"]:::fix
+  TRN -- "progress" --> BANK[("Progress banks")]
+  AFT -- "progress" --> BANK
+  RATE -.-> TRN
+  ETH -.-> TRN
+  APT -.-> FIT
+  BIBQ --> FIT["Positional fit<br/>aptitude + experience"]:::fix
+  BANK --> CEIL{"Below her ceiling?"}
+  POT -.-> CEIL
+  CEIL -- "yes" --> ATTR["Attributes and understanding"]
+  CEIL -- "no" --> SLOW["Slow progress, about 15% P4.3"]:::fix
+  SLOW --> ATTR
+  ATTR --> STR["Match strength<br/>attributes x fatigue x fit P2.3<br/>x temperament P5.4"]:::fix
+  FIT --> STR
+  TMP -.-> STR
+  STR --> MAT
+  ATTR --> MOOD["Mood<br/>judged on form, not only gains P5.1"]:::fix
+  MOOD == "scales training uptake P5.2" ==> TRN
+  MOOD --> LEAVE["Leaves at season end?"]
+  MOOD -. "nudges" .-> ETH
+  SEASON["Every season<br/>+1 year, ceilings open a third P4.1<br/>peak 22 to 27, decline after 28 P4.2"]:::fix
+  SEASON -- "opens" --> POT
+  SEASON -- "growth, ceiling raised first P1.2" --> ATTR
+  classDef fix fill:#e0f2e7,stroke:#1f7a4a,stroke-width:2px,color:#0f3d24
+</pre>
+      <figcaption>After the plan. Two new loops: mood feeds back into training, and time in a bib feeds into match strength.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2>Order of work</h2>
+  <p class="prose">The work is ordered by what depends on what, not by the audit's order. Phase 1 comes first because the bugs distort every measurement after it. After that, phases 2, 3 and 4 are independent of each other. Phase 5 waits for phase 4.</p>
+  <figure class="figure" style="margin:0 0 20px">
+<pre class="mermaid">
+flowchart LR
+  P0["P0 Groundwork<br/>master copy, harness, baseline"] --> P1["P1 Fix the bugs"]
+  P1 --> P21["P2.1 One idea of Prefers"] --> P22["P2.2 Experience in a bib"] --> P23["P2.3 Fit counts on court"]
+  P1 --> P3["P3 Learn from the match she had"]
+  P1 --> P4["P4 Yearly age + soft ceilings"]
+  P4 --> P51["P5.1 Redefine Not improving"] --> P52["P5.2 Mood scales training"] --> P53["P5.3 Ethic moves"]
+  P23 --> P54["P5.4 Temperament on court"]
+  P23 -. "one retune" .- P54
+  classDef default fill:#e3eef7,stroke:#1d5c8c,color:#0c2a40
+</pre>
+    <figcaption>Unify Prefers before fit costs anything on court, or managers are penalised by numbers they cannot see. Soften ceilings and redefine "Not improving" before mood scales training, or a girl at her ceiling gets unhappy, trains less and stays stuck.</figcaption>
+  </figure>
+
+  <div class="phases">
+    <div class="phase">
+      <h3><span class="tag">Phase 0</span>Groundwork</h3>
+      <p>Decide which copy of <code>src/</code> is the master: most files here are read-only and were copied in from another project. Add a development harness to <code>tests/</code> that reruns the audit's measurements: one-year regimes on 1,200 U13 girls, and three 12-season careers. Record today's numbers as the baseline. Goals per AI match today average 42 (80% between 34 and 50); every later phase keeps to that.</p>
+    </div>
+    <div class="phase">
+      <h3><span class="tag">Phase 1</span>Fix the bugs</h3>
+      <p>Brief grading, the growth clamp and crediting every bib. These change the fingerprint and nothing the player sees except the news text. Doubling up (G3) stays as it is, by decision.</p>
+    </div>
+    <div class="phase">
+      <h3><span class="tag">Phase 2</span>Position means something</h3>
+      <p>Make Prefers honest, count quarters in each bib, then let fit tilt the live match. One save change (v11) adds the bib record.</p>
+    </div>
+    <div class="phase">
+      <h3><span class="tag">Phase 3</span>Learn from the match she had</h3>
+      <p>Match growth reads involvement, opposition and tiredness, with diminishing returns. Briefs get the tier resistance training already has.</p>
+    </div>
+    <div class="phase">
+      <h3><span class="tag">Phase 4</span>Age and ceilings</h3>
+      <p>Age every season, run the learning curve on years, give seniors a peak and a decline, and open ceilings a third at a time. These touch the same curve, so they ship together.</p>
+    </div>
+    <div class="phase">
+      <h3><span class="tag">Phase 5</span>Motivation that matters</h3>
+      <p>Judge "Not improving" on form, then let mood scale training uptake, then let ethic move. Temperament joins the match strength calculation in the same retune as fit.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Every gap and its fix</h2>
+  <p class="prose">Each gap is from the audit. Yellow notes mean the change shows on screen, so the Help tab needs updating, describing the control and never the mechanics (<code>docs/HELP_MAINTENANCE.md</code>).</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Gap</th><th>Problem</th><th>Plan</th><th>Change</th><th>Done when</th></tr></thead>
+    <tbody>
+      <tr><td class="id">G1 <span class="pill bug">bug</span></td>
+        <td>Briefs are graded <em>comfortable / stretched / floundering</em>, but the career layer reads <em>executes</em>. A girl who has outgrown a brief learns nothing and is reported as floundering.<span class="src">emulate-match.js:294–303, career.js:2380</span></td>
+        <td class="id">P1.1</td>
+        <td>Grade with the shared <code>instructionOutcome</code> thresholds: executes at or above the brief's tier, stretched one below, flounders otherwise. Keep one copy of the rule.</td>
+        <td>Test: a girl at the brief's tier comes out <code>executes</code> and earns 11 × involvement × rate.</td></tr>
+      <tr><td class="id">G2 <span class="pill bug">bug</span></td>
+        <td>Growth bumps are clamped to the old ceiling before ceilings open, losing 16% of growth's physical gains.<span class="src">career.js:4911–4936</span></td>
+        <td class="id">P1.2</td>
+        <td>Open the ceilings before the bumps, or let a bump raise its own ceiling.</td>
+        <td>Test: a girl at her speed ceiling still gains from a 10 cm spurt.</td></tr>
+      <tr><td class="id">G3 <span class="pill keep">keep</span></td>
+        <td>Each week a girl trains twice: the squad session the whole team does, then her own individual focus. The focus is meant to count ×1.35, but the code checks the session's name, not the slot. When her focus matches the squad session, the squad session gets ×1.35 too: 2.7 sessions' worth instead of 2.35.<span class="src">career.js:1215</span></td>
+        <td class="id">P1.4</td>
+        <td>Decided 3 December: keep it as a reward for focus. No code change. Add a comment at career.js:1215 saying it's deliberate once the master copy is settled (P0).</td>
+        <td>Done: <code>tests/engine.test.mjs</code> pins matching sessions at 2.7× one squad session.</td></tr>
+      <tr><td class="id">G4 <span class="pill bug">bug</span></td>
+        <td>All quarters are credited to her most-worn bib; festivals use the first bib recorded.<span class="src">career.js:2418–2425, 3856</span></td>
+        <td class="id">P1.3</td>
+        <td>Loop over <code>part.positions</code> and call <code>applyMatchExperience</code> once per bib with its own quarters, in matches and festivals.</td>
+        <td>Test: 2 quarters at WA and 2 at C credit both bibs' key attributes.</td></tr>
+      <tr><td class="id">G5 <span class="pill gap">gap</span></td>
+        <td>For 57% of girls the hidden best bib differs from the "Prefers" on screen, so morale and the screen disagree. Versatility barely changes off-position aptitude.<span class="src">career.js:456–465, app.jsx:1272</span></td>
+        <td class="id">P2.1</td>
+        <td>Roll natural aptitude at 1.05–1.15 and others at 0.50–0.95, with versatility widening the off-position range. About one girl in ten then has a better bib to discover. Existing saves keep their rolls.</td>
+        <td>Harness: hidden best bib ≠ Prefers for 8–12% of girls; versatile girls average clearly higher off-position.</td></tr>
+      <tr><td class="id">G7 <span class="pill gap">gap</span></td>
+        <td>Nothing counts quarters per bib. The +0.10 familiarity bonus belongs to the registered bib forever.</td>
+        <td class="id">P2.2</td>
+        <td>Add <code>dev.bibQuarters[pos]</code>; familiarity = 0.12 × (1 − e<sup>−q/40</sup>), replacing the fixed bonus. Prefers follows where she has played most. Save version 11 with a migration that seeds 40 quarters in the registered bib.<span class="vis">On screen: Prefers can change. Update the Help entry and screenshots.</span></td>
+        <td>Test: v10 save migrates; a WD who plays 3 seasons at GD comes to prefer GD.</td></tr>
+      <tr><td class="id">G6 <span class="pill gap">gap</span></td>
+        <td>The live match rates units from raw attributes and fatigue only, so out of position costs nothing. A GK with shooting numbers shoots like a GS.<span class="src">emulate.js:103–115</span></td>
+        <td class="id">P2.3</td>
+        <td>In <code>unitStrength</code>, multiply by 0.85 + 0.15 × fit so it tilts rather than decides. Retune <code>BASE_SHOT</code> (0.535) so goals stay at an average of 42 and 34–50 for 80% of matches.</td>
+        <td>Harness: same seven in wrong bibs scores measurably less; goals distribution unchanged. Fingerprint updated.</td></tr>
+      <tr><td class="id">G8 <span class="pill gap">gap</span></td>
+        <td>Match growth ignores how she played, the opposition, tiredness and work ethic, and the fourth quarter teaches as much as the first. It is narrow: key attributes only.<span class="src">career.js:1303–1325</span></td>
+        <td class="id">P3.1</td>
+        <td>Scale by involvement (touches, contests) and challenge (stronger opposition teaches more, capped at +20%); diminishing returns per quarter; half-weight ethic; a fifth of the gain spread over secondary attributes.</td>
+        <td>Harness: total match growth per year within ±10% of today for an average starter; spread across opposition strength visible.</td></tr>
+      <tr><td class="id">G9 <span class="pill gap">gap</span></td>
+        <td>Briefs pay the same at every tier with no tiredness factor, while sessions get harder each tier.<span class="src">career.js:2379</span></td>
+        <td class="id">P3.2</td>
+        <td>Apply ÷ (1 + tier × 0.55) and the freshness factor to brief learning; raise squad understanding sessions so a week on one concept is worth about one brief carried all match.</td>
+        <td>Harness: tier 2→3 by brief takes longer than 0→1; session and brief routes comparable.</td></tr>
+      <tr><td class="id">G11 <span class="pill gap">gap</span></td>
+        <td>Age moves in two-year jumps and stops at 18. The learning curve counts tournaments (three a year), so it runs three times too fast. Seniors never age, decline or reopen a ceiling.<span class="src">career.js:4647–4654, 958–963, 4720</span></td>
+        <td class="id">P4.1–P4.2</td>
+        <td>Age one year every season in every band, seniors included. Curve on years (<code>seasonsTrained / 3</code>). Seniors peak at 22–27; physical attributes decline slowly after 28 while vision and feeding keep rising. Retirements follow.<span class="vis">On screen: ages change yearly; senior retirements appear. Update the Help.</span></td>
+        <td>Harness: front-loaded girls reach their floor around U17, not mid-U15; a 30-year-old declines.</td></tr>
+      <tr><td class="id">G10 <span class="pill gap">gap</span></td>
+        <td>Girls hit their ceilings within two seasons and stall until graduation; by season 12, 79% of senior key attributes are on the ceiling.</td>
+        <td class="id">P4.3</td>
+        <td>Open a third of the graduation headroom each season; allow work past a ceiling at about 15% of the rate.</td>
+        <td>Harness: fewer than 25% of a band's last-season squad go four weeks without a gain.</td></tr>
+      <tr><td class="id">G14 <span class="pill gap">gap</span></td>
+        <td>"Not improving" is judged only on attribute gains, so a girl at her ceiling who is playing well is unhappy by default.<span class="src">career.js:2843–2851</span></td>
+        <td class="id">P5.1</td>
+        <td>Judge it on court form (the recap's position-percentile <code>performanceScore</code>) as well as gains, weighted by her drive: ambitious girls mind a stall, social ones mostly don't.<span class="vis">On screen: mood reasons change wording. Update the Help.</span></td>
+        <td>Harness: "Not improving" no longer held by most of a squad at band end.</td></tr>
+      <tr><td class="id">G12 <span class="pill gap">gap</span></td>
+        <td>Mood falls when she stalls but never changes how fast she learns or how she plays.</td>
+        <td class="id">P5.2</td>
+        <td>Training uptake × (0.8 + 0.4 × mood / 100). The session report's existing "mind elsewhere" hints carry it to the manager.</td>
+        <td>Harness: happy squad out-trains an unhappy one by about 20%; no downward spiral in the three careers.</td></tr>
+      <tr><td class="id">G13 <span class="pill gap">gap</span></td>
+        <td>Work ethic is the strongest single training lever (dedicated girls take in 2.4× more), and it is fixed at birth.<span class="src">career.js:321–337</span></td>
+        <td class="id">P5.3</td>
+        <td>Small nudges: a dropped starter can get a point to prove (it exists only in the development group); captaincy, playing up and awards nudge up; a long run on the bench wears down. Cap the drift at ±15% a season.</td>
+        <td>Test: ethic stays in 0.45–1.60; harness shows drift is small.</td></tr>
+      <tr><td class="id">G15 <span class="pill gap">gap</span></td>
+        <td>Temperament (Battler, Big-game player) describes match behaviour the live engine never models; it only colours mood.</td>
+        <td class="id">P5.4</td>
+        <td>Port <code>temperamentFactor</code> from match.js into the possession model as a small multiplier when behind, close or facing stronger sides. Retune once with P2.3.</td>
+        <td>Harness: Battlers do better when behind; goal totals unchanged.</td></tr>
+      <tr><td class="id">G16 <span class="pill dec">decide</span></td>
+        <td>AI clubs get one random session (62% land) and no individual focus or briefs, so AI girls develop by a different rule.<span class="src">career.js:5404–5414, 5178–5188</span></td>
+        <td class="id">all</td>
+        <td>Every phase applies its change to AI girls too. Whether AI clubs should get an individual focus is a balance choice: measure the gap after phase 3, then decide.</td>
+        <td>Harness: managed and AI squads of equal talent end a season within a few points.</td></tr>
+      <tr><td class="id">G17 <span class="pill keep">keep</span></td>
+        <td>A conditioning week costs 14 condition before the match.<span class="src">career.js:1295</span></td>
+        <td class="id">—</td>
+        <td>No change. It is a real trade-off for the manager to discover.</td>
+        <td>—</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>Rules for every phase</h2>
+  <div class="rules">
+    <div class="rule"><h3>Fingerprint moves on purpose</h3><p>Each phase changes match results, so <code>tests/engine.test.mjs</code> fails. Update its numbers in the same commit and say why.</p></div>
+    <div class="rule"><h3>Measure before and after</h3><p>Rerun the harness and compare against the phase 0 baseline: points a year by regime, ceiling share by season, goals per match.</p></div>
+    <div class="rule"><h3>Saves keep working</h3><p>New state (bib quarters, moving ethic) means a version bump to 11 and a migration, with a test that a v10 save loads.</p></div>
+    <div class="rule"><h3>Help says what, never how</h3><p>Anything the player sees gets its Help entry and screenshot updated. Coach notes hint at new mechanics in words, never numbers: "looks at home at GD now".</p></div>
+  </div>
+</section>
+
+<section class="prose">
+  <h2>Bibs touched by phase 2</h2>
+  <p>Fit applies to all seven: <span class="bibs"><b class="bib">GS</b><b class="bib">GA</b><b class="bib">WA</b><b class="bib">C</b><b class="bib">WD</b><b class="bib">GD</b><b class="bib">GK</b></span>. Each bib's key attributes are the <code>POS_KEY_ATTRS</code> lists the engine already uses, so a girl still improves in what her bib uses.</p>
+</section>
+
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>
+<script>
+(function () {
+  if (!window.mermaid) return;
+  var t = document.documentElement.getAttribute('data-theme');
+  var dark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    theme: dark ? 'dark' : 'default',
+    flowchart: { htmlLabels: true, curve: 'basis' },
+    themeVariables: { fontFamily: '"Source Sans 3", system-ui, sans-serif', fontSize: '15px' }
+  });
+  mermaid.run({ querySelector: 'pre.mermaid:not([data-processed])' }).catch(function (e) { console.error(e); });
+})();
+</script>
