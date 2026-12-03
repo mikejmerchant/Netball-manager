@@ -462,3 +462,14 @@ test('work past a ceiling still pays, slowly, and lifts the ceiling', () => {
   assert.equal(p.attr.accuracy, 13);
   assert.equal(p.hidden.potential.byAttr.accuracy, 13);
 });
+
+/* Every reason a girl can be unavailable has a label, or the team sheet shows
+   her as pickable with no reason given (found in a season play-through:
+   'absent' had none). */
+test('every absence reason the game sets has a label', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../src/career.js', import.meta.url), 'utf8');
+  const set = new Set([...src.matchAll(/av\.reason = '([a-z_]+)'/g)].map((m) => m[1]));
+  assert.ok(set.size >= 4);
+  for (const r of set) assert.ok(E.ABSENCE_REASONS[r] && E.ABSENCE_REASONS[r].label, `no label for '${r}'`);
+});

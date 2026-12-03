@@ -552,6 +552,9 @@ const ABSENCE_REASONS = {
   suspended:  { label: 'Suspended', colour: '#C9A34E' },
   holiday:    { label: 'Away', colour: '#8FA8C4' },
   rested:     { label: 'Needs a rest', colour: '#9A8B6E' },
+  // Missing this week for one of life's reasons (av.excuse says which). It had
+  // no entry, so an absent girl showed no label and simply could not be picked.
+  absent:     { label: 'Absent', colour: '#A89A7C' },
 };
 
 
