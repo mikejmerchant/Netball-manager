@@ -3,7 +3,7 @@
 The **emulation engine** ships here. The simulation is still in the tree and
 still passes its own tests, but it no longer runs the matches you play.
 
-Verified: `npm run build` succeeds, every asset serves 200 from `dist/`, the
+Verified (in the original project): `npm run build` succeeds, every asset serves 200 from `dist/`, the
 component renders 5/5 clean headlessly, and the full test suite passes.
 
 ## Versions
@@ -74,16 +74,24 @@ own URL and therefore its own saves.
 **Save version is 10.** Careers saved before the ninth understanding concept
 (`switching`) migrate automatically.
 
-## Rebuilding after engine changes
+## Tests and lint
 
 ```bash
-# in the project
-npm test                          # regression, guards, fingerprints, render
-
-# then
-cp <project>/src/*.js  <project>/src/app.jsx  src/
-npm run build
+npm test         # engine and Help tab tests (Node's built-in runner; needs Node 22+)
+npm run lint     # ESLint; errors fail, warnings don't
+npm run check    # lint, then tests, then build
 ```
+
+`tests/engine.test.mjs` covers league generation, AI fixtures, a managed
+match played to full time the way `match-worker.js` plays it, and saves. Its
+**engine fingerprint** pins exact scores for a few seeded matches. Any change
+to how matches play out fails it on purpose: if the change was intended,
+update the numbers in the same commit.
+
+`tests/help.test.mjs` runs the Help tab check.
+
+The original project's tests, the regression and render suites, aren't in
+this repo.
 
 
 Changing anything the player sees? Update the Help tab too: see docs/HELP_MAINTENANCE.md
