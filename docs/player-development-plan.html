@@ -189,7 +189,7 @@ flowchart TD
   MOOD == "scales training uptake P5.2" ==> TRN
   MOOD --> LEAVE["Leaves at season end?"]
   MOOD -. "nudges" .-> ETH
-  SEASON["Every season<br/>+1 year, ceilings open a third P4.1<br/>peak 22 to 27, decline after 28 P4.2"]:::fix
+  SEASON["Her birthday, once a year<br/>3 seasons a year, bands by real age P4.1<br/>ceilings open less with age, decline after 28 P4.2"]:::fix
   SEASON -- "opens" --> POT
   SEASON -- "growth, ceiling raised first P1.2" --> ATTR
   classDef fix fill:#e0f2e7,stroke:#1f7a4a,stroke-width:2px,color:#0f3d24
@@ -236,7 +236,7 @@ flowchart LR
     </div>
     <div class="phase">
       <h3><span class="tag">Phase 4</span>Age and ceilings</h3>
-      <p>Age every season, run the learning curve on years, give seniors a peak and a decline, and open ceilings a third at a time. These touch the same curve, so they ship together.</p>
+      <p>Built 3 Dec to the model you chose: three seasons a year, each girl a year older on her own birthday, bands by real age (U13 for 11 and 12, and so on), and the squad moving up together when its older girls age out. U13 lasts 3 seasons, U15 and U17 six each, and seniors start at season 16 (it was 10). The learning curve runs on years; seniors peak and decline, and retire from about 30; ceilings are soft.</p>
     </div>
     <div class="phase">
       <h3><span class="tag">Phase 5</span>Motivation that matters</h3>
@@ -297,16 +297,16 @@ flowchart LR
         <td class="id">P3.2</td>
         <td>Apply ÷ (1 + tier × 0.55) and the freshness factor to brief learning; raise squad understanding sessions so a week on one concept is worth about one brief carried all match.</td>
         <td><strong>Done 3 Dec.</strong> Resistance and freshness (condition going into the match) applied. Squad sessions were not raised: once both routes follow the same rules, a full-match brief is worth 0.8 of a focused week at every tier (<code>tools/dev-harness/understanding.mjs</code>). Brief progress per match, tier 0 / 1 / 2: 25.4 / 25.4 / 25.4 → 18.0 / 11.6 / 8.6.  Understanding now comes more slowly at higher tiers; decided 3 Dec to keep it that way.</td></tr>
-      <tr><td class="id">G11 <span class="pill gap">gap</span></td>
+      <tr><td class="id">G11 <span class="pill keep">fixed</span></td>
         <td>Age moves in two-year jumps and stops at 18. The learning curve counts tournaments (three a year), so it runs three times too fast. Seniors never age, decline or reopen a ceiling.<span class="src">career.js:4647–4654, 958–963, 4720</span></td>
         <td class="id">P4.1–P4.2</td>
         <td>Age one year every season in every band, seniors included. Curve on years (<code>seasonsTrained / 3</code>). Seniors peak at 22–27; physical attributes decline slowly after 28 while vision and feeding keep rising. Retirements follow.<span class="vis">On screen: ages change yearly; senior retirements appear. Update the Help.</span></td>
-        <td>Harness: front-loaded girls reach their floor around U17, not mid-U15; a 30-year-old declines.</td></tr>
-      <tr><td class="id">G10 <span class="pill gap">gap</span></td>
+        <td><strong>Done 3 Dec</strong>, to a different model than first planned. Ages: birthdays at the end of one of the year's three seasons; graduation when a third of the first team will be over age (<code>tools/dev-harness/career-timeline.mjs</code>: moves up after seasons 3, 9, 15). Rival girls who age out are replaced at their club's strength (rival rating held within a band). Ceilings open about a point a year to 17, less to 27, and vision and feed to 32; physical decline from 29; retirement chance 15% at 30, rising 15% a year. Save v12. Squad girls who are over age before the squad moves up are not barred from playing.</td></tr>
+      <tr><td class="id">G10 <span class="pill dec">partly</span></td>
         <td>Girls hit their ceilings within two seasons and stall until graduation; by season 12, 79% of senior key attributes are on the ceiling.</td>
         <td class="id">P4.3</td>
         <td>Open a third of the graduation headroom each season; allow work past a ceiling at about 15% of the rate.</td>
-        <td>Harness: fewer than 25% of a band's last-season squad go four weeks without a gain.</td></tr>
+        <td><strong>Built 3 Dec, target not met.</strong> Work past a ceiling pays 15% and lifts it. Ceilings now open on each girl's birthday, not all at once at graduation. Measured on 1,200 girls on a full regime (<code>tools/dev-harness/lifetime.mjs</code>): no key gain in a year's last four weeks for 65–79% of girls at 14–16 (was 71–91%); 25% is not reachable without ceilings losing their meaning. Phase 5's new "Not improving" addresses the mood side.</td></tr>
       <tr><td class="id">G14 <span class="pill gap">gap</span></td>
         <td>"Not improving" is judged only on attribute gains, so a girl at her ceiling who is playing well is unhappy by default.<span class="src">career.js:2843–2851</span></td>
         <td class="id">P5.1</td>

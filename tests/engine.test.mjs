@@ -30,8 +30,8 @@ function playManaged(home, away, seed) {
   return { m, breaks };
 }
 
-test('save version is 11', () => {
-  assert.equal(E.SAVE_VERSION, 11);
+test('save version is 12', () => {
+  assert.equal(E.SAVE_VERSION, 12);
 });
 
 test('league generation is deterministic', () => {
@@ -365,4 +365,100 @@ test('a brief teaches less at each tier, and less when she goes in tired', () =>
   const t0 = run(0, 100), t2 = run(2, 100), tired = run(0, 50);
   assert.ok(Math.abs(t2 / t0 - 1 / 2.1) < 1e-9, `tier 2 vs 0: ${t2 / t0}`);
   assert.ok(Math.abs(tired / t0 - 0.5) < 1e-9, `tired vs fresh: ${tired / t0}`);
+});
+
+/* Phase 4: real time. Three seasons a year, a birthday each, bands by age. */
+test('a new U13 squad holds girls of 11 and 12', () => {
+  const ages = new Set(E.makeLeague(31).clubs.flatMap((c) => c.team.players.map((p) => p.age)));
+  assert.deepEqual([...ages].sort(), [11, 12]);
+});
+
+test('every girl has one birthday in three seasons, wherever she is', () => {
+  const L = E.makeLeague(32);
+  const you = E.playerClub(L);
+  const extra = structuredClone(L.clubs[1].team.players[0]);
+  you.development = [extra];
+  const all = () => L.clubs.flatMap((c) => E.everyGirlOf(c));
+  const before = new Map(all().map((p) => [p.id, p.age]));
+  for (let i = 0; i < 3; i++) E.advanceSeason(L);
+  for (const p of all()) {
+    if (!before.has(p.id)) continue;             // aged-out replacements
+    assert.equal(p.age, before.get(p.id) + 1, `${p.name}`);
+  }
+});
+
+test('the squad moves up when its older girls age out: seniors from season 16', () => {
+  const L = E.makeLeague(4242);
+  const moves = [];
+  for (let s = 1; s <= 16; s++) if (E.advanceSeason(L).graduated) moves.push(s);
+  assert.deepEqual(moves, [3, 9, 15]);
+  assert.equal(L.tier, 4);
+  assert.equal(L.bandSeason, 2);
+});
+
+test('rival girls who age out are replaced at the club\'s strength', () => {
+  const L = E.makeLeague(33);
+  for (let s = 1; s <= 6; s++) E.advanceSeason(L);   // into U15, through a year end
+  const band = E.bandForTier(L.tier);
+  for (const c of L.clubs.filter((x) => !x.isPlayer)) {
+    assert.equal(c.team.players.length, 12);
+    for (const p of c.team.players) assert.ok(p.age <= band.maxAge, `${c.name}: ${p.name} is ${p.age}`);
+  }
+});
+
+test('a v11 save in the middle of U15 keeps its band, ages and season', () => {
+  const L = E.makeLeague(34);
+  L.tier = 2; L.seasonNo = 5;
+  for (const c of L.clubs) for (const p of c.team.players) p.age = 14;
+  const raw = JSON.parse(json(E.makeSave('old', L, { name: 'Coach' })));
+  raw.version = 11; delete raw.league.bandSeason;
+  const m = E.migrateSave(raw);
+  assert.equal(m.league.tier, 2);
+  assert.equal(m.league.bandSeason, 2);
+  assert.ok(m.league.clubs.every((c) => c.team.players.every((p) => p.age === 14)));
+});
+
+test('seniors peak, then decline; vision keeps opening longer', () => {
+  const p = structuredClone(E.makeLeague(35).clubs[0].team.players[0]);
+  E.setAge(E.makeSeededRng(1), p, 28);
+  for (const k of Object.keys(p.attr)) { p.attr[k] = 15; p.hidden.potential.byAttr[k] = 15; }
+  const rng = E.makeSeededRng(2);
+  for (let i = 0; i < 8; i++) E.agePlayer(rng, p, 1);   // 28 to 36
+  const physical = ['speed', 'stamina', 'driving', 'rebounding'];
+  assert.ok(physical.reduce((s, k) => s + p.attr[k], 0) < 60, 'physical decline by 36');
+  assert.equal(p.attr.vision, 15, 'vision does not decline');
+  assert.ok(p.hidden.potential.byAttr.vision >= 15);
+  assert.equal(E.headroomForYear(30, false), 0);
+  assert.ok(E.headroomForYear(30, true) > 0, 'craft ceilings still open at 30');
+});
+
+test('retirement starts at 30 and rises', () => {
+  assert.equal(E.retireChance(29), 0);
+  assert.ok(Math.abs(E.retireChance(30) - 0.15) < 1e-9);
+  assert.ok(E.retireChance(33) > E.retireChance(31));
+  assert.equal(E.retireChance(50), 0.8);
+});
+
+test('your squad loses at most two to retirement a year, and keeps ten', () => {
+  const L = E.makeLeague(36);
+  L.tier = 4; L.seasonNo = 3;
+  const you = E.playerClub(L);
+  for (const p of you.team.players) p.age = 40;
+  const r = E.advanceSeason(L);
+  assert.ok(r.retired.length <= 2 && r.retired.length > 0, `${r.retired.length} retired`);
+  assert.ok(you.team.players.length >= 10);
+});
+
+/* P4.3: soft ceilings. */
+test('work past a ceiling still pays, slowly, and lifts the ceiling', () => {
+  const p = structuredClone(E.makeLeague(37).clubs[0].team.players[0]);
+  p.attr.accuracy = 12; p.hidden.potential.byAttr.accuracy = 12;
+  const dev = { skillProg: {}, tierProg: {}, lapseProg: {}, seasonsTrained: 3, matchMinutes: 0 };
+  const rate = E.learningRate(p, 'accuracy', dev);
+  assert.ok(rate > 0 && rate < 0.3, `rate at the ceiling ${rate}`);
+  for (let w = 0; w < 60 && p.attr.accuracy === 12; w++) {
+    E.trainPlayer(() => 0.5, p, dev, { status: 'available', condition: 100 }, 'passing_drill', 'passing_drill');
+  }
+  assert.equal(p.attr.accuracy, 13);
+  assert.equal(p.hidden.potential.byAttr.accuracy, 13);
 });

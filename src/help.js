@@ -510,7 +510,9 @@ export const HELP_ENTRIES = [
   {
     id: 'age-groups', term: 'Age groups', section: 'League and seasons',
     text: [
-      'Your squad grows up together. Every three seasons the whole club moves up an age group: U13, then U15, U17 and Senior. The players get older and taller, the opposition changes, and the club’s name takes the new age group.',
+      'There are three seasons a year. Each age group is for two years of age: U13 for girls of 11 and 12, U15 for 13 and 14, U17 for 15 and 16, then Senior. Every girl has her own birthday, so a squad holds girls of different ages and sizes, and the season review lists who had a birthday.',
+      'Your squad grows up together. When the older girls in your first team are too old for the age group, the whole club moves up at the end of the season, younger girls included: the opposition changes and the club’s name takes the new age group.',
+      'Senior players keep getting older. From about 30 they may retire at the end of a year; the season review lists anyone retiring.',
     ],
     see: ['coming-up', 'season-review'],
   },

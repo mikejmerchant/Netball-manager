@@ -45,6 +45,7 @@ import {
   advanceSeason,
   applyLineup,
   bandForSeason,
+  graduationDue,
   buildRecap,
   centrePass,
   changeTactics,
@@ -73,7 +74,6 @@ import {
   instructionLadder,
   briefsForPosition,
   isAvailable,
-  isGraduationSeason,
   leagueTable,
   registrationWindow, standDown, promote, tasterSession, inviteFromTaster, squadProblem,
   developmentOf, FIRST_TEAM_MIN, FIRST_TEAM_MAX, DEV_PLACES,
@@ -2479,14 +2479,14 @@ export default function NetballManager() {
     }
 
     if (next.week > next.fixtures.length) {
-      const bandBefore = bandForSeason(next.seasonNo);
+      const bandBefore = bandForSeason(next.seasonNo, next);
       const divBefore = divisionName(next.tier, next.division);
       const awards = seasonAwards(next);
       // Read before advanceSeason clears the season's numbers.
       const honours = seasonHonours(awards, you);
       const topScorer = seasonTopScorer(you);
-      // Who has had enough? Worked out before the cohort ages, so the
-      // replacements arrive at the right age for next season.
+      // Who has had enough? Worked out before the season's birthdays; any
+      // replacement takes a team-mate's age and has birthdays of her own.
       next.usedExcuses = next.usedExcuses || [];
       // Replacements are created at the CURRENT band's age. advanceSeason
       // then ages the whole squad together at a graduation, so passing the
@@ -5130,6 +5130,18 @@ export default function NetballManager() {
                     </div>
                   )}
 
+                  {(seasonReport.report.retired || []).length > 0 && (
+                    <div style={S.panel}>
+                      <h2 style={S.h}>Retiring</h2>
+                      {seasonReport.report.retired.map((r, i) => (
+                        <div key={i} style={{ fontSize: 12, color: '#E8DCC6', padding: '5px 0', borderBottom: '1px solid #2C251C' }}>
+                          <span style={{ color: POSITIONS[r.pos]?.colour, fontWeight: 700, marginRight: 8 }}>{r.pos}</span>
+                          {r.name} has retired from playing, at {r.age}.
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
                   {seasonReport.report.turnover
                     && seasonReport.report.turnover.departures.length > 0 && (
                     <div style={{ ...S.panel, border: '1px solid #7A4234' }}>
@@ -5184,12 +5196,13 @@ export default function NetballManager() {
                     </div>
                   )}
 
-                  {seasonReport.report.graduated && seasonReport.report.growth.length > 0 && (
+                  {seasonReport.report.growth.length > 0 && (
                     <div style={S.panel}>
-                      <h2 style={S.h}>A year or two older</h2>
+                      <h2 style={S.h}>Birthdays</h2>
                       <p style={{ fontSize: 11, color: '#8A7758', margin: '0 0 10px', lineHeight: 1.5 }}>
-                        The squad is now {seasonReport.report.growth[0].age}. Girls grow fastest around
-                        twelve and are close to finished by sixteen, so the early jumps change the team most.
+                        {seasonReport.report.growth.length === 1 ? 'One girl' : `${seasonReport.report.growth.length} girls`} had
+                        a birthday this season. Girls grow fastest around twelve and are close to finished by
+                        sixteen, so the early years change the team most.
                       </p>
                       {seasonReport.report.growth.map((g, i) => (
                         <div key={i} style={{
@@ -5197,13 +5210,13 @@ export default function NetballManager() {
                           borderBottom: '1px solid #2C251C', fontSize: 11,
                         }}>
                           <span style={{ color: '#6B5B42', width: 24 }}>{g.pos}</span>
-                          <span style={{ flex: 1, color: '#C4B49A' }}>{g.name}</span>
+                          <span style={{ flex: 1, color: '#C4B49A' }}>{g.name} <span style={{ color: '#6B5B42' }}>· {g.age}</span></span>
                           <span style={{ color: '#8A7758' }}>{g.from}cm</span>
                           <span style={{ color: '#5C4E3A' }}>→</span>
                           <span style={{ color: '#E8DCC6', width: 42 }}>{g.to}cm</span>
                           <span style={{
                             width: 44, textAlign: 'right', fontWeight: 700,
-                            color: g.grew >= 10 ? '#9FD8A8' : g.grew >= 5 ? '#C9E08A' : '#8A7758',
+                            color: g.grew >= 5 ? '#9FD8A8' : g.grew >= 3 ? '#C9E08A' : '#8A7758',
                           }}>
                             +{g.grew}cm
                           </span>
@@ -5229,11 +5242,11 @@ export default function NetballManager() {
                   <div style={{ marginTop: 10, fontSize: 12, color: '#C4B49A', lineHeight: 1.6 }}>
                     Currently <strong style={{ color: '#F5E9D4' }}>{you.name}</strong> in{' '}
                     <strong style={{ color: '#E3C98A' }}>{divisionName(league.tier, league.division)}</strong>,
-                    season {league.seasonNo} of the {bandForSeason(league.seasonNo).label} age group.
+                    season {league.bandSeason || 1} of the {bandForSeason(league.seasonNo, league).label} age group.
                   </div>
                   <div style={{ fontSize: 11, color: '#8A7758', marginTop: 8, lineHeight: 1.5 }}>
-                    {bandForSeason(league.seasonNo).note}
-                    {isGraduationSeason(league.seasonNo) && ' This is the last season before the team moves up an age group.'}
+                    {bandForSeason(league.seasonNo, league).note}
+                    {graduationDue(league) && ' This is the last season before the team moves up an age group.'}
                   </div>
                 </div>
               )}

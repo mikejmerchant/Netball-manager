@@ -967,12 +967,14 @@ function learningRate(player, attrKey, dev) {
 
   let rate = h.learning.rate;
 
-  // Curve shape: how far through her development is she?
-  const seasons = (dev && dev.seasonsTrained) || 0;
+  // Curve shape: how far through her development is she? Counted in years
+  // (three seasons each); it used to count seasons, so the curve ran three
+  // times faster than intended and a front-loaded girl hit her floor in U15.
+  const years = ((dev && dev.seasonsTrained) || 0) / SEASONS_PER_YEAR;
   if (h.learning.curve === 'front-loaded') {
-    rate *= clamp(1.25 - seasons * 0.22, 0.35, 1.25);
+    rate *= clamp(1.25 - years * 0.22, 0.35, 1.25);
   } else if (h.learning.curve === 'accelerating') {
-    rate *= clamp(0.6 + seasons * 0.28, 0.6, 1.6);
+    rate *= clamp(0.6 + years * 0.28, 0.6, 1.6);
   }
 
   // Diminishing returns as she approaches her ceiling in this attribute
@@ -980,11 +982,29 @@ function learningRate(player, attrKey, dev) {
     const cur = player.attr[attrKey];
     const cap = h.potential.byAttr[attrKey];
     const room = cap - cur;
-    if (room <= 0) return 0;             // she is done in this area
+    // At or past her ceiling, work still pays a little (development plan
+    // P4.3): about 15% of the rate, and a point won there lifts the ceiling
+    // (earnAttributePoint). It used to stop dead until the next graduation.
+    if (room <= 0) return clamp(rate * PAST_CEILING_RATE, 0, 2.0);
     if (room <= 2) rate *= 0.35 + room * 0.2;
   }
 
   return clamp(rate, 0, 2.0);
+}
+
+
+const PAST_CEILING_RATE = 0.15;
+
+/* A point earned by work. Past her ceiling, the point lifts the ceiling with
+   it, so a ceiling is soft: slow to push through, never a wall. 20 is the
+   game's top. */
+function earnAttributePoint(player, attr) {
+  const h = player.hidden;
+  if (player.attr[attr] >= 20) return;
+  if (h && h.potential.byAttr[attr] !== undefined && player.attr[attr] >= h.potential.byAttr[attr]) {
+    h.potential.byAttr[attr] = player.attr[attr] + 1;
+  }
+  player.attr[attr] += 1;
 }
 
 
@@ -1246,7 +1266,6 @@ function trainPlayer(rng, player, dev, avail, teamSession, individual, track = n
           const cap = h ? h.potential.byAttr[attr] : 20;
           if (cap !== undefined && cap - player.attr[attr] <= 2) tr.near++;
         }
-        if (atCeiling(player, attr)) continue;
         const rate = learningRate(player, attr, dev);
         if (rate <= 0) continue;
         const gain = amount * weight * rate * fresh * (7.5 + rng() * 5);
@@ -1254,8 +1273,7 @@ function trainPlayer(rng, player, dev, avail, teamSession, individual, track = n
         dev.skillProg[attr] = (dev.skillProg[attr] || 0) + gain;
         if (dev.skillProg[attr] >= SKILL_PROGRESS) {
           dev.skillProg[attr] -= SKILL_PROGRESS;
-          const cap = h ? h.potential.byAttr[attr] : 20;
-          player.attr[attr] = Math.min(cap, player.attr[attr] + 1);
+          earnAttributePoint(player, attr);
           results.push({ kind: 'skill', attr, text: `${player.name}: ${attr} up to ${player.attr[attr]}.` });
         }
       }
@@ -1336,7 +1354,6 @@ function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1) {
   const keyWeight = 1 - MATCH_SECONDARY_SHARE;
   const otherWeight = others.length ? MATCH_SECONDARY_SHARE * keys.length / others.length : 0;
   for (const attr of [...keys, ...others]) {
-    if (atCeiling(player, attr)) continue;
     const rate = learningRate(player, attr, dev);
     if (rate <= 0) continue;
     const share = keys.includes(attr) ? keyWeight : otherWeight;
@@ -1344,8 +1361,7 @@ function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1) {
     dev.skillProg[attr] = (dev.skillProg[attr] || 0) + gain;
     if (dev.skillProg[attr] >= SKILL_PROGRESS) {
       dev.skillProg[attr] -= SKILL_PROGRESS;
-      const cap = h ? h.potential.byAttr[attr] : 20;
-      player.attr[attr] = Math.min(cap, player.attr[attr] + 1);
+      earnAttributePoint(player, attr);
       results.push({ kind: 'skill', text: `${player.name}: ${attr} up to ${player.attr[attr]} through match experience.` });
     }
   }
@@ -2239,10 +2255,8 @@ function rebuildOpposition(rng, league, tier, division, bandSuffix) {
       club.avail[p.id] = newAvailability();
       club.dev[p.id] = newDevelopment(p);
       club.morale[p.id] = newMorale();
-      // Age them to the band the competition is played at
-      const band = AGE_BANDS.find((b) => b.tier === tier) || AGE_BANDS[0];
-      const years = Math.max(0, band.startAge - 12);
-      if (years > 0) agePlayer(rng, p, years);
+      // Ages across the band the competition is played at
+      setAge(rng, p, bandAgeFor(p, tier));
     }
     fresh.push(club);
   });
@@ -2628,7 +2642,7 @@ function processMatchEnd(rng, match, club) {
    player means two extra rng draws during generation, so every squad in every
    existing career regenerates. There is no migration that avoids this: the
    alternative is players who can never learn either concept. */
-const SAVE_VERSION = 11;  // v11: quarters played in each bib (player.bibQuarters). v10: ninth understanding concept, 'switching'
+const SAVE_VERSION = 12;  // v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
 
 const SAVE_PREFIX = 'netball-manager:save:';
 
@@ -2818,6 +2832,14 @@ function migrateSave(raw) {
         }
       }
     }
+  }
+  /* v12: ages run on real time. Birthdays come from each girl's id
+     (birthTermOf), so nothing on the players needs writing; their ages and
+     the league's tier are kept. Old squads are all one age until new girls
+     arrive, so they move up on the old timetable for now. */
+  if (from < 12 && raw.league.bandSeason === undefined) {
+    const s = raw.league.seasonNo || 1;
+    raw.league.bandSeason = (raw.league.tier || 1) < 4 ? ((s - 1) % 3) + 1 : Math.max(1, s - 9);
   }
   raw.version = SAVE_VERSION;
   // Was written after `version` was overwritten, so it recorded the new one.
@@ -3072,10 +3094,9 @@ function makeReplacement(rng, club, seasonNo, idx) {
   let guard = 0;
   while (taken.has(player.name) && guard < 40) { player = makePlayer(rng, pos, strength, 900 + idx); guard++; }
 
-  // Age her up to the band the squad is currently in
+  // The age of one of the girls she joins
   player.age = 12;
-  const yearsToAge = Math.max(0, band.startAge - 12);
-  if (yearsToAge > 0) agePlayer(rng, player, yearsToAge);
+  setAge(rng, player, ageLikeSquad(player, club.team.players, band.tier));
   return player;
 }
 
@@ -3502,8 +3523,7 @@ function makeTasterPlayer(rng, club, seasonNo, idx, taken) {
   let guard = 0;
   while (taken.has(p.name) && guard < 40) { p = makePlayer(rng, pos, strength, 700 + idx); guard++; }
   p.age = 12;
-  const years = Math.max(0, band.startAge - 12);
-  if (years > 0) agePlayer(rng, p, years);
+  setAge(rng, p, ageLikeSquad(p, club.team.players, band.tier));
   for (const k of Object.keys(p.understanding)) p.understanding[k] = Math.max(0, p.understanding[k] - 1);
   outlookOf(p);
   return p;
@@ -3846,8 +3866,9 @@ function settleTaster(league) {
    a few of its girls come up with it. They are the club's own: they have
    played for years, know the coaches, and arrive at the pre-season taster
    session as the first names on the list. */
-function makeComingUp(rng, club, seasonNo, label, n) {
-  const band = bandForSeason(seasonNo);
+function makeComingUp(rng, club, seasonNo, label, n, tier = null) {
+  // The youngest year of the band the squad is moving into.
+  const band = tier ? bandForTier(tier) : bandForSeason(seasonNo);
   const taken = new Set([...club.team.players, ...developmentOf(club)].map((p) => p.name));
   const out = [];
   for (let i = 0; i < n; i++) {
@@ -3858,8 +3879,7 @@ function makeComingUp(rng, club, seasonNo, label, n) {
     while (taken.has(p.name) && guard < 40) { p = makePlayer(rng, pos, strength, 800 + seasonNo * 10 + i); guard++; }
     taken.add(p.name);
     p.age = 12;
-    const years = Math.max(0, band.startAge - 12);
-    if (years > 0) agePlayer(rng, p, years);
+    setAge(rng, p, band.startAge);
     outlookOf(p);
     out.push({ player: p, from: label });
   }
@@ -4701,14 +4721,62 @@ function divisionLeader(league, statKey, eligiblePositions) {
 }
 
 
+/* A rival club's girls who have aged out of the band leave, and new girls
+   of the band's youngest year join in the same bibs, made at the club's own
+   strength so the opposition does not weaken year by year. Returns how many. */
+function ageOutClub(rng, club, band) {
+  let n = 0;
+  const taken = new Set(club.team.players.map((p) => p.name));
+  club.team.players = club.team.players.map((p, i) => {
+    if ((p.age ?? 12) <= band.maxAge) return p;
+    let np = makePlayer(rng, p.pos, club.strength, 950 + i);
+    let guard = 0;
+    while (taken.has(np.name) && guard < 40) { np = makePlayer(rng, p.pos, club.strength, 950 + i); guard++; }
+    taken.add(np.name);
+    setAge(rng, np, band.startAge);
+    if (club.avail) { delete club.avail[p.id]; club.avail[np.id] = newAvailability(); }
+    if (club.dev) { delete club.dev[p.id]; club.dev[np.id] = newDevelopment(np); }
+    if (club.morale) { delete club.morale[p.id]; club.morale[np.id] = newMorale(); }
+    n++;
+    return np;
+  });
+  if (club.development) club.development = club.development.filter((p) => (p.age ?? 12) <= band.maxAge);
+  return n;
+}
+
+
 /* Roll the whole competition on a season: movement between divisions,
    graduation to the next age band, ageing, and a fresh fixture list.
    Returns a report the manager can read.                              */
 function advanceSeason(league) {
   const rng = makeSeededRng((league.seasonNo * 7919) ^ 0x2545F491);
   const table = leagueTable(league);
-  const graduating = isGraduationSeason(league.seasonNo);
-  const report = { graduated: graduating, movements: [], growth: [], band: null };
+  const report = { graduated: false, movements: [], growth: [], band: null, agedOut: 0 };
+
+  /* BIRTHDAYS. Everyone whose birthday falls at the end of this season gets a
+     year older, wherever she is: every club's first team, development group,
+     girls taking a year out, girls coming up, and rivals heading here. The
+     managed squad's growth goes in the report. */
+  const term = seasonOfYear(league.seasonNo);
+  const youBefore = playerClub(league);
+  const ownSquad = new Set(youBefore ? youBefore.team.players.map((p) => p.id) : []);
+  const birthday = (p) => {
+    if (birthTermOf(p) !== term) return;
+    const change = agePlayer(rng, p, 1);
+    if (ownSquad.has(p.id)) {
+      report.growth.push({
+        name: p.name, pos: p.pos, age: p.age,
+        from: change.heightBefore, to: change.heightAfter,
+        grew: change.grew, spurt: !!change.spurt,
+      });
+    }
+  };
+  for (const c of league.clubs) for (const p of everyGirlOf(c)) birthday(p);
+  for (const r of league.pendingRivals || []) if (r.player) birthday(r.player);
+  report.growth.sort((a, b) => b.grew - a.grew);
+
+  const graduating = graduationDue(league, true);
+  report.graduated = graduating;
 
   /* 0. Over the summer: girls at rival clubs who have had a miserable season
      decide not to re-register. Decided now, before the new season's fresh
@@ -4718,9 +4786,6 @@ function advanceSeason(league) {
     const you0 = playerClub(league);
     const coming = rivalMoves(rng, league, you0, true);
     league.pendingRivals = [...(league.pendingRivals || []), ...coming];
-    if (graduating) {
-      for (const r of league.pendingRivals) agePlayer(rng, r.player, YEARS_PER_GRADUATION);
-    }
   }
 
   // 1. Where does every club go?
@@ -4754,7 +4819,7 @@ function advanceSeason(league) {
 
   // 3. Graduation: age the cohort, rebrand the club, and find new opposition
   if (graduating) {
-    const band = bandForSeason(league.seasonNo + 1);
+    const band = bandForTier(dest.tier);
     report.band = band;
 
     // The managed club travels with the manager and keeps its identity
@@ -4762,26 +4827,12 @@ function advanceSeason(league) {
     const yourBase = you2.baseName || you2.name.replace(/ (Juniors|U15s|U17s|Seniors)$/, '');
     you2.name = `${yourBase} ${band.suffix}`;
     you2.team.name = you2.name;
-    /* The development group grows up with everyone else. */
-    for (const p of you2.development || []) agePlayer(rng, p, YEARS_PER_GRADUATION);
-    /* So do girls taking a year out: if she comes back, she comes back the
-       age her friends are. */
-    for (const r of you2.steppedAway || []) agePlayer(rng, r.player, YEARS_PER_GRADUATION);
-    /* And a few girls come up from the club's younger team, to the
-       pre-season taster session. */
+    /* Everyone has already aged on her own birthday (above). A few girls come
+       up from the club's younger team, to the pre-season taster session. */
     if (league.squads) {
-      const younger = bandForSeason(league.seasonNo).label;
-      you2.comingUp = makeComingUp(rng, you2, league.seasonNo + 1, younger, 2 + (rng() < 0.5 ? 1 : 0));
+      const younger = bandForTier(dest.tier - 1).label;
+      you2.comingUp = makeComingUp(rng, you2, league.seasonNo + 1, younger, 2 + (rng() < 0.5 ? 1 : 0), dest.tier);
     }
-    for (const p of you2.team.players) {
-      const change = agePlayer(rng, p, YEARS_PER_GRADUATION);
-      report.growth.push({
-        name: p.name, pos: p.pos, age: p.age,
-        from: change.heightBefore, to: change.heightAfter,
-        grew: change.grew, spurt: !!change.spurt,
-      });
-    }
-    report.growth.sort((a, b) => b.grew - a.grew);
 
     // Everyone else is replaced by clubs from the appropriate area. A U13
     // side from Cheadle does not follow you into the national league.
@@ -4797,7 +4848,7 @@ function advanceSeason(league) {
     const poolKey = poolForTier(dest.tier);
     const pool = CLUB_POOLS[poolKey];
     league.seenClubs = league.seenClubs || [];
-    const band = bandForSeason(league.seasonNo + 1);
+    const band = bandForTier(dest.tier);
     const suffix = (band && band.key !== 'SENIOR') ? band.suffix : '';
     const strip = (n) => n.replace(/ (Juniors|U15s|U17s|Seniors)$/, '');
     const present = new Set(league.clubs.map((c) => strip(c.name)));
@@ -4829,15 +4880,54 @@ function advanceSeason(league) {
         outgoing.avail[p.id] = newAvailability();
         outgoing.dev[p.id] = newDevelopment(p);
         outgoing.morale[p.id] = newMorale();
-        const ab = AGE_BANDS.find((b) => b.tier === dest.tier) || AGE_BANDS[0];
-        const years = Math.max(0, ab.startAge - 12);
-        if (years > 0) agePlayer(rng, p, years);
+        setAge(rng, p, bandAgeFor(p, dest.tier));
       }
       assignClubTactics(rng, [outgoing], league.seasonNo || 1);
       swapped.push(outgoing.name);
     }
     if (swapped.length) report.newOpposition = { poolLabel: CLUB_POOLS[poolKey].label, newClubs: swapped };
   }
+
+  // 3c. At a year's end, the other clubs' girls who are now too old for the
+  //     band move on, and girls of the band's youngest year take their places
+  //     at the club's own standard. (At a graduation the opposition is new.)
+  if (!graduating && isYearEnd(league.seasonNo) && league.tier < 4) {
+    const band = bandForTier(league.tier);
+    for (const c of league.clubs) {
+      if (c.isPlayer) continue;
+      report.agedOut += ageOutClub(rng, c, band);
+    }
+  }
+  // 3d. Retirements, at a year's end in the senior game. Rival clubs replace
+  //     theirs with young seniors; the manager's go in the report, never
+  //     more than two a year or below ten in the first team.
+  report.retired = [];
+  if (isYearEnd(league.seasonNo) && league.tier >= 4) {
+    for (const c of league.clubs) {
+      if (c.isPlayer) {
+        const going = c.team.players
+          .filter((p) => rng() < retireChance(p.age ?? 12))
+          .sort((a, b) => (b.age ?? 0) - (a.age ?? 0));
+        for (const p of going) {
+          if (report.retired.length >= 2 || c.team.players.length <= 10) break;
+          c.team.players = c.team.players.filter((x) => x.id !== p.id);
+          report.retired.push({ name: p.name, pos: p.pos, age: p.age });
+        }
+      } else {
+        c.team.players = c.team.players.map((p, i) => {
+          if (rng() >= retireChance(p.age ?? 12)) return p;
+          const np = makePlayer(rng, p.pos, c.strength, 970 + i);
+          setAge(rng, np, 18 + Math.floor(traitHash(np.id, 'senior-age') * 5));
+          if (c.avail) { delete c.avail[p.id]; c.avail[np.id] = newAvailability(); }
+          if (c.dev) { delete c.dev[p.id]; c.dev[np.id] = newDevelopment(np); }
+          if (c.morale) { delete c.morale[p.id]; c.morale[np.id] = newMorale(); }
+          return np;
+        });
+      }
+    }
+  }
+
+  league.bandSeason = graduating ? 1 : (league.bandSeason || 1) + 1;
 
   // 4. Everyone's development counter ticks on, and the season's improvement
   //    tally is closed. seasonAwards() has already run by this point — it must,
@@ -5019,8 +5109,9 @@ function rollGrowth(rng) {
 /* Age a player on by a number of years: height, and the physical
    attributes that follow from getting bigger and stronger.           */
 function agePlayer(rng, player, years) {
-  const changes = { heightBefore: player.heightCm };
+  const changes = { heightBefore: player.heightCm, declined: [] };
   const g = player.hidden && player.hidden.growth ? player.hidden.growth : { rate: 1, tail: 1, pattern: 'typical' };
+  const ageBefore = player.age ?? 12;
 
   for (let y = 0; y < years; y++) {
     const age = player.age ?? 12;
@@ -5038,19 +5129,36 @@ function agePlayer(rng, player, years) {
   // the bumps clamp to the ceiling, and against the old one a girl already at
   // her speed ceiling gained nothing from a 10 cm spurt. (Nothing between here
   // and the old position drew random numbers, so the sequence is unchanged.)
+  //
+  // Scaled per year, since this now runs on every birthday: about one point of
+  // headroom a year (it was 1–3 every two years) and a 26% chance a year of an
+  // understanding ceiling rising (45% over two years, as before).
+  //
+  // THE SENIOR YEARS. Ceilings stop opening at PEAK_END (27), except vision
+  // and feed, the reading of the game, which keep opening to CRAFT_END (32).
+  //
+  // How much a ceiling opens tapers with age (headroomForYear): about a point a
+  // year to 17, so 12 to 18 opens about what the old three graduations did,
+  // then less each year to PEAK_END.
   const h = player.hidden;
-  if (h) {
+  if (h && years > 0) {
     for (const k of Object.keys(h.potential.byAttr)) {
-      const headroom = 1 + Math.floor(rng() * 3);
+      const draw = rng();
+      const craft = CRAFT_ATTRS.includes(k);
+      let open = 0;
+      for (let a = ageBefore + 1; a <= player.age; a++) open += headroomForYear(a, craft);
+      const headroom = Math.round(open * (0.5 + draw));
       h.potential.byAttr[k] = Math.min(20, h.potential.byAttr[k] + headroom);
     }
+    const capChance = 1 - Math.pow(1 - 0.26, years);
     for (const k of UNDERSTANDING_KEYS) {
-      if (h.tierCap[k] < 3 && rng() < 0.45) h.tierCap[k] += 1;
+      if (h.tierCap[k] < 3 && rng() < capChance) h.tierCap[k] += 1;
     }
   }
 
-  // Growing brings strength and reach, but a growth spurt costs coordination
-  const spurt = changes.grew >= 9;
+  // Growing brings strength and reach, but a growth spurt costs coordination.
+  // A spurt is 4.5 cm a year or more (it was 9 cm over the two-year jump).
+  const spurt = years > 0 && changes.grew >= 4.5 * years;
   /* Growing always counts: a gain from getting bigger lifts that attribute's
      ceiling with it if it has to (never past 20). Losses from a spurt clamp
      as before. */
@@ -5074,7 +5182,42 @@ function agePlayer(rng, player, years) {
     changes.spurt = true;
   }
 
+  /* Slow physical decline after 28: each birthday from 29, each physical
+     attribute has a rising chance of dropping a point, and its ceiling comes
+     down with it so the work cannot simply win it back. */
+  for (let a = Math.max(ageBefore + 1, DECLINE_FROM); a <= player.age; a++) {
+    const chance = Math.min(0.8, 0.15 + (a - DECLINE_FROM) * 0.1);
+    for (const k of PHYSICAL_ATTRS) {
+      if (player.attr[k] === undefined || rng() >= chance) continue;
+      player.attr[k] = Math.max(1, player.attr[k] - 1);
+      if (h) h.potential.byAttr[k] = Math.max(player.attr[k], h.potential.byAttr[k] - 1);
+      changes.declined.push(k);
+    }
+  }
+
   return changes;
+}
+
+/* Mean ceiling opening for the birthday that makes her `age`. */
+function headroomForYear(age, craft) {
+  if (age <= 17) return 1.0;
+  if (age <= 21) return craft ? 0.5 : 0.35;
+  if (age <= PEAK_END) return craft ? 0.3 : 0.1;
+  if (craft && age <= CRAFT_END) return 0.25;
+  return 0;
+}
+
+const PEAK_END = 27;      // physical and most skill ceilings stop opening
+const CRAFT_END = 32;     // vision and feed keep opening until here
+const DECLINE_FROM = 29;  // physical decline starts on her 29th birthday
+const CRAFT_ATTRS = ['vision', 'feed'];
+const PHYSICAL_ATTRS = ['speed', 'stamina', 'driving', 'rebounding'];
+
+/* Retirement: from 30, a senior's chance of calling it a day at the end of a
+   year rises by 15% a year, to at most 80%. */
+const RETIRE_FROM = 30;
+function retireChance(age) {
+  return age < RETIRE_FROM ? 0 : Math.min(0.8, (age - RETIRE_FROM + 1) * 0.15);
 }
 
 
@@ -5087,33 +5230,130 @@ function agePlayer(rng, player, years) {
    Trafford Juniors eventually become Trafford Seniors.
    ============================================================ */
 
+/* Each band is open to two years of age: U13 to girls of 11 and 12, and so
+   on. Ages run on real time (SEASONS_PER_YEAR seasons a year), and each girl
+   has her own birthday, so a squad holds girls up to two years apart.
+   `startAge` is the youngest age in the band, `maxAge` the oldest. */
 const AGE_BANDS = [
-  { tier: 1, key: 'U13', label: 'U13', suffix: 'Juniors', startAge: 12,
-    note: 'Junior league. Three tournaments a season.' },
-  { tier: 2, key: 'U15', label: 'U15', suffix: 'U15s', startAge: 14,
+  { tier: 1, key: 'U13', label: 'U13', suffix: 'Juniors', startAge: 11, maxAge: 12,
+    note: 'Junior league, for girls of 11 and 12.' },
+  { tier: 2, key: 'U15', label: 'U15', suffix: 'U15s', startAge: 13, maxAge: 14,
     note: 'Faster, stronger, and the gap between sides widens.' },
-  { tier: 3, key: 'U17', label: 'U17', suffix: 'U17s', startAge: 16,
+  { tier: 3, key: 'U17', label: 'U17', suffix: 'U17s', startAge: 15, maxAge: 16,
     note: 'National Performance League. Serious netball.' },
-  { tier: 4, key: 'SENIOR', label: 'Senior', suffix: 'Seniors', startAge: 18,
+  { tier: 4, key: 'SENIOR', label: 'Senior', suffix: 'Seniors', startAge: 17, maxAge: 99,
     note: 'The senior pyramid. Super League is the summit.' },
 ];
 
 
-const SEASONS_PER_BAND = 3;      // three tournaments make a year
+/* TIME. A season is a tournament, and there are three a year. Girls get a
+   year older on their own birthday, at the end of one of the year's three
+   seasons (birthTermOf). The squad moves up a band when enough of the first
+   team will be too old for it next year (graduationDue), which with two
+   school years in a squad is every two years from U15 on. It used to be a
+   fixed three seasons a band with two years of ageing at once, stopping at
+   18. SEASONS_PER_BAND and YEARS_PER_GRADUATION remain for old saves and
+   the season-review wording: the first band still lasts three seasons. */
+const SEASONS_PER_YEAR = 3;
+const SEASONS_PER_BAND = 3;
+const YEARS_PER_GRADUATION = 2;
 
-const YEARS_PER_GRADUATION = 2;  // U13 -> U15 is two years of growing
+/* The squad moves up when at least this share of the first team would be
+   over age next year: the older school year ageing out. */
+const GRADUATE_SHARE = 1 / 3;
 
+function bandForTier(tier) {
+  return AGE_BANDS.find((b) => b.tier === tier) || AGE_BANDS[0];
+}
 
-function bandForSeason(seasonNo) {
+/* The band a league is playing in. Kept for callers that only know the
+   season: it reads the league's tier when it is given one. */
+function bandForSeason(seasonNo, league = null) {
+  if (league && league.tier) return bandForTier(league.tier);
   const idx = Math.min(AGE_BANDS.length - 1, Math.floor((seasonNo - 1) / SEASONS_PER_BAND));
   return AGE_BANDS[idx];
 }
 
+/* 0, 1 or 2: which of the year's three seasons this is. */
+function seasonOfYear(seasonNo) {
+  return ((seasonNo - 1) % SEASONS_PER_YEAR + SEASONS_PER_YEAR) % SEASONS_PER_YEAR;
+}
 
-function isGraduationSeason(seasonNo) {
-  // The last season of a band, and not already at the top
+function isYearEnd(seasonNo) {
+  return seasonOfYear(seasonNo) === SEASONS_PER_YEAR - 1;
+}
+
+/* Which season's end she has her birthday at: 0, 1 or 2. Worked out from
+   her id, so it is the same on every load and draws no random numbers. */
+function birthTermOf(player) {
+  if (player.birthTerm === undefined) {
+    player.birthTerm = Math.min(SEASONS_PER_YEAR - 1, Math.floor(traitHash(player.id, 'birthday') * SEASONS_PER_YEAR));
+  }
+  return player.birthTerm;
+}
+
+/* Set a newly made girl (made at 12) to an age. Younger means shorter, by
+   the growth she has not had yet; older runs agePlayer. */
+function setAge(rng, player, age) {
+  const now = player.age ?? 12;
+  if (age > now) { agePlayer(rng, player, age - now); return; }
+  if (age < now) {
+    const g = player.hidden && player.hidden.growth ? player.hidden.growth : { rate: 1 };
+    for (let a = now - 1; a >= age; a--) player.heightCm = Math.round(player.heightCm - heightVelocity(a) * g.rate);
+    player.age = age;
+  }
+}
+
+/* An age for a girl joining a side in this band. Juniors: either of the
+   band's two years, from her id (no random draw). Seniors: 17 to 30. */
+function bandAgeFor(player, tier) {
+  const b = bandForTier(tier);
+  const h = traitHash(player.id, 'band-age');
+  if (b.key === 'SENIOR') return 17 + Math.floor(h * 14);
+  return h < 0.5 ? b.startAge : b.maxAge;
+}
+
+/* An age like the squad's: a team-mate's, so a replacement fits in. */
+function ageLikeSquad(player, players, tier) {
+  if (!players.length) return bandAgeFor(player, tier);
+  const mate = players[Math.floor(traitHash(player.id, 'mate') * players.length)];
+  return mate.age ?? bandAgeFor(player, tier);
+}
+
+function overAgeShare(players, band, extraYear = () => 0) {
+  if (!players.length || band.key === 'SENIOR') return 0;
+  const over = players.filter((p) => (p.age ?? 12) + extraYear(p) > band.maxAge).length;
+  return over / players.length;
+}
+
+/* Will the squad move up at the end of this season? Only at a year's end,
+   below seniors, when enough of the first team will be over age. `afterBirthdays`
+   says whether this season's birthdays have already happened. */
+function graduationDue(league, afterBirthdays = false) {
+  if (!isYearEnd(league.seasonNo) || league.tier >= 4) return false;
+  const you = playerClub(league);
+  if (!you) return false;
+  const term = seasonOfYear(league.seasonNo);
+  const extra = afterBirthdays ? () => 0 : (p) => (birthTermOf(p) === term ? 1 : 0);
+  return overAgeShare(you.team.players, bandForTier(league.tier), extra) >= GRADUATE_SHARE;
+}
+
+/* The old signature, for anything that only knows the season number. */
+function isGraduationSeason(seasonNo, league = null) {
+  if (league) return graduationDue(league);
   return seasonNo % SEASONS_PER_BAND === 0
       && Math.floor(seasonNo / SEASONS_PER_BAND) < AGE_BANDS.length;
+}
+
+/* Every girl a club holds, wherever she is: first team, development group,
+   a year out, or coming up from the younger team. */
+function everyGirlOf(club) {
+  return [
+    ...club.team.players,
+    ...(club.development || []),
+    ...(club.steppedAway || []).map((r) => r.player),
+    ...(club.comingUp || []).map((c) => c.player),
+  ].filter(Boolean);
 }
 
 
@@ -5221,6 +5461,7 @@ function makeLeague(seed, playerClubIndex = 0) {
     c.team = makeTeam(Math.floor(rng() * 1e9), c.name, c.strength, c.colour);
     c.morale = {};
     for (const p of c.team.players) {
+      setAge(rng, p, bandAgeFor(p, 1));   // 11 or 12; draws nothing
       c.avail[p.id] = newAvailability();
       c.dev[p.id] = newDevelopment(p);
       c.morale[p.id] = newMorale();
@@ -5232,6 +5473,7 @@ function makeLeague(seed, playerClubIndex = 0) {
     fixtures: buildFixtures(clubs.map((c) => c.id)),
     week: 1,
     seasonNo: 1,
+    bandSeason: 1,       // seasons played in the current age band
     tier: 1,
     division: 'D2',      // everyone starts in the lower junior division
     results: [],
@@ -6162,6 +6404,18 @@ export {
   assignClubTactics,
   atCeiling,
   bandForSeason,
+  bandForTier,
+  graduationDue,
+  seasonOfYear,
+  isYearEnd,
+  birthTermOf,
+  setAge,
+  ageOutClub,
+  everyGirlOf,
+  SEASONS_PER_YEAR,
+  retireChance,
+  earnAttributePoint,
+  headroomForYear,
   benchFor,
   briefsForPosition,
   buildFixtures,
