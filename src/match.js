@@ -13,7 +13,7 @@ import {
   DEFAULT_TACTICS, HAND_LEFT_RATE, INSTRUCTIONS, POS_ORDER, TACTICS,
   TACTIC_SHARP, UNDERSTANDING_KEYS, clamp, familiarityOf, handOf, isAvailable,
   log, mulberry32, positionRating, snapshot, suitability, tacticsKey,
-  tierFactor
+  tierFactor, instructionOutcome
 } from './content.js';
 
 /* ============================================================
@@ -191,14 +191,6 @@ function handAxis(agent) {
    on; the other two rungs sit either side of it. */
 const INSTRUCTION_WEIGHT = { 1: 0.23, 2: 0.33, 3: 0.43 };
 
-
-function instructionOutcome(player, key) {
-  const ins = INSTRUCTIONS[key];
-  const have = player.understanding[ins.needs] ?? 0;
-  if (have >= ins.tier) return 'executes';
-  if (have === ins.tier - 1) return 'stretched';
-  return 'flounders';
-}
 
 
 // Effect on the engine: a boost when she can do it, a penalty when she cannot
@@ -5659,7 +5651,6 @@ export {
   inOwnAttackCircle,
   initAgents,
   instructionEffect,
-  instructionOutcome,
   isLegalPoint,
   laneRisk,
   latencyOf,

@@ -1404,6 +1404,20 @@ function snapshot(m) {
     })),
   };
 }
+/* Can she carry out this brief? The one grading rule, shared by the old
+   simulation, the emulation and the career layer, which pays brief learning
+   on these three names (applyInstructionLearning in career.js):
+   at or above the brief's tier she executes it, one tier below she is
+   stretched, further below she flounders. */
+function instructionOutcome(player, key) {
+  const ins = INSTRUCTIONS[key];
+  const have = player.understanding?.[ins.needs] ?? 0;
+  const want = ins.tier ?? 1;
+  if (have >= want) return 'executes';
+  if (have === want - 1) return 'stretched';
+  return 'flounders';
+}
+
 /* --- Exports --- */
 export {
   DEFAULT_TACTICS,
@@ -1425,6 +1439,7 @@ export {
   STYLE_FIT,
   PLAN_BASE,
   handOf,
+  instructionOutcome,
   isAvailable,
   log,
   mulberry32,

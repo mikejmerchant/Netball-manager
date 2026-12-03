@@ -4904,12 +4904,34 @@ function agePlayer(rng, player, years) {
   changes.heightAfter = player.heightCm;
   changes.grew = changes.heightAfter - changes.heightBefore;
 
-  // Growing brings strength and reach, but a growth spurt costs coordination
+  // Potential opens up as she matures — a 16-year-old has ceilings a
+  // 12-year-old did not. The ceilings open BEFORE the growth below is applied:
+  // the bumps clamp to the ceiling, and against the old one a girl already at
+  // her speed ceiling gained nothing from a 10 cm spurt. (Nothing between here
+  // and the old position drew random numbers, so the sequence is unchanged.)
   const h = player.hidden;
+  if (h) {
+    for (const k of Object.keys(h.potential.byAttr)) {
+      const headroom = 1 + Math.floor(rng() * 3);
+      h.potential.byAttr[k] = Math.min(20, h.potential.byAttr[k] + headroom);
+    }
+    for (const k of UNDERSTANDING_KEYS) {
+      if (h.tierCap[k] < 3 && rng() < 0.45) h.tierCap[k] += 1;
+    }
+  }
+
+  // Growing brings strength and reach, but a growth spurt costs coordination
   const spurt = changes.grew >= 9;
+  /* Growing always counts: a gain from getting bigger lifts that attribute's
+     ceiling with it if it has to (never past 20). Losses from a spurt clamp
+     as before. */
   const bump = (key, amount) => {
+    const target = Math.round(player.attr[key] + amount);
+    if (h && amount > 0 && target > h.potential.byAttr[key]) {
+      h.potential.byAttr[key] = Math.min(20, target);
+    }
     const cap = h ? h.potential.byAttr[key] : 20;
-    player.attr[key] = clamp(Math.round(player.attr[key] + amount), 1, Math.max(cap, player.attr[key]));
+    player.attr[key] = clamp(target, 1, Math.max(cap, player.attr[key]));
   };
   const physicalGain = Math.round(changes.grew * 0.28);
   bump('speed', physicalGain);
@@ -4923,17 +4945,6 @@ function agePlayer(rng, player, years) {
     changes.spurt = true;
   }
 
-  // Potential opens up as she matures — a 16-year-old has ceilings a
-  // 12-year-old did not.
-  if (h) {
-    for (const k of Object.keys(h.potential.byAttr)) {
-      const headroom = 1 + Math.floor(rng() * 3);
-      h.potential.byAttr[k] = Math.min(20, h.potential.byAttr[k] + headroom);
-    }
-    for (const k of UNDERSTANDING_KEYS) {
-      if (h.tierCap[k] < 3 && rng() < 0.45) h.tierCap[k] += 1;
-    }
-  }
   return changes;
 }
 

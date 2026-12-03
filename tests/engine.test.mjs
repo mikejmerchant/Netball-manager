@@ -134,3 +134,65 @@ test('doubling up on one session counts the focus bonus in both slots', () => {
   assert.ok(squadOnly > 0);
   assert.ok(Math.abs(doubled / squadOnly - 2.7) < 1e-9, `ratio ${doubled / squadOnly}`);
 });
+
+/* G1 (fixed). The live match graded briefs with names the career layer never
+   read, so a girl at or above a brief's tier learned nothing from it and was
+   reported as floundering. */
+test('briefs are graded with the names the career layer pays on', () => {
+  const brief = 'front_her'; // needs denyFront, tier 2
+  const need = E.INSTRUCTIONS[brief].needs;
+  const at = (tier) => E.instructionOutcome({ understanding: { [need]: tier } }, brief);
+  assert.equal(at(3), 'executes');
+  assert.equal(at(2), 'executes');
+  assert.equal(at(1), 'stretched');
+  assert.equal(at(0), 'flounders');
+});
+
+test('a girl at a brief\'s tier carries it out in a live match and learns from it', () => {
+  const L = E.makeLeague(123);
+  const club = L.clubs.find((c) => c.isPlayer);
+  const opp = L.clubs.find((c) => !c.isPlayer);
+  const lineup = E.aiLineup(club.team, club.avail, null);
+  const brief = 'front_her';
+  const need = E.INSTRUCTIONS[brief].needs;
+  const id = lineup.GD;
+  const p = club.team.players.find((x) => x.id === id);
+  p.understanding[need] = 2;           // exactly the brief's tier
+  p.hidden.tierCap[need] = 3;          // room to learn
+  club.dev[id].tierProg[need] = 0;
+
+  const m = E.createMatch(club.team, opp.team, club.tactics, 11, lineup, { GD: brief }, opp.avail,
+    { managedAvail: club.avail });
+  E.centrePass(m);
+  m.lastCentre = 'away';
+  while (!m.finished) {
+    if (m.awaitingLineup) E.applyLineup(m, m.homeLineup, { GD: brief });
+    E.tick(m);
+  }
+  assert.equal(m.participation.home[id].instructions[brief].outcome, 'executes');
+
+  const news = E.processMatchEnd(E.makeSeededRng(1), m, club);
+  const text = JSON.stringify(news);
+  assert.ok(!text.includes(`${p.name} could not carry out`), 'not reported as floundering');
+  assert.ok(club.dev[id].tierProg[need] > 0 || p.understanding[need] > 2, 'she learned from it');
+});
+
+/* G2 (fixed). Growth used to be clamped to the old ceiling before graduation
+   opened it, so a girl already at her ceiling gained nothing from a spurt. */
+test('a girl at her speed ceiling still gains from growing', () => {
+  const L = E.makeLeague(123);
+  let checked = 0;
+  for (const club of L.clubs) {
+    for (const src of club.team.players) {
+      const p = structuredClone(src);
+      p.age = 12;
+      p.hidden.potential.byAttr.speed = p.attr.speed; // at her ceiling
+      const before = p.attr.speed;
+      const ch = E.agePlayer(E.makeSeededRng(7), p, 2);
+      const expected = Math.min(20, before + Math.round(ch.grew * 0.28));
+      assert.equal(p.attr.speed, expected, `${p.name}: grew ${ch.grew} cm`);
+      if (expected > before) checked++;
+    }
+  }
+  assert.ok(checked > 10, `enough girls actually grew (${checked})`);
+});

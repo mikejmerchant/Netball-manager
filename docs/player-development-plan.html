@@ -252,16 +252,16 @@ flowchart LR
   <table>
     <thead><tr><th>Gap</th><th>Problem</th><th>Plan</th><th>Change</th><th>Done when</th></tr></thead>
     <tbody>
-      <tr><td class="id">G1 <span class="pill bug">bug</span></td>
+      <tr><td class="id">G1 <span class="pill keep">fixed</span></td>
         <td>Briefs are graded <em>comfortable / stretched / floundering</em>, but the career layer reads <em>executes</em>. A girl who has outgrown a brief learns nothing and is reported as floundering.<span class="src">emulate-match.js:294–303, career.js:2380</span></td>
         <td class="id">P1.1</td>
         <td>Grade with the shared <code>instructionOutcome</code> thresholds: executes at or above the brief's tier, stretched one below, flounders otherwise. Keep one copy of the rule.</td>
-        <td>Test: a girl at the brief's tier comes out <code>executes</code> and earns 11 × involvement × rate.</td></tr>
-      <tr><td class="id">G2 <span class="pill bug">bug</span></td>
+        <td><strong>Done 3 Dec.</strong> The single rule now lives in content.js and the emulation uses it. Test: a girl at the brief's tier comes out <code>executes</code> in a live match and learns from it.</td></tr>
+      <tr><td class="id">G2 <span class="pill keep">fixed</span></td>
         <td>Growth bumps are clamped to the old ceiling before ceilings open, losing 16% of growth's physical gains.<span class="src">career.js:4911–4936</span></td>
         <td class="id">P1.2</td>
         <td>Open the ceilings before the bumps, or let a bump raise its own ceiling.</td>
-        <td>Test: a girl at her speed ceiling still gains from a 10 cm spurt.</td></tr>
+        <td><strong>Done 3 Dec.</strong> Ceilings open first, and a growth gain lifts its own ceiling if needed (max 20). Test: a girl at her speed ceiling still gains from growing.</td></tr>
       <tr><td class="id">G3 <span class="pill keep">keep</span></td>
         <td>Each week a girl trains twice: the squad session the whole team does, then her own individual focus. The focus is meant to count ×1.35, but the code checks the session's name, not the slot. When her focus matches the squad session, the squad session gets ×1.35 too: 2.7 sessions' worth instead of 2.35.<span class="src">career.js:1215</span></td>
         <td class="id">P1.4</td>

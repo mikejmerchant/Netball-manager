@@ -32,7 +32,7 @@
 import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
-  familiarityOf, planHabit,
+  familiarityOf, planHabit, instructionOutcome,
 } from './content.js';
 import { POSSESSIONS_PER_QUARTER } from './emulate.js';
 
@@ -284,8 +284,11 @@ function settleFatigue(m) {
 }
 
 /* Was the brief within reach, a stretch, or beyond her? The career layer
-   grades learning on this, and `instructionOutcome` is its own function in
-   `content.js`, so the adapter only has to ask. */
+   pays learning on the names `instructionOutcome` in content.js returns, so
+   the adapter asks it rather than keeping its own copy. It used to grade with
+   its own names (comfortable / floundering), which the career layer never
+   read: a girl who had outgrown a brief learned nothing and was reported as
+   floundering, and a brief at her own tier was paid as a stretch. */
 function byIdOf(m, isHome) {
   const team = isHome ? m.homeTeam : m.awayTeam;
   return new Map(team.players.map((p) => [p.id, p]));
@@ -294,12 +297,7 @@ function byIdOf(m, isHome) {
 function instructionOutcomeFor(m, byId, playerId, brief) {
   const player = byId.get(playerId);
   if (!player || !INSTRUCTIONS[brief]) return null;
-  const need = INSTRUCTIONS[brief].needs;
-  const tier = player.understanding?.[need] ?? 0;
-  const want = INSTRUCTIONS[brief].tier ?? 1;
-  if (tier >= want + 1) return 'comfortable';
-  if (tier >= want - 1) return 'stretched';
-  return 'floundering';
+  return instructionOutcome(player, brief);
 }
 
 function creditQuarter(m, isHome, lineup) {
