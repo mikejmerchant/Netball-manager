@@ -26,6 +26,7 @@ import {
   MORALE_START,
   OPPOSITE,
   POSITIONS,
+  preferredPos,
   POSITION_INFO,
   POS_KEY_ATTRS,
   POS_ORDER,
@@ -1063,7 +1064,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
                     </span>
                   )}
                 </td>
-                <td style={{ ...td, color: POSITIONS[p.pos].colour, fontWeight: 700 }}>{p.pos}</td>
+                <td style={{ ...td, color: POSITIONS[preferredPos(p)].colour, fontWeight: 700 }}>{preferredPos(p)}</td>
                 <td style={{ ...td, color: onAt ? POSITIONS[onAt].colour : '#4A3F30', fontWeight: 700 }}>{onAt || '—'}</td>
                 <td style={{ ...td, color: '#8A7758' }}>{p.heightCm}</td>
                 <td style={{ ...td, color: handOf(p) === 'L' ? '#C9A34E' : '#6B5B42', fontWeight: handOf(p) === 'L' ? 700 : 400 }}>{handOf(p)}</td>
@@ -1257,7 +1258,7 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
       </div>
       {squad.map((p) => {
         const f = recentForm(league, p);
-        const keys = POS_KEY_ATTRS[p.pos] || [];
+        const keys = POS_KEY_ATTRS[preferredPos(p)] || [];
         const mor = you.morale && you.morale[p.id];
         return (
           <div key={p.id} style={{ display: 'grid', gap: '0 14px', alignItems: 'start', padding: '9px 0', borderBottom: '1px solid #2C251C',
@@ -1269,7 +1270,7 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
                 {mor && <span style={{ fontSize: 9.5, color: moodWord(mor.value).c, marginLeft: 6 }}>{moodWord(mor.value).t}</span>}
               </div>
               <div style={{ fontSize: 10.5, color: '#8A7758', marginTop: 2 }}>
-                Prefers <strong style={{ color: POSITIONS[p.pos].colour }}>{p.pos}</strong>
+                Prefers <strong style={{ color: POSITIONS[preferredPos(p)].colour }}>{preferredPos(p)}</strong>
               </div>
               <div style={{ fontSize: 10.5, color: '#8A7758', marginTop: 1 }}>
                 {f.mostPlayed.length ? (
@@ -1292,7 +1293,7 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
               {FOCUS_SKILLS.map((k) => (
                 <Info key={k} block title={`${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`} body={SKILL_INFO[k].text} width={230}>
                   <span style={{ display: 'flex', justifyContent: 'flex-start', alignItems: 'baseline', gap: 4, fontSize: 10.5,
-                                 borderBottom: keys.includes(k) ? `1px solid ${POSITIONS[p.pos].colour}` : '1px solid transparent' }}>
+                                 borderBottom: keys.includes(k) ? `1px solid ${POSITIONS[preferredPos(p)].colour}` : '1px solid transparent' }}>
                     <span style={{ color: '#6B5B42', fontSize: 9.5 }}>{FOCUS_ABBR[k]}</span>
                     <span style={{ color: attrColour(p.attr[k]), fontWeight: keys.includes(k) ? 800 : 600 }}>{p.attr[k]}</span>
                   </span>
@@ -1695,7 +1696,7 @@ function PlayerPicker({ you, selected, onSelect, S }) {
                         background: on ? '#33291A' : 'transparent', border: `1px solid ${on ? '#C08A3E' : 'transparent'}`,
                         color: on ? '#F5E9D4' : '#C4B49A',
                       }}>
-                <span style={{ width: 22, fontSize: 10, fontWeight: 700, color: POSITIONS[p.pos]?.colour }}>{p.pos}</span>
+                <span style={{ width: 22, fontSize: 10, fontWeight: 700, color: POSITIONS[preferredPos(p)]?.colour }}>{preferredPos(p)}</span>
                 <span style={{ flex: 1 }}>{p.name}</span>
                 {mo && (
                   <Info passThrough title={`Mood: ${moodWord(mo.value).t}`} width={220}
@@ -1752,13 +1753,13 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
   const problem = squadProblem(league);
   const mor = (p) => (you.morale && you.morale[p.id] ? you.morale[p.id] : null);
   const keyAvg = (p) => {
-    const keys = POS_KEY_ATTRS[p.pos] || [];
+    const keys = POS_KEY_ATTRS[preferredPos(p)] || [];
     return keys.length ? Math.round(keys.reduce((a, k) => a + (p.attr[k] || 0), 0) / keys.length) : 0;
   };
   const row = { display: 'flex', alignItems: 'center', gap: 7, padding: '5px 0', borderBottom: '1px solid #2A241C', fontSize: 11 };
   const small = (on) => ({ ...S.btn(false), padding: '3px 8px', fontSize: 10, opacity: on ? 1 : 0.35 });
   const posTag = (p) => (
-    <span style={{ width: 22, fontSize: 10, fontWeight: 700, color: POSITIONS[p.pos]?.colour || '#C4B49A' }}>{p.pos}</span>
+    <span style={{ width: 22, fontSize: 10, fontWeight: 700, color: POSITIONS[preferredPos(p)]?.colour || '#C4B49A' }}>{preferredPos(p)}</span>
   );
   const talk = (p) => (
     <button onClick={() => onCheckIn(p.id)} title={`Check in with ${p.name.split(' ')[0]}`}
@@ -1798,11 +1799,11 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                   {/* In the Squads layout there is room to say more about everyone. */}
                   {detailed && (
                     <Info title={p.name} width={240}
-                          body={`${p.heightCm}cm tall. Usually plays ${p.pos}. ${p.pos} ${keyAvg(p)} is the average of her ${(POS_KEY_ATTRS[p.pos] || []).length} key ${p.pos} skills: ${(POS_KEY_ATTRS[p.pos] || []).join(', ')}.`}
+                          body={`${p.heightCm}cm tall. Usually plays ${preferredPos(p)}. ${preferredPos(p)} ${keyAvg(p)} is the average of her ${(POS_KEY_ATTRS[preferredPos(p)] || []).length} key ${preferredPos(p)} skills: ${(POS_KEY_ATTRS[preferredPos(p)] || []).join(', ')}.`}
                           note={you.seasonStats && you.seasonStats[p.id] && you.seasonStats[p.id].matches
                             ? `Played in ${you.seasonStats[p.id].matches} league match${you.seasonStats[p.id].matches === 1 ? '' : 'es'} this season.` : 'No league matches yet this season.'}>
                       <span style={{ color: '#6B5B42', marginLeft: 6, fontSize: 10, borderBottom: '1px dotted #3E342A' }}>
-                        {p.heightCm}cm · {p.pos} {keyAvg(p)}
+                        {p.heightCm}cm · {preferredPos(p)} {keyAvg(p)}
                         {you.seasonStats && you.seasonStats[p.id] && you.seasonStats[p.id].matches
                           ? ` · ${you.seasonStats[p.id].matches} played` : ''}
                       </span>
@@ -1856,7 +1857,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                 <span style={{ flex: 1, color: '#E8DCC6' }}>
                   {p.name}
                   <span style={{ color: '#6B5B42', marginLeft: 6, fontSize: 10 }}>
-                    {p.heightCm}cm · {p.pos} {keyAvg(p)}
+                    {p.heightCm}cm · {preferredPos(p)} {keyAvg(p)}
                     {fest[p.id] && fest[p.id].matches > 0 && (
                       <> · {fest[p.id].matches} fest{fest[p.id].shots ? ` · ${fest[p.id].goals}/${fest[p.id].shots}` : ''}
                         {fest[p.id].intercepts ? ` · ${fest[p.id].intercepts} int` : ''}</>
@@ -2062,7 +2063,7 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           {you.team.players.map((p) => (
             <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ width: 24, fontSize: 10, fontWeight: 700, color: POSITIONS[p.pos]?.colour || '#C4B49A' }}>{p.pos}</span>
+              <span style={{ width: 24, fontSize: 10, fontWeight: 700, color: POSITIONS[preferredPos(p)]?.colour || '#C4B49A' }}>{preferredPos(p)}</span>
               <input value={d.players[p.id] ?? ''} maxLength={NAME_MAX} disabled={locked}
                      onChange={(e) => setPlayer(p.id, e.target.value)} style={input} aria-label={`Name for ${p.name}`} />
             </div>
@@ -2214,7 +2215,7 @@ export default function NetballManager() {
     arr.sort((a, b) => {
       let va, vb;
       if (sortKey === 'name') { va = a.name; vb = b.name; return sortDir * va.localeCompare(vb); }
-      if (sortKey === 'pos') { va = POS_ORDER.indexOf(a.pos); vb = POS_ORDER.indexOf(b.pos); }
+      if (sortKey === 'pos') { va = POS_ORDER.indexOf(preferredPos(a)); vb = POS_ORDER.indexOf(preferredPos(b)); }
       else if (sortKey === 'height') { va = a.heightCm; vb = b.heightCm; }
       else if (sortKey === 'hand') { va = handOf(a) === 'L' ? 0 : 1; vb = handOf(b) === 'L' ? 0 : 1; }
       else if (sortKey === 'age') { va = a.age ?? 12; vb = b.age ?? 12; }
@@ -3340,7 +3341,7 @@ export default function NetballManager() {
                             </span>
                           )}
                         </td>
-                        <td style={{ padding: '6px 4px', textAlign: 'right', color: POSITIONS[p.pos].colour, fontWeight: 700 }}>{p.pos}</td>
+                        <td style={{ padding: '6px 4px', textAlign: 'right', color: POSITIONS[preferredPos(p)].colour, fontWeight: 700 }}>{preferredPos(p)}</td>
                         <td style={{ padding: '6px 4px', textAlign: 'right', color: '#8A7758' }}>{p.age ?? 12}</td>
                         <td style={{ padding: '6px 4px', textAlign: 'right', color: '#8A7758' }}>{p.heightCm}</td>
                         <td style={{
@@ -3875,7 +3876,7 @@ export default function NetballManager() {
                     const col = c > 70 ? '#7FA98A' : c > 45 ? '#C9A34E' : '#D08A7A';
                     return (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0', borderBottom: '1px solid #2C251C', fontSize: 11.5 }}>
-                        <span style={{ width: 22, fontSize: 10, fontWeight: 700, color: POSITIONS[p.pos]?.colour }}>{p.pos}</span>
+                        <span style={{ width: 22, fontSize: 10, fontWeight: 700, color: POSITIONS[preferredPos(p)]?.colour }}>{preferredPos(p)}</span>
                         <span style={{ flex: 1, color: '#C4B49A' }}>{p.name}</span>
                         <div style={{ width: 90, height: 4, background: '#2A241E', borderRadius: 2 }}>
                           <div style={{ width: `${c}%`, height: '100%', background: col, borderRadius: 2 }} />
@@ -3923,14 +3924,14 @@ export default function NetballManager() {
                     </div>
                     {pu.called.map((p) => (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, padding: '3px 0' }}>
-                        <span style={{ width: 22, fontSize: 10, fontWeight: 700, color: POSITIONS[p.pos]?.colour }}>{p.pos}</span>
+                        <span style={{ width: 22, fontSize: 10, fontWeight: 700, color: POSITIONS[preferredPos(p)]?.colour }}>{preferredPos(p)}</span>
                         <span style={{ flex: 1, color: '#E8DCC6' }}>{p.name} <span style={{ color: '#E3C98A', fontSize: 10 }}>playing up</span></span>
                         <button onClick={() => onCancelCallUp(p.id)} style={{ ...S.btn(false), padding: '3px 8px', fontSize: 10 }}>CANCEL</button>
                       </div>
                     ))}
                     {pu.slots > 0 && pu.eligible.map((p) => (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 11, padding: '3px 0' }}>
-                        <span style={{ width: 22, fontSize: 10, fontWeight: 700, color: POSITIONS[p.pos]?.colour }}>{p.pos}</span>
+                        <span style={{ width: 22, fontSize: 10, fontWeight: 700, color: POSITIONS[preferredPos(p)]?.colour }}>{preferredPos(p)}</span>
                         <span style={{ flex: 1, color: '#C4B49A' }}>{p.name}</span>
                         <button onClick={() => onCallUp(p.id)} style={{ ...S.btn(true), padding: '3px 8px', fontSize: 10 }}>PLAY UP</button>
                       </div>
@@ -4366,8 +4367,8 @@ export default function NetballManager() {
                             display: 'flex', alignItems: 'baseline', gap: 8, padding: '4px 0',
                             borderBottom: '1px solid #2C251C', fontSize: 11,
                           }}>
-                            <span style={{ color: POSITIONS[t.player.pos].colour, fontWeight: 700, width: 26 }}>
-                              {t.player.pos}
+                            <span style={{ color: POSITIONS[preferredPos(t.player)].colour, fontWeight: 700, width: 26 }}>
+                              {preferredPos(t.player)}
                             </span>
                             <span style={{ color: '#E8DCC6' }}>{t.player.name}</span>
                             <span style={{ flex: 1 }} />
@@ -4524,7 +4525,7 @@ export default function NetballManager() {
                       display: 'flex', alignItems: 'center', gap: 7, padding: '5px 0',
                       borderBottom: '1px solid #2C251C', opacity: out ? 0.55 : 1,
                     }}>
-                      <span style={{ fontSize: 10, color: '#6B5B42', width: 24 }}>{p.pos}</span>
+                      <span style={{ fontSize: 10, color: '#6B5B42', width: 24 }}>{preferredPos(p)}</span>
                       <span style={{ fontSize: 11, flex: 1, color: '#C4B49A' }}>{p.name}</span>
                       {out ? (
                         <span style={{ fontSize: 10, color: ABSENCE_REASONS[av.reason]?.colour }}>
@@ -5169,7 +5170,7 @@ export default function NetballManager() {
                               display: 'flex', alignItems: 'baseline', gap: 8, padding: '5px 0',
                               borderBottom: '1px solid #2C251C', fontSize: 11,
                             }}>
-                              <span style={{ color: POSITIONS[p.pos].colour, fontWeight: 700, width: 26 }}>{p.pos}</span>
+                              <span style={{ color: POSITIONS[preferredPos(p)].colour, fontWeight: 700, width: 26 }}>{preferredPos(p)}</span>
                               <span style={{ flex: 1, color: '#C4B49A' }}>{p.name}</span>
                               <span style={{ color: '#6B5B42' }}>age {p.age}</span>
                               <span style={{ color: '#6B5B42' }}>{p.heightCm}cm</span>
@@ -5348,7 +5349,7 @@ export default function NetballManager() {
                         {rows.map(({ p, s }) => (
                           <tr key={p.id} style={{ borderTop: '1px solid #2C251C' }}>
                             <td style={{ padding: '5px 3px', color: '#E8DCC6', whiteSpace: 'nowrap' }}>
-                              {p.name} <span style={{ color: '#6B5B42', fontSize: 9 }}>{p.pos}</span>
+                              {p.name} <span style={{ color: '#6B5B42', fontSize: 9 }}>{preferredPos(p)}</span>
                             </td>
                             <td style={{ padding: '5px 3px', textAlign: 'right', color: '#8A7758' }}>{p.age ?? 12}</td>
                             <td style={{ padding: '5px 3px', textAlign: 'right', color: s.goals ? '#C9E08A' : '#5C4E3A' }}>{s.goals}</td>

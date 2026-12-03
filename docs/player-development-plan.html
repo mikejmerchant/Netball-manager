@@ -272,21 +272,21 @@ flowchart LR
         <td class="id">P1.3</td>
         <td>Loop over <code>part.positions</code> and call <code>applyMatchExperience</code> once per bib with its own quarters, in matches and festivals.</td>
         <td><strong>Done 3 Dec.</strong> One helper credits each bib in matches, festivals and AI clubs. Test: 2 quarters at WA and 2 at C credit both bibs' key attributes.</td></tr>
-      <tr><td class="id">G5 <span class="pill gap">gap</span></td>
+      <tr><td class="id">G5 <span class="pill keep">fixed</span></td>
         <td>For 57% of girls the hidden best bib differs from the "Prefers" on screen, so morale and the screen disagree. Versatility barely changes off-position aptitude.<span class="src">career.js:456–465, app.jsx:1272</span></td>
         <td class="id">P2.1</td>
         <td>Roll natural aptitude at 1.05–1.15 and others at 0.50–0.95, with versatility widening the off-position range. About one girl in ten then has a better bib to discover. Existing saves keep their rolls.</td>
-        <td>Harness: hidden best bib ≠ Prefers for 8–12% of girls; versatile girls average clearly higher off-position.</td></tr>
-      <tr><td class="id">G7 <span class="pill gap">gap</span></td>
+        <td><strong>Done 3 Dec.</strong> Built with natural 1.05–1.15, others 0.50–1.00 by versatility, and a 2.4% gem chance per bib. Measured on 11,520 girls: hidden best bib ≠ registered for 10.9% (was 54%); off-position aptitude 0.72 for specialists, 0.87 for versatile girls (was 0.80 for both). Mood now reads Prefers, not the hidden best bib.</td></tr>
+      <tr><td class="id">G7 <span class="pill keep">fixed</span></td>
         <td>Nothing counts quarters per bib. The +0.10 familiarity bonus belongs to the registered bib forever.</td>
         <td class="id">P2.2</td>
         <td>Add <code>dev.bibQuarters[pos]</code>; familiarity = 0.12 × (1 − e<sup>−q/40</sup>), replacing the fixed bonus. Prefers follows where she has played most. Save version 11 with a migration that seeds 40 quarters in the registered bib.<span class="vis">On screen: Prefers can change. Update the Help entry and screenshots.</span></td>
-        <td>Test: v10 save migrates; a WD who plays 3 seasons at GD comes to prefer GD.</td></tr>
-      <tr><td class="id">G6 <span class="pill gap">gap</span></td>
+        <td><strong>Done 3 Dec.</strong> Built on the player (<code>player.bibQuarters</code>) so fit and the match engine can read it, seeded at 60 quarters (≈ +0.09, close to the old +0.10) and adding archived quarters for your girls. <code>player.pos</code> stays as the registered bib for squad rules; every on-screen position shows Prefers. Tests: v10 save migrates once; the record survives a reload; a WD who plays enough at GD comes to prefer it.</td></tr>
+      <tr><td class="id">G6 <span class="pill keep">fixed</span></td>
         <td>The live match rates units from raw attributes and fatigue only, so out of position costs nothing. A GK with shooting numbers shoots like a GS.<span class="src">emulate.js:103–115</span></td>
         <td class="id">P2.3</td>
         <td>In <code>unitStrength</code>, multiply by 0.85 + 0.15 × fit so it tilts rather than decides. Retune <code>BASE_SHOT</code> (0.535) so goals stay at an average of 42 and 34–50 for 80% of matches.</td>
-        <td>Harness: same seven in wrong bibs scores measurably less; goals distribution unchanged. Fingerprint updated.</td></tr>
+        <td><strong>Done 3 Dec.</strong> Built at 0.70 + 0.30 × fit, applied to unit strength and shooting accuracy; 0.85 + 0.15 was too gentle to measure. BASE_SHOT 0.535 → 0.555. Measured: AI goals average 42.1 (80% between 34 and 52); a scrambled seven now loses by 8.3 more goals than the right seven (was 4.8). Fingerprint updated.</td></tr>
       <tr><td class="id">G8 <span class="pill gap">gap</span></td>
         <td>Match growth ignores how she played, the opposition, tiredness and work ethic, and the fourth quarter teaches as much as the first. It is narrow: key attributes only.<span class="src">career.js:1303–1325</span></td>
         <td class="id">P3.1</td>

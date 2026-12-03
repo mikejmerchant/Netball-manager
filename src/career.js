@@ -14,6 +14,7 @@ import {
   TACTIC_SHARP, UNDERSTANDING, UNDERSTANDING_KEYS, clamp, familiarityOf,
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
   tierFactor, traitHash, planFamiliarities, planHabit, planFit,
+  suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos,
 } from './content.js';
 
 import {
@@ -393,6 +394,10 @@ function keyRoll(seed, key) {
 }
 
 
+/* Chance, per off-position bib, that it is a hidden gem. Tuned so about one
+   girl in ten has a bib that suits her better than her own. */
+const APTITUDE_GEM_RATE = 0.024;
+
 function makePlayer(rng, pos, strength, idx) {
   const base = strength; // 0-20 centre of gravity
   // Spread of 3 (not 4) keeps individual rolls closer to team strength, so a
@@ -451,23 +456,31 @@ function makePlayer(rng, pos, strength, idx) {
   const learning = rollLearning(rng, potential.shape);
   const application = rollApplication(rng);
 
-  // Aptitude for each position, independent of current ability. A girl who
-  // has always played WD may turn out to be a natural shooter.
+  /* Aptitude for each position, independent of current ability. The bib she
+     has always worn is usually the one that suits her (1.05–1.15). Elsewhere
+     she sits at 0.50–1.00, higher the more versatile she is. About one girl in
+     ten has a hidden gem: another bib that suits her better, for a manager to
+     discover. (It used to be more than half the squad, so the screen's Prefers
+     and her real best bib disagreed for most girls.) The draws per bib are
+     unchanged, so everything rolled after this comes out the same. */
   const aptitude = {};
   for (const p of POS_ORDER) {
-    const natural = p === pos;
-    // Versatile players have flatter aptitude; specialists spike at one or two
-    const spread = 1 - learning.versatility * 0.6;
-    aptitude[p] = clamp(
-      (natural ? 1.0 : 0.55 + rng() * 0.5) + (rng() - 0.5) * spread * 0.5,
-      0.4, 1.25
-    );
+    if (p === pos) {
+      aptitude[p] = 1.05 + rng() * 0.10;
+    } else {
+      const floor = 0.50 + learning.versatility * 0.30;   // 0.575 – 0.80
+      const base = floor + rng() * 0.20;
+      const gem = rng() < APTITUDE_GEM_RATE ? 0.40 : 0;
+      aptitude[p] = clamp(base + gem, 0.4, 1.25);
+    }
   }
 
   return {
     id: `${pos}-${idx}-${Math.floor(rng() * 1e6)}`,
     name: `${FIRST_NAMES[Math.floor(rng() * FIRST_NAMES.length)]} ${LAST_NAMES[Math.floor(rng() * LAST_NAMES.length)]}`,
     pos,
+    // Quarters played in each bib; she arrives with years in her own.
+    bibQuarters: { [pos]: BIB_SEED_QUARTERS },
     heightCm,
     age: 12,
     lapses,
@@ -1321,6 +1334,7 @@ function applyMatchExperience(rng, player, dev, quartersPlayed, pos) {
     }
   }
   dev.matchMinutes += quartersPlayed * 12;
+  addBibQuarters(player, pos, quartersPlayed);
   return results;
 }
 
@@ -2543,7 +2557,7 @@ function processMatchEnd(rng, match, club) {
    player means two extra rng draws during generation, so every squad in every
    existing career regenerates. There is no migration that avoids this: the
    alternative is players who can never learn either concept. */
-const SAVE_VERSION = 10;  // v10: ninth understanding concept, 'switching', split out of helpCover
+const SAVE_VERSION = 11;  // v11: quarters played in each bib (player.bibQuarters). v10: ninth understanding concept, 'switching'
 
 const SAVE_PREFIX = 'netball-manager:save:';
 
@@ -2683,6 +2697,7 @@ function migrateSave(raw) {
   if (!raw || !raw.league) return raw;
   if (raw.version === SAVE_VERSION) return raw;
   if (!(raw.version >= 1)) return null;      // too old to reason about
+  const from = raw.version;
 
   const rng = mulberry32(0xC0FFEE ^ (raw.savedAt ? raw.savedAt.length : 1));
   for (const club of raw.league.clubs || []) {
@@ -2708,8 +2723,34 @@ function migrateSave(raw) {
     }
     if (club.isPlayer && !club.playbook) club.playbook = newPlaybook();
   }
+
+  /* v11: quarters in each bib. Everyone starts with the seed in her registered
+     bib, plus whatever the match archive remembers of the manager's girls.
+     Players outside the clubs (development group, festival squads) get the
+     same seed the first time they play, from addBibQuarters. */
+  if (from < 11) {
+    const archived = {};
+    for (const r of raw.league.recapHistory || []) {
+      for (const e of r.performances || []) {
+        const id = e.player && e.player.id;
+        if (!id) continue;
+        const a = archived[id] || (archived[id] = {});
+        for (const [pos, q] of Object.entries(e.positions || {})) a[pos] = (a[pos] || 0) + q;
+      }
+    }
+    for (const club of raw.league.clubs || []) {
+      for (const p of (club.team && club.team.players) || []) {
+        if (p.bibQuarters) continue;
+        p.bibQuarters = { [p.pos]: BIB_SEED_QUARTERS };
+        for (const [pos, q] of Object.entries(archived[p.id] || {})) {
+          p.bibQuarters[pos] = (p.bibQuarters[pos] || 0) + q;
+        }
+      }
+    }
+  }
   raw.version = SAVE_VERSION;
-  raw.migratedFrom = raw.migratedFrom || raw.version;
+  // Was written after `version` was overwritten, so it recorded the new one.
+  raw.migratedFrom = raw.migratedFrom || from;
   return raw;
 }
 
@@ -2839,19 +2880,21 @@ function updateMorale(player, mor, dev, ctx) {
     else drift += 0.8;
   }
 
-  // 2. Playing her preferred position. Hidden aptitude decides what she
-  //    would rather be doing, so a manager who reads her well keeps her happy.
+  // 2. Playing her preferred position: the bib she thinks of as hers, the
+  //    same one the squad screen shows as Prefers. It used to be her hidden
+  //    best bib, which differed from the screen for most girls. Elsewhere,
+  //    how much she minds depends on how well the bib fits her, experience
+  //    included. The thresholds are the old aptitude ones (0.75 and 0.9)
+  //    expressed as fit, so a girl who has never played the bib is judged
+  //    exactly as before.
   if (ctx.playedPos) {
-    const h = player.hidden;
-    const best = h && h.aptitude
-      ? POS_ORDER.reduce((a, b) => (h.aptitude[b] > h.aptitude[a] ? b : a), POS_ORDER[0])
-      : player.pos;
-    if (ctx.playedPos === best) drift += 1.2;
+    const pref = preferredPos(player);
+    if (ctx.playedPos === pref) drift += 1.2;
     else if (ctx.playedPos === player.pos) drift += 0.4;
     else {
-      const apt = h && h.aptitude ? h.aptitude[ctx.playedPos] : 0.8;
-      if (apt < 0.75) { drift -= 2.6; reasons.push('outOfPos'); }
-      else if (apt < 0.9) drift -= 0.9;
+      const fit = suitability(player, ctx.playedPos);
+      if (fit < 0.66) { drift -= 2.6; reasons.push('outOfPos'); }
+      else if (fit < 0.78) drift -= 0.9;
     }
   }
 

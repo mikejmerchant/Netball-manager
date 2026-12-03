@@ -606,7 +606,7 @@ export const HELP_ENTRIES = [
     image: 'squad-table', caption: 'The squad table. Tap a heading to sort by it.',
     text: [
       'On the Squad tab. Tap any column heading to sort the squad by it; tap again to reverse the order. Tap the small ? next to a heading for its meaning. Tap a player to see her details.',
-      'Pos — usual position. Age. Ht — height in centimetres. Hand — L for left-handed, R for right-handed.',
+      'Pos — usual position: the one she thinks of as hers, also shown as Prefers. It can change over a career. Age. Ht — height in centimetres. Hand — L for left-handed, R for right-handed.',
       'Sh Shooting · Ld Leading · Fd Feed · Vi Vision · Ac Accuracy · Mk Marking · In Intercepting · Rb Rebounding · Sp Speed · St Stamina.',
       'Mood — how she feels about the club. Cond — condition, how fresh she is this week.',
     ],

@@ -428,6 +428,43 @@ const POS_CLUSTER = { GS: 0, GA: 0, WA: 1, C: 1, WD: 1, GD: 2, GK: 2 };
 const POS_INDEX = { GS: 0, GA: 1, WA: 2, C: 3, WD: 4, GD: 5, GK: 6 };
 
 
+/* EXPERIENCE IN A BIB. Every quarter she plays is counted against the bib she
+   wore (player.bibQuarters, kept on the player so the match engine and the
+   save both have it). A girl arrives having worn her registered bib for years,
+   worth BIB_SEED_QUARTERS. Familiarity grows with quarters and levels off:
+   0.12 × (1 − e^(−q/40)), so the seed is worth about 0.09 and a season or two
+   somewhere new makes her at home there too. */
+const BIB_SEED_QUARTERS = 60;
+
+function bibQuartersOf(player, pos) {
+  if (player.bibQuarters) return player.bibQuarters[pos] || 0;
+  return pos === player.pos ? BIB_SEED_QUARTERS : 0;
+}
+
+function addBibQuarters(player, pos, quarters) {
+  if (!pos || !quarters) return;
+  if (!player.bibQuarters) player.bibQuarters = { [player.pos]: BIB_SEED_QUARTERS };
+  player.bibQuarters[pos] = (player.bibQuarters[pos] || 0) + quarters;
+}
+
+function bibFamiliarity(player, pos) {
+  return 0.12 * (1 - Math.exp(-bibQuartersOf(player, pos) / 40));
+}
+
+/* The bib she thinks of as hers: where she has played most. Her registered
+   bib wins ties, so it is the answer until she has played somewhere else for
+   longer. This is what the squad screen shows as Prefers and what her mood
+   reads. Her hidden best bib is a separate thing, for the manager to find. */
+function preferredPos(player) {
+  let best = player.pos;
+  let most = bibQuartersOf(player, best);
+  for (const pos of POS_ORDER) {
+    const q = bibQuartersOf(player, pos);
+    if (q > most) { best = pos; most = q; }
+  }
+  return best;
+}
+
 // 1.0 = natural, down to ~0.55 = badly out of position
 function suitability(player, pos) {
   const h = player.hidden;
@@ -435,10 +472,11 @@ function suitability(player, pos) {
   // worn since she was nine is not necessarily the one that suits her.
   if (h && h.aptitude) {
     const apt = h.aptitude[pos] ?? 0.8;
-    // Familiarity still counts for something on top of raw aptitude.
-    // Scaled so a well-suited player sits near 1.0, not above it — the
-    // ceiling is competence, and being out of position is the penalty.
-    const familiar = player.pos === pos ? 0.10 : 0;
+    // Experience in the bib counts on top of raw aptitude (it was a fixed
+    // +0.10 for the registered bib only). Scaled so a well-suited player sits
+    // near 1.0, not above it — the ceiling is competence, and being out of
+    // position is the penalty.
+    const familiar = bibFamiliarity(player, pos);
     return clamp(apt * 0.80 + familiar + 0.06, 0.45, 1.0);
   }
   if (player.pos === pos) return 1.0;
@@ -1440,6 +1478,11 @@ export {
   PLAN_BASE,
   handOf,
   instructionOutcome,
+  BIB_SEED_QUARTERS,
+  bibQuartersOf,
+  addBibQuarters,
+  bibFamiliarity,
+  preferredPos,
   isAvailable,
   log,
   mulberry32,

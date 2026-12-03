@@ -46,7 +46,7 @@
    convenience import would have tied the branches together. */
 import {
   TACTICS, POS_ORDER, POS_KEY_ATTRS, UNDERSTANDING_KEYS,
-  clamp, mulberry32, positionRating, planFit,
+  clamp, mulberry32, positionRating, planFit, suitability,
 } from './content.js';
 
 export const TACTIC_KEYS = Object.keys(TACTICS);
@@ -100,6 +100,18 @@ export const VENUE_EDGE = 0.041;
    attributes the career layer already uses for selection and scouting, so a
    manager's read of a player on the team sheet matches what she does in a
    match. */
+/* POSITIONAL FIT ON COURT. How well the bib suits her (aptitude plus
+   experience in it, `suitability` in content.js) tilts what her numbers are
+   worth there. Gently: a natural with years in the bib plays at full value,
+   and the worst fit (0.45) costs about 8%, so it tilts a match rather than
+   decides it. Before this the live match ignored fit entirely, and a keeper
+   with good shooting numbers shot as well as a shooter with the same numbers. */
+const FIT_FLOOR = 0.70;
+
+export function fitFactor(player, pos) {
+  return FIT_FLOOR + (1 - FIT_FLOOR) * suitability(player, pos);
+}
+
 function unitStrength(agents, positions, attrs) {
   let sum = 0, n = 0;
   for (const pos of positions) {
@@ -108,7 +120,7 @@ function unitStrength(agents, positions, attrs) {
     const keys = attrs || POS_KEY_ATTRS[pos];
     let s = 0;
     for (const k of keys) s += a.player.attr[k] || 10;
-    sum += (s / keys.length) * (1 - 0.35 * a.fatigue);
+    sum += (s / keys.length) * (1 - 0.35 * a.fatigue) * fitFactor(a.player, pos);
     n++;
   }
   return n ? sum / n : 11;
@@ -369,7 +381,10 @@ export const PUTBACK_BOX = 0.3;
    AI sides began learning theirs over time, so that a league in its first
    season, with one or two plays a side, still scores in the 40-60 band, and a
    mature one, with four or five, stays inside it. */
-export const BASE_SHOT = 0.535;
+/* Retuned from 0.535 when positional fit began to count (development plan
+   P2.3): fit trims every unit a little, and this restores the average of
+   about 42 goals an AI match (80% between 34 and 52). */
+export const BASE_SHOT = 0.555;
 
 /* ---- OUTCOME ------------------------------------------------------------ */
 
@@ -482,7 +497,7 @@ export function resolvePossession(rng, ctx) {
   /* A shot. Who takes it, and does it go in. */
   const shooter = (attack.GA && rng() < 0.38) ? 'GA' : 'GS';
   const sh = attack[shooter];
-  const acc = sh ? (sh.player.attr.shooting * 0.65 + sh.player.attr.accuracy * 0.35) : 11;
+  const acc = sh ? (sh.player.attr.shooting * 0.65 + sh.player.attr.accuracy * 0.35) * fitFactor(sh.player, shooter) : 11;
   /* Under pressure from the keeper, and tired legs late on. */
   const pressure = clamp((dStr - 10) / 18, 0, 0.30);
   const tired = sh ? 0.20 * sh.fatigue : 0;

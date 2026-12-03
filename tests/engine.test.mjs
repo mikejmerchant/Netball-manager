@@ -5,6 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
+import { fitFactor } from '../src/emulate.js';
 
 const json = (x) => JSON.stringify(x);
 
@@ -29,8 +30,8 @@ function playManaged(home, away, seed) {
   return { m, breaks };
 }
 
-test('save version is 10', () => {
-  assert.equal(E.SAVE_VERSION, 10);
+test('save version is 11', () => {
+  assert.equal(E.SAVE_VERSION, 11);
 });
 
 test('league generation is deterministic', () => {
@@ -87,7 +88,60 @@ test('saves are stamped with the current version and older saves migrate', () =>
   const save = E.makeSave('test', E.makeLeague(5), { name: 'Coach' });
   assert.equal(save.version, E.SAVE_VERSION);
   const old = JSON.parse(json({ ...save, version: 9 }));
-  assert.equal(E.migrateSave(old).version, E.SAVE_VERSION);
+  const migrated = E.migrateSave(old);
+  assert.equal(migrated.version, E.SAVE_VERSION);
+  assert.equal(migrated.migratedFrom, 9);
+});
+
+/* P2.2: quarters in each bib (save v11). */
+test('a v10 save gains a bib record: the seed, plus what the archive remembers', () => {
+  const L = E.makeLeague(5);
+  const club = L.clubs.find((c) => c.isPlayer);
+  const p = club.team.players[0];
+  const other = E.POS_ORDER.find((pos) => pos !== p.pos);
+  L.recapHistory = [{ performances: [{ player: { id: p.id }, positions: { [other]: 3, [p.pos]: 1 } }] }];
+  const raw = JSON.parse(json(E.makeSave('old', L, { name: 'Coach' })));
+  raw.version = 10;
+  for (const c of raw.league.clubs) for (const pl of c.team.players) delete pl.bibQuarters;
+
+  const m = E.migrateSave(raw);
+  const mp = m.league.clubs.find((c) => c.isPlayer).team.players[0];
+  assert.deepEqual(mp.bibQuarters, { [p.pos]: E.BIB_SEED_QUARTERS + 1, [other]: 3 });
+  const anyAI = m.league.clubs.find((c) => !c.isPlayer).team.players[0];
+  assert.deepEqual(anyAI.bibQuarters, { [anyAI.pos]: E.BIB_SEED_QUARTERS });
+  assert.deepEqual(E.migrateSave(m).league, m.league, 'migrating twice changes nothing');
+});
+
+test('the bib record survives a save and reload', () => {
+  const L = E.makeLeague(8);
+  const p = L.clubs[0].team.players[0];
+  E.addBibQuarters(p, 'C', 7);
+  const back = E.reviveLeague(JSON.parse(json(E.serialiseLeague(L))));
+  assert.equal(back.clubs[0].team.players[0].bibQuarters.C, 7);
+});
+
+test('a girl comes to prefer the bib she plays, and grows at home in it', () => {
+  const p = structuredClone(E.makeLeague(9).clubs[0].team.players.find((x) => x.pos === 'WD'));
+  assert.equal(E.preferredPos(p), 'WD');
+  const before = E.bibFamiliarity(p, 'GD');
+  assert.equal(before, 0);
+  E.addBibQuarters(p, 'GD', 40);                 // most of a season
+  assert.equal(E.preferredPos(p), 'WD', 'not yet');
+  assert.ok(E.bibFamiliarity(p, 'GD') > 0.07);
+  E.addBibQuarters(p, 'GD', 30);                 // past her years at WD
+  assert.equal(E.preferredPos(p), 'GD');
+  assert.ok(E.suitability(p, 'GD') > E.suitability({ ...p, bibQuarters: { WD: 60 } }, 'GD'));
+});
+
+test('new girls usually suit their own bib best', () => {
+  let gems = 0, n = 0;
+  for (let s = 1; s <= 20; s++) for (const c of E.makeLeague(s * 31).clubs) for (const p of c.team.players) {
+    const a = p.hidden.aptitude;
+    if (E.POS_ORDER.some((pos) => a[pos] > a[p.pos])) gems++;
+    n++;
+  }
+  const share = gems / n;
+  assert.ok(share > 0.06 && share < 0.15, `hidden better bib for ${(100 * share).toFixed(1)}%`);
 });
 
 /* FINGERPRINT. Pins exact results, so any change to the engine's behaviour
@@ -104,10 +158,12 @@ test('engine fingerprint', () => {
   assert.deepEqual(got, FINGERPRINT);
 });
 
+/* Updated for development plan phase 2 (3 Dec 2026): new aptitude rolls,
+   experience in a bib, positional fit in the live match, BASE_SHOT 0.555. */
 const FINGERPRINT = {
-  ab42: { home: 21, away: 13 },
-  bc7: { home: 11, away: 23 },
-  managed7: { home: 19, away: 19 },
+  ab42: { home: 16, away: 18 },
+  bc7: { home: 17, away: 21 },
+  managed7: { home: 21, away: 25 },
 };
 
 /* DOUBLING UP IS DELIBERATE (decided 3 Dec 2026, plan item G3). When a girl's
@@ -231,4 +287,21 @@ test('match experience credits every bib she wore', () => {
   for (const k of ['leading', 'feed', 'driving']) assert.ok(gained(k) > 0, `WA's ${k} gained`);
   for (const k of ['stamina', 'accuracy']) assert.ok(gained(k) > 0, `C's ${k} gained`);
   assert.equal(gained('marking'), 0, 'nothing for a bib she did not wear');
+});
+
+/* P2.3: positional fit counts in the live match. */
+test('a girl plays her own bib at full value and a strange one for less', () => {
+  for (const c of E.makeLeague(77).clubs) for (const p of c.team.players) {
+    const own = fitFactor(p, p.pos);
+    assert.ok(own > 0.97, `${p.name} at ${p.pos}: ${own}`);
+    for (const pos of E.POS_ORDER) {
+      const f = fitFactor(p, pos);
+      assert.ok(f >= 0.83 && f <= 1, `${p.name} at ${pos}: ${f}`);
+    }
+  }
+  const p = structuredClone(E.makeLeague(77).clubs[0].team.players.find((x) => x.pos === 'GK'));
+  p.hidden.aptitude.GS = 0.6;
+  assert.ok(fitFactor(p, 'GS') < 0.92, 'a keeper at goal shooter is worth less');
+  E.addBibQuarters(p, 'GS', 80);
+  assert.ok(fitFactor(p, 'GS') > fitFactor({ ...p, bibQuarters: { GK: 60 } }, 'GS'), 'experience at GS helps');
 });
