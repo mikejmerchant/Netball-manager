@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
-import { fitFactor } from '../src/emulate.js';
+import { fitFactor, temperamentOnCourt } from '../src/emulate.js';
 
 const json = (x) => JSON.stringify(x);
 
@@ -159,11 +159,12 @@ test('engine fingerprint', () => {
 });
 
 /* Updated for development plan phase 2 (3 Dec 2026): new aptitude rolls,
-   experience in a bib, positional fit in the live match, BASE_SHOT 0.555. */
+   experience in a bib, positional fit in the live match, BASE_SHOT 0.555.
+   Updated for phase 5: temperament in the live match. */
 const FINGERPRINT = {
-  ab42: { home: 16, away: 18 },
-  bc7: { home: 17, away: 21 },
-  managed7: { home: 21, away: 25 },
+  ab42: { home: 16, away: 15 },
+  bc7: { home: 16, away: 20 },
+  managed7: { home: 20, away: 21 },
 };
 
 /* DOUBLING UP IS DELIBERATE (decided 3 Dec 2026, plan item G3). When a girl's
@@ -472,4 +473,65 @@ test('every absence reason the game sets has a label', async () => {
   const set = new Set([...src.matchAll(/av\.reason = '([a-z_]+)'/g)].map((m) => m[1]));
   assert.ok(set.size >= 4);
   for (const r of set) assert.ok(E.ABSENCE_REASONS[r] && E.ABSENCE_REASONS[r].label, `no label for '${r}'`);
+});
+
+/* Phase 5: motivation. */
+function stalledGirl(drive, form) {
+  const p = structuredClone(E.makeLeague(41).clubs[0].team.players[0]);
+  p.hidden.outlook = { drive, busy: 0, pointToProve: 0 };
+  const mor = E.newMorale();
+  const dev = { improvements: 0 };
+  for (let w = 0; w < 6; w++) {
+    E.updateMorale(p, mor, dev, { quartersPlayed: 4, quartersAvailable: 4, playedPos: E.preferredPos(p), result: 'draw', rank: 6, form });
+  }
+  return mor;
+}
+
+test('a girl at her ceiling who is playing well is not unhappy by default', () => {
+  for (const drive of ['social', 'steady']) {
+    const mor = stalledGirl(drive, 0.75);
+    assert.ok(!mor.reasons.includes('stalled'), `${drive} playing well`);
+    assert.ok(mor.value >= E.MORALE_START, `${drive}: mood ${mor.value}`);
+  }
+  assert.ok(stalledGirl('ambitious', 0.3).reasons.includes('stalled'), 'an ambitious girl playing badly minds');
+  assert.ok(stalledGirl('ambitious', 0.75).value > stalledGirl('ambitious', 0.3).value);
+  assert.ok(stalledGirl('social', 0.3).value > stalledGirl('ambitious', 0.3).value, 'social girls mind least');
+});
+
+test('a happy girl gets more from training than an unhappy one', () => {
+  assert.equal(E.moodUptake(E.MORALE_START), 1);
+  assert.equal(E.moodUptake(null), 1);
+  const run = (mood) => {
+    const p = structuredClone(E.makeLeague(42).clubs[0].team.players[0]);
+    p.attr.accuracy = 8; p.hidden.potential.byAttr.accuracy = 20;
+    const dev = { skillProg: { accuracy: 0 }, tierProg: {}, lapseProg: {}, seasonsTrained: 0 };
+    E.trainPlayer(() => 0.5, p, dev, { status: 'fit', condition: 100 }, 'passing_drill', null, null, mood);
+    return dev.skillProg.accuracy;
+  };
+  const ratio = run(95) / run(35);
+  assert.ok(Math.abs(ratio - E.moodUptake(95) / E.moodUptake(35)) < 1e-9);
+  assert.ok(ratio > 1.15 && ratio < 1.35, `happy vs unhappy ${ratio.toFixed(2)}`);
+});
+
+test('work ethic shifts a little with the season, within its limits', () => {
+  const p = structuredClone(E.makeLeague(43).clubs[0].team.players[0]);
+  const start = p.hidden.application.training;
+  E.shiftWorkEthic(p, { seasonImprovements: 5 }, { value: 90, unusedWeeks: 0 });
+  assert.ok(Math.abs(p.hidden.application.training - Math.min(1.6, start + 0.06)) < 1e-9, 'a good season lifts it');
+  assert.equal(p.hidden.application.trainingBase, start);
+  for (let i = 0; i < 40; i++) E.shiftWorkEthic(p, { seasonImprovements: 0 }, { value: 20, unusedWeeks: 6 });
+  assert.equal(p.hidden.application.training, 0.45, 'never below the floor');
+  const q = structuredClone(E.makeLeague(43).clubs[0].team.players[1]);
+  const before = q.hidden.application.training;
+  const d = E.shiftWorkEthic(q, { seasonImprovements: 0 }, { value: 20, unusedWeeks: 6 });
+  assert.ok(Math.abs(d) <= 0.15 * before + 1e-9, 'at most 15% of where she started, in a season');
+});
+
+test('temperament shows on court', () => {
+  const t = (temperament, margin, gap = 0, q = 2) => temperamentOnCourt({ hidden: { temperament } }, margin, gap, q);
+  assert.ok(t('battler', -8) > 1.1, 'a battler behind lifts');
+  assert.ok(t('frontrunner', -8) < 0.9, 'a front-runner behind fades');
+  assert.ok(t('nervy', 1, 0, 4) < 0.9, 'a nervy girl in a tight finish');
+  assert.ok(t('bigGame', 0, -2) > 1.1, 'a big-game player as the underdog');
+  assert.equal(t('steady', -8), 1);
 });

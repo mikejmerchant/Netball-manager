@@ -27,6 +27,7 @@ import {
   OPPOSITE,
   POSITIONS,
   preferredPos,
+  performanceScore,
   POSITION_INFO,
   POS_KEY_ATTRS,
   POS_ORDER,
@@ -2427,6 +2428,9 @@ export default function NetballManager() {
         playedPos: mainPos,
         result,
         rank: ranked.findIndex((x) => x.id === p.id) + 1,
+        // Her form in this match, judged for her bib (the recap's measure).
+        form: participation && participation.quarters && mainPos
+          ? performanceScore(p, participation.stats, participation.quarters, mainPos) : undefined,
       });
     }
     // Warn once, clearly, when someone is drifting away

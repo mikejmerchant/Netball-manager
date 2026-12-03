@@ -112,7 +112,35 @@ export function fitFactor(player, pos) {
   return FIT_FLOOR + (1 - FIT_FLOOR) * suitability(player, pos);
 }
 
-function unitStrength(agents, positions, attrs) {
+/* TEMPERAMENT ON COURT (development plan P5.4). How the match situation
+   suits her: the old simulation's temperamentFactor, ported here because this
+   branch does not import match.js, at the simulation's own strength
+   (0.82–1.18): halved, it moved scoring by under a point in a hundred, too
+   little to notice or learn. It scales her unit's strength and, for the
+   shooter, her accuracy. `margin` is her side's score minus the
+   other's; `gap` her side's strength minus theirs (negative: the underdog). */
+export function temperamentOnCourt(player, margin, gap, quarter) {
+  const t = player.hidden ? player.hidden.temperament : 'steady';
+  const late = quarter >= 3;
+  const tight = Math.abs(margin) <= 6;
+  let f = 1;
+  switch (t) {
+    case 'battler':
+      f = margin < -2 ? 1.06 + Math.min(0.12, (-margin) * 0.012) : 0.99; break;
+    case 'frontrunner':
+      f = margin > 6 ? 1.10 : margin < -4 ? 0.86 : 0.97; break;
+    case 'nervy':
+      f = tight && late ? 0.85 : Math.abs(margin) > 12 ? 1.04 : 0.96; break;
+    case 'bigGame':
+      f = gap < 0 ? 1.0 + Math.min(0.14, (-gap) * 0.075) : 1.0 - Math.min(0.07, gap * 0.03); break;
+    case 'leader':
+      f = tight && late ? 1.05 : 1.0; break;
+    default: f = 1;
+  }
+  return f;
+}
+
+function unitStrength(agents, positions, attrs, situation = null) {
   let sum = 0, n = 0;
   for (const pos of positions) {
     const a = agents[pos];
@@ -120,7 +148,8 @@ function unitStrength(agents, positions, attrs) {
     const keys = attrs || POS_KEY_ATTRS[pos];
     let s = 0;
     for (const k of keys) s += a.player.attr[k] || 10;
-    sum += (s / keys.length) * (1 - 0.35 * a.fatigue) * fitFactor(a.player, pos);
+    const mood = situation ? temperamentOnCourt(a.player, situation.margin, situation.gap, situation.quarter) : 1;
+    sum += (s / keys.length) * (1 - 0.35 * a.fatigue) * fitFactor(a.player, pos) * mood;
     n++;
   }
   return n ? sum / n : 11;
@@ -399,11 +428,15 @@ export function resolvePossession(rng, ctx) {
     atkPlan = null, defPlan = null, defFamiliarity = 0.5,
     atkMuddle = 0, defMuddle = 0,
     defUnderstanding = null,
+    /* The match situation for the attacking side: its margin, its strength
+       against the other side's, and the quarter. Null leaves temperament out. */
+    situation = null,
   } = ctx;
   const du = defUnderstanding || {};
 
-  const aStr = unitStrength(attack, ATTACK_POS);
-  const dStr = unitStrength(defence, DEFENCE_POS);
+  const aStr = unitStrength(attack, ATTACK_POS, null, situation);
+  const dStr = unitStrength(defence, DEFENCE_POS, null,
+    situation ? { margin: -situation.margin, gap: -situation.gap, quarter: situation.quarter } : null);
   const moment = readMoment(rng, startType, dStr, du.denyFront || 0);
   const sel = selectTactic(rng, moment, repertoire, familiarity, understanding);
 
@@ -497,7 +530,8 @@ export function resolvePossession(rng, ctx) {
   /* A shot. Who takes it, and does it go in. */
   const shooter = (attack.GA && rng() < 0.38) ? 'GA' : 'GS';
   const sh = attack[shooter];
-  const acc = sh ? (sh.player.attr.shooting * 0.65 + sh.player.attr.accuracy * 0.35) * fitFactor(sh.player, shooter) : 11;
+  const acc = sh ? (sh.player.attr.shooting * 0.65 + sh.player.attr.accuracy * 0.35) * fitFactor(sh.player, shooter)
+    * (situation ? temperamentOnCourt(sh.player, situation.margin, situation.gap, situation.quarter) : 1) : 11;
   /* Under pressure from the keeper, and tired legs late on. */
   const pressure = clamp((dStr - 10) / 18, 0, 0.30);
   const tired = sh ? 0.20 * sh.fatigue : 0;
@@ -592,6 +626,12 @@ export function playMatch(cfg) {
      the manager is always `home` in the match object, so she took the first
      centre in every match she ever played: worth about 0.2 goals a match. */
   let centre = rng() < 0.5 ? 'home' : 'away';
+  /* Each side's strength on paper, for temperament's "who is the underdog". */
+  const paper = (side) => {
+    const on = side.onCourt || {};
+    return (unitStrength(on, ATTACK_POS) + unitStrength(on, DEFENCE_POS)) / 2;
+  };
+  const homeGap = paper(home) - paper(away);
 
   for (let q = 1; q <= QUARTERS; q++) {
     if (onQuarterEnd && q > 1) onQuarterEnd(q - 1, { home, away });
@@ -619,6 +659,11 @@ export function playMatch(cfg) {
         defFamiliarity: side === 'home' ? awayFamiliarity : homeFamiliarity,
         atkMuddle: muddle(side), defMuddle: muddle(other),
         defUnderstanding: side === 'home' ? awayUnderstanding : homeUnderstanding,
+        situation: {
+          margin: score[side] - score[other],
+          gap: side === 'home' ? homeGap : -homeGap,
+          quarter: q,
+        },
       });
       p.quarter = q; p.side = side; p.index = possessions.length;
       p.notability = notability(p);

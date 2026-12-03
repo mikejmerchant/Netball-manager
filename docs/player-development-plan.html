@@ -240,7 +240,7 @@ flowchart LR
     </div>
     <div class="phase">
       <h3><span class="tag">Phase 5</span>Motivation that matters</h3>
-      <p>Judge "Not improving" on form, then let mood scale training uptake, then let ethic move. Temperament joins the match strength calculation in the same retune as fit.</p>
+      <p>Built 3 Dec: "Not improving" weighs form and drive, mood scales training, work ethic moves slowly, and temperament acts on court. No retune was needed.</p>
     </div>
   </div>
 </section>
@@ -307,26 +307,26 @@ flowchart LR
         <td class="id">P4.3</td>
         <td>Open a third of the graduation headroom each season; allow work past a ceiling at about 15% of the rate.</td>
         <td><strong>Built 3 Dec, target not met.</strong> Work past a ceiling pays 15% and lifts it. Ceilings now open on each girl's birthday, not all at once at graduation. Measured on 1,200 girls on a full regime (<code>tools/dev-harness/lifetime.mjs</code>): no key gain in a year's last four weeks for 65–79% of girls at 14–16 (was 71–91%); 25% is not reachable without ceilings losing their meaning. Phase 5's new "Not improving" addresses the mood side.</td></tr>
-      <tr><td class="id">G14 <span class="pill gap">gap</span></td>
+      <tr><td class="id">G14 <span class="pill keep">fixed</span></td>
         <td>"Not improving" is judged only on attribute gains, so a girl at her ceiling who is playing well is unhappy by default.<span class="src">career.js:2843–2851</span></td>
         <td class="id">P5.1</td>
         <td>Judge it on court form (the recap's position-percentile <code>performanceScore</code>) as well as gains, weighted by her drive: ambitious girls mind a stall, social ones mostly don't.<span class="vis">On screen: mood reasons change wording. Update the Help.</span></td>
-        <td>Harness: "Not improving" no longer held by most of a squad at band end.</td></tr>
-      <tr><td class="id">G12 <span class="pill gap">gap</span></td>
+        <td><strong>Done 3 Dec.</strong> After four flat weeks: ambitious girls lose 2.4 a week, steady 1.6, social 0.6; a girl in good form (recap score 0.6+ over recent matches) loses nothing, or half if ambitious. Test: a steady or social girl at her ceiling playing well keeps her mood. Not yet measured across a squad over a band.</td></tr>
+      <tr><td class="id">G12 <span class="pill keep">fixed</span></td>
         <td>Mood falls when she stalls but never changes how fast she learns or how she plays.</td>
         <td class="id">P5.2</td>
         <td>Training uptake × (0.8 + 0.4 × mood / 100). The session report's existing "mind elsewhere" hints carry it to the manager.</td>
-        <td>Harness: happy squad out-trains an unhappy one by about 20%; no downward spiral in the three careers.</td></tr>
-      <tr><td class="id">G13 <span class="pill gap">gap</span></td>
+        <td><strong>Done 3 Dec</strong>, centred on the starting mood so overall training is unchanged: 1 + 0.4 × (mood − 70)/100, 0.84 at 30 to 1.12 at 100. A girl at 95 takes in 26% more than one at 35. Applied to your squad, the development group and AI clubs; the session report's existing "mind elsewhere" lines now cover mood. The spiral check across careers is not done.</td></tr>
+      <tr><td class="id">G13 <span class="pill keep">fixed</span></td>
         <td>Work ethic is the strongest single training lever (dedicated girls take in 2.4× more), and it is fixed at birth.<span class="src">career.js:321–337</span></td>
         <td class="id">P5.3</td>
         <td>Small nudges: a dropped starter can get a point to prove (it exists only in the development group); captaincy, playing up and awards nudge up; a long run on the bench wears down. Cap the drift at ±15% a season.</td>
-        <td>Test: ethic stays in 0.45–1.60; harness shows drift is small.</td></tr>
-      <tr><td class="id">G15 <span class="pill gap">gap</span></td>
+        <td><strong>Done 3 Dec.</strong> Season-end shifts: mood 80+ +0.03, under 40 −0.04, four weeks unused −0.04, four or more improvements +0.03, a point to prove +0.02; capped at 15% of her starting value a season, kept within 0.45–1.60. Captaincy, playing up and awards aren't used: the season rollover doesn't see them. No save change was needed (her starting value is stored the first time it moves).</td></tr>
+      <tr><td class="id">G15 <span class="pill keep">fixed</span></td>
         <td>Temperament (Battler, Big-game player) describes match behaviour the live engine never models; it only colours mood.</td>
         <td class="id">P5.4</td>
         <td>Port <code>temperamentFactor</code> from match.js into the possession model as a small multiplier when behind, close or facing stronger sides. Retune once with P2.3.</td>
-        <td>Harness: Battlers do better when behind; goal totals unchanged.</td></tr>
+        <td><strong>Done 3 Dec</strong> at the simulation's full strength (0.82–1.18), on unit strength and the shooter's accuracy; halved, it moved scoring by under a point in a hundred. Measured: goal rate when three or more behind, Battlers 0.358 vs Steady 0.313; Front-runners 0.401 when well ahead, 0.283 behind. AI goals 42.0 a match, unchanged. Fingerprint updated.</td></tr>
       <tr><td class="id">G16 <span class="pill dec">decide</span></td>
         <td>AI clubs get one random session (62% land) and no individual focus or briefs, so AI girls develop by a different rule.<span class="src">career.js:5404–5414, 5178–5188</span></td>
         <td class="id">all</td>

@@ -216,6 +216,8 @@ export {
   ageOutClub,
   everyGirlOf,
   SEASONS_PER_YEAR,
+  moodUptake,
+  shiftWorkEthic,
   retireChance,
   earnAttributePoint,
   headroomForYear,

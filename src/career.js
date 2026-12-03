@@ -1236,11 +1236,21 @@ function sessionReport(league, club, o) {
 /* Apply one week of training to one player.
    teamSession: training key applied to the whole squad
    individual: training key for this player only (may be null)      */
-function trainPlayer(rng, player, dev, avail, teamSession, individual, track = null) {
+/* How her mood changes what she takes from a session (development plan
+   P5.2): a happy girl works harder, a fed-up one goes through the motions.
+   1 at the mood a girl arrives with (MORALE_START, 70), about 1.12 at 100 and
+   0.84 at 30. Null (no mood kept) counts as 1. */
+function moodUptake(mood) {
+  if (typeof mood !== 'number') return 1;
+  return clamp(1 + 0.4 * (mood - MORALE_START) / 100, 0.75, 1.15);
+}
+
+function trainPlayer(rng, player, dev, avail, teamSession, individual, track = null, mood = null) {
   const results = [];
   const h = player.hidden;
-  // Attitude to training: the dedicated ones get far more from the same hour
-  const ethic = h ? h.application.training : 1.0;
+  // Attitude to training: the dedicated ones get far more from the same hour,
+  // and how she feels this week counts too.
+  const ethic = (h ? h.application.training : 1.0) * moodUptake(mood);
 
   [teamSession, individual].forEach((key, slot) => {
     if (!key) return;
@@ -2994,14 +3004,29 @@ function updateMorale(player, mor, dev, ctx) {
     }
   }
 
-  // 3. Is she getting better? A player who has stopped improving loses heart.
+  // 3. Is she getting better? A girl who has stopped improving can lose
+  //    heart, but how much depends on her (development plan P5.1). Ambitious
+  //    girls mind most and social ones least; and a girl playing well (her
+  //    recent form, the recap's performance score, 0.6 or better) mostly
+  //    does not mind at all. It used to be -2.4 a week for everyone after four
+  //    flat weeks, so a girl at her ceiling was unhappy whatever she did.
+  if (typeof ctx.form === 'number') {
+    mor.form = mor.form === undefined ? ctx.form : mor.form * 0.65 + ctx.form * 0.35;
+  }
   const gains = dev ? (dev.improvements || 0) : 0;
   const sinceLast = gains - (mor.lastGains ?? 0);
   mor.lastGains = gains;
   if (sinceLast > 0) drift += 0.9;
   else {
     mor.flatWeeks = (mor.flatWeeks || 0) + 1;
-    if (mor.flatWeeks >= 4) { drift -= 2.4; reasons.push('stalled'); }
+    if (mor.flatWeeks >= 4) {
+      const drive = outlookOf(player).drive;
+      const minds = drive === 'ambitious' ? 1 : drive === 'social' ? 0.25 : 0.65;
+      const playingWell = (mor.form ?? 0.5) >= 0.6;
+      const hit = 2.4 * minds * (playingWell ? (drive === 'ambitious' ? 0.5 : 0) : 1);
+      if (hit > 0) drift -= hit;
+      if (hit >= 1) reasons.push('stalled');
+    }
   }
   if (sinceLast > 0) mor.flatWeeks = 0;
 
@@ -3439,7 +3464,8 @@ function developmentWeek(rng, club, week) {
     if (av && d && canTrain(av) && rng() >= o.busy * 0.55) {
       /* A point to prove is a second session's worth of effort. */
       const extra = o.pointToProve > 0 ? TRAINING_KEYS[Math.floor(rng() * TRAINING_KEYS.length)] : null;
-      const results = trainPlayer(rng, p, d, av, session, extra);
+      const results = trainPlayer(rng, p, d, av, session, extra, null,
+        club.morale && club.morale[p.id] ? club.morale[p.id].value : null);
       /* Logged and counted exactly as the first team's training is. It was
          not, so a development girl's improvement never registered anywhere
          that looks for it (the check-in, the season's improvement tally). */
@@ -4724,6 +4750,33 @@ function divisionLeader(league, statKey, eligiblePositions) {
 }
 
 
+/* WORK ETHIC MOVES, SLOWLY (development plan P5.3). At each season's end a
+   girl's attitude to training shifts a little with how the season went: a
+   happy season, real progress or a point to prove lift it; an unhappy one or
+   a long run unused wears it down. Never more than ETHIC_SEASON_CAP of where
+   she started in one season, and always within the 0.45–1.60 she could be
+   born with. Her starting value is kept as trainingBase. */
+const ETHIC_SEASON_CAP = 0.15;
+function shiftWorkEthic(player, dev, mor) {
+  const app = player.hidden && player.hidden.application;
+  if (!app) return 0;
+  if (app.trainingBase === undefined) app.trainingBase = app.training;
+  let delta = 0;
+  if (mor) {
+    if (mor.value >= 80) delta += 0.03;
+    else if (mor.value < 40) delta -= 0.04;
+    if ((mor.unusedWeeks || 0) >= 4) delta -= 0.04;
+  }
+  if ((dev.seasonImprovements || 0) >= 4) delta += 0.03;
+  const o = player.hidden.outlook;
+  if (o && o.pointToProve > 0) delta += 0.02;
+  const cap = ETHIC_SEASON_CAP * app.trainingBase;
+  delta = clamp(delta, -cap, cap);
+  app.training = clamp(app.training + delta, 0.45, 1.60);
+  return delta;
+}
+
+
 /* A rival club's girls who have aged out of the band leave, and new girls
    of the band's youngest year join in the same bibs, made at the club's own
    strength so the opposition does not weaken year by year. Returns how many. */
@@ -4939,6 +4992,7 @@ function advanceSeason(league) {
     for (const p of [...c.team.players, ...(c.development || [])]) {
       const dev = c.dev[p.id];
       if (!dev) continue;
+      shiftWorkEthic(p, dev, c.morale ? c.morale[p.id] : null);
       dev.seasonsTrained = (dev.seasonsTrained || 0) + 1;
       dev.seasonImprovements = 0;
     }
@@ -5595,6 +5649,7 @@ function processAIMatchEnd(rng, match, club, isHome, opts = {}) {
         quartersAvailable: isAvailable(av) ? 4 : 0,
         playedPos: mainPos, result,
         rank: ranked.findIndex((x) => x.id === p.id) + 1,
+        form: part && part.quarters && mainPos ? performanceScore(p, part.stats, part.quarters, mainPos) : undefined,
       });
     }
   }
@@ -5795,7 +5850,10 @@ function aiTrain(rng, club) {
     const av = club.avail[p.id];
     if (!canTrain(av)) continue;
     // Opposition coaches are less targeted, so their sessions land less often
-    if (rng() < 0.62) trainPlayer(rng, p, dev, av, session, null);
+    if (rng() < 0.62) {
+      trainPlayer(rng, p, dev, av, session, null, null,
+        club.morale && club.morale[p.id] ? club.morale[p.id].value : null);
+    }
   }
 }
 
@@ -5905,6 +5963,7 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
       schoolWeek || planWeek ? null : (options.teamSession || null),
       individual[player.id] || null,
       track,
+      you.morale && you.morale[player.id] ? you.morale[player.id].value : null,
     );
     news.push(...results);
     storeTrainingResults(you, player, results);
@@ -6416,6 +6475,8 @@ export {
   ageOutClub,
   everyGirlOf,
   SEASONS_PER_YEAR,
+  moodUptake,
+  shiftWorkEthic,
   retireChance,
   earnAttributePoint,
   headroomForYear,
