@@ -32,7 +32,7 @@
 import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
-  familiarityOf, planHabit, instructionOutcome,
+  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality,
 } from './content.js';
 import { POSSESSIONS_PER_QUARTER } from './emulate.js';
 
@@ -294,6 +294,42 @@ function byIdOf(m, isHome) {
   return new Map(team.players.map((p) => [p.id, p]));
 }
 
+/* An AI coach's briefs (development plan G16). A careful coach gives each
+   bib a brief one tier above the girl in it, in the concept she is furthest
+   behind in, or one at her own tier if nothing stretches her. Not every coach
+   is careful every week (coachQuality): sometimes a bib goes without a brief,
+   and sometimes it gets whatever comes to mind for the position, too easy or
+   beyond her. Like the manager's, a brief belongs to the bib for the rest of
+   the match. The choice is hashed from the team and the match seed, so it
+   draws no random numbers, and briefs change only what she learns, never the
+   match itself. */
+export function aiBriefsFor(team, lineup, seed = 0) {
+  const q = coachQuality(team);
+  const out = {};
+  for (const pos of POS_ORDER) {
+    const p = team.players.find((x) => x.id === lineup[pos]);
+    if (!p) continue;
+    const roll = traitHash(`${team.name}:${seed}:${pos}`, 'brief');
+    if (roll >= q) {
+      if (roll < q + (1 - q) * 0.5) continue;              // no brief for that bib
+      const any = Object.keys(INSTRUCTIONS).filter((k) => INSTRUCTIONS[k].forPos && INSTRUCTIONS[k].forPos.includes(pos));
+      if (any.length) out[pos] = any[Math.floor(traitHash(`${team.name}:${seed}:${pos}`, 'whim') * any.length)];
+      continue;
+    }
+    let best = null, fallback = null;
+    for (const key of Object.keys(INSTRUCTIONS)) {
+      const ins = INSTRUCTIONS[key];
+      if (!ins.forPos || !ins.forPos.includes(pos)) continue;
+      const have = p.understanding?.[ins.needs] ?? 0;
+      if (ins.tier === have + 1 && (!best || have < best.have)) best = { key, have };
+      else if (ins.tier === have && !fallback) fallback = key;
+    }
+    if (best) out[pos] = best.key;
+    else if (fallback) out[pos] = fallback;
+  }
+  return out;
+}
+
 function instructionOutcomeFor(m, byId, playerId, brief) {
   const player = byId.get(playerId);
   if (!player || !INSTRUCTIONS[brief]) return null;
@@ -316,7 +352,7 @@ function creditQuarter(m, isHome, lineup) {
        This drives development — being stretched by something just beyond her
        teaches most — so leaving it out would quietly stop the girls improving
        from match play, which is the heart of the manager's game. */
-    const brief = isHome ? (m.instructions || {})[pos] : null;
+    const brief = isHome ? (m.instructions || {})[pos] : (m.awayInstructions || {})[pos];
     if (brief) {
       let use = e.instructions[brief];
       if (!use) {
@@ -582,6 +618,8 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     homeAvail: null, awayAvail: opponentAvail,
     tactics: plan, awayTactics: o.opponentTactics || o.awayTactics || DEFAULT_TACTICS,
     instructions: instructions || {},
+    /* The opponent's briefs, set by its coach (aiBriefsFor), for learning. */
+    awayInstructions: o.opponentInstructions || aiBriefsFor(opponentTeam, awayLu, seed >>> 0),
     homeHabits: pb.player || {},
     homeTeamTactics: pb.team || [],
     homePlays: pb.plays || [],
@@ -804,7 +842,8 @@ export function playAIMatch(homeClub, awayClub, seed) {
   const level = Math.round(fam * 100);
   const homePb = clubPlaybook(homeClub);
   const lineup = aiLineup(homeClub.team, homeClub.avail, null);
-  const m = createMatch(homeClub.team, awayClub.team, plan(homeClub), seed, lineup, {},
+  const briefs = aiBriefsFor(homeClub.team, lineup, seed >>> 0);
+  const m = createMatch(homeClub.team, awayClub.team, plan(homeClub), seed, lineup, briefs,
     awayClub.avail, {
       headless: true,
       managedVenue: 'home',
@@ -824,7 +863,7 @@ export function playAIMatch(homeClub, awayClub, seed) {
   m.homeIsAI = true;
   while (!m.finished) {
     endQuarter(m);
-    if (m.awaitingLineup) applyLineup(m, aiLineup(homeClub.team, homeClub.avail, m.quartersPlayed), {});
+    if (m.awaitingLineup) applyLineup(m, aiLineup(homeClub.team, homeClub.avail, m.quartersPlayed), briefs);
   }
   return m;
 }

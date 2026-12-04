@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
 import { fitFactor, temperamentOnCourt } from '../src/emulate.js';
+import { aiBriefsFor } from '../src/emulate-match.js';
 
 const json = (x) => JSON.stringify(x);
 
@@ -536,6 +537,8 @@ test('temperament shows on court', () => {
   assert.equal(t('steady', -8), 1);
 });
 
+/* Regression: a girl taken off before the last quarter crashed the end of the
+   match (processMatchEnd read match.lineupHistory, which live matches lack). */
 test('a match with substitutions finishes the week without error', () => {
   const L = E.makeLeague(51);
   const club = E.playerClub(L);
@@ -557,3 +560,57 @@ test('a match with substitutions finishes the week without error', () => {
 });
 
 /* G16: AI clubs develop by the manager's rules. */
+test('AI briefs suit the position, and a careful coach stretches the girl more often', () => {
+  const L = E.makeLeague(61);
+  const club = L.clubs.find((c) => !c.isPlayer);
+  const lineup = E.aiLineup(club.team, club.avail, null);
+  const stretched = (quality) => {
+    club.team.coach = { name: club.team.name, quality };
+    let n = 0;
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const [pos, key] of Object.entries(aiBriefsFor(club.team, lineup, seed))) {
+        const ins = E.INSTRUCTIONS[key];
+        assert.ok(ins.forPos.includes(pos), `${key} suits ${pos}`);
+        const p = club.team.players.find((x) => x.id === lineup[pos]);
+        if (ins.tier === (p.understanding[ins.needs] ?? 0) + 1) n++;
+      }
+    }
+    return n / (60 * 7);
+  };
+  const careful = stretched(0.85), careless = stretched(0.30);
+  assert.ok(careful > careless + 0.25, `careful ${careful.toFixed(2)} vs careless ${careless.toFixed(2)}`);
+  assert.ok(careful < 0.95, 'nobody manages it every time');
+});
+
+test('AI girls train, more under a careful coach, and nobody is coached perfectly', () => {
+  const gain = (quality) => {
+    const L = E.makeLeague(62);
+    const club = L.clubs.find((c) => !c.isPlayer);
+    club.team.coach = { name: club.team.name, quality };
+    const total = (p, d) => Object.values(d.skillProg).reduce((a, b) => a + b, 0) + Object.values(p.attr).reduce((a, b) => a + b, 0) * 100;
+    const before = new Map(club.team.players.map((p) => [p.id, total(p, club.dev[p.id])]));
+    const rng = E.makeSeededRng(3);
+    for (let w = 0; w < 12; w++) E.aiTrain(rng, club);
+    let sum = 0;
+    for (const p of club.team.players) {
+      const g = total(p, club.dev[p.id]) - before.get(p.id);
+      assert.ok(g > 0, `${p.name} trained at some point`);
+      sum += g;
+    }
+    return sum;
+  };
+  const careful = gain(0.85), careless = gain(0.30);
+  assert.ok(careful > careless * 1.1, `careful ${careful.toFixed(0)} vs careless ${careless.toFixed(0)}`);
+});
+
+test('AI girls learn from the briefs they carry', () => {
+  const L = E.makeLeague(63);
+  const [a, b] = L.clubs.filter((c) => !c.isPlayer);
+  const tierProg = (club) => club.team.players.reduce((s, p) =>
+    s + Object.values(club.dev[p.id].tierProg || {}).reduce((x, y) => x + y, 0) + Object.values(p.understanding).reduce((x, y) => x + y, 0) * 100, 0);
+  const before = tierProg(b);
+  const m = E.playAIMatch(a, b, 17);
+  assert.ok(Object.keys(m.awayInstructions).length > 0, 'the away side carried briefs');
+  E.processAIMatchEnd(E.makeSeededRng(4), m, b, false);
+  assert.ok(tierProg(b) > before, 'understanding progressed');
+});

@@ -34,6 +34,7 @@ export {
   addBibQuarters,
   bibFamiliarity,
   preferredPos,
+  coachQuality,
   isAvailable,
   log,
   mulberry32,

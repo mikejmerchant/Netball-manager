@@ -185,6 +185,24 @@ function traitHash(id, salt) {
   return ((h >>> 0) % 100000) / 100000;
 }
 
+/* AN AI COACH'S STANDARD (0.30 - 0.85). How carefully the volunteer running
+   an AI side plans her week: whether the squad session happens, whether each
+   girl gets looked at, whether her work is aimed at what she needs, whether
+   she is given a brief that stretches her. Nobody manages it every time; the
+   best are attentive most weeks, the worst often aren't. Hashed, like the
+   traits above, so it costs no random draws: from the team's name and the
+   girl first on its books when the coach is first needed (so each new
+   career has its own coaches), then kept on the team. A club that moves up
+   an age band has a new name, and a new coach for it. Hidden. */
+function coachQuality(team) {
+  if (!team) return 0.5;
+  if (team.coach == null || team.coach.name !== team.name) {
+    const first = team.players && team.players[0] ? team.players[0].id : '';
+    team.coach = { name: team.name, quality: 0.30 + traitHash(`${team.name}:${first}`, 'coach') * 0.55 };
+  }
+  return team.coach.quality;
+}
+
 
 /* ============================================================
    HANDEDNESS
@@ -1492,4 +1510,5 @@ export {
   tacticsKey,
   tierFactor,
   traitHash,
+  coachQuality,
 };

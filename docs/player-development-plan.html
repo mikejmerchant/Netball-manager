@@ -327,11 +327,11 @@ flowchart LR
         <td class="id">P5.4</td>
         <td>Port <code>temperamentFactor</code> from match.js into the possession model as a small multiplier when behind, close or facing stronger sides. Retune once with P2.3.</td>
         <td><strong>Done 3 Dec</strong> at the simulation's full strength (0.82–1.18), on unit strength and the shooter's accuracy; halved, it moved scoring by under a point in a hundred. Measured: goal rate when three or more behind, Battlers 0.358 vs Steady 0.313; Front-runners 0.401 when well ahead, 0.283 behind. AI goals 42.0 a match, unchanged. Fingerprint updated.</td></tr>
-      <tr><td class="id">G16 <span class="pill dec">decide</span></td>
+      <tr><td class="id">G16 <span class="pill keep">fixed</span></td>
         <td>AI clubs get one random session (62% land) and no individual focus or briefs, so AI girls develop by a different rule.<span class="src">career.js:5404–5414, 5178–5188</span></td>
         <td class="id">all</td>
         <td>Every phase applies its change to AI girls too. Whether AI clubs should get an individual focus is a balance choice: measure the gap after phase 3, then decide.</td>
-        <td>Harness: managed and AI squads of equal talent end a season within a few points.</td></tr>
+        <td><strong>Done 3 Dec</strong>, decided: AI clubs follow your rules. Every available AI girl gets the squad session and an individual focus on her bib's weakest key attribute; every AI side carries a stretching brief per bib and learns from it. Measured over whole seasons through the real weekly lifecycle (<code>tools/dev-harness/ai-parity.mjs</code>): per girl, attribute points / understanding tiers, your club with a plain manager 2.7 / 0.44, AI clubs 2.9 / 0.56 (were 1.2 / 0.00). <strong>Scaled back 4 Dec:</strong> AI coaches were too perfect. Each now has a hidden standard (0.30–0.85, its own per career): some weeks there's no squad session, some girls are overlooked (the same quiet ones most weeks), a focus can miss her weakest skill, and a bib can go without a brief or get one that's too easy or beyond her. Over 8 leagues: plain manager 2.8 / 0.52; AI clubs 2.2 / 0.27; careful coaches 2.5 / 0.37; careless ones 2.0 / 0.12.</td></tr>
       <tr><td class="id">G17 <span class="pill keep">keep</span></td>
         <td>A conditioning week costs 14 condition before the match.<span class="src">career.js:1295</span></td>
         <td class="id">—</td>

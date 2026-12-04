@@ -13,7 +13,7 @@ import {
   DEFAULT_TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, POS_ORDER, TACTICS,
   TACTIC_SHARP, UNDERSTANDING, UNDERSTANDING_KEYS, clamp, familiarityOf,
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
-  tierFactor, traitHash, planFamiliarities, planHabit, planFit,
+  tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
   suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos,
 } from './content.js';
 
@@ -2447,12 +2447,13 @@ function assignClubTactics(rng, clubs, seasonNo = 1) {
 /* Progress earned by carrying out an instruction during a match.
    Being stretched — asked for something just beyond her — teaches most.
    Floundering teaches nothing.                                        */
-function applyInstructionLearning(rng, match, club, conditionBefore = null) {
+function applyInstructionLearning(rng, match, club, conditionBefore = null, side = 'home') {
   const results = [];
-  const durable = match.participation && match.participation.home;
+  const durable = match.participation && match.participation[side];
 
   // New matches write every consultation straight into the participation
   // ledger. The fallback keeps old in-memory matches and test fixtures usable.
+  if (!durable && side !== 'home') return results;
   const records = durable
     ? Object.values(durable).map((entry) => ({
         playerId: entry.playerId,
@@ -5618,6 +5619,8 @@ function registerMatchEngine(engine) {
    learned from a match and was never suspended. */
 function processAIMatchEnd(rng, match, club, isHome, opts = {}) {
   const side = isHome ? 'home' : 'away';
+  const conditionBefore = Object.fromEntries(club.team.players
+    .map((p) => [p.id, club.avail && club.avail[p.id] ? club.avail[p.id].condition : 100]));
   for (const p of club.team.players) {
     const part = participantFor(match, p.id, isHome);
     if (!part || !part.quarters) continue;
@@ -5628,6 +5631,9 @@ function processAIMatchEnd(rng, match, club, isHome, opts = {}) {
     const av = club.avail && club.avail[p.id];
     if (av) av.condition = Math.max(15, av.condition - part.quarters * conditionCost(p));
   }
+  /* Briefs teach AI girls too, by the manager's rule (development plan G16):
+     the match gives every AI side a brief for each bib (aiBriefsFor). */
+  if (club.dev) applyInstructionLearning(rng, match, club, conditionBefore, side);
   /* How the week felt, by the same rule as the manager's girls: court time,
      position, results, and whether a good player was left out. Only when the
      game runs squads, because only then does it lead anywhere (a girl
@@ -5841,21 +5847,57 @@ function leagueTable(league) {
 }
 
 
-// AI clubs train their players between matches — competently, not brilliantly.
-// Condition recovery belongs to availability preparation and must not happen a
-// second time here.
+/* AI clubs train on the same rules as the manager's squad (development plan
+   G16): every girl who can train gets the week's squad session and an
+   individual focus of her own. It used to be one random session that landed
+   for 62% of girls, with no focus, so AI girls developed at well under half
+   the manager's rate. The coach still picks the squad session at random from
+   the sessions that teach something (skills or understanding); the focus goes
+   on the weakest key attribute of the bib she thinks of as hers.
+   Condition recovery belongs to availability preparation and must not happen
+   a second time here. */
+const AI_SESSIONS = TRAINING_KEYS.filter((k) => TRAINING[k].skills || TRAINING[k].understanding);
+
+function aiFocusFor(player) {
+  const keys = POS_KEY_ATTRS[preferredPos(player)] || [];
+  const h = player.hidden;
+  const open = keys.filter((k) => !h || player.attr[k] < (h.potential.byAttr[k] ?? 20));
+  const weakest = (open.length ? open : keys)
+    .reduce((a, b) => (player.attr[b] < player.attr[a] ? b : a), keys[0]);
+  let best = null, bestW = 0;
+  for (const k of TRAINING_KEYS) {
+    const t = TRAINING[k];
+    if (!t.skills || !t.skills[weakest]) continue;
+    if (t.appliesTo && !t.appliesTo.includes(player.pos)) continue;
+    if (t.skills[weakest] > bestW) { best = k; bestW = t.skills[weakest]; }
+  }
+  return best;
+}
+
+/* An AI coach's week, at her standard (coachQuality). The squad session is
+   picked at random and some weeks doesn't happen at all. Each girl's own
+   focus is aimed at her weakest key skill when the coach is paying
+   attention, and at something that suits her position otherwise. And some
+   girls get overlooked: the quiet ones, the same ones most weeks, more often
+   at a careless club. */
 function aiTrain(rng, club) {
-  const keys = TRAINING_KEYS;
-  const session = keys[Math.floor(rng() * keys.length)];
+  const q = coachQuality(club.team);
+  const session = rng() < (1 - q) * 0.25 ? null : AI_SESSIONS[Math.floor(rng() * AI_SESSIONS.length)];
   for (const p of club.team.players) {
     const dev = club.dev[p.id];
     const av = club.avail[p.id];
     if (!canTrain(av)) continue;
-    // Opposition coaches are less targeted, so their sessions land less often
-    if (rng() < 0.62) {
-      trainPlayer(rng, p, dev, av, session, null, null,
-        club.morale && club.morale[p.id] ? club.morale[p.id].value : null);
+    const overlooked = (1 - q) * (0.2 + 0.8 * traitHash(p.id, 'overlooked'));
+    let focus = null;
+    if (rng() >= overlooked) {
+      if (rng() < q) focus = aiFocusFor(p);
+      else {
+        const suits = AI_SESSIONS.filter((k) => !TRAINING[k].appliesTo || TRAINING[k].appliesTo.includes(p.pos));
+        focus = suits[Math.floor(rng() * suits.length)];
+      }
     }
+    trainPlayer(rng, p, dev, av, session, focus, null,
+      club.morale && club.morale[p.id] ? club.morale[p.id].value : null);
   }
 }
 
