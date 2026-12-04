@@ -535,3 +535,25 @@ test('temperament shows on court', () => {
   assert.ok(t('bigGame', 0, -2) > 1.1, 'a big-game player as the underdog');
   assert.equal(t('steady', -8), 1);
 });
+
+test('a match with substitutions finishes the week without error', () => {
+  const L = E.makeLeague(51);
+  const club = E.playerClub(L);
+  const opp = L.clubs.find((c) => !c.isPlayer);
+  const lineup = E.aiLineup(club.team, club.avail, null);
+  const bench = club.team.players.filter((p) => !Object.values(lineup).includes(p.id));
+  const m = E.createMatch(club.team, opp.team, club.tactics, 9, lineup, {}, opp.avail, { managedAvail: club.avail });
+  E.centrePass(m); m.lastCentre = 'away';
+  while (!m.finished) {
+    if (m.awaitingLineup) {
+      const lu = { ...m.homeLineup };
+      if (m.quartersPlayed[lineup.GS] === 3 && bench.length) lu.GS = bench[0].id;   // GS off for the last quarter
+      E.applyLineup(m, lu, {});
+    }
+    E.tick(m);
+  }
+  assert.equal(m.lineupHistory, undefined);
+  assert.doesNotThrow(() => E.processMatchEnd(E.makeSeededRng(2), m, club));
+});
+
+/* G16: AI clubs develop by the manager's rules. */

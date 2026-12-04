@@ -2544,9 +2544,11 @@ function processMatchEnd(rng, match, club) {
     if (!q) continue;
     const spread = part ? part.positions : null;
     // Without a ledger (old in-memory matches), fall back to where she was seen.
+    // Live matches have no lineupHistory, so it must be optional here.
+    const history = match.lineupHistory || [];
     const fallback = POS_ORDER.find((po) => match.homeLineup[po] === p.id)
-      || (match.lineupHistory.find((h) => Object.values(h.lineup).includes(p.id))
-        && POS_ORDER.find((po) => match.lineupHistory.find((h) => h.lineup[po] === p.id)))
+      || (history.find((h) => Object.values(h.lineup).includes(p.id))
+        && POS_ORDER.find((po) => history.find((h) => h.lineup[po] === p.id)))
       || p.pos;
     const lesson = part ? matchLesson(match, p, part, true) : null;
     news.push(...applyMatchExperienceByBib(rng, p, club.dev[p.id], q, spread, fallback, lesson));
