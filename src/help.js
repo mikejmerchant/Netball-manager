@@ -57,7 +57,19 @@ export const HELP_ENTRIES = [
       'Saves are kept in the web browser on the device you are playing on. To carry on, choose LOAD GAME on the title screen and pick your save.',
       'QUIT returns you to the title screen.',
     ],
-    see: ['new-game'],
+    see: ['new-game', 'reading'],
+  },
+  {
+    id: 'reading', term: 'Dyslexia-friendly mode', section: 'Getting started',
+    image: 'reading-settings', caption: 'The reading settings, with dyslexia-friendly mode on.',
+    text: [
+      'Dyslexia-friendly mode makes the game easier to read. The text is larger and more spaced out, on a soft background instead of the dark one.',
+      'Nothing is written in capitals or in italics. Words you can tap for an explanation have a small ⓘ after them.',
+      'Turn it on or off on the title screen, with the Aa button at the top of every screen, or on the Club tab. The game remembers your choice on this device. It is not part of a saved game.',
+      'With it on, you can choose a background: cream, peach, pale blue or soft dark. You can also choose a font: Verdana or OpenDyslexic.',
+      'Colours that mean something, like good and bad news or how strong a skill is, use blue and orange instead of green and red. A number, a word or a mark always goes with them.',
+    ],
+    see: ['basics', 'club'],
   },
 
   /* ---- The week -------------------------------------------------------- */
@@ -591,8 +603,9 @@ export const HELP_ENTRIES = [
     text: [
       'Change your club’s name, its kit, and your players’ names. Make your changes, then press SAVE CHANGES. UNDO puts everything back as it was.',
       'Changes cannot be made while a match is being played.',
+      'The reading settings are on this tab too, below the club’s details.',
     ],
-    see: ['kit', 'club-name'],
+    see: ['kit', 'club-name', 'reading'],
   },
   {
     id: 'club-name', term: 'Club name', section: 'Your club',

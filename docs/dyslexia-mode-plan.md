@@ -1,6 +1,8 @@
 # Dyslexia-friendly mode: research and plan
 
-Status: **plan, not yet built.** Written 5 December 2026.
+Status: **steps 0–2 built** (theme foundations, every screen on the theme,
+the dyslexia theme applied everywhere). Next: step 3, restructuring the busy
+screens. Written 5 December 2026; decisions recorded in section 4.
 
 ## 1. What the research says
 
@@ -92,8 +94,8 @@ See question 2.
 | Smallest text | 9px | 15px (table figures and small labels only) |
 | Body text | 11–12px | 18px |
 | Headings | 12px capitals | 21px+, sentence case, bold |
-| Line spacing | 1.4–1.5 or unset | 1.6 |
-| Letter spacing | 0 (or 1.4px on capitals) | 0.05em |
+| Line spacing | 1.4–1.5 or unset | at least 1.55 |
+| Letter spacing | 0 (or 1.4px on capitals) | 0.04em |
 | Word spacing | 0 | 0.16em |
 | Paragraph gap | small | 1em |
 | Line length | panel width | at most 65 characters for prose |
@@ -120,7 +122,7 @@ today's single page.
 | **Training** | Week plan, session choice and individual focus are already separate; they get the Steps bar. Session cards show a one-line summary; the full description opens on tap. The session report becomes a Steps sequence: *What you did* → *Who stood out* → *What they said*. |
 | **News** | One story per card, with a small icon for its kind (squad, injury, club, league). Long news lists are paged, five at a time. |
 | **Line-up** | Steps: *1 Pick the team* → *2 Team plan* → *3 Instructions* → *4 Scouting the opposition*. The court picker stays; its labels get bigger and spelled out. |
-| **Match** | Court and commentary get most of the screen; stats move to their own tab within the match. Commentary at 18px, newest line in a highlighted box, older lines below. Flavour lines lose the italics and gain a small 📣 icon. Default speed is the slowest one. New option: **Hold on big moments**, which pauses the clock after each goal or interception until the player taps on. |
+| **Match** | Court and commentary get most of the screen; stats move to their own tab within the match. Commentary at 18px, newest line in a highlighted box, older lines below. Flavour lines lose the italics and gain a small 📣 icon. Default speed is the slowest one. |
 | **Quarter break** | Steps: *Score so far* → *How they're feeling* → *Changes*. |
 | **Week review (recap)** | Steps: *1 The result* → *2 Awards* (player of the match, their players' player) → *3 From the changing room* (each joke on its own card, two or three to a screen) → *4 Morale and parents* → *5 Your players' player* (the vote) → *6 Match numbers* → *7 Everyone who played* (column groups, like the squad). |
 | **Replays** | Larger controls, labelled with words as well as symbols. |
@@ -138,8 +140,9 @@ today's single page.
 1. **Instructions and explanations.** Panel intros, tooltips, help entries, session descriptions, button labels. These get rewritten to the plain-English rules: short sentences, one idea each, no abbreviations, no double negatives, verbs first on buttons ("Pick team", not "TEAM SHEET").
 2. **Flavour and jokes.** Commentary colour, the changing room, morale and parent lines, departures ("deeply involved in the world of competitive alpaca breeding"), news, chat replies. These **keep their wording**. The humour depends on it, and most lines are already one sentence. What changes is presentation: one line per card, never squeezed into a paragraph. If a joke runs over about 25 words, it gets split into two beats, with the punchline as its own line, rather than reworded.
 
-See question 3 for whether the plain-English rewrite applies only in
-dyslexia mode or to both modes.
+**Decided:** the plain-English rewrite is **not done now**. It stays an
+option for later (section 4, decision 3). For now the words are unchanged
+in both modes; dyslexia mode changes how they are presented.
 
 ## 3. How it gets built
 
@@ -190,13 +193,45 @@ read for presentation only.
 
 Each step is its own commit, pushed to the working branch.
 
-## 4. Questions for you
+## 4. Decisions (5 December 2026)
 
-1. **Light theme.** The research points to dark text on cream, which means dyslexia mode looks quite different from the game's dark look. Happy with that?
-2. **Background tints.** Add the choice of cream, peach, pale blue or soft dark inside the mode? (Recommended: yes. It's cheap, and the research is clear that people differ.)
-3. **Plain-English rewrite.** Apply the rewritten instructions and help text to **both** modes (one text to maintain, and clearer for everyone), or keep classic-mode wording exactly as it is and hold a second, dyslexia-mode version? (Recommended: both modes, for instructions only. Jokes stay word for word either way.)
-4. **Font choice.** Verdana by default. Also offer OpenDyslexic as an option for players who like it, even though tests don't show it helps on average? It adds a font download of about 100 KB.
-5. **"Hold on big moments"** in matches: build it, or leave the match as it plays now (just larger and slower by default)?
+1. **Light theme:** yes. Dyslexia mode uses dark text on a light background.
+2. **Background tints:** yes. Cream (default), peach, pale blue and soft dark.
+3. **Plain-English rewrite:** not now. Kept as an option for later. Step 4 is
+   on hold.
+4. **OpenDyslexic:** yes, as a font choice beside Verdana. Bundled from
+   Fontsource under the SIL Open Font License (`public/fonts/`), and only
+   downloaded when someone picks it.
+5. **Hold on big moments:** no.
+
+## 5. What was built in steps 0–2
+
+- `src/theme.js`: the reading setting (stored on the device under
+  `netball-manager:reading`), the four palettes, and the helpers every
+  screen now calls: `fg` `bg` `bd` `ac` for colours, `fs` `ft` `ff` `ls`
+  `lh` `wd` for type and size, `tt` `fst` `up` `prose` for capitals and
+  italics. In classic mode each returns exactly what it was given.
+- Colours are translated, not hand-listed: each classic colour is placed in
+  the chosen tint by its lightness and role (text, background, border), and
+  text colours are darkened or lightened until they reach 4.5:1 against the
+  page, the panels and raised surfaces. Greens become blue and reds become
+  burnt orange. The skill, energy and morale scales are set by hand
+  (orange → amber → teal → blue) so their steps stay apart. Position colours
+  keep their own hues, because their letters carry the meaning.
+- Settings panel on the title screen, behind the **Aa** button in the
+  header, and on the Club tab.
+- Words you can tap for an explanation get an ⓘ instead of a dotted
+  underline. Explanation cards are wider, at reading size, with a Close
+  button. News stories get a mark (▲ ▼ ✗ ★) beside their colour.
+- Checks:
+  - `tests/theme.test.mjs`: classic mode changes nothing; every text colour
+    in `app.jsx` and in the game data reaches 4.5:1 in all four tints;
+    good/bad colours are blue/orange; type sizes, sentence case.
+  - `tools/help-screenshots/audit.mjs`: plays through the game in dyslexia
+    mode and fails on text under 15px, italics, capitals, low contrast or
+    sideways scrolling. Clean in cream and soft dark.
+  - Classic mode compared pixel by pixel against screenshots taken before
+    the change: identical on every screen.
 
 ## Sources
 

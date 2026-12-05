@@ -9,6 +9,14 @@
    Or all in one: npm run help:shots (see README.md in this folder).
 
    Set HELP_URL to point somewhere else (default http://localhost:4173).
+   Set HELP_RAW_DIR to write full-size PNGs there instead of public/help/
+   (used to compare screens before and after a change), and HELP_SEED to fix
+   the game's random numbers and clock so two runs draw the same squads.
+
+   Set HELP_READING to a reading setting, e.g. '{"on":true,"tint":"cream"}',
+   to take the screenshots in dyslexia-friendly mode. Add HELP_AUDIT=1 and
+   every screen captured is also checked against the dyslexia-mode rules
+   (see audit.mjs); the run fails if any screen breaks one.
    Exits with an error if any screenshot could not be taken, so a screen that
    has changed shape is noticed rather than silently left out of date. */
 import fs from 'node:fs';
@@ -17,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { SHOTS } from './shots.mjs';
+import { audit } from './audit.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -35,11 +44,23 @@ for (const f of ['week4.json', 'season4.json']) {
 
 const done = new Set();
 const failed = [];
+const READING = process.env.HELP_READING || '';
+const AUDIT = !!process.env.HELP_AUDIT;
+const problems = [];
 
 /* Resize for the help panel and keep very tall panels to their top part,
    which is where the controls being described are. Captures are taken at
    1.5x so text stays sharp after resizing. */
+const RAW = process.env.HELP_RAW_DIR;
+if (RAW) fs.mkdirSync(RAW, { recursive: true });
+
 async function save(name, png) {
+  if (RAW) {
+    fs.writeFileSync(path.join(RAW, `${name}.png`), png);
+    done.add(name);
+    console.log('ok  ', name);
+    return;
+  }
   const img = sharp(png);
   const { width, height } = await img.metadata();
   const w = width > 1200 ? 960 : 640;
@@ -62,10 +83,21 @@ async function open(saveFile) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => pageErrors.push(e.message));
   const save = saveFile ? fs.readFileSync(path.join(SAVES, saveFile), 'utf8') : null;
-  await p.addInitScript(([key, s]) => {
+  await p.addInitScript(([key, s, seed, reading]) => {
     localStorage.clear();
     if (s) localStorage.setItem(key, s);
-  }, [SAVE_KEY, save]);
+    if (reading) localStorage.setItem('netball-manager:reading', reading);
+    if (seed) {
+      let a = Number(seed) >>> 0;
+      Math.random = () => {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+  }, [SAVE_KEY, save, process.env.HELP_SEED || '', READING]);
   await p.goto(URL);
   await p.waitForTimeout(700);
   if (saveFile) {
@@ -77,7 +109,9 @@ async function open(saveFile) {
   return p;
 }
 
-const button = (p, name) => p.getByRole('button', { name, exact: true });
+/* Case-insensitive, so the same steps work in dyslexia-friendly mode, where
+   the buttons are in sentence case. */
+const button = (p, name) => p.getByRole('button', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
 /* The panel a heading sits in, and the layout grid a whole screen sits in. */
 const panelOf = (p, text) => p.locator('h2', { hasText: text }).first().locator('xpath=..');
 const gridOf = (p, text) => p.locator('h2', { hasText: text }).first()
@@ -86,6 +120,7 @@ const gridOf = (p, text) => p.locator('h2', { hasText: text }).first()
 async function shot(loc, name) {
   try {
     await loc.scrollIntoViewIfNeeded();
+    if (AUDIT) for (const pr of await audit(loc.page(), loc)) problems.push(`${name}: ${pr}`);
     await save(name, await loc.screenshot());
   } catch (e) {
     failed.push(name);
@@ -113,6 +148,14 @@ async function fillTeamSheet(p) {
 try {
   /* ---- A new career, through its first week ---------------------------- */
   let p = await open(null);
+  // The reading settings on the title screen, pictured with the mode on.
+  {
+    const wasOn = READING && JSON.parse(READING).on;
+    const panel = p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..');
+    if (!wasOn) { await panel.locator('button', { hasText: /^on$/i }).click(); await p.waitForTimeout(300); }
+    await shot(p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..'), 'reading-settings');
+    if (!wasOn) { await p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..').locator('button', { hasText: /^off$/i }).click(); await p.waitForTimeout(300); }
+  }
   await p.click('text=NEW GAME');
   await p.waitForTimeout(300);
   try { await save('new-game', await p.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 760 } })); }
@@ -214,6 +257,7 @@ try {
   await button(p, 'TRAINING').click(); await p.waitForTimeout(300);
   await button(p, 'PLAYERS').click(); await p.waitForTimeout(250);
   try {
+    await panelOf(p, 'Individual focus ·').scrollIntoViewIfNeeded();
     const box = await panelOf(p, 'Individual focus ·').locator('xpath=..').boundingBox();
     await save('individual-focus', await p.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, 470) } }));
   } catch (e) { failed.push('individual-focus'); console.log('FAIL individual-focus -', e.message.split('\n')[0]); }
@@ -243,6 +287,12 @@ try {
   await browser.close();
 }
 
+if (AUDIT) {
+  const uniq = [...new Set(problems)];
+  console.log(uniq.length ? `\nDyslexia-mode audit: ${uniq.length} problem(s)` : '\nDyslexia-mode audit: clean');
+  for (const pr of uniq) console.log('  ' + pr);
+  if (uniq.length) process.exitCode = 1;
+}
 const missing = SHOTS.filter((n) => !done.has(n));
 if (pageErrors.length) console.log('Errors in the game while capturing:', pageErrors);
 if (missing.length || pageErrors.length) {
