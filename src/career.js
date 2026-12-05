@@ -14,7 +14,7 @@ import {
   TACTIC_SHARP, UNDERSTANDING, UNDERSTANDING_KEYS, clamp, familiarityOf,
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
   tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
-  suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos,
+  suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf,
 } from './content.js';
 
 import {
@@ -3443,6 +3443,179 @@ function promote(league, playerId) {
   return { ok: true, news: [{ kind: 'squad', text }] };
 }
 
+/* ============================================================
+   TALKING ABOUT HER POSITION
+
+   Prefers, on the squad screen, is the bib she thinks of as hers: by default
+   the one she has worn most. Her hidden best bib may be somewhere else, and
+   finding it is the manager's job. Once she thinks she has found it, she can
+   sit the girl down and say so.
+
+   Whether she listens depends on two things:
+
+   - TRUST. How much she trusts her coach: a happy girl who is being picked
+     listens; one who was stood down, or was talked into a bib before that did
+     not suit her, does not. Temperament colours it. Good advice that she
+     later sees was right builds trust for the next conversation; bad advice
+     costs more than good advice earns.
+   - CONVICTION. Whether it rings true. She has a feel, not a number, for how
+     naturally the bib suits her (naturalFit, with some noise), and that feel is
+     much sharper once she has actually played there. A girl who has never
+     worn the bib wants to try it first.
+
+   If she agrees, the bib becomes her preferred position (player.prefPos), so
+   her mood now reads it the way it read the old one. One conversation per
+   girl every few weeks: nagging is not coaching. The result is drawn from a
+   hash of her id and the week, so asking again cannot reroll it and the
+   game's random stream is never touched.
+   ============================================================ */
+
+const POSITION_TALK_GAP = 4;          // weeks between conversations with one girl
+const POSITION_TALK_TRIAL = 8;        // quarters in the new bib before she judges it
+
+function weeksBetween(league, from) {
+  if (!from) return Infinity;
+  const perSeason = (league.fixtures && league.fixtures.length) || 14;
+  return (league.seasonNo - from.seasonNo) * perSeason + (league.week - from.week);
+}
+
+/* How much she trusts the manager, 0..1. Read-only. */
+function managerTrust(club, p) {
+  const mor = (club.morale && club.morale[p.id]) || { value: MORALE_START };
+  let t = 0.25 + (mor.value - 40) / 100 * 0.7;           // morale 40 is neutral
+  t -= Math.min(0.24, (mor.stoodDown || 0) * 0.12);       // being stood down stings
+  if ((club.development || []).some((x) => x.id === p.id)) t -= 0.05;
+  const temper = p.hidden ? p.hidden.temperament : 'steady';
+  if (temper === 'nervy') t += 0.05;                      // looks to the coach
+  else if (temper === 'leader') t -= 0.05;                // has her own ideas
+  if (outlookOf(p).drive === 'ambitious') t += 0.04;      // listens to anything that helps
+  t += mor.trustRecord || 0;                              // how earlier advice turned out
+  return clamp(t, 0, 1);
+}
+
+/* How naturally a bib suits her, leaving out experience: her hidden aptitude,
+   or for a player without one, the old positional rule. This is what she can
+   feel and what decides whether the manager was right. Fit including
+   experience (suitability) would always favour the bib she has worn for years,
+   which is exactly what the conversation is trying to get past. */
+function naturalFit(p, pos) {
+  const apt = p.hidden && p.hidden.aptitude;
+  return apt ? (apt[pos] ?? 0.8) : suitability(p, pos);
+}
+
+function trustWord(t) {
+  if (t >= 0.6) return 'She trusts your judgement.';
+  if (t >= 0.4) return 'She will hear you out.';
+  if (t >= 0.2) return 'She is not sure about you yet.';
+  return 'She does not trust you much at the moment.';
+}
+
+/* What the squad screen needs to offer the conversation. */
+function positionTalkStatus(league, playerId) {
+  const club = playerClub(league);
+  const p = [...club.team.players, ...developmentOf(club)].find((x) => x.id === playerId);
+  if (!p) return null;
+  const mor = club.morale && club.morale[p.id];
+  const last = mor && mor.posTalk;
+  const since = weeksBetween(league, last);
+  const trust = managerTrust(club, p);
+  return {
+    prefers: preferredPos(p),
+    trust, trustText: trustWord(trust),
+    canTalk: since >= POSITION_TALK_GAP,
+    nextWeek: since >= POSITION_TALK_GAP ? null : league.week + (POSITION_TALK_GAP - since),
+    last: last || null,
+  };
+}
+
+/* Suggest to her that `pos` is her position. Returns { ok, news, outcome }
+   with outcome 'agreed', 'unsure' or 'refused'. */
+function positionTalk(league, playerId, pos) {
+  const club = playerClub(league);
+  const p = [...club.team.players, ...developmentOf(club)].find((x) => x.id === playerId);
+  if (!p) return { ok: false, error: 'She is not at the club.' };
+  if (!POS_ORDER.includes(pos)) return { ok: false, error: 'That is not a position.' };
+  const from = preferredPos(p);
+  const first = p.name.split(' ')[0];
+  if (pos === from) return { ok: false, error: `${first} already thinks of ${pos} as her position.` };
+  if (!club.morale) club.morale = {};
+  const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
+  const since = weeksBetween(league, mor.posTalk);
+  if (since < POSITION_TALK_GAP) {
+    return { ok: false, error: `You talked to ${first} about her position ${since === 0 ? 'this week' : `${since} week${since === 1 ? '' : 's'} ago`}. Give it until week ${league.week + POSITION_TALK_GAP - since}.` };
+  }
+
+  const trust = managerTrust(club, p);
+  /* Her feel for it. Real fit, blurred; much less blurred once she has
+     played there. Quarters beyond her seed are what she has seen for herself. */
+  const tried = Math.max(0, bibQuartersOf(p, pos) - (pos === p.pos ? BIB_SEED_QUARTERS : 0));
+  const realGain = naturalFit(p, pos) - naturalFit(p, from);
+  const blur = tried >= POSITION_TALK_TRIAL ? 0.05 : 0.15;
+  const sensed = realGain + (traitHash(p.id, `postalk:${league.seasonNo}:${league.week}:feel`) - 0.5) * 2 * blur;
+  /* Trust can carry a doubtful suggestion only so far: the further it is from
+     how she feels, the less trust counts. */
+  const chance = clamp(0.1 + trust * 0.55 + sensed * 1.6 + (tried >= POSITION_TALK_TRIAL ? 0.1 : tried > 0 ? 0 : -0.1), 0.03, 0.92);
+  const roll = traitHash(p.id, `postalk:${league.seasonNo}:${league.week}:say`);
+
+  const talk = { seasonNo: league.seasonNo, week: league.week, pos, from };
+  let outcome;
+  let text;
+  let delta = 0;
+  if (roll < chance) {
+    outcome = 'agreed';
+    p.prefPos = pos;
+    talk.quartersAt = bibQuartersOf(p, pos);
+    talk.fitFrom = naturalFit(p, from);
+    delta = 3;
+    text = trust >= 0.6
+      ? `${p.name} thought about it and nodded. If you think she is a ${pos}, she is a ${pos}.`
+      : tried >= POSITION_TALK_TRIAL
+        ? `${p.name} agreed. She had felt at home at ${pos} herself, and now thinks of it as her position.`
+        : `${p.name} agreed to give ${pos} a proper go. It is her position now, as far as she is concerned.`;
+  } else if (sensed < -0.15 && trust < 0.35) {
+    outcome = 'refused';
+    delta = -4;
+    text = `${p.name} was not having it. She is a ${from}, and she does not see why you would think otherwise.`;
+  } else {
+    outcome = 'unsure';
+    text = tried < POSITION_TALK_TRIAL
+      ? `${p.name} listened, but she is not convinced. She would want to play ${pos} in a few matches before she thought of it as hers.`
+      : `${p.name} listened politely. She still sees herself as a ${from}.`;
+  }
+  talk.outcome = outcome;
+  mor.posTalk = talk;
+  mor.value = clamp(mor.value + delta, 0, 100);
+  return { ok: true, outcome, news: [{ kind: 'squad', text }] };
+}
+
+/* Once she has played POSITION_TALK_TRIAL quarters in a bib she was talked
+   into, she knows whether you were right. Called weekly for the managed club;
+   returns news. Right: she trusts you more. Wrong: she trusts you less, and
+   goes back to thinking of her old bib as hers. */
+function reviewPositionTalks(club) {
+  const news = [];
+  for (const p of [...club.team.players, ...developmentOf(club)]) {
+    const mor = club.morale && club.morale[p.id];
+    const t = mor && mor.posTalk;
+    if (!t || t.outcome !== 'agreed' || t.reviewed) continue;
+    if (p.prefPos !== t.pos) { t.reviewed = true; continue; }
+    if (bibQuartersOf(p, t.pos) - (t.quartersAt || 0) < POSITION_TALK_TRIAL) continue;
+    t.reviewed = true;
+    const right = naturalFit(p, t.pos) >= (t.fitFrom ?? naturalFit(p, t.from)) - 0.03;
+    if (right) {
+      mor.trustRecord = clamp((mor.trustRecord || 0) + 0.12, -0.4, 0.3);
+      mor.value = clamp(mor.value + 4, 0, 100);
+      news.push({ kind: 'squad', text: `${p.name} is glad she listened. She feels at home at ${t.pos} now.` });
+    } else {
+      mor.trustRecord = clamp((mor.trustRecord || 0) - 0.18, -0.4, 0.3);
+      mor.value = clamp(mor.value - 5, 0, 100);
+      delete p.prefPos;
+      news.push({ kind: 'squad', text: `${p.name} has given ${t.pos} a fair go and does not think it is her. She sees herself as a ${preferredPos(p)} again, and will think twice next time.` });
+    }
+  }
+  return news;
+}
+
 /* The development group's week: its own session, then how each girl feels
    about being there. Called once a week for the managed club. */
 /* The development group's rotation. These named sessions that no longer
@@ -6618,6 +6791,7 @@ export {
   trainPlayer,
   understandingRate,
   updateMorale,
+  positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   validatePlaybookSelection,
   writeSave,
 };

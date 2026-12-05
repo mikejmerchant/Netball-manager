@@ -322,6 +322,7 @@ export {
   trainPlayer,
   understandingRate,
   updateMorale,
+  positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   validatePlaybookSelection,
   writeSave,
 } from './career.js';

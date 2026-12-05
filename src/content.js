@@ -474,6 +474,10 @@ function bibFamiliarity(player, pos) {
    longer. This is what the squad screen shows as Prefers and what her mood
    reads. Her hidden best bib is a separate thing, for the manager to find. */
 function preferredPos(player) {
+  /* Unless she has been talked round: once a girl agrees with her coach that
+     another bib is hers (positionTalk in career.js), that is what she thinks
+     of as hers, whatever she has worn most. */
+  if (player.prefPos && POS_INDEX[player.prefPos] !== undefined) return player.prefPos;
   let best = player.pos;
   let most = bibQuartersOf(player, best);
   for (const pos of POS_ORDER) {

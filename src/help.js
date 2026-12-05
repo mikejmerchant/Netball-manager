@@ -458,7 +458,18 @@ export const HELP_ENTRIES = [
       'Ask a player how she is getting on. Press \ud83d\udcac next to her name in the Squads panel, or CHECK IN at the top of her details on the Squad tab. Her answer appears in a speech bubble.',
       'You can check in with each player once a week. Asking again the same week shows the same answer.',
     ],
-    see: ['mood', 'squads'],
+    see: ['mood', 'squads', 'position-talk'],
+  },
+  {
+    id: 'position-talk', term: 'Talking about her position', section: 'Squads',
+    text: [
+      'If you think a player is better suited to a different position from the one she prefers, tell her. Press TALK ABOUT HER POSITION at the top of her details on the Squad tab, choose the position and press SAY IT.',
+      'She may agree, want to try it first, or refuse. She is more likely to listen if she is happy, has not been stood down, and has already played some quarters there. The line beside the button says how much she trusts your judgement.',
+      'If she agrees, the new position becomes the one she prefers, and her mood follows it: she is happiest playing there.',
+      'Once she has played eight quarters there she will know whether you were right. If you were, she trusts you more next time. If not, she goes back to her old position and trusts you less.',
+      'You can raise it with each player once every four weeks.',
+    ],
+    see: ['checking-in', 'mood'],
   },
   {
     id: 'squad-layouts', term: 'Squad tab layouts', section: 'Squads',

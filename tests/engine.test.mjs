@@ -614,3 +614,41 @@ test('AI girls learn from the briefs they carry', () => {
   E.processAIMatchEnd(E.makeSeededRng(4), m, b, false);
   assert.ok(tierProg(b) > before, 'understanding progressed');
 });
+
+/* TALKING ABOUT HER POSITION. Agreement sets her preferred position; a second
+   talk inside the gap is refused; trust follows morale; the review restores
+   her old bib when the advice was bad. */
+test('position talk: trust, agreement, cooldown and review', () => {
+  const L = E.makeLeague(321);
+  const club = E.playerClub(L);
+  const p = club.team.players[0];
+  const from = E.preferredPos(p);
+  const target = E.POS_ORDER.find((pos) => pos !== from);
+  club.morale[p.id] = { ...E.newMorale(), value: 95 };
+  const high = E.managerTrust(club, p);
+  club.morale[p.id].value = 20;
+  assert.ok(E.managerTrust(club, p) < high, 'an unhappy girl trusts less');
+
+  /* Talk to her in successive weeks until she agrees (deterministic per week). */
+  club.morale[p.id] = { ...E.newMorale(), value: 100, trustRecord: 0.3 };
+  let res = null;
+  for (let w = 1; w <= 60 && !(res && res.outcome === 'agreed'); w += 4) {
+    L.week = w;
+    res = E.positionTalk(L, p.id, target);
+    assert.ok(res.ok, res.error);
+    assert.equal(E.positionTalk(L, p.id, target === 'C' ? 'GS' : 'C').ok, false, 'one talk per gap');
+  }
+  assert.equal(res.outcome, 'agreed');
+  assert.equal(E.preferredPos(p), target);
+  assert.equal(E.positionTalk(L, p.id, target).ok, false);
+
+  /* Make it bad advice, play the trial, and review. */
+  const mor = club.morale[p.id];
+  mor.posTalk.fitFrom = 2;
+  E.addBibQuarters(p, target, 8);
+  const news = E.reviewPositionTalks(club);
+  assert.equal(news.length, 1);
+  assert.equal(E.preferredPos(p), from, 'she goes back to her old bib');
+  assert.ok(mor.trustRecord < 0.3);
+  assert.equal(E.reviewPositionTalks(club).length, 0, 'reviewed once');
+});

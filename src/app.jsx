@@ -104,6 +104,7 @@ import {
   tick,
   turnover,
   updateMorale,
+  positionTalk, positionTalkStatus, reviewPositionTalks,
   writeSave,
   TACTICS,
   TACTIC_KEYS,
@@ -1732,6 +1733,60 @@ function ChatBubble({ chat }) {
   );
 }
 
+/* "I think you might be a GD." The manager suggests a different preferred
+   position; whether she agrees is up to her (positionTalk in career.js). The
+   trust line is the only hint at her side of it: no fit numbers are shown,
+   because judging the fit is the manager's job. */
+function PositionTalk({ league, player, onTalk, reply, S }) {
+  const status = positionTalkStatus(league, player.id);
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState('');
+  useEffect(() => { setOpen(false); setPick(''); }, [player.id]);
+  if (!status) return null;
+  const first = player.name.split(' ')[0];
+  const others = POS_ORDER.filter((pos) => pos !== status.prefers);
+  const replyColour = reply ? (reply.bad ? '#E5A99B' : reply.outcome === 'agreed' ? '#9FD8A8'
+    : reply.outcome === 'refused' ? '#E5A99B' : '#E3C98A') : null;
+  return (
+    <div style={{ margin: '0 0 12px', padding: '7px 10px', borderRadius: 5, background: '#1E1811', border: '1px solid #2C251C' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: 11 }}>
+        <span style={{ color: '#8A7758' }}>
+          Prefers <strong style={{ color: POSITIONS[status.prefers].colour }}>{status.prefers}</strong>
+        </span>
+        <span style={{ flex: 1, fontSize: 10.5, color: '#7A6849' }}>{status.trustText}</span>
+        {!open && (
+          <button onClick={() => setOpen(true)} disabled={!status.canTalk}
+                  title={status.canTalk ? `Suggest to ${first} that a different position is hers`
+                    : `You talked to ${first} about her position recently. Wait until week ${status.nextWeek}.`}
+                  style={{ ...S.btn(false), padding: '3px 8px', fontSize: 10, opacity: status.canTalk ? 1 : 0.35 }}>
+            {status.canTalk ? 'TALK ABOUT HER POSITION' : `TALK AGAIN IN WEEK ${status.nextWeek}`}
+          </button>
+        )}
+      </div>
+      {open && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 7, flexWrap: 'wrap', fontSize: 11, color: '#C4B49A' }}>
+          <span>I think you are a</span>
+          <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Position to suggest"
+                  style={{ fontSize: 11, background: '#2A2319', color: '#E8DCC6', border: '1px solid #3E342A', borderRadius: 4, padding: '3px 4px' }}>
+            <option value="">choose…</option>
+            {others.map((pos) => <option key={pos} value={pos}>{pos} · {POSITIONS[pos].name}</option>)}
+          </select>
+          <button onClick={() => { if (pick) { onTalk(player.id, pick); setOpen(false); setPick(''); } }} disabled={!pick}
+                  style={{ ...S.btn(false), padding: '3px 8px', fontSize: 10, opacity: pick ? 1 : 0.35 }}>SAY IT</button>
+          <button onClick={() => { setOpen(false); setPick(''); }}
+                  style={{ ...S.btn(false), padding: '3px 8px', fontSize: 10 }}>NOT NOW</button>
+        </div>
+      )}
+      {open && (
+        <div style={{ fontSize: 10, color: '#6B5B42', marginTop: 5, lineHeight: 1.45 }}>
+          She is more likely to listen if she trusts you and has already played there. You can only raise it with her every few weeks.
+        </div>
+      )}
+      {reply && <div style={{ fontSize: 11, color: replyColour, marginTop: 6, lineHeight: 1.45 }}>{reply.text}</div>}
+    </div>
+  );
+}
+
 function moodWord(v) {
   if (v >= 65) return { t: 'Happy', c: '#9FD8A8' };
   if (v >= 45) return { t: 'Settled', c: '#C4B49A' };
@@ -2446,6 +2501,8 @@ export default function NetballManager() {
         mor.warned = false;
       }
     }
+    // Anyone talked into a new bib who has now played there knows whether you were right.
+    news.push(...reviewPositionTalks(you));
 
 
     // The manager's players' player. A lift for the winner, and a small
@@ -2839,7 +2896,18 @@ export default function NetballManager() {
     const r = checkIn(league, you, p);
     setChat({ id, text: r.text, repeat: r.repeat, first: p.name.split(' ')[0] });
   }, [league, you]);
-  useEffect(() => { setChat(null); }, [league.week, league.seasonNo]);
+  /* TALKING ABOUT HER POSITION. The career layer decides whether she agrees
+     (positionTalk); her answer is shown under her name and filed in the news. */
+  const [posChat, setPosChat] = useState(null);
+  const onPositionTalk = useCallback((id, pos) => {
+    const res = positionTalk(league, id, pos);
+    if (!res.ok) { setPosChat({ id, bad: true, text: res.error }); return; }
+    setPosChat({ id, outcome: res.outcome, text: res.news.map((n) => n.text).join(' ') });
+    setWeekNews((prev) => [...res.news, ...prev]);
+    setLeague({ ...league });
+    force((n) => n + 1);
+  }, [league]);
+  useEffect(() => { setChat(null); setPosChat(null); }, [league.week, league.seasonNo]);
   const onCancelCallUp = useCallback((id) => squadMove(cancelCallUp(league, id), id), [league, squadMove]);
 
   /* Open the pre-season taster session when week 1 comes round. */
@@ -3392,6 +3460,8 @@ export default function NetballManager() {
                     </button>
                   </div>
                   {chat && chat.id === selected.id && <ChatBubble chat={chat} />}
+                  <PositionTalk league={league} player={selected} onTalk={onPositionTalk}
+                                reply={posChat && posChat.id === selected.id ? posChat : null} S={S} />
                   <div style={{ fontSize: 11, color: '#B39B78', marginBottom: 12 }}>
                     Usually plays {selected.pos} · age {selected.age ?? 12} · {selected.heightCm}cm ·{' '}
                     {HAND_LABEL[handOf(selected)].toLowerCase()}-handed ·
