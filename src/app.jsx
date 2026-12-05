@@ -116,6 +116,8 @@ import {
   rehearseTactic,
 } from './engine.js';
 import { recordMatch, seasonHonours, seasonTopScorer, leaders } from './records.js';
+import KitDesigner from './KitDesigner.jsx';
+import { cleanDesign } from './kitdesign.js';
 import { KIT_SWATCHES, kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
 import { checkIn } from './checkin.js';
@@ -2038,29 +2040,6 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
 const NAME_MAX = 24;
 const CLUB_NAME_MAX = 28;
 
-function KitPicker({ label, value, onChange, S }) {
-  return (
-    <div style={{ marginBottom: 10 }}>
-      <div style={{ fontSize: 10, color: '#8A7758', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: 5 }}>{label}</div>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
-        {KIT_SWATCHES.map((c) => (
-          <button key={c} onClick={() => onChange(c)} title={c} aria-label={`${label} ${c}`}
-                  style={{
-                    width: 22, height: 22, borderRadius: 11, background: c, cursor: 'pointer', padding: 0,
-                    border: value.toLowerCase() === c.toLowerCase() ? '2px solid #F5E9D4' : '2px solid #2C251C',
-                    boxShadow: value.toLowerCase() === c.toLowerCase() ? '0 0 0 2px #C08A3E' : 'none',
-                  }} />
-        ))}
-        <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 10, color: '#8A7758', marginLeft: 4, cursor: 'pointer' }}>
-          <input type="color" value={value} onChange={(e) => onChange(e.target.value.toUpperCase())}
-                 style={{ width: 28, height: 22, padding: 0, border: '1px solid #3A3125', background: 'transparent', cursor: 'pointer' }} />
-          any colour
-        </label>
-      </div>
-    </div>
-  );
-}
-
 function KitPreview({ kits, homeName, awayName }) {
   /* A strip of court: three of ours and three of theirs, as they will look. */
   const W = 360, H = 92;
@@ -2078,11 +2057,18 @@ function KitPreview({ kits, homeName, awayName }) {
   );
 }
 
+/* The kit's full design: the two court colours plus the dress's pattern,
+   cut and extras. Older saves only have the two colours; the pattern colour
+   then borrows the trim. */
+const kitDesignOf = (club) => {
+  const { primary, secondary } = kitOf(club);
+  return cleanDesign({ accent: secondary, ...(club.kit || {}), primary, secondary });
+};
+
 function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
   const fresh = () => ({
     name: you.name,
-    primary: kitOf(you).primary,
-    secondary: kitOf(you).secondary,
+    ...(({ name, ...rest }) => ({ ...rest, kitName: name }))(kitDesignOf(you)),
     players: Object.fromEntries(you.team.players.map((p) => [p.id, p.name])),
   });
   const [d, setD] = useState(fresh);
@@ -2093,6 +2079,7 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
   const setPlayer = (id, name) => { setD((x) => ({ ...x, players: { ...x.players, [id]: name } })); setSaved(false); };
 
   const draftClub = { ...you, name: d.name, kit: { primary: d.primary, secondary: d.secondary } };
+  const designOf = () => ({ ...cleanDesign({ ...d, name: d.kitName }) });
   let kits = { home: { primary: d.primary, secondary: d.secondary }, away: null };
   let changeNote = null;
   if (opponent) {
@@ -2126,6 +2113,11 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
   };
 
   return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <KitDesigner d={d} set={set} locked={locked} clubName={clubName} S={S} />
+    <div style={{ fontSize: 11, color: '#7A6849', lineHeight: 1.45 }}>
+      Kit changes, like the club name and players’ names below, take effect when you press SAVE CHANGES.
+    </div>
     <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(260px, 1fr)', gap: 12 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={S.panel}>
@@ -2139,9 +2131,7 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
         </div>
 
         <div style={S.panel}>
-          <h2 style={S.h}>Kit</h2>
-          <KitPicker label="Main colour" value={d.primary} onChange={(c) => !locked && set({ primary: c })} S={S} />
-          <KitPicker label="Trim" value={d.secondary} onChange={(c) => !locked && set({ secondary: c })} S={S} />
+          <h2 style={S.h}>Kit on court</h2>
           <div style={{ fontSize: 10, color: '#8A7758', letterSpacing: '1px', textTransform: 'uppercase', margin: '4px 0 6px' }}>
             {opponent ? `This week ${atHome ? 'at home to' : 'away to'} ${opponent.name}` : 'On court'}
           </div>
@@ -2178,7 +2168,7 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
             <button disabled={locked || !changed || problems.length > 0}
                     onClick={() => {
                       onSave({
-                        name: clubName, primary: d.primary, secondary: d.secondary,
+                        name: clubName, design: designOf(), primary: d.primary, secondary: d.secondary,
                         players: Object.fromEntries(Object.entries(d.players).map(([k, v]) => [k, v.trim()])),
                       });
                       setSaved(true);
@@ -2195,6 +2185,7 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
           {saved && !changed && <div style={{ fontSize: 11, color: '#9FD8A8', marginTop: 7 }}>Saved.</div>}
         </div>
       </div>
+    </div>
     </div>
   );
 }
@@ -2850,7 +2841,7 @@ export default function NetballManager() {
     you.name = d.name;
     you.team.name = d.name;
     you.baseName = baseClubName(d.name);
-    you.kit = { primary: d.primary, secondary: d.secondary };
+    you.kit = d.design ? { ...d.design, primary: d.primary, secondary: d.secondary } : { primary: d.primary, secondary: d.secondary };
     you.colour = d.primary;
     for (const p of you.team.players) {
       if (d.players[p.id]) p.name = d.players[p.id];
