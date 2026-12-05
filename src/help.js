@@ -65,6 +65,9 @@ export const HELP_ENTRIES = [
     text: [
       'Dyslexia-friendly mode makes the game easier to read. The text is larger and more spaced out, on a soft background instead of the dark one.',
       'Nothing is written in capitals or in italics. Words you can tap for an explanation have a small ⓘ after them.',
+      'Busy screens are split up. The week review, the line-up and a player’s details are shown one step at a time: press Next and Back, or tap the name of a step. Show all on one page puts every step on one page.',
+      'Wide tables, like the squad table, show one group of columns at a time. Press a group’s name, such as Attacking or Defending, to see its columns.',
+      'The tabs are in two rows: This week, and Club. On the Squad tab you choose a view: Squads, Players or Player.',
       'Turn it on or off on the title screen, with the Aa button at the top of every screen, or on the Club tab. The game remembers your choice on this device. It is not part of a saved game.',
       'With it on, you can choose a background: cream, peach, pale blue or soft dark. You can also choose a font: Verdana or OpenDyslexic.',
       'Colours that mean something, like good and bad news or how strong a skill is, use blue and orange instead of green and red. A number, a word or a mark always goes with them.',

@@ -574,7 +574,7 @@ function Info({ children, title, body, note, width: classicWidth = 260, block = 
          sortable heading, a layout button) and simply shows the card too. */
       onClick={(e) => { if (passThrough) { show(); return; } e.stopPropagation(); open ? setOpen(false) : show(); }}
       className={dyslexic() ? 'dx-info' : undefined}
-      style={{ position: 'relative', display: block ? 'block' : 'inline-block', cursor: 'help' }}
+      style={{ position: 'relative', display: block ? 'block' : dyslexic() ? 'inline-flex' : 'inline-block', alignItems: 'center', cursor: 'help' }}
     >
       {children}
       {dyslexic() && <span aria-hidden="true" className="dx-mark" style={{ marginLeft: 4, fontSize: '0.85em', color: ac('#C08A3E'), fontWeight: 700 }}>ⓘ</span>}
@@ -907,7 +907,7 @@ function HelpTab({ S }) {
    potential or her outlook: those show only in how she reacts, in the news. */
 const SQUAD_LAYOUT_KEY = 'netball-manager:squadLayout';
 const SQUAD_LAYOUTS = [
-  { id: 'overview', label: 'Overview', note: 'Everything at once',
+  { id: 'overview', label: 'Overview', note: 'Everything at once', dx: false,
     tip: 'The Squads panel, the squad table and one player’s details, all on one screen.' },
   { id: 'squads', label: 'Squads', note: 'First team, development group and taster session',
     tip: 'The first team, the development group and this week’s taster session across the whole screen, with each first-team player’s height, position and key skills.' },
@@ -917,10 +917,261 @@ const SQUAD_LAYOUTS = [
     tip: 'One player’s details shown large, with everyone at the club listed beside them, development group included. Tap a name to see her.' },
 ];
 
+/* The tabs' names and icons in dyslexia mode. */
+const TAB_NAME = {
+  squad: 'Squad', training: 'Training', lineup: 'Line-up', match: 'Match', recap: 'Week review',
+  league: 'League', season: 'Season', record: 'Record', replays: 'Replays', club: 'Club', help: 'Help',
+};
+const TAB_ICON = {
+  squad: '👥', training: '🏃', lineup: '📋', match: '🏐', recap: '📰',
+  league: '🏆', season: '📅', record: '📖', replays: '🔁', club: '🏠', help: '❓',
+};
+
+/* ============================================================
+   DYSLEXIA-MODE BUILDING BLOCKS
+
+   Steps: a busy screen shown one section at a time. A numbered row of the
+   steps (each a button, so any step can be reached directly), the current
+   section, and Back / Next. "Show all on one page" lays every section out in
+   order for anyone who prefers the long view. The caller gives Steps a `key`
+   that changes when the content does (a new week, another player), so it
+   starts again at step 1.
+
+   GroupedTable: a wide table shown one group of columns at a time, with the
+   columns named in full words rather than two-letter abbreviations.
+
+   Both are used only in dyslexia-friendly mode; the classic screens keep
+   their single pages.
+   ============================================================ */
+function Steps({ steps, S, finish = null }) {
+  const live = steps.filter(Boolean);
+  const [at, setAt] = useState(0);
+  const [all, setAll] = useState(false);
+  const top = useRef(null);
+  const cur = Math.min(at, live.length - 1);
+  const go = (k) => {
+    setAt(k);
+    setAll(false);
+    const el = top.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
+  };
+  if (!live.length) return null;
+  const linkBtn = {
+    background: 'transparent', border: 'none', cursor: 'pointer', padding: '6px 4px',
+    color: ac('#C9A34E'), textDecoration: 'none', fontWeight: 700, fontSize: fs(11),
+  };
+  return (
+    <div ref={top} style={{ maxWidth: 860 }}>
+      <nav aria-label="Steps" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 12 }}>
+        {live.map((s, k) => (
+          <button key={s.id} onClick={() => go(k)} aria-current={!all && k === cur ? 'step' : undefined}
+                  style={{ ...S.btn(!all && k === cur), padding: '7px 11px', fontSize: fs(11) }}>
+            <span aria-hidden="true" style={{ fontWeight: 800, marginRight: 6 }}>{k < cur && !all ? '✓' : k + 1}</span>
+            {s.title}
+          </button>
+        ))}
+        <button onClick={() => setAll((a) => !a)} style={linkBtn}>
+          {all ? 'One step at a time' : 'Show all on one page'}
+        </button>
+      </nav>
+      {all ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {live.map((s) => <section key={s.id} aria-label={s.title}>{s.body}</section>)}
+          {finish}
+        </div>
+      ) : (
+        <>
+          <section aria-label={live[cur].title}>{live[cur].body}</section>
+          <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
+            {cur > 0 && (
+              <button onClick={() => go(cur - 1)} style={{ ...S.btn(false), padding: '10px 14px', fontSize: fs(12) }}>
+                ← Back
+              </button>
+            )}
+            <span style={{ flex: 1 }} />
+            {cur < live.length - 1 ? (
+              <button onClick={() => go(cur + 1)} style={{ ...S.btn(true), padding: '10px 16px', fontSize: fs(12) }}>
+                Next: {live[cur + 1].title} →
+              </button>
+            ) : finish}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* groups: [{ id, label, cols: [{ key, label, tip, note, cell(row), style(row) }] }]
+   first:  { label, cell(row) } — the column every group shows (the name).
+   sort:   optional { key, toggle(key) } to make headings sort the rows. */
+function GroupedTable({ groups, rows, rowKey, first, onRowClick, rowStyle, sort, S }) {
+  const [gid, setGid] = useState(groups[0].id);
+  const group = groups.find((g) => g.id === gid) || groups[0];
+  const th = (active) => ({
+    padding: '8px 8px', fontSize: fs(10), fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap',
+    color: active ? fg('#E3C98A') : fg('#8A7758'), cursor: sort ? 'pointer' : 'default',
+    borderBottom: `2px solid ${active ? bd('#C08A3E') : bd('#2C251C')}`,
+  });
+  const td = { padding: '8px 8px', textAlign: 'right' };
+  return (
+    <div>
+      <div role="group" aria-label="Columns" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10, alignItems: 'center' }}>
+        <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginRight: 2 }}>Show:</span>
+        {groups.map((g) => (
+          <button key={g.id} onClick={() => setGid(g.id)} aria-pressed={g.id === group.id}
+                  style={{ ...S.btn(g.id === group.id), padding: '6px 11px', fontSize: fs(11) }}>
+            {g.label}
+          </button>
+        ))}
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+          <thead>
+            <tr>
+              <th style={{ ...th(sort && sort.key === 'name'), textAlign: 'left' }}
+                  onClick={sort ? () => sort.toggle('name') : undefined}>{first.label}</th>
+              {group.cols.map((c) => (
+                <th key={c.key} style={th(sort && sort.key === c.key)}
+                    onClick={sort && c.sortable !== false ? () => sort.toggle(c.key) : undefined}>
+                  {c.tip ? (
+                    <Info title={c.label} body={c.tip} note={c.note} passThrough width={300}>
+                      <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{c.label}</span>
+                    </Info>
+                  ) : c.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={rowKey(r)} onClick={onRowClick ? () => onRowClick(r) : undefined}
+                  style={{ borderTop: `1px solid ${bd('#2C251C')}`, cursor: onRowClick ? 'pointer' : 'default', ...(rowStyle ? rowStyle(r) : {}) }}>
+                <td style={{ ...td, textAlign: 'left', color: fg('#E8DCC6') }}>{first.cell(r)}</td>
+                {group.cols.map((c) => (
+                  <td key={c.key} style={{ ...td, ...(c.style ? c.style(r) : {}) }}>{c.cell(r)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+/* The squad table for dyslexia mode: the same columns as the classic table,
+   in five groups, with the headings in full words. Tap a heading to sort;
+   tap a row to see that player. */
+function SquadTable({ rows, you, selected, onPick, sort, S }) {
+  const morale = (p) => { const mor = you.morale && you.morale[p.id]; return mor ? Math.round(mor.value) : MORALE_START; };
+  const skill = (k) => {
+    const info = SKILL_INFO[k];
+    return {
+      key: k, label: info.label, tip: `${info.short}. ${info.text}`, note: `${info.matters} Matters most for: ${info.key.join(', ')}.`,
+      cell: (p) => p.attr[k], style: (p) => ({ color: ac(attrColour(p.attr[k])), fontWeight: 700 }),
+    };
+  };
+  const groups = [
+    { id: 'about', label: 'About her', cols: [
+      { key: 'pos', label: 'Position', tip: 'The bib she normally wears. It is a starting point, not a verdict — a player may turn out to suit somewhere else entirely.',
+        cell: (p) => preferredPos(p), style: (p) => ({ color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }) },
+      { key: 'age', label: 'Age', cell: (p) => p.age ?? 12, style: () => ({ color: fg('#8A7758') }) },
+      { key: 'height', label: 'Height', tip: 'In centimetres. Helps most for shooting over a defender, defending a shot, and claiming rebounds.',
+        cell: (p) => p.heightCm, style: () => ({ color: fg('#8A7758') }) },
+      { key: 'hand', label: 'Hand', tip: 'Which hand she favours: L for left, R for right.',
+        cell: (p) => handOf(p), style: (p) => ({ color: handOf(p) === 'L' ? ac('#C9A34E') : fg('#8A7758'), fontWeight: handOf(p) === 'L' ? 700 : 400 }) },
+      { key: 'morale', label: 'Mood', tip: 'How happy she is at the club, out of 100.',
+        cell: (p) => morale(p),
+        style: (p) => { const v = morale(p); return { color: ac(v < 25 ? '#E5645A' : v < 40 ? '#E09A5A' : v < 60 ? '#C9A34E' : '#7FA98A'), fontWeight: v < 40 ? 700 : 400 }; } },
+      { key: 'condition', label: 'Condition', tip: 'How fresh she is, out of 100. Below about 45 she needs a rest.',
+        cell: (p) => Math.round(you.avail[p.id].condition),
+        style: (p) => { const c = you.avail[p.id].condition; return { color: ac(c > 70 ? '#7FA98A' : c > 45 ? '#C9A34E' : '#D08A7A') }; } },
+    ] },
+    { id: 'attacking', label: 'Attacking', cols: ['shooting', 'leading', 'feed'].map(skill) },
+    { id: 'passing', label: 'Passing', cols: ['vision', 'accuracy'].map(skill) },
+    { id: 'defending', label: 'Defending', cols: ['marking', 'intercepting', 'rebounding'].map(skill) },
+    { id: 'physical', label: 'Physical', cols: ['speed', 'stamina'].map(skill) },
+  ];
+  return (
+    <GroupedTable S={S} groups={groups} rows={rows} rowKey={(p) => p.id} sort={sort} onRowClick={onPick}
+                  rowStyle={(p) => ({
+                    background: selected?.id === p.id ? bg('#2E2519') : 'transparent',
+                    opacity: isAvailable(you.avail[p.id]) ? 1 : 0.6,
+                  })}
+                  first={{ label: 'Player', cell: (p) => {
+                    const av = you.avail[p.id];
+                    return (
+                      <>
+                        {p.name}
+                        {!isAvailable(av) && (
+                          <span style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
+                            {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                          </span>
+                        )}
+                      </>
+                    );
+                  } }} />
+  );
+}
+
+/* "Everyone who played" in the week review, for dyslexia mode: the ten
+   columns in three groups, named in full. */
+function PlayedTable({ view, S }) {
+  const quiet = fg('#5C4E3A');
+  const num = (k, colour) => ({
+    cell: (c) => c.stats[k] || 0,
+    style: (c) => ({ color: c.stats[k] ? colour : quiet }),
+  });
+  const groups = [
+    { id: 'scoring', label: 'Scoring', cols: [
+      { key: 'q', label: 'Quarters', cell: (c) => c.quarters, style: () => ({ color: fg('#8A7758') }) },
+      { key: 'goals', label: 'Goals', ...num('goals', ac('#C9E08A')) },
+      { key: 'assists', label: 'Assists', ...num('assists', ac('#8FC7E8')) },
+    ] },
+    { id: 'defending', label: 'Defending', cols: [
+      { key: 'int', label: 'Intercepts', ...num('intercepts', ac('#E8C87A')) },
+      { key: 'reb', label: 'Rebounds', cell: (c) => c.stats.rebounds || 0, style: () => ({ color: fg('#8A7758') }) },
+      { key: 'won', label: 'Won', tip: 'Ball won when the girl she was marking threw it away or was caught holding it.', ...num('forced', ac('#E8C87A')) },
+      { key: 'mkd', label: 'Marked', tip: MARKED_TIP, cell: (c) => markedCell(c.pos, c.stats), style: () => ({ color: ac('#A8C0D8') }) },
+    ] },
+    { id: 'mistakes', label: 'Mistakes', cols: [
+      { key: 'to', label: 'Turnovers', ...num('turnovers', fg('#C4B49A')) },
+      { key: 'pen', label: 'Penalties', ...num('penalties', ac('#E3C98A')) },
+    ] },
+  ];
+  return (
+    <GroupedTable S={S} groups={groups} rows={view.performances} rowKey={(c) => c.player.id}
+                  first={{ label: 'Player', cell: (c) => (
+                    <span style={{ whiteSpace: 'nowrap' }}>
+                      {c.player.name}{' '}
+                      <span style={{ color: ac(POSITIONS[c.pos].colour), fontWeight: 700 }}>{c.pos}</span>
+                    </span>
+                  ) }} />
+  );
+}
+
 /* The button that cycles the layouts, with the four names beside it so the
    coach can see where she is and jump straight to one. */
 function LayoutBar({ layout, onCycle, onPick, S, layouts = SQUAD_LAYOUTS }) {
   const cur = layouts.find((l) => l.id === layout) || layouts[0];
+  /* Dyslexia mode: no cycling button, just one button per view, each saying
+     what it shows. "Everything at once" layouts are left out (dx: false) or
+     shown as steps under another name (dxLabel). */
+  if (dyslexic()) {
+    const views = layouts.filter((l) => l.dx !== false);
+    return (
+      <div role="group" aria-label="View" style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+        <span style={{ fontSize: fs(11), color: fg('#8A7758'), marginRight: 2 }}>View:</span>
+        {views.map((l) => (
+          <button key={l.id} onClick={() => onPick(l.id)} aria-pressed={l.id === cur.id}
+                  style={{ ...S.btn(l.id === cur.id), padding: '7px 12px', fontSize: fs(11) }}>
+            {l.dxLabel || l.label}
+          </button>
+        ))}
+        <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginLeft: 4 }}>{cur.dxNote || cur.note}</span>
+      </div>
+    );
+  }
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
       <Info passThrough title={`Layout: ${cur.label}`}
@@ -951,6 +1202,7 @@ function LayoutBar({ layout, onCycle, onPick, S, layouts = SQUAD_LAYOUTS }) {
 const LINEUP_LAYOUT_KEY = 'netball-manager:lineupLayout';
 const LINEUP_LAYOUTS = [
   { id: 'overview', label: 'Overview', note: 'Everything at once',
+    dxLabel: 'Step by step', dxNote: 'Pick the team, then the plan, one step at a time',
     tip: 'The team sheet, team plan, playbook, scouting and match instructions, all on one screen.' },
   { id: 'sheet', label: 'Team sheet', note: 'The team sheet beside every player’s statistics',
     tip: 'The team sheet beside a table of every player’s skills, mood, condition and season numbers. Tap a position, then a row in the table, to put her there.' },
@@ -3179,6 +3431,9 @@ export default function NetballManager() {
   };
 
   const seasonOver = !!league.awards;
+  /* Dyslexia mode leaves out the "everything at once" layouts. */
+  const sqLayout = dyslexic() && squadLayout === 'overview' ? 'players' : squadLayout;
+  const luLayout = lineupLayout;
 
   /* ============ TITLE / NEW / LOAD ============ */
   if (screen !== 'playing') {
@@ -3425,6 +3680,31 @@ export default function NetballManager() {
           </div>
         )}
 
+        {dyslexic() && (() => {
+          /* Dyslexia mode: the tabs in two labelled rows, each with an icon and
+             a plain name, and the word "New" where classic shows a dot. */
+          const isNew = (t) => (t === 'lineup' && m && m.awaitingLineup) || (t === 'season' && seasonReport) || (t === 'recap' && recap);
+          const row = (label, ids) => (
+            <div role="group" aria-label={label} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
+              <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), width: 92 }}>{label}</span>
+              {ids.map((t) => (
+                <button key={t} onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
+                        style={{ ...S.btn(tab === t), padding: '8px 12px', ...(isNew(t) && tab !== t ? { borderColor: bd('#C08A3E'), borderWidth: 2 } : {}) }}>
+                  <span aria-hidden="true" style={{ marginRight: 6 }}>{TAB_ICON[t]}</span>
+                  {TAB_NAME[t]}
+                  {isNew(t) && <span style={{ marginLeft: 6, fontSize: fs(10), fontWeight: 800 }}>· New</span>}
+                </button>
+              ))}
+            </div>
+          );
+          return (
+            <div style={{ marginBottom: 12 }}>
+              {row('This week', ['squad', 'training', 'lineup', 'match', 'recap'])}
+              {row('Club', ['league', 'season', 'record', 'replays', 'club', 'help'])}
+            </div>
+          );
+        })()}
+        {!dyslexic() && (
         <div style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
           {['squad', 'training', 'lineup', 'match', 'recap', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
             <button key={t} onClick={() => setTab(t)} style={{
@@ -3439,6 +3719,7 @@ export default function NetballManager() {
             </button>
           ))}
         </div>
+        )}
 
         {/* ============ SQUAD DASHBOARD ============ */}
         {tab === 'help' && <HelpTab S={S} />}
@@ -3455,15 +3736,15 @@ export default function NetballManager() {
         )}
 
         {tab === 'squad' && (
-          <LayoutBar layout={squadLayout} onCycle={cycleSquadLayout} onPick={setSquadLayout} S={S} />
+          <LayoutBar layout={sqLayout} onCycle={cycleSquadLayout} onPick={setSquadLayout} S={S} />
         )}
 
-        {tab === 'squad' && (squadLayout === 'overview' || squadLayout === 'squads') && (
+        {tab === 'squad' && (sqLayout === 'overview' || sqLayout === 'squads') && (
           <>
             <SquadsPanel league={league} you={you} S={S}
                          onStandDown={onStandDown} onPromote={onPromote} onInvite={onInvite}
                          onAskHelper={onAskHelper} onCheckIn={onCheckIn} chat={chat}
-                         detailed={squadLayout === 'squads'} />
+                         detailed={sqLayout === 'squads'} />
             {chat && !(selected && chat.id === selected.id) && <ChatBubble chat={chat} />}
             {squadMsg && (
               <div style={{
@@ -3476,15 +3757,26 @@ export default function NetballManager() {
           </>
         )}
 
-        {tab === 'squad' && squadLayout !== 'squads' && (
+        {tab === 'squad' && sqLayout !== 'squads' && (
           <div style={{ display: 'grid', gap: 12, gridTemplateColumns:
-            squadLayout === 'players' ? 'minmax(300px, 1fr)'
-              : squadLayout === 'player' ? 'minmax(200px, 270px) minmax(300px, 1fr)'
+            sqLayout === 'players' ? 'minmax(300px, 1fr)'
+              : sqLayout === 'player' ? (dyslexic() ? 'minmax(260px, 340px) minmax(300px, 1fr)' : 'minmax(200px, 270px) minmax(300px, 1fr)')
                 : 'minmax(300px, 1.4fr) minmax(260px, 1fr)' }}>
-            {squadLayout === 'player' && (
+            {sqLayout === 'player' && (
               <PlayerPicker you={you} selected={selected} onSelect={setSelected} S={S} />
             )}
-            {squadLayout !== 'player' && (
+            {sqLayout !== 'player' && dyslexic() && (
+              <div style={S.panel}>
+                <h2 style={S.h}>Squad · {squad.length} players</h2>
+                <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5), maxWidth: '65ch' }}>
+                  Choose which columns to show. Tap a heading to sort. Tap a player to see her in detail.
+                </p>
+                <SquadTable rows={sortedSquad} you={you} selected={selected} S={S}
+                            sort={{ key: sortKey, toggle: toggleSort }}
+                            onPick={(p) => { setSelected(p); setSquadLayout('player'); }} />
+              </div>
+            )}
+            {sqLayout !== 'player' && !dyslexic() && (
             <div style={{ ...S.panel, overflowX: 'auto' }}>
               <h2 style={S.h}>Squad · {squad.length} players</h2>
               <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) }}>
@@ -3564,7 +3856,7 @@ export default function NetballManager() {
                     const av = you.avail[p.id];
                     const out = !isAvailable(av);
                     return (
-                      <tr key={p.id} onClick={() => { setSelected(p); if (squadLayout === 'players') setSquadLayout('player'); }}
+                      <tr key={p.id} onClick={() => { setSelected(p); if (sqLayout === 'players') setSquadLayout('player'); }}
                           style={{
                             borderTop: `1px solid ${bd('#2C251C')}`, cursor: 'pointer',
                             background: selected?.id === p.id ? bg('#2E2519') : 'transparent',
@@ -3613,11 +3905,14 @@ export default function NetballManager() {
 
             )}
 
-            {squadLayout !== 'players' && (
-            <div style={{ ...S.panel, ...(squadLayout === 'player' ? { fontSize: fs(13) } : { maxHeight: 640, overflowY: 'auto' }) }}>
-              {selected ? (
-                <>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {sqLayout !== 'players' && (
+            <div style={{ ...S.panel, ...(sqLayout === 'player' ? { fontSize: fs(13) } : { maxHeight: 640, overflowY: 'auto' }) }}>
+              {selected ? (() => {
+                /* Her details, in sections. Classic mode shows them in one long
+                   column; dyslexia mode as three steps. */
+                const headerPart = (
+<>
+<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <h2 style={{ ...S.h, flex: 1 }}>{selected.name}</h2>
                     <button onClick={() => onCheckIn(selected.id)} title="Ask her how she is getting on"
                             style={{ ...S.btn(false), padding: '4px 9px', fontSize: fs(10), marginBottom: 10 }}>
@@ -3632,7 +3927,9 @@ export default function NetballManager() {
                     {HAND_LABEL[handOf(selected)].toLowerCase()}-handed ·
                     condition {Math.round(you.avail[selected.id].condition)}
                   </div>
-                  {(() => {
+</>
+);
+                const moralePart = (() => {
                     const mor = you.morale && you.morale[selected.id];
                     if (!mor) return null;
                     const v = Math.round(mor.value);
@@ -3668,8 +3965,8 @@ export default function NetballManager() {
                         )}
                       </div>
                     );
-                  })()}
-                  {SKILL_GROUPS.map((g) => (
+                  })();
+                const skillsPart = SKILL_GROUPS.map((g) => (
                     <div key={g.label} style={{ marginBottom: 10 }}>
                       <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 5 }}>
                         {g.label}
@@ -3688,9 +3985,9 @@ export default function NetballManager() {
                         </div>
                       ))}
                     </div>
-                  ))}
-
-                  <div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${bd('#372E23')}` }}>
+                  ));
+                const understandingPart = (
+<div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${bd('#372E23')}` }}>
                     <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7FA98A'), textTransform: tt('uppercase'), marginBottom: 8 }}>
                       <Info title="Understanding of the game"
                             width={280}
@@ -3734,8 +4031,8 @@ export default function NetballManager() {
                       );
                     })}
                   </div>
-
-                  {selected.lapses.length > 0 && (
+);
+                const lapsesPart = selected.lapses.length > 0 && (
                     <div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${bd('#372E23')}` }}>
                       <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#B44A3E'), textTransform: tt('uppercase'), marginBottom: 8 }}>
                         <Info title="Lapses"
@@ -3763,9 +4060,8 @@ export default function NetballManager() {
                         );
                       })}
                     </div>
-                  )}
-
-                  {(() => {
+                  );
+                const notesPart = (() => {
                     const notes = coachNotes(selected, you.dev[selected.id], you.avail[selected.id]);
                     if (!notes.length) return null;
                     return (
@@ -3784,9 +4080,8 @@ export default function NetballManager() {
                         ))}
                       </div>
                     );
-                  })()}
-
-                  {you.dev[selected.id].log.length > 0 && (
+                  })();
+                const progressPart = you.dev[selected.id].log.length > 0 && (
                     <div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${bd('#372E23')}` }}>
                       <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 6 }}>
                         Progress this season
@@ -3797,9 +4092,31 @@ export default function NetballManager() {
                         </div>
                       ))}
                     </div>
-                  )}
+                  );
+                if (!dyslexic()) {
+                  return (
+                <>
+                  {headerPart}
+                  {moralePart}
+                  {skillsPart}
+                  {understandingPart}
+                  {lapsesPart}
+                  {notesPart}
+                  {progressPart}
                 </>
-              ) : (
+                  );
+                }
+                return (
+                  <>
+                    {headerPart}
+                    <Steps key={selected.id} S={S} steps={[
+                      { id: 'skills', title: 'Skills', body: <>{moralePart}{skillsPart}</> },
+                      { id: 'understanding', title: 'Understanding', body: <>{understandingPart}{lapsesPart}</> },
+                      (notesPart || progressPart) && { id: 'notes', title: 'Notes', body: <>{notesPart}{progressPart}</> },
+                    ]} />
+                  </>
+                );
+              })() : (
                 <p style={{ fontSize: fs(12), color: fg('#8A7758'), lineHeight: lh(1.5) }}>
                   Select a player to see her skills, what she understands about the game, and the habits
                   she has yet to shake.
@@ -4140,7 +4457,7 @@ export default function NetballManager() {
 
         {/* ============ LINEUP + INSTRUCTIONS ============ */}
         {tab === 'lineup' && (
-          <LayoutBar layout={lineupLayout} onCycle={cycleLineupLayout} onPick={setLineupLayout} S={S} layouts={LINEUP_LAYOUTS} />
+          <LayoutBar layout={luLayout} onCycle={cycleLineupLayout} onPick={setLineupLayout} S={S} layouts={LINEUP_LAYOUTS} />
         )}
 
         {tab === 'lineup' && m && m.awaitingLineup && !m.finished && (
@@ -4149,12 +4466,22 @@ export default function NetballManager() {
 
         {tab === 'lineup' && !m && !seasonOver && <MatchDayPanel you={you} S={S} />}
 
-        {tab === 'lineup' && (
-          <div style={{ display: 'grid', gap: 12, alignItems: 'start', gridTemplateColumns:
-            lineupLayout === 'sheet' ? 'minmax(240px, 290px) minmax(400px, 1fr)'
-              : lineupLayout === 'plan' ? 'minmax(260px, 1fr)'
-                : 'minmax(280px, 1fr) minmax(260px, 1fr)' }}>
-            {lineupLayout !== 'plan' && (
+        {tab === 'lineup' && (() => {
+            /* The line-up's panels, each built once. Classic mode lays them out
+               by the chosen layout; dyslexia mode's default is step by step. */
+            const playPart = lineupValid(lineup, you.avail) && (
+                m && m.awaitingLineup ? (
+                  <button onClick={confirmLineup} style={{ ...S.btn(true), padding: '11px 14px', fontSize: fs(13), marginTop: 8, width: '100%' }}>
+                    {up("START QUARTER")} {m.quarter}
+                  </button>
+                ) : !m && !seasonOver ? (
+                  <button onClick={startMatch} disabled={!trainingDone}
+                          style={{ ...S.btn(trainingDone), padding: '11px 14px', fontSize: fs(13), marginTop: 8, width: '100%', opacity: trainingDone ? 1 : 0.4 }}>
+                    {trainingDone ? up('PLAY MATCH') : up('RUN TRAINING FIRST')}
+                  </button>
+                ) : null
+              );
+            const sheetPart = luLayout !== 'plan' && (
             <div style={S.panel}>
               <h2 style={S.h}>
                 {m && m.awaitingLineup ? `Pick your seven for Q${m.quarter}` : 'Team sheet'}
@@ -4235,7 +4562,7 @@ export default function NetballManager() {
                               {p.name}
                             </div>
                             <div style={{ fontSize: fs(10), color: fg('#7A6849'), display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span>{POS_KEY_ATTRS[pos].map((k) => `${k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
+                              <span>{POS_KEY_ATTRS[pos].map((k) => `${dyslexic() ? k : k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
                               {handOf(p) === 'L' && (
                                 <span style={{ color: fg('#C9A34E'), fontWeight: 700 }}>left</span>
                               )}
@@ -4253,7 +4580,7 @@ export default function NetballManager() {
                     </div>
 
                     {/* In the Team sheet layout the statistics board does the choosing. */}
-                    {pickingFor === pos && lineupLayout !== 'sheet' && (
+                    {pickingFor === pos && luLayout !== 'sheet' && (
                       <div style={{ padding: '7px 8px 4px', background: bg('#1E1811'), borderRadius: '0 0 5px 5px' }}>
                         <div style={{ fontSize: fs(9), color: fg('#7A6849'), textTransform: tt('uppercase'), letterSpacing: ls('1px'), marginBottom: 5 }}>
                           {POSITIONS[pos].name} · showing{' '}
@@ -4346,31 +4673,14 @@ export default function NetballManager() {
                 );
               })()}
 
-              {lineupValid(lineup, you.avail) && (
-                m && m.awaitingLineup ? (
-                  <button onClick={confirmLineup} style={{ ...S.btn(true), padding: '11px 14px', fontSize: fs(13), marginTop: 8, width: '100%' }}>
-                    {up("START QUARTER")} {m.quarter}
-                  </button>
-                ) : !m && !seasonOver ? (
-                  <button onClick={startMatch} disabled={!trainingDone}
-                          style={{ ...S.btn(trainingDone), padding: '11px 14px', fontSize: fs(13), marginTop: 8, width: '100%', opacity: trainingDone ? 1 : 0.4 }}>
-                    {trainingDone ? up('PLAY MATCH') : up('RUN TRAINING FIRST')}
-                  </button>
-                ) : null
-              )}
+              {playPart}
             </div>
-            )}
-
-            {lineupLayout === 'sheet' && (
+            );
+            const boardPart = luLayout === 'sheet' && (
               <LineupBoard squad={squad} you={you} lineup={lineup} pickingFor={pickingFor}
                            onAssign={assign} m={m} played={played} S={S} />
-            )}
-
-            {lineupLayout !== 'sheet' && (
-            <div style={lineupLayout === 'plan'
-              ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12, alignItems: 'start' }
-              : { display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {(() => {
+            );
+            const planPart = (() => {
                 const fam = Math.round(familiarityOf(you.familiarity, tactics));
                 const famCol = fam >= 70 ? ac('#7FA98A') : fam >= 40 ? ac('#C9A34E') : ac('#D08A7A');
                 const inMatch = !!(m && !m.finished);
@@ -4449,9 +4759,8 @@ export default function NetballManager() {
                     )}
                   </div>
                 );
-              })()}
-
-              {(() => {
+              })();
+            const playbookPart = (() => {
                 /* THE TEAM SHEET SIDE OF THE PLAYBOOK. Only what she has
                    actually learned appears here; everything else lives on the
                    training screen with a bar under it. Player tactics are
@@ -4566,9 +4875,8 @@ export default function NetballManager() {
                     )}
                   </div>
                 );
-              })()}
-
-              {!m && opponent && (() => {
+              })();
+            const scoutPart = !m && opponent && (() => {
                 const sc = scoutReport(opponent, league);
                 return (
                   <div style={S.panel}>
@@ -4641,9 +4949,9 @@ export default function NetballManager() {
                     </div>
                   </div>
                 );
-              })()}
-
-              <div style={{ ...S.panel, maxHeight: 420, overflowY: 'auto' }}>
+              })();
+            const instrPart = (
+<div style={{ ...S.panel, maxHeight: 420, overflowY: 'auto' }}>
                 <h2 style={S.h}>Match instructions</h2>
                 <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 8px', lineHeight: lh(1.5) }}>
                   Ask a player to do something specific. If it is just beyond her she will be stretched
@@ -4757,8 +5065,9 @@ export default function NetballManager() {
                   );
                 })}
               </div>
-
-              <div style={S.panel}>
+);
+            const benchPart = (
+<div style={S.panel}>
                 <h2 style={S.h}>
                   <Info title="Not selected" width={240}
                         body="First-team players who are not on this week’s team sheet, with their condition, or why they are unavailable.">
@@ -4788,10 +5097,43 @@ export default function NetballManager() {
                   );
                 })}
               </div>
+);
+            if (dyslexic() && luLayout === 'overview') {
+              return (
+                <Steps key={m && m.awaitingLineup ? `q${m.quarter}` : `w${league.week}`} S={S} finish={playPart} steps={[
+                  { id: 'sheet', title: m && m.awaitingLineup ? `Pick your seven` : 'Pick the team',
+                    body: <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{sheetPart}{benchPart}</div> },
+                  planPart && { id: 'plan', title: 'Team plan', body: planPart },
+                  playbookPart && { id: 'playbook', title: 'Playbook', body: playbookPart },
+                  { id: 'instr', title: 'Instructions', body: instrPart },
+                  scoutPart && { id: 'scout', title: 'Scouting', body: scoutPart },
+                ]} />
+              );
+            }
+            return (
+          <div style={{ display: 'grid', gap: 12, alignItems: 'start', gridTemplateColumns:
+            luLayout === 'sheet' ? 'minmax(240px, 290px) minmax(400px, 1fr)'
+              : luLayout === 'plan' ? 'minmax(260px, 1fr)'
+                : 'minmax(280px, 1fr) minmax(260px, 1fr)' }}>
+            {sheetPart}
+
+            {boardPart}
+
+{luLayout !== 'sheet' && (
+            <div style={luLayout === 'plan'
+              ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12, alignItems: 'start' }
+              : { display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {planPart}
+              {playbookPart}
+              {scoutPart}
+              {instrPart}
+
+              {benchPart}
             </div>
             )}
           </div>
-        )}
+            );
+        })()}
 
         {/* ============ MATCH ============ */}
         {tab === 'match' && (
@@ -5023,23 +5365,24 @@ export default function NetballManager() {
                 </Info>
               </span>
               {views.map((v, i) => {
-                const res = v.won ? 'W' : v.drew ? 'D' : 'L';
+                const res = dyslexic() ? (v.won ? 'Won' : v.drew ? 'Drew' : 'Lost') : v.won ? 'W' : v.drew ? 'D' : 'L';
                 const col = v.won ? ac('#9FD8A8') : v.drew ? ac('#E3C98A') : ac('#E5A99B');
                 return (
                   <button key={`${v.seasonNo}:${v.week}:${i}`} onClick={() => setRecapPick(i)}
                           title={`${v.atHome ? 'Home' : 'Away'} v ${v.opponent}`}
                           style={{ ...S.btn(i === idx), padding: '4px 8px', fontSize: fs(10.5), display: 'flex', gap: 5, alignItems: 'baseline' }}>
-                    <span>{v.live ? up('THIS WEEK') : `${v.seasonNo !== league.seasonNo ? `S${v.seasonNo} ` : ''}WK ${v.week}`}</span>
+                    <span>{v.live ? up('THIS WEEK') : dyslexic() ? (v.seasonNo !== league.seasonNo ? `Season ${v.seasonNo}, week ${v.week}` : `Week ${v.week}`) : `${v.seasonNo !== league.seasonNo ? `S${v.seasonNo} ` : ''}WK ${v.week}`}</span>
                     <span style={{ color: ac(i === idx ? undefined : col), fontWeight: 800 }}>{res} {v.ourScore}–{v.theirScore}</span>
                   </button>
                 );
               })}
             </div>
           )}
-          {view ? (
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(260px, 1fr)', gap: 12 }}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <div style={{
+          {view ? (() => {
+            /* The sections, each built once. Classic mode lays them out in two
+               columns; dyslexia mode shows them as steps. */
+            const resultPart = (
+<div style={{
                   ...S.panel,
                   border: `1px solid ${view.won ? bd('#3E6B3A') : view.drew ? bd('#6B5325') : bd('#7A4234')}`,
                 }}>
@@ -5075,8 +5418,8 @@ export default function NetballManager() {
                     <span><strong style={{ color: fg('#E8DCC6') }}>{view.stats.turnovers}</strong> turnovers</span>
                   </div>
                 </div>
-
-                {view.pom && (
+);
+            const pomPart = view.pom && (
                   <div style={{ ...S.panel, border: `1px solid ${bd('#8A6B2E')}`, background: bg('#2A2114') }}>
                     <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#F0D78C'),
                                   textTransform: tt('uppercase'), marginBottom: 5 }}>
@@ -5095,9 +5438,8 @@ export default function NetballManager() {
                       <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginTop: 3 }}>{view.pom.line}</div>
                     )}
                   </div>
-                )}
-
-                {view.oppChoice && (
+                );
+            const oppPart = view.oppChoice && (
                   <div style={{ ...S.panel, border: `1px solid ${bd('#6B5325')}` }}>
                     <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#E3C98A'),
                                   textTransform: tt('uppercase'), marginBottom: 5 }}>
@@ -5116,9 +5458,9 @@ export default function NetballManager() {
                       {view.oppChoice.stats.assists ? ` ${view.oppChoice.stats.assists} assists.` : ''}
                     </div>
                   </div>
-                )}
-
-                <div style={S.panel}>
+                );
+            const roomPart = (
+<div style={S.panel}>
                   <h2 style={S.h}>From the changing room</h2>
                   {view.quotes.map((q, i) => (
                     <div key={i} style={{
@@ -5143,10 +5485,8 @@ export default function NetballManager() {
                     {view.parentLine}
                   </div>
                 </div>
-              </div>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {view.live && (
+);
+            const votePart = view.live && (
                 <div style={S.panel}>
                   <h2 style={S.h}>Your players' player</h2>
                   <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 9px', lineHeight: lh(1.5) }}>
@@ -5181,8 +5521,8 @@ export default function NetballManager() {
                     {playersPlayer ? up('FINISH WEEK →') : up('FINISH WEEK WITHOUT AWARDING →')}
                   </button>
                 </div>
-                )}
-                {!view.live && (
+                );
+            const pastPart = !view.live && (
                   <div style={S.panel}>
                     <h2 style={S.h}>Your players' player</h2>
                     {view.playersPlayer ? (
@@ -5194,9 +5534,8 @@ export default function NetballManager() {
                       <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: 0 }}>Not awarded that week.</p>
                     )}
                   </div>
-                )}
-
-                {view.teams && (() => {
+                );
+            const numbersPart = view.teams && (() => {
                   const U = view.teams.us, T = view.teams.them;
                   const qs = view.quarterScores || [];
                   const perQ = qs.map((q, i) => ({ us: q.home - (i ? qs[i - 1].home : 0), them: q.away - (i ? qs[i - 1].away : 0) }));
@@ -5256,9 +5595,9 @@ export default function NetballManager() {
                       </table>
                     </div>
                   );
-                })()}
-
-                <div style={{ ...S.panel, maxHeight: 340, overflowY: 'auto' }}>
+                })();
+            const playedPart = (
+<div style={{ ...S.panel, maxHeight: 340, overflowY: 'auto' }}>
                   <h2 style={S.h}>Everyone who played</h2>
                   <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
                     <thead>
@@ -5300,9 +5639,64 @@ export default function NetballManager() {
                     </tbody>
                   </table>
                 </div>
+);
+            if (!dyslexic()) {
+              return (
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(260px, 1fr)', gap: 12 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {resultPart}
+                {pomPart}
+                {oppPart}
+                {roomPart}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {votePart}
+                {pastPart}
+                {numbersPart}
+                {playedPart}
               </div>
             </div>
-          ) : (
+              );
+            }
+            /* Dyslexia mode: one section at a time. Each changing-room line
+               gets a card of its own so every punchline lands by itself; the
+               vote comes last, beside the button that ends the week. */
+            const card = {
+              padding: '14px 16px', marginBottom: 10, borderRadius: 6, maxWidth: '65ch',
+              background: bg('#1E1811'), border: `1px solid ${bd('#2C251C')}`,
+              fontSize: fs(12.5), color: fg('#E8DCC6'), lineHeight: lh(1.6),
+            };
+            const dxRoom = (
+              <div style={S.panel}>
+                <h2 style={S.h}>From the changing room</h2>
+                {view.quotes.map((q, i) => <div key={i} style={card}>{q.quote}</div>)}
+              </div>
+            );
+            const dxMood = (
+              <div style={S.panel}>
+                <h2 style={S.h}>Morale and parents</h2>
+                <div style={card}>{view.moraleLine}</div>
+                <div style={card}>{view.parentLine}</div>
+              </div>
+            );
+            const dxPlayed = (
+              <div style={S.panel}>
+                <h2 style={S.h}>Everyone who played</h2>
+                <PlayedTable view={view} S={S} />
+              </div>
+            );
+            return (
+              <Steps key={`${view.seasonNo}:${view.week}:${view.live ? 'live' : ''}`} S={S} steps={[
+                { id: 'result', title: 'The result', body: resultPart },
+                (pomPart || oppPart) && { id: 'awards', title: 'Awards', body: <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{pomPart}{oppPart}</div> },
+                { id: 'room', title: 'Changing room', body: dxRoom },
+                { id: 'mood', title: 'Morale and parents', body: dxMood },
+                numbersPart && { id: 'numbers', title: 'Match numbers', body: numbersPart },
+                { id: 'played', title: 'Everyone who played', body: dxPlayed },
+                { id: 'vote', title: 'Your players’ player', body: votePart || pastPart },
+              ]} />
+            );
+          })() : (
             <div style={S.panel}>
               <h2 style={S.h}>The week in review</h2>
               <p style={{ fontSize: fs(12), color: fg('#8A7758'), lineHeight: lh(1.5) }}>

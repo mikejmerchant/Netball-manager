@@ -195,7 +195,11 @@ const SCALE = {
    carry the meaning, and seven positions need seven colours. */
 const NO_SWAP = new Set(['#E2483D', '#EE7A3A', '#E8B33C', '#F2E6C9', '#5FB39A', '#3E8FC4', '#6C63C4']);
 
-const isAccent = (s, l) => s >= 0.38 && l >= 0.28 && l <= 0.9;
+/* A colour counts as an accent if it carries real colour: judged by chroma
+   (the spread between its strongest and weakest channel), because HSL
+   saturation reads very light creams as strongly coloured. */
+const chroma = (hex) => { const c = hexToRgb(hex); return (Math.max(...c) - Math.min(...c)) / 255; };
+const isAccent = (hex, l) => chroma(hex) >= 0.18 && l >= 0.28 && l <= 0.9;
 
 function translate(role, hex) {
   const P = palette();
@@ -203,7 +207,7 @@ function translate(role, hex) {
   const [h0, s0, l0] = rgbToHsl(hexToRgb(hex));
   const surfaces = [P.page, P.panel];
 
-  if (!isAccent(s0, l0)) {
+  if (!isAccent(hex, l0)) {
     /* ---- Neutrals: the browns, creams and near-blacks ---- */
     if (role === 'bg') {
       if (l0 < 0.3) {
