@@ -3675,7 +3675,7 @@ export default function NetballManager() {
                         {g.label}
                       </div>
                       {g.keys.map((k) => (
-                        <div key={k} style={{ display: 'grid', gridTemplateColumns: '82px 1fr', gap: 8, alignItems: 'center', marginBottom: 3 }}>
+                        <div key={k} style={{ display: 'grid', gridTemplateColumns: dyslexic() ? '160px 1fr' : '82px 1fr', gap: 8, alignItems: 'center', marginBottom: 3 }}>
                           <Info title={`${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`}
                                 body={SKILL_INFO[k].text}
                                 note={`${SKILL_INFO[k].matters} Matters most for: ${SKILL_INFO[k].key.join(', ')}.`}>
