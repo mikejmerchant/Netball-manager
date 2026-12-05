@@ -12,7 +12,7 @@
 import {
   DEFAULT_TACTICS, HAND_LEFT_RATE, INSTRUCTIONS, POS_ORDER, TACTICS,
   TACTIC_SHARP, UNDERSTANDING_KEYS, clamp, familiarityOf, handOf, isAvailable,
-  log, mulberry32, positionRating, snapshot, suitability, tacticsKey,
+  log, mulberry32, positionRating, snapshot, suitability, bibEnthusiasm, tacticsKey,
   tierFactor, instructionOutcome
 } from './content.js';
 
@@ -2162,7 +2162,9 @@ function creditQuarterParticipation(match, agents, isHome) {
 function initAgents(team, isHome, lineup, instructions, participation, playerTactics) {
   return POS_ORDER.map((pos) => {
     const player = team.players.find((p) => p.id === lineup[pos]);
-    const fit = suitability(player, pos);
+    /* How well the bib suits her, and how much of herself she brings to a bib
+       that is not the one she thinks of as hers (bibEnthusiasm). */
+    const fit = suitability(player, pos) * bibEnthusiasm(player, pos);
     const base = baseTarget(pos, 'centre', isHome);
     // Instructions belong to the POSITION, not the player: "whoever is at GD,
     // get in front of her". Whoever takes the bib inherits the brief.

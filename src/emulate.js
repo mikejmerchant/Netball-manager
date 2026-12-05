@@ -46,7 +46,7 @@
    convenience import would have tied the branches together. */
 import {
   TACTICS, POS_ORDER, POS_KEY_ATTRS, UNDERSTANDING_KEYS,
-  clamp, mulberry32, positionRating, planFit, suitability,
+  clamp, mulberry32, positionRating, planFit, suitability, bibEnthusiasm,
 } from './content.js';
 
 export const TACTIC_KEYS = Object.keys(TACTICS);
@@ -104,12 +104,13 @@ export const VENUE_EDGE = 0.041;
    experience in it, `suitability` in content.js) tilts what her numbers are
    worth there. Gently: a natural with years in the bib plays at full value,
    and the worst fit (0.45) costs about 8%, so it tilts a match rather than
-   decides it. Before this the live match ignored fit entirely, and a keeper
+   decides it. A specialist away from her own bib gives up to another 5%
+   (bibEnthusiasm). Before this the live match ignored fit entirely, and a keeper
    with good shooting numbers shot as well as a shooter with the same numbers. */
 const FIT_FLOOR = 0.70;
 
 export function fitFactor(player, pos) {
-  return FIT_FLOOR + (1 - FIT_FLOOR) * suitability(player, pos);
+  return (FIT_FLOOR + (1 - FIT_FLOOR) * suitability(player, pos)) * bibEnthusiasm(player, pos);
 }
 
 /* TEMPERAMENT ON COURT (development plan P5.4). How the match situation

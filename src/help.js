@@ -468,6 +468,7 @@ export const HELP_ENTRIES = [
       'If she agrees, the new position becomes the one she prefers, and her mood follows it: she is happiest playing there.',
       'Once she has played eight quarters there she will know whether you were right. If you were, she trusts you more next time. If not, she goes back to her old position and trusts you less.',
       'You can raise it with each player once every four weeks.',
+      'Not every girl takes a new position the same way. Some put everything into wherever you play them, and are only a little happier in their own bib. Others, the specialists, play and train with less enthusiasm and learn less outside their own bib, and mind being moved more. Nobody tells you which: listen to how they answer when you check in.',
     ],
     see: ['checking-in', 'mood'],
   },

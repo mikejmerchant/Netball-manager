@@ -487,6 +487,34 @@ function preferredPos(player) {
   return best;
 }
 
+/* HER ATTITUDE TO OTHER BIBS. Every girl is happiest in the bib she thinks of
+   as hers, but not every girl minds being asked to play elsewhere. Some apply
+   themselves fully to whatever the manager suggests (effort 1) and only light
+   up a little more in their own bib. Some give it most of what they have
+   (0.82). Some are specialists, who play and train with much less enthusiasm
+   outside their own bib (0.62). Hidden: the manager reads it from how she
+   talks (checkin.js), never from a number. Derived from her id, so it draws
+   nothing from the game's random stream and old saves pick it up on load. */
+const BIB_EFFORT_BANDS = { adaptable: 1, willing: 0.82, specialist: 0.62 };
+
+function attitudeToBibs(player) {
+  const u = traitHash(player.id, 'bibs');
+  return u < 0.40 ? 'adaptable' : u < 0.75 ? 'willing' : 'specialist';
+}
+
+/* How much of herself she brings to `pos`: 1 in her preferred bib, her
+   attitude's effort anywhere else. */
+function bibEffort(player, pos, pref = preferredPos(player)) {
+  return pos === pref ? 1 : BIB_EFFORT_BANDS[attitudeToBibs(player)];
+}
+
+/* What that costs on court: up to about 5% off her work rate for a specialist
+   playing away from her bib. Applied where the match reads fit; it is not part
+   of suitability(), which the selection screens use to rate a bib. */
+function bibEnthusiasm(player, pos) {
+  return 1 - 0.12 * (1 - bibEffort(player, pos));
+}
+
 // 1.0 = natural, down to ~0.55 = badly out of position
 function suitability(player, pos) {
   const h = player.hidden;
@@ -1505,6 +1533,10 @@ export {
   addBibQuarters,
   bibFamiliarity,
   preferredPos,
+  attitudeToBibs,
+  bibEffort,
+  bibEnthusiasm,
+  BIB_EFFORT_BANDS,
   isAvailable,
   log,
   mulberry32,

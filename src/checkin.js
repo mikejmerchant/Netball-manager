@@ -23,7 +23,7 @@
 
    Lines: {n} her full name, {first} her first name, {pos} the bib she plays.
    Keep them light, kind and suitable for a twelve-year-old's game. */
-import { outlookOf } from './engine.js';
+import { outlookOf, attitudeToBibs, preferredPos } from './engine.js';
 
 /* ---- the everyday answers, by mood ---------------------------------------- */
 const MOOD_LINES = {
@@ -120,6 +120,31 @@ const REASON_LINES = {
     '{n} wonders if anyone has looked at the development group lately. She has been there ages. She has grown a centimetre.',
     '{n} asks, politely, whether she is being saved for something.',
     '{n} has started a countdown to the next registration window. It is on her phone. It has an alarm.',
+  ],
+};
+
+/* ---- her attitude to other bibs -------------------------------------------
+   A hint, never a statement. Said about the bib she is playing when it is not
+   the one she prefers, and now and then when it is (the same girl, just
+   thinking aloud). Never names the trait. */
+const ATTITUDE_LINES = {
+  adaptable: [
+    '{n} says she will play wherever you put her, as long as there is a bib. She would still like it to be {pref}, if it is all the same to you.',
+    '{n} has been practising in every bib at home, including the ones she does not play. Her sister has been a very patient GK.',
+    '{n} says she does not mind where she plays. She says it cheerfully, and then adds that {pref} is, obviously, the best one.',
+    '{n} asks which bib is hardest, because she would like to try it next.',
+  ],
+  willing: [
+    '{n} will play anywhere you ask, she says, but she hopes you will not mind if she is a little quiet about it.',
+    '{n} says a new bib is fine. She said "fine" and then looked at the {pref} bib for a bit.',
+    '{n} asks how long a new bib usually takes to feel normal.',
+  ],
+  specialist: [
+    '{n} is a {pref}. She mentions it often. She mentions it in case it had slipped your mind.',
+    '{n} has asked, hopefully, whether it would be possible to have the {pref} bib back "just for the warm-up".',
+    '{n} says she is not saying a bib is the wrong shape, only that it is not hers.',
+    '{n} says she can play anywhere, and then spends a while explaining why she should not have to.',
+    '{n} has drawn the {pref} bib on her pencil case. She has not drawn any other.',
   ],
 };
 
@@ -225,6 +250,8 @@ function signals(league, club, p) {
     playerOfMatch: !!(rec && rec.potm > 0),
     festivalStar: !!(fest && ((fest.goals || 0) >= 10 || (fest.intercepts || 0) >= 5)),
     growing: (p.age || 12) >= 13 && (p.age || 12) <= 15,
+    attitude: attitudeToBibs(p),
+    awayFromHome: !!(mor.lastPlayedPos && mor.lastPlayedPos !== preferredPos(p)),
   };
 }
 
@@ -248,6 +275,8 @@ export function checkIn(league, club, player) {
     add(fedUp ? DEVELOPMENT_LINES.improvingLow : DEVELOPMENT_LINES.improving, 2.5, fedUp ? 'dev:improvingLow' : 'dev:improving');
   }
   if (s.growing) add(DEVELOPMENT_LINES.growing, 0.7, 'dev:growing');
+  /* She says most about it while she is playing away from her bib. */
+  add(ATTITUDE_LINES[s.attitude], s.awayFromHome ? 3 : 0.5, `attitude:${s.attitude}`);
 
   /* Pick a pool by weight, then a line she has not said recently. */
   const seen = new Set(mor.checkInSeen || []);
@@ -263,7 +292,8 @@ export function checkIn(league, club, player) {
   const text = pool.lines[idx]
     .replace(/\{n\}/g, player.name)
     .replace(/\{first\}/g, player.name.split(' ')[0])
-    .replace(/\{pos\}/g, player.pos);
+    .replace(/\{pos\}/g, player.pos)
+    .replace(/\{pref\}/g, preferredPos(player));
   mor.checkIn = { key, text };
   mor.checkInSeen = [...(mor.checkInSeen || []), `${pool.tag}:${idx}`].slice(-12);
   mor.checkInGains = club.dev && club.dev[player.id] ? (club.dev[player.id].improvements || 0) : 0;
@@ -273,5 +303,5 @@ export function checkIn(league, club, player) {
 /* For tests and tuning: every line, so they can be checked for placeholders. */
 export const ALL_CHECKIN_LINES = [
   ...Object.values(MOOD_LINES), ...Object.values(REASON_LINES),
-  ...Object.values(SITUATION_LINES), ...Object.values(DEVELOPMENT_LINES),
+  ...Object.values(SITUATION_LINES), ...Object.values(DEVELOPMENT_LINES), ...Object.values(ATTITUDE_LINES),
 ].flat();

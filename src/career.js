@@ -14,7 +14,7 @@ import {
   TACTIC_SHARP, UNDERSTANDING, UNDERSTANDING_KEYS, clamp, familiarityOf,
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
   tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
-  suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf,
+  suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf, bibEffort,
 } from './content.js';
 
 import {
@@ -1245,6 +1245,17 @@ function moodUptake(mood) {
   return clamp(1 + 0.4 * (mood - MORALE_START) / 100, 0.75, 1.15);
 }
 
+/* How much a drill is aimed at her. */
+const DRILL_OFF_BIB = 0.35;
+const DRILL_PLAYED_QUARTERS = 12;     // quarters in a bib before drills for it count
+function drillAim(player, t) {
+  if (!t.appliesTo) return 1;
+  const pref = preferredPos(player);
+  if (t.appliesTo.includes(pref)) return 1;
+  const plays = t.appliesTo.some((pos) => bibQuartersOf(player, pos) >= DRILL_PLAYED_QUARTERS);
+  return plays ? Math.max(DRILL_OFF_BIB, bibEffort(player, t.appliesTo[0], pref)) : DRILL_OFF_BIB;
+}
+
 function trainPlayer(rng, player, dev, avail, teamSession, individual, track = null, mood = null) {
   const results = [];
   const h = player.hidden;
@@ -1256,9 +1267,14 @@ function trainPlayer(rng, player, dev, avail, teamSession, individual, track = n
     if (!key) return;
     const t = TRAINING[key];
     if (!t) return;
-    // A drill aimed at shooters does little for a goalkeeper
-    const relevant = !t.appliesTo || t.appliesTo.includes(player.pos);
-    const base = (relevant ? 1 : 0.35) * (key === individual ? 1.35 : 1.0);
+    /* A drill aimed at shooters does little for a goalkeeper. "Her position"
+       is the bib she thinks of as hers; a drill for another bib she has been
+       playing is worth her attitude's share (a girl who commits to wherever
+       she is put, all of it; a specialist, little more than for a bib she
+       never plays). */
+    const aim = drillAim(player, t);
+    const relevant = aim > DRILL_OFF_BIB;
+    const base = aim * (key === individual ? 1.35 : 1.0);
     const weight = base * ethic;
     // Tired players get less from a session
     const fresh = clamp(avail.condition / 100, 0.5, 1);
@@ -1355,7 +1371,7 @@ const MATCH_SECONDARY_SHARE = 0.15;
 const ATTR_KEYS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'feed',
   'marking', 'intercepting', 'rebounding', 'speed', 'stamina'];
 
-function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1) {
+function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1, pref = preferredPos(player)) {
   const results = [];
   if (!quartersPlayed) return results;
   const h = player.hidden;
@@ -1363,7 +1379,9 @@ function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1) {
   const others = ATTR_KEYS.filter((k) => !keys.includes(k) && player.attr[k] !== undefined);
   // Playing out of her best position teaches her less
   const apt = h ? h.aptitude[pos] ?? 1 : 1;
-  const ethic = h ? (1 + h.application.training) / 2 : 1;
+  /* How much of herself she puts into this bib: all of it in the one she
+     thinks of as hers, and her attitude's share anywhere else. */
+  const ethic = (h ? (1 + h.application.training) / 2 : 1) * bibEffort(player, pos, pref);
   const keyWeight = 1 - MATCH_SECONDARY_SHARE;
   const otherWeight = others.length ? MATCH_SECONDARY_SHARE * keys.length / others.length : 0;
   for (const attr of [...keys, ...others]) {
@@ -1391,12 +1409,15 @@ function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1) {
    bib, or to `fallbackPos` when there is no ledger. */
 function applyMatchExperienceByBib(rng, player, dev, quartersPlayed, spread, fallbackPos, lesson = null) {
   const mult = matchLessonValue(quartersPlayed, lesson);
+  /* Her bib as it stands before this match is counted into it, so the first
+     bib in the loop cannot change what the next one is judged against. */
+  const pref = preferredPos(player);
   const bibs = Object.entries(spread || {}).filter(([, q]) => q > 0).sort((a, b) => b[1] - a[1]);
-  if (!bibs.length) return applyMatchExperience(rng, player, dev, quartersPlayed, fallbackPos, mult);
+  if (!bibs.length) return applyMatchExperience(rng, player, dev, quartersPlayed, fallbackPos, mult, pref);
   const counted = bibs.reduce((n, [, q]) => n + q, 0);
   if (quartersPlayed > counted) bibs[0][1] += quartersPlayed - counted;
   const results = [];
-  for (const [pos, q] of bibs) results.push(...applyMatchExperience(rng, player, dev, q, pos, mult));
+  for (const [pos, q] of bibs) results.push(...applyMatchExperience(rng, player, dev, q, pos, mult, pref));
   return results;
 }
 
@@ -2997,13 +3018,19 @@ function updateMorale(player, mor, dev, ctx) {
   //    expressed as fit, so a girl who has never played the bib is judged
   //    exactly as before.
   if (ctx.playedPos) {
+    mor.lastPlayedPos = ctx.playedPos;
     const pref = preferredPos(player);
     if (ctx.playedPos === pref) drift += 1.2;
     else if (ctx.playedPos === player.pos) drift += 0.4;
     else {
+      /* How much she minds depends on her attitude to other bibs: a girl who
+         commits to wherever she is put (0.7) hardly notices, a specialist
+         (1.16) feels every game away from her own. */
+      const minds = 0.7 + (1 - bibEffort(player, ctx.playedPos, pref)) * 1.2;
       const fit = suitability(player, ctx.playedPos);
-      if (fit < 0.66) { drift -= 2.6; reasons.push('outOfPos'); }
-      else if (fit < 0.78) drift -= 0.9;
+      if (fit < 0.66) { drift -= 2.6 * minds; reasons.push('outOfPos'); }
+      else if (fit < 0.78) drift -= 0.9 * minds;
+      else drift -= 0.4 * (minds - 0.7);
     }
   }
 
@@ -6041,7 +6068,7 @@ function aiFocusFor(player) {
   for (const k of TRAINING_KEYS) {
     const t = TRAINING[k];
     if (!t.skills || !t.skills[weakest]) continue;
-    if (t.appliesTo && !t.appliesTo.includes(player.pos)) continue;
+    if (t.appliesTo && !t.appliesTo.includes(preferredPos(player))) continue;
     if (t.skills[weakest] > bestW) { best = k; bestW = t.skills[weakest]; }
   }
   return best;

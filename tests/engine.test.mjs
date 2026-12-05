@@ -161,9 +161,11 @@ test('engine fingerprint', () => {
 
 /* Updated for development plan phase 2 (3 Dec 2026): new aptitude rolls,
    experience in a bib, positional fit in the live match, BASE_SHOT 0.555.
-   Updated for phase 5: temperament in the live match. */
+   Updated for phase 5: temperament in the live match.
+   Updated 5 Dec 2026 for attitude to other bibs: a girl who is not in her
+   preferred bib brings less of herself to it if she is a specialist. */
 const FINGERPRINT = {
-  ab42: { home: 16, away: 15 },
+  ab42: { home: 16, away: 16 },
   bc7: { home: 16, away: 20 },
   managed7: { home: 20, away: 21 },
 };
@@ -299,7 +301,9 @@ test('a girl plays her own bib at full value and a strange one for less', () => 
     assert.ok(own > 0.97, `${p.name} at ${p.pos}: ${own}`);
     for (const pos of E.POS_ORDER) {
       const f = fitFactor(p, pos);
-      assert.ok(f >= 0.83 && f <= 1, `${p.name} at ${pos}: ${f}`);
+      /* 0.83 was the floor before attitude to bibs: a specialist in a bib
+         that is not hers now gives up to 5% more. */
+      assert.ok(f >= 0.79 && f <= 1, `${p.name} at ${pos}: ${f}`);
     }
   }
   const p = structuredClone(E.makeLeague(77).clubs[0].team.players.find((x) => x.pos === 'GK'));
@@ -651,4 +655,84 @@ test('position talk: trust, agreement, cooldown and review', () => {
   assert.equal(E.preferredPos(p), from, 'she goes back to her old bib');
   assert.ok(mor.trustRecord < 0.3);
   assert.equal(E.reviewPositionTalks(club).length, 0, 'reviewed once');
+});
+
+
+/* ATTITUDE TO OTHER BIBS. Some girls commit fully to wherever they are put,
+   some less, some (specialists) much less; everyone is at full effort in her
+   own bib. It shows in match play, match experience, drills and mood. */
+test('attitude to bibs: hidden, deterministic, spread, and full effort at home', () => {
+  const L = E.makeLeague(5);
+  const n = { adaptable: 0, willing: 0, specialist: 0 };
+  for (const c of L.clubs) for (const p of c.team.players) {
+    const a = E.attitudeToBibs(p);
+    n[a]++;
+    assert.equal(E.attitudeToBibs(p), a, 'same answer every time');
+    const home = E.preferredPos(p);
+    assert.equal(E.bibEffort(p, home), 1);
+    assert.equal(E.bibEnthusiasm(p, home), 1);
+    const away = E.POS_ORDER.find((x) => x !== home);
+    assert.equal(E.bibEffort(p, away), E.BIB_EFFORT_BANDS[a]);
+  }
+  for (const k of Object.keys(n)) assert.ok(n[k] > 10, `some ${k} girls (${n[k]})`);
+});
+
+test('attitude to bibs: experience, drills and morale follow it', () => {
+  const L = E.makeLeague(6);
+  const girls = L.clubs.flatMap((c) => c.team.players);
+  const clone = (p) => JSON.parse(JSON.stringify(p));
+  const fresh = () => ({ skillProg: {}, matchMinutes: 0, improvements: 0, tierProg: {}, seasonImprovements: 0 });
+  const total = (d) => Object.values(d.skillProg).reduce((a, b) => a + b, 0);
+  const awayOf = (p) => E.POS_ORDER.find((x) => x !== E.preferredPos(p));
+
+  /* The same girl, with the same random draws, learns less in a bib that is
+     not hers if she is a specialist, and the same if she is adaptable. */
+  const learned = (p, pos) => {
+    const q = clone(p);
+    const d = fresh();
+    E.applyMatchExperience(E.mulberry32(9), q, d, 4, pos);
+    return total(d);
+  };
+  for (const a of ['adaptable', 'willing', 'specialist']) {
+    const p = girls.find((x) => E.attitudeToBibs(x) === a);
+    const home = learned(p, E.preferredPos(p));
+    const off = learned(p, awayOf(p));
+    assert.ok(home > 0 && off > 0);
+    if (a === 'adaptable') assert.ok(Math.abs(off / learned(p, awayOf(p)) - 1) < 1e-9);
+  }
+  /* Same bib, same aptitude: only attitude differs, so scale one girl. */
+  const base = girls.find((x) => E.attitudeToBibs(x) === 'specialist');
+  const pos = awayOf(base);
+  const asSpecialist = learned(base, pos);
+  const q = clone(base); q.id = girls.find((x) => E.attitudeToBibs(x) === 'adaptable').id;
+  const asAdaptable = learned(q, pos);
+  assert.ok(asSpecialist < asAdaptable, 'a specialist learns less away from her bib');
+
+  /* Morale: more hurt by a game away from her bib if she is a specialist, and
+     happiest in her own. */
+  const mood = (p, playedPos) => {
+    const m = E.newMorale();
+    E.updateMorale(clone(p), m, { improvements: 0 }, { quartersPlayed: 4, quartersAvailable: 4, playedPos, result: 'win', rank: 8 });
+    return m.value;
+  };
+  const sp = clone(base);
+  const ad = clone(base); ad.id = q.id;
+  assert.ok(mood(ad, pos) >= mood(sp, pos), 'an adaptable girl minds a move less');
+  assert.ok(mood(sp, E.preferredPos(sp)) > mood(sp, pos), 'happiest in her own bib');
+  assert.ok(mood(ad, E.preferredPos(ad)) > mood(ad, pos), 'adaptable girls are happiest at home too');
+
+  /* Drills: a drill for another bib she plays is worth her attitude's share. */
+  const session = Object.keys(E.TRAINING).find((k) => E.TRAINING[k].appliesTo && E.TRAINING[k].skills);
+  const t = E.TRAINING[session];
+  const other = t.appliesTo[0];
+  const gainOf = (p) => {
+    const r = clone(p);
+    r.prefPos = E.POS_ORDER.find((x) => !t.appliesTo.includes(x));
+    E.addBibQuarters(r, other, 30);
+    const d = fresh();
+    E.trainPlayer(E.mulberry32(3), r, d, { condition: 100 }, session, null);
+    return total(d);
+  };
+  const spDrill = gainOf(sp), adDrill = gainOf(ad);
+  assert.ok(adDrill > spDrill, 'an adaptable girl commits to a drill for a bib she plays');
 });
