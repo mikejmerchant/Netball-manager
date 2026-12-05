@@ -1,8 +1,9 @@
 # Dyslexia-friendly mode: research and plan
 
-Status: **steps 0–2 built** (theme foundations, every screen on the theme,
-the dyslexia theme applied everywhere). Next: step 3, restructuring the busy
-screens. Written 5 December 2026; decisions recorded in section 4.
+Status: **steps 0–3 built** (theme foundations, every screen on the theme,
+the dyslexia theme applied everywhere, the busy screens restructured). Step 4
+(the words) is on hold by decision. Written 5 December 2026; decisions
+recorded in section 4; what was built in section 5.
 
 ## 1. What the research says
 
@@ -232,6 +233,53 @@ Each step is its own commit, pushed to the working branch.
     sideways scrolling. Clean in cream and soft dark.
   - Classic mode compared pixel by pixel against screenshots taken before
     the change: identical on every screen.
+
+## 6. What was built in step 3
+
+All in dyslexia mode only; classic mode was compared pixel by pixel after
+each screen and is unchanged.
+
+- **Building blocks:** `Steps` (numbered step buttons, Back / Next, "Show
+  all on one page") and `GroupedTable` (one group of columns at a time,
+  headings in full words, ⓘ explanations). Each screen builds its panels
+  once; classic mode puts them back in the old layout, dyslexia mode feeds
+  them to `Steps`.
+- **Tabs:** two labelled rows, This week and Club, with icons and "New".
+- **Squad:** views Squads / Players / Player (Overview left out); the squad
+  table in five column groups. **Player page:** steps Skills → Understanding
+  → Notes, with a wider skill-name column.
+- **Line-up:** "Step by step" (Pick the team → Team plan → Playbook →
+  Instructions → Scouting, then the PLAY button) and Plan. The Team sheet
+  layout, whose statistics board needs two-letter headings, is left out:
+  the grouped squad table covers it. Team-sheet cards give skills in full
+  words on their own line.
+- **Quarter break:** steps Score so far → Their players → Your players (in
+  groups: Where, Attacking, Defending, Mistakes). Differs from the plan's
+  "How they're feeling → Changes": the panel shows facts, and changes are
+  made on the team sheet below it.
+- **Match:** Commentary and Match stats one at a time, chosen by two
+  buttons; the newest commentary line in a highlighted box; matches start
+  at 1×.
+- **Training:** session cards show the summary, with the full description
+  on the chosen card; the session report in one column; news five stories
+  a page, with more room around each.
+- **Week review:** steps The result → Awards → Changing room (one card per
+  quote) → Morale and parents → Match numbers → Everyone who played →
+  Your players' player.
+- **Season:** steps How it went → New faces → Retiring → Leaving →
+  Birthdays → one step per award → Squad statistics → Your record, then
+  ON TO NEXT SEASON. Column headings in full.
+- **League:** one column, headings in full (Played … Points), your club
+  marked by a bar as well as colour, "Week 3" instead of "W3".
+- **Record:** "Season 2, week 5" instead of "S2 wk 5". **Replays:** the step
+  buttons and marking switch labelled in words. **Club:** the kit preview's
+  names fit.
+- **Help:** the entry for dyslexia-friendly mode describes all of this.
+  The help screen already shows one entry at a time.
+- **Checks:** the dyslexia audit walks every step of every Steps screen and
+  every column group. It is clean in cream (Verdana) and soft dark
+  (OpenDyslexic). The season steps, which the screenshot run does not reach,
+  were checked with a save made at the end of a season.
 
 ## Sources
 

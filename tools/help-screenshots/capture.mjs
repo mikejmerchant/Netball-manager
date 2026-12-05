@@ -269,23 +269,34 @@ try {
   await shot(panelOf(p, 'Scouting'), 'scouting');
 
   // The Team sheet layout with GS being chosen, then back to Overview.
-  await button(p, 'Team sheet').click(); await p.waitForTimeout(250);
-  await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(200);
-  await shot(gridOf(p, 'Player statistics'), 'lineup-layouts');
-  await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(150);
-  if (!DYSLEXIC) { await button(p, 'Overview').click(); await p.waitForTimeout(250); }
+  // Dyslexia mode has no Team sheet layout: picture its View buttons, and
+  // lay the steps out on one page so PLAY MATCH can be reached.
+  if (DYSLEXIC) {
+    await shot(p.locator('[role="group"][aria-label="View"]').locator('xpath=..'), 'lineup-layouts');
+    await p.getByRole('button', { name: 'Show all on one page' }).first().click(); await p.waitForTimeout(250);
+  } else {
+    await button(p, 'Team sheet').click(); await p.waitForTimeout(250);
+    await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(200);
+    await shot(gridOf(p, 'Player statistics'), 'lineup-layouts');
+    await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(150);
+    await button(p, 'Overview').click(); await p.waitForTimeout(250);
+  }
 
   await p.click('button:has-text("PLAY MATCH")'); await p.waitForTimeout(300);
   await button(p, '4×').click(); await p.waitForTimeout(9000);
   await button(p, 'PAUSE').click(); await p.waitForTimeout(300);
   await shot(gridOf(p, 'Commentary'), 'match');
+  // Dyslexia mode shows the commentary or the stats, one at a time.
+  if (DYSLEXIC) { await button(p, 'Match stats').click(); await p.waitForTimeout(200); }
   await shot(panelOf(p, 'Match stats'), 'match-stats');
+  if (DYSLEXIC) { await button(p, 'Commentary').click(); await p.waitForTimeout(200); }
   await shot(panelOf(p, 'Commentary'), 'commentary');
   await button(p, 'PLAY').click();
   await button(p, '20×').click();
   await p.waitForSelector('button:has-text("START QUARTER 2")', { timeout: 120000 });
   await shot(panelOf(p, 'Pick your seven'), 'quarter-break');
   await shot(p.locator('h2', { hasText: 'End of Q' }).first().locator('xpath=../..'), 'quarter-break-panel');
+  await walkSteps(p, 'quarter-break');
   for (let q = 2; q <= 4; q++) {
     await p.waitForSelector(`button:has-text("START QUARTER ${q}")`, { timeout: 120000 });
     await fillTeamSheet(p);

@@ -1204,7 +1204,7 @@ const LINEUP_LAYOUTS = [
   { id: 'overview', label: 'Overview', note: 'Everything at once',
     dxLabel: 'Step by step', dxNote: 'Pick the team, then the plan, one step at a time',
     tip: 'The team sheet, team plan, playbook, scouting and match instructions, all on one screen.' },
-  { id: 'sheet', label: 'Team sheet', note: 'The team sheet beside every player’s statistics',
+  { id: 'sheet', label: 'Team sheet', note: 'The team sheet beside every player’s statistics', dx: false,
     tip: 'The team sheet beside a table of every player’s skills, mood, condition and season numbers. Tap a position, then a row in the table, to put her there.' },
   { id: 'plan', label: 'Plan', note: 'Team plan, playbook, scouting and instructions',
     tip: 'The team plan, playbook, scouting report, match instructions and the players not selected, spread across the screen.' },
@@ -1653,7 +1653,14 @@ function SessionCard({ id, picked, locked, onPick, S }) {
                      cursor: locked ? 'default' : 'pointer', opacity: locked && !picked ? 0.7 : 1 }}>
       <div style={{ fontWeight: 700, fontSize: fs(12.5), marginBottom: 3 }}>{t.label}</div>
       <div style={{ fontSize: fs(10.5), fontWeight: 600, lineHeight: lh(1.4), marginBottom: 6, opacity: 0.85 }}>{t.blurb}</div>
-      <div style={{ fontSize: fs(11), fontWeight: 400, lineHeight: lh(1.5), color: picked ? fg('#2A2114') : fg('#A8977A') }}>{t.about}</div>
+      {/* Dyslexia mode: the long description only on the chosen card, so the
+          choice is between short summaries. */}
+      {(!dyslexic() || picked) && (
+        <div style={{ fontSize: fs(11), fontWeight: 400, lineHeight: lh(1.5), color: picked ? fg('#2A2114') : fg('#A8977A') }}>{t.about}</div>
+      )}
+      {dyslexic() && !picked && !locked && (
+        <div style={{ fontSize: fs(10.5), fontWeight: 400, color: fg('#8A7758') }}>Choose it to read more.</div>
+      )}
       {/* What it builds: skills, understanding, bad habits. */}
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 7 }}>
         {sessionBuilds(id).map((b) => (
@@ -1702,7 +1709,7 @@ function SessionReport({ report, S }) {
         </Info>
       </h2>
       <div style={{ fontSize: fs(13), color: fg('#E8DCC6'), marginBottom: 8, lineHeight: lh(1.45) }}>{report.headline}</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '4px 18px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: dyslexic() ? '1fr' : 'repeat(auto-fit, minmax(280px, 1fr))', gap: dyslexic() ? 12 : '4px 18px', ...(dyslexic() ? { maxWidth: '65ch' } : {}) }}>
         <div>
           {session.map((l, i) => (
             <div key={i} style={{ display: 'flex', gap: 7, fontSize: fs(11.5), lineHeight: lh(1.5), padding: '2px 0', color: fg('#C4B49A') }}>
@@ -1712,7 +1719,7 @@ function SessionReport({ report, S }) {
           ))}
         </div>
         {squad.length > 0 && (
-          <div style={{ borderLeft: `1px solid ${bd('#2C251C')}`, paddingLeft: 12 }}>
+          <div style={dyslexic() ? { borderTop: `1px solid ${bd('#2C251C')}`, paddingTop: 10 } : { borderLeft: `1px solid ${bd('#2C251C')}`, paddingLeft: 12 }}>
             <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 3 }}>
               <Info title="The squad" width={240}
                     body="Where your first team stands against the first teams of the other clubs in the division.">
@@ -1783,33 +1790,8 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
     </th>
   );
 
-  return (
-    <div style={{ ...S.panel, marginBottom: 12, borderColor: bd('#6B5325') }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
-        <h2 style={{ ...S.h, marginBottom: 0 }}>
-          <Info title={done === 2 ? 'Half time' : 'Quarter break'} width={240}
-                body={`The match so far, after ${done} quarter${done === 1 ? '' : 's'}. Make any changes on the team sheet, then press START QUARTER ${m.quarter}.`}>
-            <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{done === 2 ? 'Half time' : `End of Q${done}`}</span>
-          </Info>
-        </h2>
-        <span style={{ fontSize: fs(20), fontWeight: 800, color: ac(col.home) }}>{m.homeTeam.name} {us}</span>
-        <span style={{ fontSize: fs(16), color: fg('#6B5B42') }}>–</span>
-        <span style={{ fontSize: fs(20), fontWeight: 800, color: ac(col.away) }}>{them} {m.awayTeam.name}</span>
-        <span style={{ flex: 1 }} />
-        <button onClick={() => setOpen((o) => !o)} style={{ ...S.btn(false), padding: '4px 9px', fontSize: fs(10) }}>
-          {open ? up('HIDE DETAILS') : up('SHOW DETAILS')}
-        </button>
-      </div>
-      {m.awayTactics && (
-        <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 5 }}>
-          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}; you are playing {tacticsLabel(m.tactics).toLowerCase()}.
-        </div>
-      )}
-
-      {open && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 14, marginTop: 10 }}>
-          {/* Quarter by quarter, and the team numbers. */}
-          <div>
+  const scorePart = (
+          <>
             <table style={{ borderCollapse: 'collapse', fontSize: fs(11.5), marginBottom: 10 }}>
               <thead>
                 <tr>
@@ -1852,7 +1834,9 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                 ))}
               </tbody>
             </table>
-            {theirs.length > 0 && (
+          </>
+  );
+  const theirsPart = theirs.length > 0 && (
               <div style={{ marginTop: 10 }}>
                 <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 4 }}>
                   <Info title="Their players so far" width={230}
@@ -1872,10 +1856,8 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                   </div>
                 ))}
               </div>
-            )}
-          </div>
-
-          {/* Your players, one row each. */}
+  );
+  const yoursPart = (
           <div style={{ overflowX: 'auto', gridColumn: 'span 2' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
               <thead>
@@ -1935,6 +1917,98 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
               </tbody>
             </table>
           </div>
+  );
+
+  /* Dyslexia mode: the same numbers, a piece at a time, with your players'
+     columns in groups and named in full. */
+  const quiet = (v) => ({ color: v ? fg('#C4B49A') : fg('#5C4E3A') });
+  const mainPos = (e) => (e ? Object.keys(e.positions).sort((x, y) => e.positions[y] - e.positions[x])[0] : null);
+  const rows = ids.map((id) => ({ id, p: byId.get(id), e: part[id], st: (part[id] && part[id].stats) || {},
+    next: POS_ORDER.find((pos) => (lineup || {})[pos] === id), av: avail && avail[id] }));
+  const stat = (key, label, tip, get) => ({ key, label, tip, cell: (r) => get(r), style: (r) => quiet(get(r)) });
+  const dxGroups = [
+    { id: 'where', label: 'Where', cols: [
+      { key: 'next', label: 'Next quarter', tip: 'Where she is on the team sheet for the next quarter. A dash means she is not on it.',
+        cell: (r) => r.next || '—', style: (r) => ({ color: r.next ? ac(POSITIONS[r.next].colour) : fg('#5C4E3A'), fontWeight: 700 }) },
+      { key: 'played', label: 'Played', tip: 'The positions she has played in this match.', cell: (r) => bibs(r.e) || '—', style: () => ({ color: fg('#8A7758') }) },
+      stat('qtrs', 'Quarters', 'How many quarters she has played so far.', (r) => (r.e && r.e.quarters) || 0),
+      { key: 'energy', label: 'Energy', tip: 'How much she has left. 100% is fresh.',
+        cell: (r) => (r.av && !isAvailable(r.av) ? '' : <EnergyPip fatigue={fatigueOf(m, r.id, true)} />) },
+    ] },
+    { id: 'attack', label: 'Attacking', cols: [
+      { key: 'gsh', label: 'Goals / shots', tip: 'Goals scored, out of shots taken, in this match.',
+        cell: (r) => (r.st.shots ? `${r.st.goals}/${r.st.shots}` : '—'), style: (r) => quiet(r.st.shots) },
+      stat('ast', 'Assists', 'Passes that led straight to a goal, in this match.', (r) => n(r.st.assists)),
+    ] },
+    { id: 'defend', label: 'Defending', cols: [
+      stat('int', 'Intercepts', 'Passes she caught or deflected from the other side, in this match.', (r) => n(r.st.intercepts)),
+      stat('reb', 'Rebounds', 'Missed shots she claimed, in this match.', (r) => n(r.st.rebounds)),
+      stat('won', 'Won', 'Ball won when the girl she was marking threw it away or was caught holding it, in this match.', (r) => n(r.st.forced)),
+      { key: 'mkd', label: 'Marked', tip: MARKED_TIP, cell: (r) => (mainPos(r.e) ? markedCell(mainPos(r.e), r.st) : ''), style: () => ({ color: ac('#A8C0D8') }) },
+    ] },
+    { id: 'mistakes', label: 'Mistakes', cols: [
+      stat('to', 'Turnovers', 'Times the ball was lost from her hands without a shot, in this match.', (r) => n(r.st.turnovers)),
+      { key: 'pen', label: 'Penalties', tip: 'Penalties given against her in this match.',
+        cell: (r) => pens(r.id), style: (r) => ({ color: pens(r.id) ? ac('#E3C98A') : fg('#5C4E3A') }) },
+    ] },
+  ];
+  const dxYours = (
+    <GroupedTable S={S} groups={dxGroups} rows={rows} rowKey={(r) => r.id}
+                  rowStyle={(r) => ({ opacity: r.av && !isAvailable(r.av) ? 0.6 : 1 })}
+                  first={{ label: 'Your players', cell: (r) => (
+                    <>
+                      {r.p.name}
+                      {r.av && !isAvailable(r.av) && (
+                        <span style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[r.av.reason]?.colour) }}>
+                          {r.av.reason === 'knock' ? r.av.knock : ABSENCE_REASONS[r.av.reason]?.label}
+                        </span>
+                      )}
+                    </>
+                  ) }} />
+  );
+
+  return (
+    <div style={{ ...S.panel, marginBottom: 12, borderColor: bd('#6B5325') }}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+        <h2 style={{ ...S.h, marginBottom: 0 }}>
+          <Info title={done === 2 ? 'Half time' : 'Quarter break'} width={240}
+                body={`The match so far, after ${done} quarter${done === 1 ? '' : 's'}. Make any changes on the team sheet, then press START QUARTER ${m.quarter}.`}>
+            <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{done === 2 ? 'Half time' : `End of Q${done}`}</span>
+          </Info>
+        </h2>
+        <span style={{ fontSize: fs(20), fontWeight: 800, color: ac(col.home) }}>{m.homeTeam.name} {us}</span>
+        <span style={{ fontSize: fs(16), color: fg('#6B5B42') }}>–</span>
+        <span style={{ fontSize: fs(20), fontWeight: 800, color: ac(col.away) }}>{them} {m.awayTeam.name}</span>
+        <span style={{ flex: 1 }} />
+        <button onClick={() => setOpen((o) => !o)} style={{ ...S.btn(false), padding: '4px 9px', fontSize: fs(10) }}>
+          {open ? up('HIDE DETAILS') : up('SHOW DETAILS')}
+        </button>
+      </div>
+      {m.awayTactics && (
+        <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 5 }}>
+          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}; you are playing {tacticsLabel(m.tactics).toLowerCase()}.
+        </div>
+      )}
+
+      {open && dyslexic() && (
+        <div style={{ marginTop: 12 }}>
+          <Steps key={m.quarter} S={S} steps={[
+            { id: 'score', title: 'Score so far', body: scorePart },
+            theirsPart && { id: 'theirs', title: 'Their players', body: theirsPart },
+            { id: 'yours', title: 'Your players', body: dxYours },
+          ]} />
+        </div>
+      )}
+      {open && !dyslexic() && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 14, marginTop: 10 }}>
+          {/* Quarter by quarter, and the team numbers. */}
+          <div>
+            {scorePart}
+            {theirsPart}
+          </div>
+
+          {/* Your players, one row each. */}
+          {yoursPart}
         </div>
       )}
     </div>
@@ -2341,8 +2415,8 @@ function KitPreview({ kits, homeName, awayName }) {
       <line x1="232" y1="0" x2="232" y2={H} stroke="#FFFFFF" strokeWidth="2" opacity="0.85" />
       {theirs.map(([p, x, y]) => <KitDot key={p} cx={x} cy={y} kit={kits.away} pos={p} r={11} />)}
       {ours.map(([p, x, y]) => <KitDot key={p} cx={x} cy={y} kit={kits.home} pos={p} r={11} />)}
-      <text x="242" y="34" style={{ font: ft('700 9px ui-sans-serif'), fill: ac('#2A1F12') }}>{(homeName || '').slice(0, 20)}</text>
-      <text x="242" y="64" style={{ font: ft('700 9px ui-sans-serif'), fill: ac('#2A1F12') }}>{(awayName || '').slice(0, 20)}</text>
+      <text x="242" y="34" style={{ font: dyslexic() ? '700 10.5px Verdana, sans-serif' : '700 9px ui-sans-serif', letterSpacing: dyslexic() ? 0 : undefined, wordSpacing: dyslexic() ? 0 : undefined, fill: ac('#2A1F12') }}>{(homeName || '').slice(0, 20)}</text>
+      <text x="242" y="64" style={{ font: dyslexic() ? '700 10.5px Verdana, sans-serif' : '700 9px ui-sans-serif', letterSpacing: dyslexic() ? 0 : undefined, wordSpacing: dyslexic() ? 0 : undefined, fill: ac('#2A1F12') }}>{(awayName || '').slice(0, 20)}</text>
     </svg>
   );
 }
@@ -2599,7 +2673,11 @@ export default function NetballManager() {
   const [trainingDone, setTrainingDone] = useState(false);
 
   const [running, setRunning] = useState(false);
-  const [speed, setSpeed] = useState(2);
+  /* Dyslexia mode starts at the slowest speed, so there is time to read each line. */
+  const [speed, setSpeed] = useState(() => (loadReading().on ? 1 : 2));
+  const [matchView, setMatchView] = useState('commentary'); // dyslexia mode: commentary or stats
+  const [newsPage, setNewsPage] = useState(0); // dyslexia mode: the week's news, five stories a page
+  useEffect(() => { setNewsPage(0); }, [weekNews]);
   const [showGhosts, setShowGhosts] = useState(true);
   const [slowCircle, setSlowCircle] = useState(true);
   const [replayIdx, setReplayIdx] = useState(0);
@@ -3433,7 +3511,7 @@ export default function NetballManager() {
   const seasonOver = !!league.awards;
   /* Dyslexia mode leaves out the "everything at once" layouts. */
   const sqLayout = dyslexic() && squadLayout === 'overview' ? 'players' : squadLayout;
-  const luLayout = lineupLayout;
+  const luLayout = dyslexic() && lineupLayout === 'sheet' ? 'overview' : lineupLayout;
 
   /* ============ TITLE / NEW / LOAD ============ */
   if (screen !== 'playing') {
@@ -4147,7 +4225,7 @@ export default function NetballManager() {
           const fam = Math.round(familiarityOf(you.familiarity, tactics));
           const pick = (k) => { if (trainingDone) return; setTeamSession(k); setTacticDrill(null); };
           const cards = (ids) => (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))', gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${wd(250)}px, 1fr))`, gap: 8, ...(dyslexic() ? { alignItems: 'start' } : {}) }}>
               {ids.map((k) => (
                 <SessionCard key={k} id={k} picked={teamSession === k} locked={trainingDone} onPick={() => pick(k)} S={S} />
               ))}
@@ -4217,14 +4295,21 @@ export default function NetballManager() {
                 return rep && rep.report ? <SessionReport report={rep.report} S={S} /> : null;
               })()}
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1.3fr) minmax(240px, 1fr)', gap: 12, alignItems: 'start' }}>
-              <div style={{ ...S.panel, flex: 1, minHeight: 160, maxHeight: 520, overflowY: 'auto' }}>
+              {(() => {
+              /* Dyslexia mode: five stories a page, each with room around it. */
+              const stories = weekNews.filter((n) => n.kind !== 'report');
+              const pages = Math.max(1, Math.ceil(stories.length / 5));
+              const pg = Math.min(newsPage, pages - 1);
+              const shown = dyslexic() ? stories.slice(pg * 5, pg * 5 + 5) : stories;
+              return (
+              <div style={dyslexic() ? { ...S.panel, minHeight: 160 } : { ...S.panel, flex: 1, minHeight: 160, maxHeight: 520, overflowY: 'auto' }}>
                 <h2 style={S.h}>News</h2>
-                {weekNews.filter((n) => n.kind !== 'report').length === 0 && (
+                {stories.length === 0 && (
                   <p style={{ fontSize: fs(11), color: fg('#8A7758') }}>Nothing to report yet.</p>
                 )}
-                {weekNews.filter((n) => n.kind !== 'report').map((n, i) => (
+                {shown.map((n, i) => (
                   <div key={i} style={{
-                    fontSize: fs(11), padding: '5px 0', borderBottom: `1px solid ${bd('#2A241C')}`, lineHeight: lh(1.45),
+                    fontSize: fs(11), padding: dyslexic() ? '10px 0' : '5px 0', borderBottom: `1px solid ${bd('#2A241C')}`, lineHeight: lh(1.45),
                     color: ac(n.kind === 'tier' ? fg('#7FD3A0') : n.kind === 'skill' ? fg('#C9E08A')
                          : n.kind === 'lapse' ? fg('#8FC7E8') : n.kind === 'out' ? fg('#E5A99B')
                          : n.kind === 'morale' ? fg('#E09A5A')
@@ -4249,7 +4334,18 @@ export default function NetballManager() {
                     )}
                   </div>
                 ))}
+                {dyslexic() && pages > 1 && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                    <button onClick={() => setNewsPage(pg - 1)} disabled={pg === 0}
+                            style={{ ...S.btn(false), padding: '7px 12px', opacity: pg === 0 ? 0.4 : 1 }}>← Newer</button>
+                    <span style={{ fontSize: fs(11), color: fg('#8A7758') }}>Page {pg + 1} of {pages}</span>
+                    <button onClick={() => setNewsPage(pg + 1)} disabled={pg === pages - 1}
+                            style={{ ...S.btn(false), padding: '7px 12px', opacity: pg === pages - 1 ? 0.4 : 1 }}>Older →</button>
+                  </div>
+                )}
               </div>
+              );
+              })()}
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                   <div style={S.panel}>
                     <h2 style={S.h}>How training works</h2>
@@ -4561,8 +4657,8 @@ export default function NetballManager() {
                             <div style={{ fontSize: fs(12), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {p.name}
                             </div>
-                            <div style={{ fontSize: fs(10), color: fg('#7A6849'), display: 'flex', alignItems: 'center', gap: 6 }}>
-                              <span>{POS_KEY_ATTRS[pos].map((k) => `${dyslexic() ? k : k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
+                            <div style={{ fontSize: fs(10), color: fg('#7A6849'), display: 'flex', alignItems: 'center', gap: 6, ...(dyslexic() ? { flexWrap: 'wrap', columnGap: 12 } : {}) }}>
+                              <span style={dyslexic() ? { flexBasis: '100%' } : undefined}>{POS_KEY_ATTRS[pos].map((k) => `${dyslexic() ? k : k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
                               {handOf(p) === 'L' && (
                                 <span style={{ color: fg('#C9A34E'), fontWeight: 700 }}>left</span>
                               )}
@@ -5241,13 +5337,26 @@ export default function NetballManager() {
                 )}
               </div>
 
-              {m && <MatchStats m={m} S={S} />}
+              {/* Dyslexia mode: the commentary or the numbers, one at a time. */}
+              {m && dyslexic() && (
+                <div role="group" aria-label="Show" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {[['commentary', 'Commentary'], ['stats', 'Match stats']].map(([id, label]) => (
+                    <button key={id} onClick={() => setMatchView(id)} aria-pressed={matchView === id}
+                            style={{ ...S.btn(matchView === id), padding: '8px 14px' }}>{label}</button>
+                  ))}
+                </div>
+              )}
 
-              <div style={{ ...S.panel, flex: 1, minHeight: 180, maxHeight: 340, overflowY: 'auto' }}>
+              {m && (!dyslexic() || matchView === 'stats') && <MatchStats m={m} S={S} />}
+
+              {(!dyslexic() || matchView === 'commentary') && (
+              <div style={{ ...S.panel, flex: 1, minHeight: 180, maxHeight: dyslexic() ? 520 : 340, overflowY: 'auto' }}>
                 <h2 style={S.h}>Commentary</h2>
                 {m && [...m.events].reverse().slice(0, 40).map((e, i) => (
                   <div key={i} style={{
                     fontSize: fs(11), padding: '4px 0', borderBottom: `1px solid ${bd('#2A241C')}`, lineHeight: lh(1.4),
+                    /* Dyslexia mode: the newest line stands out, so the eye finds it again. */
+                    ...(dyslexic() && i === 0 ? { padding: '8px 10px', background: palette().raised, borderLeft: `4px solid ${bd('#C08A3E')}`, borderRadius: 4, fontSize: fs(12.5) } : {}),
                     color: ac(COMMENTARY_COLOUR[e.kind] || fg('#C4B49A')),
                     fontWeight: e.kind === 'goal' || e.kind === 'potm' || e.kind === 'hooter' ? 700 : 400,
                     fontStyle: fst(e.kind === 'ritual' ? 'italic' : 'normal'),
@@ -5263,6 +5372,7 @@ export default function NetballManager() {
                   </div>
                 ))}
               </div>
+              )}
             </div>
           </div>
         )}
@@ -5314,15 +5424,15 @@ export default function NetballManager() {
                     </div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 9, flexWrap: 'wrap' }}>
                       <button onClick={() => { setReplayFrame(0); setReplayPlaying(true); }} style={S.btn(replayPlaying)}>{up("REPLAY")}</button>
-                      <button onClick={() => setReplayFrame((f) => Math.max(0, f - 1))} style={S.btn(false)}>◀</button>
-                      <button onClick={() => setReplayFrame((f) => Math.min(currentMoment.frames.length - 1, f + 1))} style={S.btn(false)}>▶</button>
+                      <button onClick={() => setReplayFrame((f) => Math.max(0, f - 1))} style={S.btn(false)}>{dyslexic() ? '◀ Back' : '◀'}</button>
+                      <button onClick={() => setReplayFrame((f) => Math.min(currentMoment.frames.length - 1, f + 1))} style={S.btn(false)}>{dyslexic() ? 'On ▶' : '▶'}</button>
                       <input type="range" min="0" max={currentMoment.frames.length - 1}
                              value={Math.min(replayFrame, currentMoment.frames.length - 1)}
                              onChange={(e) => { setReplayPlaying(false); setReplayFrame(Number(e.target.value)); }}
                              style={{ flex: 1, minWidth: 80, accentColor: ac('#C08A3E') }} />
                       <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: fs(10), color: fg('#8A7758'), cursor: 'pointer' }}>
                         <input type="checkbox" checked={showMarking} onChange={(e) => setShowMarking(e.target.checked)} />
-                        Marking
+                        {dyslexic() ? 'Show who is marking whom' : 'Marking'}
                       </label>
                     </div>
                   </div>
@@ -5709,11 +5819,11 @@ export default function NetballManager() {
         })()}
 
         {/* ============ SEASON REVIEW ============ */}
-        {tab === 'season' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(260px, 1fr)', gap: 12 }}>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {seasonReport ? (
-                <>
+        {tab === 'season' && (() => {
+          /* The season's panels, each built once. Classic mode shows them on
+             one page; dyslexia mode, at the end of a season, a step at a
+             time, with one award to a step so each one lands. */
+          const summaryPart = seasonReport && (
                   <div style={{ ...S.panel, border: `1px solid ${bd('#6B5325')}` }}>
                     <h2 style={{ ...S.h, color: fg('#E3C98A') }}>
                       {seasonReport.report.graduated ? 'The team moves up an age group' : 'Season complete'}
@@ -5748,8 +5858,8 @@ export default function NetballManager() {
                       </div>
                     )}
                   </div>
-
-                  {seasonReport.report.newOpposition && (
+          );
+          const newOppPart = seasonReport && (seasonReport.report.newOpposition && (
                     <div style={{ ...S.panel, border: `1px solid ${bd('#3A5068')}` }}>
                       <h2 style={{ ...S.h, color: fg('#A8C0D8') }}>
                         {seasonReport.report.graduated ? 'A wider world' : 'New faces in the division'}
@@ -5770,9 +5880,8 @@ export default function NetballManager() {
                         ))}
                       </div>
                     </div>
-                  )}
-
-                  {(seasonReport.report.retired || []).length > 0 && (
+                  ));
+          const retiredPart = seasonReport && ((seasonReport.report.retired || []).length > 0 && (
                     <div style={S.panel}>
                       <h2 style={S.h}>Retiring</h2>
                       {seasonReport.report.retired.map((r, i) => (
@@ -5782,9 +5891,8 @@ export default function NetballManager() {
                         </div>
                       ))}
                     </div>
-                  )}
-
-                  {seasonReport.report.turnover
+                  ));
+          const leavingPart = seasonReport && (seasonReport.report.turnover
                     && seasonReport.report.turnover.departures.length > 0 && (
                     <div style={{ ...S.panel, border: `1px solid ${bd('#7A4234')}` }}>
                       <h2 style={{ ...S.h, color: fg('#E5A99B') }}>Leaving the club</h2>
@@ -5836,9 +5944,8 @@ export default function NetballManager() {
                         </>
                       )}
                     </div>
-                  )}
-
-                  {seasonReport.report.growth.length > 0 && (
+                  ));
+          const birthdaysPart = seasonReport && (seasonReport.report.growth.length > 0 && (
                     <div style={S.panel}>
                       <h2 style={S.h}>Birthdays</h2>
                       <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) }}>
@@ -5872,28 +5979,8 @@ export default function NetballManager() {
                         </div>
                       ))}
                     </div>
-                  )}
-                </>
-              ) : (
-                <div style={S.panel}>
-                  <h2 style={S.h}>Season</h2>
-                  <p style={{ fontSize: fs(12), color: fg('#8A7758'), lineHeight: lh(1.5) }}>
-                    Play through to the end of the season and the review will appear here: where you
-                    finished, who won what, and whether the team moves up.
-                  </p>
-                  <div style={{ marginTop: 10, fontSize: fs(12), color: fg('#C4B49A'), lineHeight: lh(1.6) }}>
-                    Currently <strong style={{ color: fg('#F5E9D4') }}>{you.name}</strong> in{' '}
-                    <strong style={{ color: fg('#E3C98A') }}>{divisionName(league.tier, league.division)}</strong>,
-                    season {league.bandSeason || 1} of the {bandForSeason(league.seasonNo, league).label} age group.
-                  </div>
-                  <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginTop: 8, lineHeight: lh(1.5) }}>
-                    {bandForSeason(league.seasonNo, league).note}
-                    {graduationDue(league) && ' This is the last season before the team moves up an age group.'}
-                  </div>
-                </div>
-              )}
-
-              {league.history && league.history.length > 0 && (
+                  ));
+          const historyPart = league.history && league.history.length > 0 && (
                 <div style={{ ...S.panel, maxHeight: 260, overflowY: 'auto' }}>
                   <h2 style={S.h}>Your record</h2>
                   {[...league.history].reverse().map((h, i) => (
@@ -5916,14 +6003,9 @@ export default function NetballManager() {
                     </div>
                   ))}
                 </div>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              {seasonReport && (
-                <div style={S.panel}>
-                  <h2 style={S.h}>Awards</h2>
-                  {(() => {
+              );
+          const awardItems = (() => {
+            if (!seasonReport) return [];
                     const a = seasonReport.awards;
                     const items = [];
                     if (a.champion) items.push({
@@ -5955,7 +6037,9 @@ export default function NetballManager() {
                       detail: 'Called up to the county academy',
                       sub: AWARDS.COUNTY_CALL_UP.sub, mine: true,
                     });
-                    return items.map((it, i) => (
+                    return items;
+          })();
+          const awardCard = (it, i) => (
                       <div key={i} style={{
                         padding: '8px 10px', marginBottom: 5, borderRadius: 5,
                         background: it.mine ? bg('#2A2318') : bg('#1E1811'),
@@ -5968,15 +6052,14 @@ export default function NetballManager() {
                         <div style={{ fontSize: fs(13), color: fg('#F5E9D4') }}>{it.who}</div>
                         <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), lineHeight: lh(1.4) }}>{it.detail}</div>
                       </div>
-                    ));
-                  })()}
+                    );
+          const nextSeasonBtn = (
                   <button onClick={continueToNextSeason}
                           style={{ ...S.btn(true), width: '100%', padding: '11px 14px', fontSize: fs(13), marginTop: 8 }}>
                     {up("ON TO NEXT SEASON →")}
                   </button>
-                </div>
-              )}
-
+          );
+          const statsPart = (
               <div style={{ ...S.panel, maxHeight: 340, overflowY: 'auto' }}>
                 <h2 style={S.h}>Squad statistics</h2>
                 {(() => {
@@ -5993,11 +6076,11 @@ export default function NetballManager() {
                         <tr style={{ color: fg('#7A6849'), fontSize: fs(9), textTransform: tt('uppercase'), letterSpacing: ls('0.6px') }}>
                           <th style={{ textAlign: 'left', padding: '4px 3px' }}>Player</th>
                           <th style={{ textAlign: 'right', padding: '4px 3px' }}>Age</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>Gls</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>Ast</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>Int</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>Reb</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>Mch</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Goals' : 'Gls'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Assists' : 'Ast'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Intercepts' : 'Int'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Rebounds' : 'Reb'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Matches' : 'Mch'}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -6019,9 +6102,80 @@ export default function NetballManager() {
                   );
                 })()}
               </div>
+          );
+          if (dyslexic() && seasonReport) {
+            return (
+              <Steps key={league.seasonNo} S={S} finish={nextSeasonBtn} steps={[
+                { id: 'summary', title: 'How it went', body: summaryPart },
+                newOppPart && { id: 'new', title: seasonReport.report.graduated ? 'A wider world' : 'New faces', body: newOppPart },
+                retiredPart && { id: 'retired', title: 'Retiring', body: retiredPart },
+                leavingPart && { id: 'leaving', title: 'Leaving the club', body: leavingPart },
+                birthdaysPart && { id: 'birthdays', title: 'Birthdays', body: birthdaysPart },
+                ...awardItems.map((it, i) => ({ id: `award${i}`, title: it.k, body: (
+                  <div style={{ ...S.panel, borderLeft: `5px solid ${it.mine ? bd('#C08A3E') : bd('#4A3F30')}` }}>
+                    <h2 style={S.h}>{it.k}</h2>
+                    {it.sub && <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginBottom: 10 }}>{it.sub}</div>}
+                    <div style={{ fontSize: fs(22), fontWeight: 700, color: fg('#F5E9D4'), marginBottom: 4 }}>{it.who}</div>
+                    <div style={{ fontSize: fs(12), color: fg('#C4B49A') }}>{it.detail}</div>
+                    {it.mine && <div style={{ fontSize: fs(12), color: ac('#C9A34E'), fontWeight: 700, marginTop: 10 }}>★ One of yours</div>}
+                  </div>
+                ) })),
+                { id: 'stats', title: 'Squad statistics', body: statsPart },
+                historyPart && { id: 'history', title: 'Your record', body: historyPart },
+              ]} />
+            );
+          }
+          return (
+          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(260px, 1fr)', gap: 12 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {seasonReport ? (
+                <>
+                  {summaryPart}
+
+                  {newOppPart}
+
+                  {retiredPart}
+
+                  {leavingPart}
+
+                  {birthdaysPart}
+                </>
+              ) : (
+                <div style={S.panel}>
+                  <h2 style={S.h}>Season</h2>
+                  <p style={{ fontSize: fs(12), color: fg('#8A7758'), lineHeight: lh(1.5) }}>
+                    Play through to the end of the season and the review will appear here: where you
+                    finished, who won what, and whether the team moves up.
+                  </p>
+                  <div style={{ marginTop: 10, fontSize: fs(12), color: fg('#C4B49A'), lineHeight: lh(1.6) }}>
+                    Currently <strong style={{ color: fg('#F5E9D4') }}>{you.name}</strong> in{' '}
+                    <strong style={{ color: fg('#E3C98A') }}>{divisionName(league.tier, league.division)}</strong>,
+                    season {league.bandSeason || 1} of the {bandForSeason(league.seasonNo, league).label} age group.
+                  </div>
+                  <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginTop: 8, lineHeight: lh(1.5) }}>
+                    {bandForSeason(league.seasonNo, league).note}
+                    {graduationDue(league) && ' This is the last season before the team moves up an age group.'}
+                  </div>
+                </div>
+              )}
+
+              {historyPart}
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {seasonReport && (
+                <div style={S.panel}>
+                  <h2 style={S.h}>Awards</h2>
+                  {awardItems.map(awardCard)}
+                  {nextSeasonBtn}
+                </div>
+              )}
+
+              {statsPart}
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* ============ YOUR RECORD ============ */}
         {tab === 'record' && (() => {
@@ -6243,10 +6397,11 @@ export default function NetballManager() {
                     </div>
                   ) : (() => {
                     const potm = leaders(rec, 'potm', 1)[0];
+                    const when = (r) => (dyslexic() ? `Season ${r.seasonNo}, week ${r.week}` : `S${r.seasonNo} wk ${r.week}`);
                     const items = [
-                      rec.biggestWin && ['Biggest win', `${rec.biggestWin.us}–${rec.biggestWin.them} v ${rec.biggestWin.opponent}`, `S${rec.biggestWin.seasonNo} wk ${rec.biggestWin.week}`],
-                      rec.heaviestDefeat && ['Heaviest defeat', `${rec.heaviestDefeat.us}–${rec.heaviestDefeat.them} v ${rec.heaviestDefeat.opponent}`, `S${rec.heaviestDefeat.seasonNo} wk ${rec.heaviestDefeat.week}`],
-                      rec.highestScore && ['Most goals in a match', `${rec.highestScore.us} v ${rec.highestScore.opponent}`, `S${rec.highestScore.seasonNo} wk ${rec.highestScore.week}`],
+                      rec.biggestWin && ['Biggest win', `${rec.biggestWin.us}–${rec.biggestWin.them} v ${rec.biggestWin.opponent}`, when(rec.biggestWin)],
+                      rec.heaviestDefeat && ['Heaviest defeat', `${rec.heaviestDefeat.us}–${rec.heaviestDefeat.them} v ${rec.heaviestDefeat.opponent}`, when(rec.heaviestDefeat)],
+                      rec.highestScore && ['Most goals in a match', `${rec.highestScore.us} v ${rec.highestScore.opponent}`, when(rec.highestScore)],
                       rec.bestWinRun && ['Longest winning run', `${rec.bestWinRun.n} ${rec.bestWinRun.n === 1 ? 'match' : 'matches'}`, rec.winRun >= rec.bestWinRun.n ? 'still going' : `ended S${rec.bestWinRun.seasonNo}`],
                       rec.bestUnbeatenRun && ['Longest unbeaten run', `${rec.bestUnbeatenRun.n} ${rec.bestUnbeatenRun.n === 1 ? 'match' : 'matches'}`, rec.unbeatenRun >= rec.bestUnbeatenRun.n ? 'still going' : `ended S${rec.bestUnbeatenRun.seasonNo}`],
                       bestFinish && ['Best finish', `${ordinal(bestFinish.position)} in ${bestFinish.division}`, `S${bestFinish.seasonNo}`],
@@ -6323,15 +6478,18 @@ export default function NetballManager() {
 
         {/* ============ LEAGUE ============ */}
         {tab === 'league' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1.2fr) minmax(240px, 1fr)', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: dyslexic() ? 'minmax(0, 1fr)' : 'minmax(280px, 1.2fr) minmax(240px, 1fr)', gap: 12, ...(dyslexic() ? { maxWidth: 860 } : {}) }}>
             <div style={S.panel}>
               <h2 style={S.h}>{divisionName(league.tier, league.division)}</h2>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
                 <thead>
                   <tr style={{ color: fg('#7A6849'), fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase') }}>
                     <th style={{ textAlign: 'left', padding: '5px 3px' }}>Club</th>
-                    {['P', 'W', 'D', 'L', 'GF', 'GA', 'GD', 'Pts'].map((h) => (
-                      <th key={h} style={{ textAlign: 'right', padding: '5px 3px' }}>{h}</th>
+                    {/* Dyslexia mode names the columns in full. */}
+                    {['P', 'W', 'D', 'L', 'GF', 'GA', 'GD', 'Pts'].map((h, k) => (
+                      <th key={h} style={{ textAlign: 'right', padding: '5px 3px' }}>
+                        {dyslexic() ? ['Played', 'Won', 'Drawn', 'Lost', 'Goals for', 'Goals against', 'Difference', 'Points'][k] : h}
+                      </th>
                     ))}
                   </tr>
                 </thead>
@@ -6341,7 +6499,9 @@ export default function NetballManager() {
                       borderTop: `1px solid ${bd('#2C251C')}`,
                       background: c.isPlayer ? bg('#2A2318') : 'transparent',
                     }}>
-                      <td style={{ padding: '6px 3px', color: c.isPlayer ? fg('#F5E9D4') : fg('#C4B49A'), fontWeight: c.isPlayer ? 700 : 400 }}>
+                      <td style={{ padding: '6px 3px', color: c.isPlayer ? fg('#F5E9D4') : fg('#C4B49A'), fontWeight: c.isPlayer ? 700 : 400,
+                                   /* Dyslexia mode: your club is marked by a bar as well as colour. */
+                                   ...(dyslexic() && c.isPlayer ? { borderLeft: `5px solid ${bd('#C08A3E')}`, paddingLeft: 8 } : {}) }}>
                         <span style={{ color: fg('#6B5B42'), marginRight: 6 }}>{i + 1}</span>
                         {c.name}
                       </td>
@@ -6409,7 +6569,7 @@ export default function NetballManager() {
                       borderBottom: `1px solid ${bd('#2A241C')}`,
                       color: mine ? fg('#E8DCC6') : fg('#7A6849'),
                     }}>
-                      <span style={{ color: fg('#5C4E3A'), width: wd(24) }}>W{r.week}</span>
+                      <span style={{ color: fg('#5C4E3A'), ...(dyslexic() ? { width: 72, flexShrink: 0 } : { width: wd(24) }) }}>{dyslexic() ? `Week ${r.week}` : `W${r.week}`}</span>
                       <span style={{ flex: 1, textAlign: 'right' }}>{h.name}</span>
                       <span style={{ color: fg('#C9A34E'), fontWeight: 700 }}>{r.score.home}–{r.score.away}</span>
                       <span style={{ flex: 1 }}>{a.name}</span>
