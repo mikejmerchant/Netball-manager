@@ -736,3 +736,53 @@ test('attitude to bibs: experience, drills and morale follow it', () => {
   const spDrill = gainOf(sp), adDrill = gainOf(ad);
   assert.ok(adDrill > spDrill, 'an adaptable girl commits to a drill for a bib she plays');
 });
+
+/* TIRED ARRIVALS. Now and then a girl turns up less recovered than the week
+   explains: reasons fit her age, it costs condition, it is reported, and it
+   shows in the match commentary at the whistle. */
+test('tired arrivals: age-appropriate reasons, condition cost, rarity', () => {
+  const rng = E.mulberry32(5);
+  const mk = (age) => ({ id: `x${age}`, age });
+  const seen = { young: 0, teen: 0, adult: 0, ill: 0, general: 0 };
+  for (let i = 0; i < 600; i++) for (const age of [12, 16, 22]) {
+    const t = E.tiredArrival(rng, mk(age));
+    seen[t.cat]++;
+    assert.ok(t.drop >= 10 && t.drop <= 32);
+    if (t.cat === 'young') assert.ok(age <= 14, 'sleepovers are for the young');
+    if (t.cat === 'teen') assert.ok(age >= 15 && age <= 17);
+    if (t.cat === 'adult') assert.ok(age >= 18, 'office reports are for grown-ups');
+    assert.ok(E.ARRIVAL_REASONS[t.cat].includes(t.text));
+  }
+  for (const k of Object.keys(seen)) assert.ok(seen[k] > 100, `${k} reasons turn up`);
+
+  /* Over a season: occasional, never the whole squad, and it costs condition. */
+  const L = E.makeLeague(11);
+  const club = E.playerClub(L);
+  const r2 = E.mulberry32(8);
+  let arrivals = 0, weeks = 0;
+  for (let w = 1; w <= 14; w++) {
+    for (const p of club.team.players) club.avail[p.id] = E.newAvailability();
+    const ev = E.prepareClubAvailability(r2, club.team.players, club.avail, w, club.dev);
+    const a = ev.filter((e) => e.kind === 'arrival');
+    arrivals += a.length; weeks++;
+    for (const e of a) {
+      const av = club.avail[e.player.id];
+      assert.ok(av.arrival && av.condition <= 90, 'arrival costs condition');
+      assert.ok(e.text.startsWith(e.player.name));
+    }
+  }
+  const perWeek = arrivals / weeks;
+  assert.ok(perWeek > 0.15 && perWeek < 1.5, `about ${perWeek.toFixed(2)} a week`);
+});
+
+test('tired arrivals: reported in the commentary at the whistle', () => {
+  const L = E.makeLeague(3);
+  const [a, b] = L.clubs;
+  const lineup = E.aiLineup(a.team, a.avail, null);
+  const pid = lineup.GS;
+  a.avail[pid] = { ...a.avail[pid], condition: 60, arrival: { cat: 'adult', text: 'danced the night away and is wearing sunglasses indoors on principle', drop: 30, week: 1 } };
+  const m = E.createMatch(a.team, b.team, E.DEFAULT_TACTICS, 5, lineup, {}, b.avail, { managedAvail: a.avail });
+  const line = m.events.find((e) => e.kind === 'arrival');
+  assert.ok(line && line.text.includes('danced the night away'), 'team news in the commentary');
+  assert.ok(m.home.find((x) => x.player.id === pid).fatigue > 0.25, 'she starts the match tired');
+});

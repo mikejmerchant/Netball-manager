@@ -461,6 +461,15 @@ export const HELP_ENTRIES = [
     see: ['mood', 'squads', 'position-talk'],
   },
   {
+    id: 'match-day-fatigue', term: 'Tiredness on match day', section: 'Squads',
+    text: [
+      'Fatigue carries from one match to the next. A week’s rest wins back most of what a girl spent, not all of it, so someone who played every quarter last week kicks off with some tiredness already in her legs. The Match day panel on the Line-up tab lists who is carrying how much. The bench does not shake all of it off, either.',
+      'Now and then a girl turns up less recovered than the week explains: ill but determined to play, up all night at a sleepover, at the office finishing a report, or out dancing. She tells you why, in the week’s news, in the Match day panel and in the commentary at the first whistle. She starts with more tiredness in her legs, so think about whether she should start.',
+      'Dedicated players do this rarely. Distracted ones do it more often.',
+    ],
+    see: ['mood'],
+  },
+  {
     id: 'position-talk', term: 'Talking about her position', section: 'Squads',
     text: [
       'If you think a player is better suited to a different position from the one she prefers, tell her. Press TALK ABOUT HER POSITION at the top of her details on the Squad tab, choose the position and press SAY IT.',

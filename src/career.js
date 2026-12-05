@@ -621,6 +621,83 @@ function absenceExcuse(rng, player) {
 }
 
 
+/* ---------- Arriving less recovered than expected ----------
+   Condition already carries from one match to the next (a girl who plays every
+   quarter arrives a little tired; see CONDITION_RECOVERY and `startFatigue`).
+   Now and then somebody turns up worse than that, and it is announced on match
+   day. The reasons depend on who she is: anybody can be ill and play on
+   regardless; the young ones go to sleepovers, the teenagers revise and
+   binge, and the grown-ups work late and go dancing. Every one costs her some
+   condition on top of what the week already took, so she kicks off with more
+   fatigue in her legs. A dedicated girl does this rarely, a distracted one
+   rather more. */
+const ARRIVAL_REASONS = {
+  ill: [
+    'has a streaming cold and a great many tissues, but says she is "absolutely fine" and sneezes the word',
+    'is running a temperature of "only a bit" and has slipped out past her mum with a flask of lemon and honey',
+    'has lost her voice entirely and is communicating exclusively by pointing',
+    'has a tickly cough that sounds like a seal, and refuses point-blank to be left out',
+    'woke up with a sore throat, a blocked nose and a fierce determination to play anyway',
+    'is a little green around the edges and insists it is "just the bus"',
+    'has been told by her mum to stay in bed, and has been told by her heart to play netball',
+  ],
+  general: [
+    'was woken at 3 a.m. by a neighbour\u2019s car alarm and spent four hours composing a strongly worded note',
+    'finished a really good book at dawn and is still processing the ending',
+    'got up at 5 a.m. to watch a meteor shower and saw, she reports, "one cloud"',
+    'was practising her shooting in the garden by torchlight until somebody called her in',
+    'was kept awake by a hedgehog. She does not wish to talk about the hedgehog',
+    'has been up since 4 a.m. for no reason she can name and is now extremely cheerful about it',
+  ],
+  young: [
+    'went to a sleepover and has had, by her own estimate, forty minutes of sleep and a great deal of marshmallow',
+    'stayed up until 4 a.m. at a sleepover filming a dance that, she reports, "slaps"',
+    'was at a sleepover where nobody was allowed to be the first to fall asleep. Everybody lost',
+    'watched three scary films at a sleepover and has been sleeping with one eye open since',
+    'had her sleepover interrupted by a pizza delivery at midnight, and again at two',
+    'spent the night in a blanket fort that collapsed twice and then became her bed',
+    'is on her third bag of sleepover sweets and has not blinked since Friday',
+  ],
+  teen: [
+    'stayed up all night revising and has retained, mostly, the colour of her highlighters',
+    'watched an entire series in one night "for research"',
+    'was up until dawn finishing a coursework essay she describes as "mostly adjectives"',
+    'spent the night on a group video call that turned out to be everybody yawning at each other',
+    'went to a gig last night and her ears are still ringing in four-four time',
+    'stayed up to see whether her crush would reply. He replied at 6 a.m. with a thumbs-up',
+  ],
+  adult: [
+    'was at the office until 2 a.m. finishing a report called "Q3 Synergies (Final) (Final 2)"',
+    'danced the night away and is wearing sunglasses indoors on principle',
+    'was up all night with a spreadsheet that would not balance, and is refusing to discuss it',
+    'got home from a night shift at 6 a.m., slept in the car park and has had a flask of coffee for breakfast',
+    'went to a hen night and is still wearing a sash she cannot find the end of',
+    'was at a salsa club until the lights came on and her hips are not yet speaking to her',
+    'has a new puppy who was up all night and who is, she says, "the boss now"',
+  ],
+};
+
+const ARRIVAL_LABEL = {
+  ill: 'Playing on regardless',
+  general: 'A bad night',
+  young: 'Sleepover',
+  teen: 'Late night',
+  adult: 'Grown-up problems',
+};
+
+/* Who she is picks the pool; most of the time it is the one for her age. */
+function tiredArrival(rng, player) {
+  const age = player.age ?? 12;
+  const own = age <= 14 ? 'young' : age <= 17 ? 'teen' : 'adult';
+  const r = rng();
+  const cat = r < 0.28 ? 'ill' : r < 0.44 ? 'general' : own;
+  const list = ARRIVAL_REASONS[cat];
+  const text = list[Math.floor(rng() * list.length)];
+  /* Ill and playing on anyway costs the most. Condition points off. */
+  const drop = cat === 'ill' ? 18 + rng() * 14 : 10 + rng() * 16;
+  return { cat, text, drop: Math.round(drop) };
+}
+
 function rollAvailability(rng, squad, avail, weekNo, devs) {
   // Compatibility wrapper for tests and tools that still treat one call as a
   // complete between-fixtures transition. The application itself uses the two
@@ -660,6 +737,8 @@ function prepareClubAvailability(rng, squad, avail, weekNo, devs, skipPlayerIds 
   for (const p of squad) {
     const av = avail[p.id];
     const dev = devs ? devs[p.id] : null;
+    /* Last week's tired arrival is over; this week decides afresh. */
+    if (av && av.arrival) av.arrival = null;
     if (skipPlayerIds && skipPlayerIds.has(p.id)) continue;
     if (!av || av.status !== 'fit') continue;
 
@@ -699,6 +778,17 @@ function prepareClubAvailability(rng, squad, avail, weekNo, devs, skipPlayerIds 
       av.status = 'out'; av.reason = 'knock'; av.knock = knock;
       av.matchesOut = 1 + (rng() < 0.25 ? 1 : 0);
       events.push({ player: p, kind: 'out', text: `${p.name} has a ${knock} — out for ${av.matchesOut} match${av.matchesOut > 1 ? 'es' : ''}.` });
+      continue;
+    }
+
+    /* Turning up worse than the week explains. Rare, and rarer for the dedicated. */
+    const ethic = p.hidden ? p.hidden.application.ethic : 'ordinary';
+    const arriveTired = 0.045 * (ethic === 'dedicated' ? 0.6 : ethic === 'distracted' ? 1.5 : 1);
+    if (rng() < arriveTired) {
+      const t = tiredArrival(rng, p);
+      av.condition = Math.max(20, av.condition - t.drop);
+      av.arrival = { cat: t.cat, text: t.text, drop: t.drop, week: weekNo };
+      events.push({ player: p, kind: 'arrival', cat: t.cat, text: `${p.name} ${t.text}.` });
       continue;
     }
 
@@ -6819,6 +6909,7 @@ export {
   understandingRate,
   updateMorale,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
+  ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,
   validatePlaybookSelection,
   writeSave,
 };

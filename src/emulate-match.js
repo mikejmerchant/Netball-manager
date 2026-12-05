@@ -244,7 +244,7 @@ const FADES_LATE = 1.5;
 const CONDITION_FRESH = 92;
 const START_FATIGUE_MAX = 0.6;
 const BENCH_FLOOR = 0.6;
-function startFatigue(condition) {
+export function startFatigue(condition) {
   if (typeof condition !== 'number') return 0;
   return clamp((CONDITION_FRESH - condition) / 100, 0, START_FATIGUE_MAX);
 }
@@ -737,6 +737,16 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
   creditQuarter(m, false, awayLu);
   resolveRest(m);
   startQuarter(m);
+  /* Match day news: whoever in either seven arrived less recovered than
+     expected, and why (rollAvailability in career.js sets av.arrival). */
+  for (const [avail, lineup, side] of [[o.managedAvail, managedLineup, 'home'], [opponentAvail, awayLu, 'away']]) {
+    const team = side === 'home' ? managedTeam : opponentTeam;
+    for (const pos of POS_ORDER) {
+      const pl = team.players.find((x) => x.id === (lineup || {})[pos]);
+      const arr = pl && avail && avail[pl.id] && avail[pl.id].arrival;
+      if (arr) ritual(m, `Team news: ${pl.name} (${pos}) ${arr.text}.`, 'arrival', side);
+    }
+  }
   return m;
 }
 

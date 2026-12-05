@@ -105,6 +105,7 @@ import {
   turnover,
   updateMorale,
   positionTalk, positionTalkStatus, reviewPositionTalks,
+  ARRIVAL_LABEL, startFatigue,
   writeSave,
   TACTICS,
   TACTIC_KEYS,
@@ -625,6 +626,7 @@ function Info({ children, title, body, note, width = 260, block = false, passThr
 const COMMENTARY_COLOUR = {
   goal: '#7FD3A0', miss: '#8FC7E8', turnover: '#E5A99B', rebound: '#8FC7E8',
   whistle: '#D9C48A', hooter: '#E3C98A', ritual: '#A8977A', run: '#E8C87A', potm: '#F0D78C',
+  arrival: '#E3C98A',
 };
 
 const pct = (a, b) => (b > 0 ? `${Math.round((100 * a) / b)}%` : '—');
@@ -1729,6 +1731,43 @@ function ChatBubble({ chat }) {
         </div>
       )}
       💬 {chat.text}
+    </div>
+  );
+}
+
+/* MATCH DAY. Who is arriving tired, and why, before the team sheet is
+   settled. Fatigue carries from match to match (a girl who played every
+   quarter last week starts a little tired); the odd girl turns up worse than
+   the week explains, and says why. */
+function MatchDayPanel({ you, S }) {
+  const tired = [];
+  const carrying = [];
+  for (const p of you.team.players) {
+    const av = you.avail && you.avail[p.id];
+    if (!av || !isAvailable(av)) continue;
+    const f = Math.round(startFatigue(av.condition) * 100);
+    if (av.arrival) tired.push({ p, av, f });
+    else if (f >= 5) carrying.push({ p, f });
+  }
+  if (!tired.length && !carrying.length) return null;
+  carrying.sort((a, b) => b.f - a.f);
+  return (
+    <div style={{ ...S.panel, marginBottom: 12 }}>
+      <h2 style={S.h}>Match day</h2>
+      {tired.map(({ p, av, f }) => (
+        <div key={p.id} style={{ padding: '5px 0', borderBottom: '1px solid #2A241C', fontSize: 11.5, lineHeight: 1.45, color: '#E3C98A' }}>
+          <strong style={{ color: '#E8DCC6' }}>{p.name}</strong> {av.arrival.text}.
+          <span style={{ display: 'block', fontSize: 9.5, color: '#8A7B4B', letterSpacing: '0.6px', textTransform: 'uppercase', marginTop: 1 }}>
+            {ARRIVAL_LABEL[av.arrival.cat]} · will start with about {f}% already in her legs
+          </span>
+        </div>
+      ))}
+      {carrying.length > 0 && (
+        <div style={{ fontSize: 10.5, color: '#8A7758', marginTop: tired.length ? 7 : 0, lineHeight: 1.5 }}>
+          Carrying fatigue in from the week: {carrying.map(({ p, f }) => `${p.name.split(' ')[0]} ${f}%`).join(', ')}.
+          A girl who has played a lot starts tired, and the bench does not shake all of it off.
+        </div>
+      )}
     </div>
   );
 }
@@ -3746,9 +3785,15 @@ export default function NetballManager() {
                     color: n.kind === 'tier' ? '#7FD3A0' : n.kind === 'skill' ? '#C9E08A'
                          : n.kind === 'lapse' ? '#8FC7E8' : n.kind === 'out' ? '#E5A99B'
                          : n.kind === 'morale' ? '#E09A5A'
+                         : n.kind === 'arrival' ? '#E3C98A'
                          : n.kind === 'flounder' ? '#D08A7A' : '#C4B49A',
                   }}>
                     {n.text}
+                    {n.kind === 'arrival' && n.cat && (
+                      <span style={{ display: 'block', fontSize: 9, letterSpacing: '0.8px', textTransform: 'uppercase', color: '#8A7B4B', marginTop: 2 }}>
+                        {ARRIVAL_LABEL[n.cat]}
+                      </span>
+                    )}
                     {n.kind === 'out' && n.cat && (
                       <span style={{
                         display: 'block', fontSize: 9, letterSpacing: '0.8px', textTransform: 'uppercase',
@@ -3974,6 +4019,8 @@ export default function NetballManager() {
         {tab === 'lineup' && m && m.awaitingLineup && !m.finished && (
           <QuarterBreakPanel m={m} kits={fixtureKits} lineup={lineup} avail={you.avail} S={S} />
         )}
+
+        {tab === 'lineup' && !m && !seasonOver && <MatchDayPanel you={you} S={S} />}
 
         {tab === 'lineup' && (
           <div style={{ display: 'grid', gap: 12, alignItems: 'start', gridTemplateColumns:

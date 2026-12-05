@@ -327,6 +327,7 @@ export {
   understandingRate,
   updateMorale,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
+  ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,
   validatePlaybookSelection,
   writeSave,
 } from './career.js';
@@ -350,7 +351,7 @@ export {
    simulation is exactly the right tool. */
 export {
   snapshot, applyLineup, centrePass, changeTactics, createMatch, tick, circleMoment,
-  playAIMatch, clubPlaybook,
+  playAIMatch, clubPlaybook, startFatigue,
 } from './emulate-match.js';
 
 /* AI-v-AI fixtures are played by the same engine as the manager's match.
