@@ -278,8 +278,9 @@ each screen and is unchanged.
   The help screen already shows one entry at a time.
 - **Checks:** the dyslexia audit walks every step of every Steps screen and
   every column group. It is clean in cream (Verdana) and soft dark
-  (OpenDyslexic). The season steps, which the screenshot run does not reach,
-  were checked with a save made at the end of a season.
+  (OpenDyslexic). The screenshot tools build a save at the end of a season
+  (`seasonend.json`), so the season review and its award steps are captured
+  and audited too; it is also the Help's Season review screenshot.
 
 ## Sources
 

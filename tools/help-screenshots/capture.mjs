@@ -35,7 +35,7 @@ const URL = process.env.HELP_URL || 'http://localhost:4173';
 const SAVE_KEY = 'netball-manager:save:help';
 fs.mkdirSync(OUT, { recursive: true });
 
-for (const f of ['week4.json', 'season4.json']) {
+for (const f of ['week4.json', 'season4.json', 'seasonend.json']) {
   if (!fs.existsSync(path.join(SAVES, f))) {
     console.error(`Missing ${f}. Run: node tools/help-screenshots/make-saves.mjs`);
     process.exit(1);
@@ -110,10 +110,11 @@ async function open(saveFile) {
 }
 
 /* Case-insensitive, so the same steps work in dyslexia-friendly mode, where
-   the buttons are in sentence case. */
+   the buttons are in sentence case. A tab that needs you ends in "•" (classic)
+   or "· New" (dyslexia mode). */
 const ALIAS = { LINEUP: 'line-?up' };
 const button = (p, name) => p.getByRole('button', {
-  name: new RegExp(`^${ALIAS[name] || name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*·\\s*new)?$`, 'i'),
+  name: new RegExp(`^${ALIAS[name] || name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*(·\\s*new|•))?$`, 'i'),
 });
 /* The panel a heading sits in, and the layout grid a whole screen sits in. */
 const panelOf = (p, text) => p.locator('h2', { hasText: text }).first().locator('xpath=..');
@@ -340,6 +341,17 @@ try {
   p = await open('season4.json');
   await button(p, 'SQUAD').click(); await p.waitForTimeout(400);
   await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-arrivals');
+  await p.close();
+
+  /* ---- The end of season 1: the season review ------------------------- */
+  p = await open('seasonend.json');
+  await button(p, 'SEASON').click(); await p.waitForTimeout(400);
+  if (DYSLEXIC) {
+    await walkSteps(p, 'season-review', true);
+    await shot(p.locator('nav[aria-label="Steps"]').first().locator('xpath=..'), 'season-review');
+  } else {
+    await shot(gridOf(p, 'Awards'), 'season-review');
+  }
   await p.close();
 } catch (e) {
   console.log('STOPPED:', e.message.split('\n')[0]);

@@ -557,6 +557,7 @@ export const HELP_ENTRIES = [
   },
   {
     id: 'season-review', term: 'Season review', section: 'League and seasons',
+    image: 'season-review', caption: 'The Season tab at the end of a season.',
     text: [
       'After the last match of the season, the Season tab shows where your club finished and where it goes next, the awards, who is leaving the club, and how the players have grown. When you have read it, press ON TO NEXT SEASON.',
     ],

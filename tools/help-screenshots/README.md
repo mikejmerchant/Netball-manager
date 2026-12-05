@@ -21,7 +21,7 @@ Each time:
 ```bash
 npm run build
 npx vite preview --port 4173 &                 # serve the built game
-node tools/help-screenshots/make-saves.mjs     # two saved careers (about 30 s)
+node tools/help-screenshots/make-saves.mjs     # three saved careers (about 40 s)
 node tools/help-screenshots/capture.mjs        # 26 screenshots (about 2 min)
 node tools/help-screenshots/check.mjs          # everything present and linked
 kill %1                                        # stop the preview server
@@ -66,7 +66,7 @@ with the same `HELP_SEED` into two folders, then
 | file | what it does |
 |---|---|
 | `shots.mjs` | the list of every screenshot by name |
-| `make-saves.mjs` | plays two careers headlessly to reach screens a new game cannot show (a festival result; players arriving at a taster session) |
+| `make-saves.mjs` | plays careers headlessly to reach screens a new game cannot show (a festival result; players arriving at a taster session; the season review and its awards) |
 | `capture.mjs` | drives the built game in a browser and writes `public/help/<name>.webp` |
 | `audit.mjs` | the dyslexia-friendly mode's rules, checked on a live screen (`HELP_AUDIT`) |
 | `compare.mjs` | compares two folders of screenshots pixel by pixel |
