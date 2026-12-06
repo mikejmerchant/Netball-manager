@@ -32,7 +32,7 @@
 import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
-  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality,
+  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf,
 } from './content.js';
 import { POSSESSIONS_PER_QUARTER } from './emulate.js';
 
@@ -219,7 +219,7 @@ function newParticipant(playerId) {
    nothing else here would ever set it.
 
    A quarter on court costs a girl about a fifth of her reserve, less if her
-   stamina is good; a quarter on the bench gives most of it back. Without this
+   stamina is good and more in the centre of the court, where the running is; a quarter on the bench gives most of it back. Without this
    every player finished the match as fresh as she started, strength never fell,
    and a match produced 65 goals against a target band of 40 to 60.
 
@@ -229,9 +229,12 @@ function newParticipant(playerId) {
 const FATIGUE_PER_QUARTER = 0.30;
 const RECOVERY_PER_QUARTER = 0.22;
 
-/* What a quarter costs this girl, before any of it has been paid. */
+/* What a quarter costs this girl, before any of it has been paid. Her bib
+   sets how far she runs (workloadOf: a C covers the most court, a GS or GK
+   the least), and her stamina how much the running takes out of her. The two
+   multiply, so stamina counts for most in the centre. */
 function quarterCost(a, quarter) {
-  const base = FATIGUE_PER_QUARTER * (1.45 - 0.045 * (a.player.attr.stamina || 11));
+  const base = FATIGUE_PER_QUARTER * workloadOf(a.pos) * (1.45 - 0.045 * (a.player.attr.stamina || 11));
   /* The bad habit of fading late: the last quarter costs her more. */
   return quarter === 4 && (a.player.lapses || []).includes('fades_late') ? base * FADES_LATE : base;
 }

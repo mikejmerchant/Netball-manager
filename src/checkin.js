@@ -21,7 +21,8 @@
    chosen by a hash of her id and the week, so asking again the same week
    gets the same answer, and the game's random stream is never touched.
 
-   Lines: {n} her full name, {first} her first name, {pos} the bib she plays.
+   Lines: {n} her full name, {first} her first name, {pos} the bib she last
+   played, {pref} the bib she thinks of as hers.
    Keep them light, kind and suitable for a twelve-year-old's game. */
 import { outlookOf, attitudeToBibs, preferredPos } from './engine.js';
 
@@ -124,26 +125,28 @@ const REASON_LINES = {
 };
 
 /* ---- her attitude to other bibs -------------------------------------------
-   A hint, never a statement. Said about the bib she is playing when it is not
-   the one she prefers, and now and then when it is (the same girl, just
-   thinking aloud). Never names the trait. */
+   A hint, never a statement. Said only while she is playing a bib that is not
+   the one she prefers, and only about that bib: said when she is in her own
+   bib, these read as if the coach were about to move her, which the coach
+   has not said. {pos} here is the bib she last played. Never names the
+   trait. */
 const ATTITUDE_LINES = {
   adaptable: [
-    '{n} says she will play wherever you put her, as long as there is a bib. She would still like it to be {pref}, if it is all the same to you.',
-    '{n} has been practising in every bib at home, including the ones she does not play. Her sister has been a very patient GK.',
-    '{n} says she does not mind where she plays. She says it cheerfully, and then adds that {pref} is, obviously, the best one.',
-    '{n} asks which bib is hardest, because she would like to try it next.',
+    '{n} says she is enjoying having a go at {pos}. She would still pick {pref}, if anybody asked her.',
+    '{n} has been practising the {pos} footwork at home. Her sister has been a very patient GK.',
+    '{n} says she does not mind playing {pos}. She says it cheerfully, and then adds that {pref} is, obviously, the best one.',
+    '{n} says {pos} is a good puzzle and she has very nearly worked it out.',
   ],
   willing: [
-    '{n} will play anywhere you ask, she says, but she hopes you will not mind if she is a little quiet about it.',
-    '{n} says a new bib is fine. She said "fine" and then looked at the {pref} bib for a bit.',
-    '{n} asks how long a new bib usually takes to feel normal.',
+    '{n} says {pos} is fine, but she hopes you will not mind if she is a little quiet about it.',
+    '{n} says the {pos} bib is fine. She said "fine" and then looked at the {pref} bib for a bit.',
+    '{n} asks how long the {pos} bib usually takes to feel normal.',
   ],
   specialist: [
     '{n} is a {pref}. She mentions it often. She mentions it in case it had slipped your mind.',
     '{n} has asked, hopefully, whether it would be possible to have the {pref} bib back "just for the warm-up".',
     '{n} says she is not saying a bib is the wrong shape, only that it is not hers.',
-    '{n} says she can play anywhere, and then spends a while explaining why she should not have to.',
+    '{n} says she can play {pos}, and then spends a while explaining why she should not have to.',
     '{n} has drawn the {pref} bib on her pencil case. She has not drawn any other.',
   ],
 };
@@ -275,8 +278,8 @@ export function checkIn(league, club, player) {
     add(fedUp ? DEVELOPMENT_LINES.improvingLow : DEVELOPMENT_LINES.improving, 2.5, fedUp ? 'dev:improvingLow' : 'dev:improving');
   }
   if (s.growing) add(DEVELOPMENT_LINES.growing, 0.7, 'dev:growing');
-  /* She says most about it while she is playing away from her bib. */
-  add(ATTITUDE_LINES[s.attitude], s.awayFromHome ? 3 : 0.5, `attitude:${s.attitude}`);
+  /* She only says it while she is playing away from her own bib. */
+  if (s.awayFromHome) add(ATTITUDE_LINES[s.attitude], 3, `attitude:${s.attitude}`);
 
   /* Pick a pool by weight, then a line she has not said recently. */
   const seen = new Set(mor.checkInSeen || []);
@@ -292,7 +295,7 @@ export function checkIn(league, club, player) {
   const text = pool.lines[idx]
     .replace(/\{n\}/g, player.name)
     .replace(/\{first\}/g, player.name.split(' ')[0])
-    .replace(/\{pos\}/g, player.pos)
+    .replace(/\{pos\}/g, (s.mor && s.mor.lastPlayedPos) || player.pos)
     .replace(/\{pref\}/g, preferredPos(player));
   mor.checkIn = { key, text };
   mor.checkInSeen = [...(mor.checkInSeen || []), `${pool.tag}:${idx}`].slice(-12);

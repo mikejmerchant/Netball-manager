@@ -15,6 +15,7 @@ import {
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
   tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
   suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf, bibEffort,
+  workloadAcross,
 } from './content.js';
 
 import {
@@ -725,8 +726,10 @@ function canTrain(av) {
    the match itself: a girl starts it as tired as she arrives (see
    `startFatigue` in emulate-match.js). */
 const CONDITION_RECOVERY = 0.6;
-function conditionCost(p) {
-  return 11 * (1.45 - 0.045 * ((p.attr && p.attr.stamina) || 10));
+/* `positions` ({ pos: quarters }) weights it by the bibs she played: a match
+   at C takes more out of her week than one at GK (workloadAcross). */
+function conditionCost(p, positions) {
+  return 11 * workloadAcross(positions) * (1.45 - 0.045 * ((p.attr && p.attr.stamina) || 10));
 }
 
 /* Roll only NEW availability events for the coming fixture. Existing absences
@@ -2217,7 +2220,7 @@ function scoutReport(club, league) {
     }
     threats.push({
       player: entry.p, role, line,
-      tall: entry.p.heightCm >= 172,
+      tall: heightBand(entry.p).z >= 1.4,
       // Only worth flagging when it is the unusual one. A scout who wrote
       // "right-handed" next to every name would be telling you nothing.
       hand: handOf(entry.p),
@@ -2666,7 +2669,7 @@ function processMatchEnd(rng, match, club) {
     const lesson = part ? matchLesson(match, p, part, true) : null;
     news.push(...applyMatchExperienceByBib(rng, p, club.dev[p.id], q, spread, fallback, lesson));
     // Playing takes it out of them, less if they are fit
-    club.avail[p.id].condition = Math.max(15, club.avail[p.id].condition - q * conditionCost(p));
+    club.avail[p.id].condition = Math.max(15, club.avail[p.id].condition - q * conditionCost(p, spread));
   }
 
   // Learning from instructions
@@ -4395,7 +4398,7 @@ function creditFestival(rng, club, side, match, isHome, squad) {
     if (!part || !part.quarters) continue;
     if (club.dev[p.id]) applyMatchExperienceByBib(rng, p, club.dev[p.id], part.quarters, part.positions, p.pos);
     const av = club.avail[p.id];
-    if (av) av.condition = Math.max(15, av.condition - part.quarters * conditionCost(p) * 0.55);
+    if (av) av.condition = Math.max(15, av.condition - part.quarters * conditionCost(p, part.positions) * 0.55);
     const fs = club.festivalStats[p.id] || (club.festivalStats[p.id] = { matches: 0, goals: 0, shots: 0, assists: 0, intercepts: 0, rebounds: 0 });
     fs.matches += 1;
     for (const k of ['goals', 'shots', 'assists', 'intercepts', 'rebounds']) fs[k] += part.stats[k] || 0;
@@ -5514,6 +5517,34 @@ function heightVelocity(age) {
 }
 
 
+/* HEIGHT IN WORDS. The game keeps centimetres, but a number means little
+   without knowing what is normal for her age: 160cm is tall at eleven and
+   short at sixteen. So the screens show a word, judged against girls of her
+   own age as this game grows them: the typical height at twelve (where new
+   girls are made, about 161cm, spread about 5.5cm) plus the standard growth
+   curve above, and a spread that widens as early and late developers pull
+   apart. `z` is how many spreads above typical she is, for sorting. */
+const HEIGHT_TYPICAL_AT_12 = 161;
+function typicalHeight(age) {
+  let h = HEIGHT_TYPICAL_AT_12;
+  for (let a = 12; a < age; a++) h += heightVelocity(a) + (a >= 15 ? 0.45 : 0);
+  for (let a = 11; a >= age; a--) h -= heightVelocity(a);
+  return h;
+}
+const HEIGHT_BANDS = [
+  [1.4, 'Very tall'], [0.5, 'Tall'], [-0.5, 'Medium'], [-1.4, 'Short'], [-Infinity, 'Very short'],
+];
+/* `p` is a player, or a height in cm with `age` given. */
+function heightBand(p, age = (p && p.age) ?? 12) {
+  const cm = p && typeof p === 'object' ? p.heightCm : p;
+  const typical = typicalHeight(age);
+  const spread = 5.5 + Math.max(0, typical - HEIGHT_TYPICAL_AT_12) * 0.1;
+  const z = (cm - typical) / spread;
+  return { word: HEIGHT_BANDS.find(([min]) => z >= min)[1], z };
+}
+function heightWord(p, age) { return heightBand(p, age).word; }
+
+
 /* Every player gets her own growth character, decided at creation and
    hidden: an early developer is tall at 13 and ordinary at 17, a late
    one is the other way round.                                         */
@@ -5995,7 +6026,7 @@ function processAIMatchEnd(rng, match, club, isHome, opts = {}) {
         matchLesson(match, p, part, isHome));
     }
     const av = club.avail && club.avail[p.id];
-    if (av) av.condition = Math.max(15, av.condition - part.quarters * conditionCost(p));
+    if (av) av.condition = Math.max(15, av.condition - part.quarters * conditionCost(p, part.positions));
   }
   /* Briefs teach AI girls too, by the manager's rule (development plan G16):
      the match gives every AI side a brief for each bib (aiBriefsFor). */
@@ -7020,6 +7051,7 @@ export {
   understandingRate,
   updateMorale,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
+  heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,
   validatePlaybookSelection,
   writeSave,

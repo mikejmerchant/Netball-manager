@@ -1460,6 +1460,23 @@ const POS_KEY_ATTRS = {
 };
 
 
+/* HOW FAR EACH BIB RUNS. The C may go everywhere but the two circles, so she
+   covers the most court; the wings cover a third and a half each; GA and GD
+   go in and out of their circles; GS and GK each live in one third. A quarter
+   in the bib costs this much of the usual fatigue, and stamina, which already
+   scales every girl's cost, matters most where the cost is biggest: that is
+   why stamina is one of the skills a C uses most (POS_KEY_ATTRS). Averaged
+   over the seven bibs it is about 1, so a whole side tires as before. */
+const POSITION_WORKLOAD = { GS: 0.82, GA: 0.97, WA: 1.12, C: 1.27, WD: 1.12, GD: 0.97, GK: 0.82 };
+function workloadOf(pos) { return POSITION_WORKLOAD[pos] ?? 1; }
+/* The same, averaged over the quarters she spent in each bib. `positions` is
+   { pos: quarters }, as the match's participation ledger keeps it. */
+function workloadAcross(positions) {
+  let q = 0, w = 0;
+  for (const [pos, n] of Object.entries(positions || {})) { q += n; w += n * workloadOf(pos); }
+  return q ? w / q : 1;
+}
+
 function positionRating(player, pos) {
   const keys = POS_KEY_ATTRS[pos];
   const raw = keys.reduce((s, k) => s + player.attr[k], 0) / keys.length;
@@ -1514,6 +1531,7 @@ export {
   POS_CLUSTER,
   POS_INDEX,
   POS_KEY_ATTRS,
+  POSITION_WORKLOAD, workloadOf, workloadAcross,
   POS_ORDER,
   TACTICS,
   TACTIC_SHARP,

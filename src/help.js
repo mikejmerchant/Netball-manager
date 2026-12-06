@@ -53,11 +53,11 @@ export const HELP_ENTRIES = [
   {
     id: 'saving', term: 'Saving and loading', section: 'Getting started',
     text: [
-      'The game saves itself at the end of every week. You can also press SAVE at the top of the screen at any time, except during a match.',
+      'The game saves itself as you play: a moment after every change, when you close or leave the page, and at the end of every week. It does not save during a match. You can also press SAVE at the top of the screen at any time, except during a match.',
       'Saves are kept in the web browser on this device. To carry on, choose LOAD GAME on the title screen and pick your save.',
       'If you clear the browser’s data, its saves are deleted. Another device or browser cannot see them. To keep a copy, press DOWNLOAD beside a save on the LOAD GAME screen. The save is put in a file on your device.',
       'To carry on from a file, on this device or another one, choose LOAD GAME, then LOAD FROM A FILE…, and pick the file. The game copies it into this browser as a new save and opens it. It never replaces a save you already have.',
-      'QUIT takes you back to the title screen.',
+      'QUIT takes you back to the title screen. It asks first, in case you pressed it by mistake. If a match is being played when you quit, that match is lost and you start the week again from the line-up.',
     ],
     see: ['new-game', 'reading'],
   },
@@ -502,7 +502,7 @@ export const HELP_ENTRIES = [
     id: 'position-talk', term: 'Talking about her position', section: 'Squads',
     text: [
       'If you think a player suits a different position from the one she prefers, tell her. Press TALK ABOUT HER POSITION at the top of her details on the Squad tab. Choose the position and press SAY IT.',
-      'She may agree, want to try it first, or say no. She is more likely to listen if she is happy, has not been stood down, and has already played some quarters there. The line next to the button says how much she trusts your judgement.',
+      'She may agree, want to try it first, or say no. She is more likely to listen if she is happy, has not been stood down, and has already played some quarters there.',
       'If she agrees, the new position becomes the one she prefers. Her mood follows it: she is happiest playing there.',
       'Once she has played eight quarters there, she will know whether you were right. If you were, she trusts you more next time. If not, she goes back to her old position and trusts you less.',
       'You can raise it with each player once every four weeks.',
@@ -663,7 +663,7 @@ export const HELP_ENTRIES = [
     image: 'squad-table', caption: 'The squad table. Tap a heading to sort by it.',
     text: [
       'On the Squad tab. Tap any column heading to sort the squad by it. Tap again to reverse the order. Tap the small ? next to a heading to see what it means. Tap a player to see her details.',
-      'Pos: usual position. This is the one she thinks of as hers, also shown as Prefers. It can change over her career. Age. Ht: height in centimetres. Hand: L for left-handed, R for right-handed.',
+      'Pos: usual position. This is the one she thinks of as hers, also shown as Prefers. It can change over her career. Age. Ht: height, compared with other girls her age: very short, short, medium, tall or very tall. Hand: L for left-handed, R for right-handed.',
       'Sh Shooting · Ld Leading · Fd Feed · Vi Vision · Ac Accuracy · Mk Marking · In Intercepting · Rb Rebounding · Sp Speed · St Stamina.',
       'Mood: how she feels about the club. Cond: condition, how fresh she is this week.',
     ],
