@@ -807,3 +807,32 @@ test('tired arrivals: reported in the commentary at the whistle', () => {
   assert.ok(line && line.text.includes('danced the night away'), 'team news in the commentary');
   assert.ok(m.home.find((x) => x.player.id === pid).fatigue > 0.25, 'she starts the match tired');
 });
+
+/* IN THE PAPERS (press.js): the week's biggest story makes one cutting,
+   from the right paper, with every placeholder filled. */
+import * as P from '../src/press.js';
+test('the papers: headlines, papers and placeholders', () => {
+  for (const h of P.ALL_HEADLINES) assert.ok(!/\{(?!town|opp|us|them|margin|name|full|goals|n|coach|division|band)\w+\}/.test(h), h);
+  const club = { name: 'Didsbury Darts U15s' };
+  assert.equal(P.townOf(club), 'Didsbury Darts');
+  assert.equal(P.outletName(club, 1), 'The Didsbury Courier');
+  const week = (more) => ({ seasonNo: 2, week: 5, tier: 1, division: 'D2', divisionLabel: 'U13 Division 2',
+    us: 20, them: 18, opponent: 'Sale', posBefore: 4, oppPos: 3, posAfter: 4, winRun: 1, ...more });
+  // A title always makes the papers, one paper up from the league's own.
+  const L = {};
+  const t = P.weeklyPress(L, club, week({ season: { position: 1, action: 'PROMOTE', nextDivisionLabel: 'U13 Division 1' } }), 'Smith');
+  assert.equal(t.story, 'title');
+  assert.equal(t.tier, 2);
+  assert.ok(!/\{|\}/.test(t.headline), t.headline);
+  assert.equal(L.press.length, 1);
+  // Super League champions are on the cover.
+  const c = P.weeklyPress({}, club, week({ tier: 4, division: 'NSL', season: { position: 1, action: 'RETAIN' } }));
+  assert.equal(c.tier, 4);
+  // Going top always makes it; a quiet week makes nothing.
+  assert.equal(P.weeklyPress({}, club, week({ posAfter: 1 })).story, 'leagueTop');
+  assert.equal(P.weeklyPress({}, club, week({ us: 18, them: 15 })), null);
+  // The same week gives the same paper (no game randomness involved).
+  const a = P.weeklyPress({}, club, week({ us: 30, them: 12 }));
+  const b = P.weeklyPress({}, club, week({ us: 30, them: 12 }));
+  assert.deepEqual(a, b);
+});

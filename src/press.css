@@ -1,0 +1,84 @@
+/* ---------- In the papers (Newspaper.jsx) ----------
+   Adapted from Gymnastics Academy Manager. The paper is drawn in its own
+   colours whatever the app's theme, because it is a picture of a paper. */
+.paper-overlay {
+  position: fixed; inset: 0; z-index: 1100; background: rgba(0, 0, 0, 0.62);
+  display: flex; justify-content: center; align-items: center; padding: 16px; overflow-y: auto;
+}
+.paper-stack { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.paper-stack > button {
+  padding: 11px 18px; font-size: 14px; font-weight: 700; border-radius: 6px; cursor: pointer;
+  border: 1px solid #C08A3E; background: #C08A3E; color: #191510;
+}
+.paper { width: min(460px, 92vw); box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55); color: #1b1b1b; transform: rotate(-1.5deg); box-sizing: border-box; text-align: left; }
+.paper.spin { animation: paper-spin 0.9s cubic-bezier(.2, .9, .3, 1.2) both; }
+@keyframes paper-spin { from { transform: rotate(-740deg) scale(0.05); opacity: 0; } to { transform: rotate(-1.5deg) scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .paper.spin { animation: none; } }
+.paper-photo {
+  display: flex; justify-content: center; align-items: center; padding: 10px;
+  background: repeating-radial-gradient(circle at 30% 30%, #cfcabd 0 1px, #e6e1d3 1px 4px);
+}
+.paper.bad .paper-photo { filter: grayscale(1) contrast(0.9); }
+.paper-headline { font-weight: 800; line-height: 1.05; }
+
+/* Broadsheet: the local Courier and the National Chronicle */
+.paper-newspaper { background: #f4efe1; padding: 14px 16px 16px; font-family: Georgia, 'Times New Roman', serif; }
+.paper-newspaper .paper-masthead { text-align: center; font-size: 34px; font-weight: 700; letter-spacing: 0.02em; border-bottom: 3px double #1b1b1b; padding-bottom: 4px; font-variant: small-caps; }
+.paper-newspaper .paper-dateline { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; border-bottom: 1px solid #1b1b1b; padding: 3px 0; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
+.paper-newspaper .paper-headline { font-size: 32px; margin-bottom: 10px; }
+.paper-newspaper .paper-body, .paper-magazine .paper-body { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start; }
+.paper-newspaper .paper-standfirst { font-style: italic; font-size: 14px; margin: 0 0 8px; }
+.paper-lines span { display: block; height: 5px; background: #c9c3b3; margin: 6px 0; border-radius: 1px; }
+
+/* Glossy weekly: Centre Pass */
+.paper-magazine { background: #fff; font-family: 'Trebuchet MS', 'Segoe UI', sans-serif; padding: 0 0 14px; border-top: 10px solid #E3B23C; }
+.paper-magazine .paper-masthead { background: #1E4D3A; color: #fff; font-size: 30px; font-weight: 900; font-style: italic; padding: 8px 14px; letter-spacing: -0.01em; }
+.paper-magazine .paper-dateline { display: flex; justify-content: space-between; gap: 6px; font-size: 11px; color: #3F7A60; padding: 4px 14px 8px; text-transform: uppercase; font-weight: 700; }
+.paper-magazine .paper-headline { font-size: 30px; padding: 0 14px 10px; color: #1E4D3A; text-transform: uppercase; }
+.paper-magazine .paper-body { padding: 0 14px; }
+.paper-magazine .paper-standfirst { font-size: 14px; font-weight: 600; margin: 0 0 8px; color: #333; }
+
+/* A cover: COURTSIDE */
+.paper-cover { position: relative; background: radial-gradient(circle at 50% 35%, #B0435E, #3A0E1C 75%); color: #fff; padding: 12px 16px 18px; font-family: Georgia, serif; border: 10px solid #e3b23c; text-align: center; }
+.paper-cover .paper-masthead { font-size: 52px; font-weight: 900; letter-spacing: 0.1em; line-height: 1; color: #fff; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.35); }
+.paper-cover .paper-tagline { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #f2d58a; margin: 4px 0 8px; }
+.paper-cover .paper-photo { background: transparent; padding: 8px 0 12px; }
+.paper-cover .paper-headline { font-size: 34px; text-transform: uppercase; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
+.paper-cover .paper-standfirst { font-size: 14px; font-style: italic; margin-top: 6px; color: #f7e9ee; }
+
+/* Dyslexia-friendly mode: the reading font (set inline), no italics, no
+   capitals-only lines, a little more space between letters and lines. */
+.paper-dx .paper-headline { text-transform: none !important; line-height: 1.2; letter-spacing: 0.02em; }
+.paper-dx .paper-standfirst { font-style: normal !important; line-height: 1.55; letter-spacing: 0.03em; }
+.paper-dx .paper-masthead { font-style: normal !important; font-variant: normal; }
+.paper-dx .paper-dateline, .paper-dx .paper-tagline { text-transform: none !important; letter-spacing: 0.03em; }
+
+/* Thumbnails in the cuttings strip */
+.press-strip { display: flex; gap: 14px; overflow-x: auto; padding: 4px 4px 10px; align-items: flex-start; }
+.press-thumb { all: unset; cursor: pointer; flex: none; display: block; }
+.press-thumb:focus-visible .paper { outline: 3px solid #C08A3E; outline-offset: 3px; }
+.paper.small { width: 190px; transform: none; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4); }
+.press-thumb:hover .paper.small { transform: rotate(-1.5deg) scale(1.03); }
+.paper-newspaper.small { padding: 6px 8px 8px; }
+.paper-newspaper.small .paper-masthead { font-size: 14px; }
+.paper-newspaper.small .paper-dateline { font-size: 7px; margin-bottom: 4px; }
+.paper-newspaper.small .paper-dateline span:nth-child(2) { display: none; }
+.paper-newspaper.small .paper-headline, .paper-magazine.small .paper-headline { font-size: 14px; margin-bottom: 4px; }
+.paper-magazine.small { border-top-width: 5px; padding-bottom: 6px; }
+.paper-magazine.small .paper-masthead { font-size: 14px; padding: 4px 8px; }
+.paper-magazine.small .paper-dateline { font-size: 7px; padding: 2px 8px 4px; }
+.paper-magazine.small .paper-dateline span:nth-child(2) { display: none; }
+.paper-magazine.small .paper-headline { padding: 0 8px 4px; }
+.paper-magazine.small .paper-body { padding: 0 8px; }
+.paper.small .paper-body { grid-template-columns: 1fr; }
+.paper.small .paper-photo { padding: 4px; }
+.paper-cover.small { border-width: 5px; padding: 6px 8px 8px; }
+.paper-cover.small .paper-masthead { font-size: 22px; }
+.paper-cover.small .paper-tagline { font-size: 6px; }
+.paper-cover.small .paper-headline { font-size: 14px; }
+.paper-dx.small .paper-headline { font-size: 15px; }
+
+/* Phones: the full paper a little smaller so it fits the screen. */
+html[data-device="mobile"] .paper:not(.small) .paper-headline { font-size: 24px; }
+html[data-device="mobile"] .paper-newspaper:not(.small) .paper-masthead { font-size: 26px; }
+html[data-device="mobile"] .paper:not(.small) .paper-body { grid-template-columns: 1fr; }

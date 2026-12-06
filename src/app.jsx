@@ -62,6 +62,7 @@ import {
   importSave,
   dist,
   divisionName,
+  bandForTier,
   emptyLineup,
   familiarityOf,
   planHabit,
@@ -120,6 +121,8 @@ import {
 } from './engine.js';
 import { recordMatch, seasonHonours, seasonTopScorer, leaders } from './records.js';
 import KitDesigner from './KitDesigner.jsx';
+import PaperPopup, { PressStrip } from './Newspaper.jsx';
+import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
@@ -1769,7 +1772,7 @@ function SchoolVisitCard({ picked, locked, onPick, S }) {
 
 /* In dyslexia mode a news story's colour also comes with a mark, so the
    colour is never the only sign of what kind of story it is. */
-const NEWS_MARK = { tier: '▲', skill: '▲', lapse: '◆', out: '✗', morale: '●', arrival: '★', flounder: '▼' };
+const NEWS_MARK = { press: '■', tier: '▲', skill: '▲', lapse: '◆', out: '✗', morale: '●', arrival: '★', flounder: '▼' };
 
 /* THE SESSION REPORT, from the assistant coach, after the week's training. */
 const REPORT_TONE = {
@@ -2712,6 +2715,8 @@ export default function NetballManager() {
   const [fileMsg, setFileMsg] = useState(null);   // the load screen: how a save file went
   const fileInput = useRef(null);
   const [seasonReport, setSeasonReport] = useState(null);
+  /* The cutting spinning in over the screen (Newspaper.jsx), if any. */
+  const [paper, setPaper] = useState(null);
 
   const [league, setLeague] = useState(() => makeLeague(20260720, 0));
   const [tab, setTab] = useState('squad');
@@ -3011,6 +3016,14 @@ export default function NetballManager() {
     const playedWeek = mm.leagueWeek ?? league.week;
     const playedSeason = mm.leagueSeasonNo ?? league.seasonNo;
     const next = { ...league };
+    /* For the papers: where everyone stood before this week, and the club's
+       best score before this match. Read before anything below moves them. */
+    const tableBefore = leagueTable(league);
+    const posBefore = tableBefore.findIndex((c) => c.isPlayer) + 1;
+    const oppPos = opponent ? tableBefore.findIndex((c) => c.id === opponent.id) + 1 : 0;
+    const bestBefore = league.clubRecords && league.clubRecords.highestScore ? league.clubRecords.highestScore.us : null;
+    const divLabelBefore = divisionName(league.tier, league.division);
+    const tierBefore = league.tier, divisionBefore = league.division;
     const completed = completeWeeklyLifecycle(rng, next, mm);
     // The club's long memory: career totals, Player of the Match, records.
     recordMatch(next, mm, you, opponent ? (opponent.name || opponent.team.name) : 'the opposition');
@@ -3103,6 +3116,7 @@ export default function NetballManager() {
       }
     }
 
+    let seasonFacts = null;
     if (next.week > next.fixtures.length) {
       const bandBefore = bandForSeason(next.seasonNo, next);
       const divBefore = divisionName(next.tier, next.division);
@@ -3147,6 +3161,13 @@ export default function NetballManager() {
       next.awards = awards;
       next.lastReport = report;
       setSeasonReport({ awards, report });
+      seasonFacts = {
+        position: awards.position,
+        action: report.graduated ? 'GRADUATE' : report.playerMove.action,
+        nextDivisionLabel: divisionName(next.tier, next.division),
+        nextBand: (bandForTier(next.tier) || {}).label,
+        county: awards.countyCallUp ? awards.countyCallUp.name : null,
+      };
     }
     /* Individual focus carries over from week to week until the coach
        changes it: re-picking the same extra work for twelve girls every
@@ -3161,6 +3182,36 @@ export default function NetballManager() {
     if (recap) {
       next.recapHistory = [...(league.recapHistory || []),
         archiveRecap(recap, mm, { seasonNo: playedSeason, week: playedWeek }, playersPlayer)].slice(-RECAP_KEEP);
+    }
+    /* IN THE PAPERS (press.js). Did anything this week make the news? At
+       most one cutting; it spins in over the next screen and is kept in
+       league.press. Its draws are hashes, not the game's random numbers. */
+    {
+      const tableAfter = leagueTable(next);
+      const rec = next.clubRecords || {};
+      const scorers = Object.values((mm.participation && mm.participation.home) || {})
+        .map((e) => ({ e, goals: (e.stats && e.stats.goals) || 0 }))
+        .sort((a, b) => b.goals - a.goals);
+      const top = scorers[0];
+      const topPlayer = top && [...squad, ...(you.development || [])].find((p) => p.id === top.e.playerId);
+      const coachName = manager.name && manager.name !== 'Manager' ? manager.name.trim().split(/\s+/).slice(-1)[0] : null;
+      const cutting = weeklyPress(next, playerClub(next) || you, {
+        seasonNo: playedSeason, week: playedWeek,
+        tier: tierBefore, division: divisionBefore, divisionLabel: divLabelBefore,
+        us: managed.ourScore, them: managed.theirScore,
+        opponent: opponent ? baseClubName(opponent.name || opponent.team.name) : 'the opposition',
+        posBefore, oppPos,
+        posAfter: seasonFacts ? null : tableAfter.findIndex((c) => c.isPlayer) + 1,
+        haul: top && topPlayer && top.goals >= HAUL_GOALS ? { name: topPlayer.name, goals: top.goals } : null,
+        record: bestBefore != null && managed.ourScore > bestBefore,
+        winRun: rec.winRun || 0,
+        coachMonth: !!(motm && motm.earned && coachName),
+        season: seasonFacts,
+      }, coachName);
+      if (cutting) {
+        news.unshift({ kind: 'press', cuttingId: cutting.id, text: `In the papers: “${cutting.headline}” (${cutting.outlet}).` });
+        setPaper(cutting);
+      }
     }
     setLeague(next);
     setWeekNews(news);
@@ -3608,6 +3659,7 @@ export default function NetballManager() {
   const [confirmQuit, setConfirmQuit] = useState(false);
   const quitToTitle = useCallback(() => {
     setConfirmQuit(false);
+    setPaper(null);
     if (!matchRef.current) writeCurrent();
     setRunning(false);
     matchRef.current = null;
@@ -3927,6 +3979,11 @@ export default function NetballManager() {
             {up("QUIT")}
           </button>
         </div>
+
+        {paper && (
+          <PaperPopup cutting={paper} kit={kitDesignOf(you)} onClose={() => setPaper(null)}
+                      closeLabel={dyslexic() ? 'Read all about it! Close' : 'READ ALL ABOUT IT!'} />
+        )}
 
         {confirmQuit && (
           <div onClick={() => setConfirmQuit(false)}
@@ -4529,7 +4586,19 @@ export default function NetballManager() {
                          : n.kind === 'flounder' ? fg('#D08A7A') : fg('#C4B49A')),
                   }}>
                     {dyslexic() && NEWS_MARK[n.kind] && <span aria-hidden="true" style={{ marginRight: 6, fontWeight: 700 }}>{NEWS_MARK[n.kind]}</span>}
-                    {n.text}
+                    {n.kind === 'press' && (league.press || []).some((c) => c.id === n.cuttingId) ? (() => {
+                      /* This week's paper: the cutting itself, small. Tap to read it again. */
+                      const c = league.press.find((x) => x.id === n.cuttingId);
+                      return (
+                        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <PressStrip cuttings={[c]} kit={kitDesignOf(you)} onOpen={setPaper} />
+                          <span style={{ flex: 1, minWidth: 140 }}>
+                            <strong style={{ color: fg('#E8DCC6') }}>In the papers.</strong> {c.outlet}: “{c.headline}”
+                            <span style={{ display: 'block', fontSize: fs(10), color: fg('#8A7758'), marginTop: 3 }}>Tap the paper to read it.</span>
+                          </span>
+                        </div>
+                      );
+                    })() : n.text}
                     {n.kind === 'arrival' && n.cat && (
                       <span style={{ display: 'block', fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase'), color: fg('#8A7B4B'), marginTop: 2 }}>
                         {ARRIVAL_LABEL[n.cat]}
@@ -6440,6 +6509,20 @@ export default function NetballManager() {
 
           return (
             <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(300px, 1.3fr) minmax(260px, 1fr)'), gap: 12 }}>
+              {/* IN THE PAPERS: every cutting the club has made, newest first. */}
+              <div style={{ ...S.panel, gridColumn: '1 / -1', minWidth: 0 }}>
+                <h2 style={S.h}>In the papers</h2>
+                {(league.press || []).length === 0 ? (
+                  <div style={{ fontSize: fs(11), color: fg('#7A6849'), lineHeight: lh(1.5) }}>
+                    Nothing yet. Big wins, shocks, records and titles make the papers. The bigger the moment, the bigger the paper.
+                  </div>
+                ) : (
+                  <>
+                    <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginBottom: 8 }}>Tap a paper to read it.</div>
+                    <PressStrip cuttings={league.press} kit={kitDesignOf(you)} onOpen={setPaper} />
+                  </>
+                )}
+              </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
                 <div style={S.panel}>

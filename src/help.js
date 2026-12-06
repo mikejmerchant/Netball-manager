@@ -598,7 +598,17 @@ export const HELP_ENTRIES = [
     text: [
       'Your results as a coach: your career and this season in numbers, every finished season, the trophy cabinet, club records, all-time leaders and Coach of the Month.',
     ],
-    see: ['trophy-cabinet', 'club-records', 'coach-of-the-month'],
+    see: ['trophy-cabinet', 'club-records', 'coach-of-the-month', 'in-the-papers'],
+  },
+  {
+    id: 'in-the-papers', term: 'In the papers', section: 'Records',
+    text: [
+      'Now and then a week makes the papers. When it does, the paper spins in at the end of the week, with your club’s dress as the photo.',
+      'Big wins, shock results, going top of the league, a shooter’s big day, records, winning streaks and Coach of the Month can all make the news. Not every time: a big story always does, a smaller one only sometimes. Titles, promotion, moving up an age group and county call-ups are reported at the end of the season. Bad news makes the papers too.',
+      'The bigger the moment, the bigger the paper. Junior netball is in the local Courier. The National Performance League and the regional leagues are in Centre Pass, the netball weekly. The Super League is in the National Chronicle. A title goes one paper up, and Super League champions are on the cover of COURTSIDE, the world’s netball magazine.',
+      'This week’s paper is at the top of the News on the Training tab. Every paper the club has made is kept on the Record tab, under In the papers. Tap one to read it again.',
+    ],
+    see: ['record', 'trophy-cabinet'],
   },
   {
     id: 'trophy-cabinet', term: 'Trophy cabinet', section: 'Records',
