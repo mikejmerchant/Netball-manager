@@ -498,6 +498,8 @@ function preferredPos(player) {
 const BIB_EFFORT_BANDS = { adaptable: 1, willing: 0.82, specialist: 0.62 };
 
 function attitudeToBibs(player) {
+  /* It can loosen over a career (career.js, PERSONALITIES THAT CHANGE). */
+  if (player.hidden && player.hidden.bibAttitude) return player.hidden.bibAttitude;
   const u = traitHash(player.id, 'bibs');
   return u < 0.40 ? 'adaptable' : u < 0.75 ? 'willing' : 'specialist';
 }

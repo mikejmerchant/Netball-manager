@@ -29,7 +29,7 @@ test('every check-in line names her and uses only placeholders its state can fil
       }
       if (t.includes('{mate}')) assert.ok(tag.startsWith('friend:'), tag);
       if (t.includes('{gem}')) assert.equal(tag, 'gem');
-      if (/\{(pos|pref)\}/.test(t)) assert.match(tag, /^(attitude:|reason:outOfPos)/);
+      if (/\{(pos|pref)\}/.test(t)) assert.match(tag, /^(attitude:|reason:outOfPos|arc:(toward|changed):open)/);
       assert.ok(age === null || age === 'kid' || age === 'adult');
     }
   }
@@ -311,4 +311,92 @@ test('jokers soften a defeat; too many fierce girls bicker unless a leader capta
   while (!E.isJoker({ id: `j${j}` })) j++;
   you.team.players[6].id = `j${j}`;
   assert.ok(E.squadMix(you, 'loss').lossCushion < 1);
+});
+
+
+/* ---- personalities that change -------------------------------------------- */
+
+const close = (week, us, them, quarters = 4, extra = {}) => ({
+  seasonNo: 1, week, opp: 'Sale', us, them, quarters, goals: 0, intercepts: 0,
+  takenOffAfter: null, cameOnAt: null, dropped: false, bibs: [], potm: false, milestone: null,
+  behindQuarters: 0, cameBack: false, offBib: 0, ...extra,
+});
+
+test('a nervy girl who keeps coming through close games becomes steady, and says so', () => {
+  const { L, you } = squad(2);
+  const p = you.team.players[0];
+  p.hidden.temperament = 'nervy';
+  p.hidden.arc = null;
+  let change = null;
+  for (let w = 1; w <= 8 && !change; w++) { L.week = w; change = E.personalityWeek(L, you, p, close(w, 30, 29)); }
+  assert.ok(change, 'she changed');
+  assert.equal(change.from, 'nervy');
+  assert.equal(p.hidden.temperament, 'steady');
+  assert.ok(checkInStates(L, you, p).includes('arc:changed:calm'));
+  L.week += 7;
+  assert.ok(!checkInStates(L, you, p).includes('arc:changed:calm'));
+});
+
+test('a front-runner: comebacks make her a battler, defeats from behind make her nervy', () => {
+  const { L, you } = squad(2);
+  const [a, b] = you.team.players;
+  a.hidden.temperament = 'frontrunner'; a.hidden.arc = null;
+  b.hidden.temperament = 'frontrunner'; b.hidden.arc = null;
+  for (let w = 1; w <= 3; w++) { L.week = w; E.personalityWeek(L, you, a, close(w, 30, 28, 4, { behindQuarters: 2, cameBack: true })); }
+  assert.equal(a.hidden.temperament, 'battler');
+  let w = 1;
+  L.week = 1;
+  E.personalityWeek(L, you, b, close(w, 20, 30, 4, { behindQuarters: 2 }));
+  E.personalityWeek(L, you, b, close(++w, 20, 30, 4, { behindQuarters: 2 }));
+  assert.ok(checkInStates(L, you, b).includes('arc:toward:scar'));
+  for (; w <= 6; w++) E.personalityWeek(L, you, b, close(w, 20, 30, 4, { behindQuarters: 2 }));
+  assert.equal(b.hidden.temperament, 'nervy');
+});
+
+test('a distracted girl given responsibility knuckles down, and trains harder for it', () => {
+  const { L, you } = squad(2);
+  const p = you.team.players[0];
+  p.hidden.application = { ethic: 'distracted', training: 0.55, reliability: 0.6 };
+  p.hidden.arc = null;
+  E.setCaptain(L, p.id);
+  for (let w = 1; w <= 10; w++) { L.week = w; E.personalityWeek(L, you, p, null); }
+  assert.equal(p.hidden.application.ethic, 'ordinary');
+  assert.ok(p.hidden.application.training >= 0.85);
+  assert.ok(p.hidden.application.reliability >= 0.85);
+});
+
+test('a dedicated girl left out for weeks slips a step', () => {
+  const { L, you } = squad(2);
+  const p = you.team.players[0];
+  p.hidden.application = { ethic: 'dedicated', training: 1.4, reliability: 0.97 };
+  p.hidden.arc = null;
+  you.morale[p.id] = { value: 30, reasons: [], unusedWeeks: 5 };
+  for (let w = 1; w <= 5; w++) { L.week = w; E.personalityWeek(L, you, p, null); }
+  assert.equal(p.hidden.application.ethic, 'ordinary');
+  assert.ok(p.hidden.application.training <= 1.1);
+});
+
+test('a specialist who plays other bibs while happy loosens up', () => {
+  const { L, you } = squad(2);
+  const p = you.team.players.find((x) => E.attitudeToBibs(x) !== 'adaptable');
+  p.hidden.arc = null;
+  const from = E.attitudeToBibs(p);
+  you.morale[p.id] = { value: 70, reasons: [] };
+  for (let w = 1; w <= 12; w++) { L.week = w; E.personalityWeek(L, you, p, close(w, 30, 20, 4, { offBib: 4 })); }
+  assert.notEqual(E.attitudeToBibs(p), from);
+});
+
+
+test('a friend with the same first name is called by her full name', () => {
+  const { L, you } = squad(2);
+  const p = you.team.players.find((x) => E.closenessOf(x) === 'inseparable');
+  if (!p) return;
+  const mate = E.mateStatus(you, p).mate;
+  mate.name = `${p.name.split(' ')[0]} Twin`;
+  for (let w = 1; w <= 14; w++) {
+    L.week = w;
+    you.morale[p.id].checkIn = null;
+    const t = checkIn(L, you, p).text;
+    if (you.morale[p.id].checkIn.tag.startsWith('friend:')) assert.match(t, new RegExp(mate.name));
+  }
 });

@@ -59,6 +59,29 @@ they load. None of them changes a match directly: they work through her mood
 (which changes what she takes from training, and whether she stays) and her
 training.
 
+## Personalities that change
+
+Who she is can change over a career (\`personalityWeek\` in \`src/career.js\`,
+run once a week for every girl at the managed club). Each change is a counter
+on her (\`hidden.arc\`) that fills over weeks and empties when it fires. The
+manager is never told; she says so in check-ins, halfway there
+(\`arc:toward:*\`) and for six weeks after (\`arc:changed:*\`).
+
+| Change | From → to | What fills it (per week unless stated) | Needs |
+|---|---|---|---|
+| Calm | nervy → steady | +1 for two or more quarters in a close match (within 3) not lost; −0.5 for a close one lost; −0.3 a week as captain; +0.5 for a reassurance that lands | 6 |
+| Grit | front-runner → battler | +2 when she started a quarter with the team behind and they avoided defeat; +0.5 for a challenge that lands | 5 |
+| Scar | front-runner → nervy | +1 (+1.5 for two or more quarters) when she started quarters behind and they lost; +0.5 for a challenge that crushes her; −0.5 for a reassurance that lands | 6 |
+| Lead | steady → leader (14 and over) | +1 a week as captain; +0.5 a week looking after somebody and enjoying it | 10 |
+| Focus | distracted → ordinary → dedicated | +0.5 when happy (65+) and playing two quarters; +1 a week as captain or looking after somebody; +0.5 for a challenge that lands | 8, then 16 |
+| Neglect | dedicated → ordinary → distracted | +1 a week unused for four weeks or more; +1 a week unhappy (under 35); +0.5 when a dedicated girl is left unheard | 8 (dedicated), 10 (ordinary) |
+| Open | specialist → willing → adaptable | +0.25 per quarter out of her own bib while happy (55+); +3 when a position talk proves right | 10 |
+
+A new temperament changes how she plays (\`temperamentOnCourt\`). A new work
+ethic resets her training multiplier and reliability to that ethic's range. A
+new attitude to bibs is stored as \`hidden.bibAttitude\` and read by
+\`attitudeToBibs\`.
+
 ## Answering her
 
 After she speaks, the manager can answer once: *Reassure her*, *Challenge
@@ -101,7 +124,7 @@ const GROUP_TITLE = {
   variety: 'Appetite for variety', friend: 'Best friend', potential: 'Potential',
   insight: 'Understanding', gem: 'Hidden gem', event: 'Last Saturday', milestone: 'Milestones',
   rival: 'Rivals', captain: 'Captain', captaincy: 'The captain, as the squad sees her', mentee: 'Being looked after',
-  mentor: 'Looking after somebody', joker: 'Joker', squad: 'Squad mix',
+  mentor: 'Looking after somebody', joker: 'Joker', squad: 'Squad mix', arc: 'Growing and changing',
 };
 
 let out = INVENTORY;

@@ -108,7 +108,7 @@ import {
   tick,
   turnover,
   updateMorale, mateStatus, noteMatchForCheckIn,
-  relationsFor, captainOf, setCaptain, mentorOf, menteeOf, setMentor,
+  relationsFor, captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
@@ -3143,7 +3143,8 @@ export default function NetballManager() {
         seasonNo: playedSeason, week: playedWeek, opp: oppName,
         us: managed.ourScore, them: managed.theirScore,
         part: mm.participation && mm.participation.home ? mm.participation.home[p.id] || null : null,
-        history: mm.lineupHistory || [],
+        history: mm.quarterLineups || mm.lineupHistory || [],
+        scores: mm.quarterScores || [],
         available: !!fixtureAvailability[p.id],
         potm: !!(mm.playerOfMatch && mm.playerOfMatch.side === 'home' && mm.playerOfMatch.playerId === p.id),
         clubQuarters: clubPlayers[p.id] ? clubPlayers[p.id].quarters || 0 : 0,
@@ -3187,6 +3188,12 @@ export default function NetballManager() {
     }
     // Anyone talked into a new bib who has now played there knows whether you were right.
     news.push(...reviewPositionTalks(you));
+    /* How the week has shaped who they are (career.js, PERSONALITIES THAT
+       CHANGE). Never announced: they say so when checked in with. */
+    for (const p of [...you.team.players, ...(you.development || [])]) {
+      const lm = you.morale && you.morale[p.id] && you.morale[p.id].lastMatch;
+      personalityWeek(next, you, p, lm && lm.week === playedWeek && lm.seasonNo === playedSeason ? lm : null);
+    }
 
 
     // The manager's players' player. A lift for the winner, and a small

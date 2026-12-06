@@ -60,6 +60,7 @@ import {
   hiddenGemOf, bibQuartersOf, mateStatus, insightOf, epiphanyOf,
   birthTermOf, seasonOfYear, clamp,
   rivalStatus, captainOf, captainFit, mentorOf, menteeOf, mentoringFeel, isJoker, squadMix,
+  arcProgress, recentArcChange, nudgeArc,
 } from './engine.js';
 import { CHECKIN_DB, REPLY_DB, ROLE_DB, linesOf } from './checkin-lines.js';
 
@@ -99,7 +100,12 @@ const WEIGHT = {
   mentoring: 1.8,
   joker: 1.2,
   squad: 2.6,
+  arcChanged: 3,
+  arcToward: 1.3,
 };
+
+/* A change, by what caused it, to the state she talks about it from. */
+const ARC_CHANGED = { calm: 'calm', grit: 'grit', scar: 'scar', lead: 'lead', focus: 'focusUp', dedicated: 'dedicated', neglect: 'neglect', open: 'open' };
 
 /* Weeks after losing the armband that she still talks about it. */
 const FORMER_CAPTAIN_WEEKS = 4;
@@ -179,6 +185,8 @@ function signals(league, club, p) {
     birthday: league.seasonNo > 1 && league.week <= 3 && birthTermOf(p) === seasonOfYear(league.seasonNo - 1),
     age: p.age ?? 12,
     ...relationSignals(league, club, p, mor),
+    arcToward: Object.entries(arcProgress(p)).filter(([, v]) => v >= 0.5 && v < 1).map(([k]) => k),
+    arcChanged: recentArcChange(p, league),
   };
 }
 
@@ -218,6 +226,8 @@ function lastWeeksMatch(league, mor) {
 
 const ORDINAL = ['', 'first', 'second', 'third', 'fourth'];
 const firstName = (p) => p.name.split(' ')[0];
+/* Another girl as she would name her: by first name, unless they share one. */
+const nameBeside = (other, self) => (firstName(other) === firstName(self) ? other.name : firstName(other));
 
 /* The states that apply to her this week, each with how likely it is. */
 function statesFor(s) {
@@ -285,6 +295,10 @@ function statesFor(s) {
   if (s.joker) add('joker', WEIGHT.joker);
   if (s.bickering) add('squad:bickering', WEIGHT.squad);
   if (s.jokerLift) add('squad:lifted', WEIGHT.squad);
+
+  /* Who she is becoming. */
+  if (s.arcChanged) add(`arc:changed:${ARC_CHANGED[s.arcChanged.kind]}`, WEIGHT.arcChanged);
+  for (const k of s.arcToward) add(`arc:toward:${k}`, WEIGHT.arcToward);
   return out;
 }
 
@@ -347,14 +361,14 @@ export function checkIn(league, club, player) {
     .replace(/\{first\}/g, first)
     .replace(/\{pos\}/g, (s.mor && s.mor.lastPlayedPos) || player.pos)
     .replace(/\{pref\}/g, preferredPos(player))
-    .replace(/\{mate\}/g, s.mate ? s.mate.mate.name.split(' ')[0] : 'her friend')
+    .replace(/\{mate\}/g, s.mate ? nameBeside(s.mate.mate, player) : 'her friend')
     .replace(/\{gem\}/g, s.gem || preferredPos(player))
     .replace(/\{age\}/g, String(s.age))
-    .replace(/\{rival\}/g, s.rival ? firstName(s.rival.rival) : 'her rival')
-    .replace(/\{captain\}/g, s.captain ? firstName(s.captain) : 'the captain')
-    .replace(/\{mentor\}/g, s.mentor ? firstName(s.mentor.mentor) : 'her mentor')
-    .replace(/\{mentee\}/g, s.mentee ? firstName(s.mentee) : 'the new girl')
-    .replace(/\{joker\}/g, s.jokerLift ? firstName(s.jokerLift) : 'somebody');
+    .replace(/\{rival\}/g, s.rival ? nameBeside(s.rival.rival, player) : 'her rival')
+    .replace(/\{captain\}/g, s.captain ? nameBeside(s.captain, player) : 'the captain')
+    .replace(/\{mentor\}/g, s.mentor ? nameBeside(s.mentor.mentor, player) : 'her mentor')
+    .replace(/\{mentee\}/g, s.mentee ? nameBeside(s.mentee, player) : 'the new girl')
+    .replace(/\{joker\}/g, s.jokerLift ? nameBeside(s.jokerLift, player) : 'somebody');
   const m = s.lastMatch;
   const filled = !m ? text : text
     .replace(/\{opp\}/g, m.opp)
@@ -422,8 +436,8 @@ const REPLY_EFFECT = {
 };
 
 /* States in which she is hurting, and states in which she is flying. */
-const HURTING = /^(mood:low|mood:unhappy|reason:|streak:losing|friend:apart|dev:improvingLow|event:dropped|event:takenOff:minds|event:heavyLoss|event:narrowLoss|rival:behind|captain:burden|captain:stripped|mentee:poor|mentor:minds|squad:bickering)/;
-const FLYING = /^(mood:happy|streak:winning|event:potm|event:bigWin|event:shooting|event:defending|event:narrowWin|milestone:|dev:improving$|situation:(playerOfMatch|festivalStar|playingUp|comeback)|rival:ahead|captain:thriving|mentee:good)/;
+const HURTING = /^(mood:low|mood:unhappy|reason:|streak:losing|friend:apart|dev:improvingLow|event:dropped|event:takenOff:minds|event:heavyLoss|event:narrowLoss|rival:behind|captain:burden|captain:stripped|mentee:poor|mentor:minds|squad:bickering|arc:toward:(scar|neglect)|arc:changed:(scar|neglect))/;
+const FLYING = /^(mood:happy|streak:winning|event:potm|event:bigWin|event:shooting|event:defending|event:narrowWin|milestone:|dev:improving$|situation:(playerOfMatch|festivalStar|playingUp|comeback)|rival:ahead|captain:thriving|mentee:good|arc:changed:(calm|grit|lead|focusUp|dedicated|open)|arc:toward:(calm|grit|lead|focus|open))/;
 const LOSING = /^(streak:losing|reason:losing|event:heavyLoss|event:narrowLoss)/;
 
 /* How well `reply` suits her now: positive suits, negative does not. Also
@@ -503,6 +517,19 @@ export function replyToCheckIn(league, club, player, replyId) {
   mor.value = clamp(mor.value + eff.mood, 0, 100);
   if (eff.trust) mor.trustRecord = clamp((mor.trustRecord || 0) + eff.trust, -0.4, 0.3);
   mor.checkIn.reply = { id: replyId, text, outcome: fit.outcome };
+  /* Answers that suit her, over time, shape who she becomes; ones that do
+     not can too (career.js, PERSONALITIES THAT CHANGE). */
+  const t = s.temperament;
+  const nudge = (k, v) => nudgeArc(league, player, k, v);
+  if (fit.outcome === 'good') {
+    if (replyId === 'reassure' && t === 'nervy') nudge('calm', 0.5);
+    if (replyId === 'reassure' && t === 'frontrunner') nudge('scar', -0.5);
+    if (replyId === 'challenge' && t === 'frontrunner') nudge('grit', 0.5);
+    if (replyId === 'challenge' && (s.ethic === 'distracted' || s.ethic === 'ordinary')) nudge('focus', 0.5);
+  } else if (fit.outcome === 'bad') {
+    if (replyId === 'challenge' && t === 'frontrunner') nudge('scar', 0.5);
+    if (replyId === 'leave' && s.ethic === 'dedicated') nudge('neglect', 0.5);
+  }
   return { ok: true, id: replyId, text, outcome: fit.outcome, repeat: false };
 }
 
@@ -516,5 +543,5 @@ export function roleReaction(league, club, player, kind, mood, mentee = null) {
   if (!e) return '';
   const lines = linesOf(e);
   const line = lines[Math.floor(hash(`${player.id}:${league.seasonNo}:${league.week}:${tag}`) * lines.length)];
-  return line.t.replace(/\{first\}/g, firstName(player)).replace(/\{mentee\}/g, mentee ? firstName(mentee) : 'her');
+  return line.t.replace(/\{first\}/g, firstName(player)).replace(/\{mentee\}/g, mentee ? nameBeside(mentee, player) : 'her');
 }

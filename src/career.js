@@ -15,7 +15,7 @@ import {
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
   tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
   suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf, bibEffort,
-  workloadAcross, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf,
+  workloadAcross, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf, attitudeToBibs,
 } from './content.js';
 
 import {
@@ -3412,9 +3412,187 @@ function noteMatchForCheckIn(mor, p, info) {
     bibs,
     potm: !!info.potm,
     milestone: milestone && milestone > 0 ? milestone : null,
+    /* For her personality (personalityWeek): quarters she started with the
+       team behind, whether the team came back from behind to avoid defeat
+       while she was on, and quarters out of her own bib. */
+    ...(() => {
+      const sc = info.scores || [];
+      const behindAt = (q) => q > 1 && sc[q - 2] && sc[q - 2].home < sc[q - 2].away;
+      const behindQs = played.filter(behindAt);
+      const pref = preferredPos(p);
+      return {
+        behindQuarters: behindQs.length,
+        cameBack: behindQs.length > 0 && info.us >= info.them,
+        offBib: byQuarter.filter((b) => b && b !== pref).length,
+      };
+    })(),
   };
   mor.prevQuarters = quarters;
   return mor.lastMatch;
+}
+
+/* ============================================================
+   PERSONALITIES THAT CHANGE
+
+   Who she is is not fixed. Over a career, what happens to her, and what the
+   manager does with her, can change her:
+
+     CALM    A nervy girl who keeps coming through close games (on court for
+             two quarters or more, not lost) slowly becomes steady. Losing a
+             close one sets her back a little; captaincy weighs on her.
+     GRIT    A front-runner played while the team is behind, who sees the
+             team come back, becomes a battler.
+     SCAR    A front-runner played while the team is behind too often, when
+             it ends in defeat, never gets over it, and becomes nervy.
+     LEAD    A steady girl given responsibility (the armband, a newer girl to
+             look after, and enjoying it) becomes a leader, from fourteen.
+     FOCUS   A distracted girl who is happy and playing, given responsibility,
+             or challenged and rising to it, becomes ordinary; an ordinary one
+             keeps going and becomes dedicated.
+     NEGLECT A dedicated or ordinary girl left out for weeks on end, or
+             properly unhappy, slips a step.
+     OPEN    A specialist or willing girl who plays out of her own bib while
+             happy, or is talked into one that proves right, loosens up a step.
+
+   Each is a counter on her (`hidden.arc`) that fills over weeks and empties
+   when it fires. Nothing is drawn from the random stream. The manager is
+   never told: she says so in check-ins, both while it is coming (halfway
+   there) and for a few weeks after it has happened (checkin.js). A change in
+   temperament changes how she plays (temperamentOnCourt); a change in work
+   ethic changes how she trains and how reliably she turns up; a change in
+   attitude to bibs changes how she plays and trains away from her own.
+   ============================================================ */
+const ARC_NEED = { calm: 6, grit: 5, scar: 6, lead: 10, focus: 8, focusUp: 16, neglect: 8, neglectDown: 10, open: 10 };
+const ARC_ECHO_WEEKS = 6;          // weeks she talks about a change once it has happened
+const ARC_LEAD_AGE = 14;
+
+function arcOf(p) {
+  const h = p.hidden || (p.hidden = {});
+  if (!h.arc) h.arc = { calm: 0, grit: 0, scar: 0, lead: 0, focus: 0, neglect: 0, open: 0, changes: [] };
+  return h.arc;
+}
+
+/* Which counters matter for her now, and how far along each is (0..1). For
+   the check-in's "it is coming" lines. */
+function arcProgress(p) {
+  const a = arcOf(p);
+  const h = p.hidden;
+  const t = h.temperament;
+  const ethic = h.application ? h.application.ethic : 'ordinary';
+  const bibs = attitudeToBibs(p);
+  const out = {};
+  if (t === 'nervy') out.calm = a.calm / ARC_NEED.calm;
+  if (t === 'frontrunner') { out.grit = a.grit / ARC_NEED.grit; out.scar = a.scar / ARC_NEED.scar; }
+  if (t === 'steady' && (p.age ?? 12) >= ARC_LEAD_AGE) out.lead = a.lead / ARC_NEED.lead;
+  if (ethic === 'distracted') out.focus = a.focus / ARC_NEED.focus;
+  else if (ethic === 'ordinary') out.focus = a.focus / ARC_NEED.focusUp;
+  if (ethic === 'dedicated' || ethic === 'ordinary') out.neglect = a.neglect / (ethic === 'dedicated' ? ARC_NEED.neglect : ARC_NEED.neglectDown);
+  if (bibs !== 'adaptable') out.open = a.open / ARC_NEED.open;
+  return out;
+}
+
+/* Her most recent change, while she still talks about it. */
+function recentArcChange(p, league) {
+  const a = p.hidden && p.hidden.arc;
+  const c = a && a.changes && a.changes[a.changes.length - 1];
+  if (!c) return null;
+  const perSeason = (league.fixtures && league.fixtures.length) || 14;
+  const weeks = (league.seasonNo - c.seasonNo) * perSeason + (league.week - c.week);
+  return weeks >= 0 && weeks <= ARC_ECHO_WEEKS ? c : null;
+}
+
+function setEthic(app, ethic) {
+  if (app.trainingBase === undefined) app.trainingBase = app.training;
+  if (ethic === 'dedicated') {
+    app.training = Math.max(app.training, 1.25); app.reliability = Math.max(app.reliability, 0.94);
+  } else if (ethic === 'ordinary' && app.ethic === 'distracted') {
+    app.training = Math.max(app.training, 0.85); app.reliability = Math.max(app.reliability, 0.85);
+  } else if (ethic === 'ordinary') {
+    app.training = Math.min(app.training, 1.1); app.reliability = Math.min(app.reliability, 0.92);
+  } else {
+    app.training = Math.min(app.training, 0.72); app.reliability = Math.min(app.reliability, 0.74);
+  }
+  app.trainingBase = app.training;
+  app.ethic = ethic;
+}
+
+/* Fire any counter that is full. Returns the change, or null. */
+function settleArc(league, p) {
+  const a = arcOf(p);
+  const h = p.hidden;
+  const app = h.application;
+  const record = (kind, trait, from, to) => {
+    const c = { kind, trait, from, to, seasonNo: league.seasonNo, week: league.week };
+    a.changes = [...(a.changes || []), c].slice(-12);
+    return c;
+  };
+  const t = h.temperament;
+  if (t === 'nervy' && a.calm >= ARC_NEED.calm) { a.calm = 0; h.temperament = 'steady'; return record('calm', 'temperament', t, 'steady'); }
+  if (t === 'frontrunner' && a.grit >= ARC_NEED.grit) { a.grit = 0; a.scar = 0; h.temperament = 'battler'; return record('grit', 'temperament', t, 'battler'); }
+  if (t === 'frontrunner' && a.scar >= ARC_NEED.scar) { a.scar = 0; a.grit = 0; h.temperament = 'nervy'; return record('scar', 'temperament', t, 'nervy'); }
+  if (t === 'steady' && a.lead >= ARC_NEED.lead && (p.age ?? 12) >= ARC_LEAD_AGE) { a.lead = 0; h.temperament = 'leader'; return record('lead', 'temperament', t, 'leader'); }
+  if (app) {
+    const e = app.ethic;
+    if (e === 'distracted' && a.focus >= ARC_NEED.focus) { a.focus = 0; a.neglect = 0; setEthic(app, 'ordinary'); return record('focus', 'ethic', e, 'ordinary'); }
+    if (e === 'ordinary' && a.focus >= ARC_NEED.focusUp) { a.focus = 0; a.neglect = 0; setEthic(app, 'dedicated'); return record('dedicated', 'ethic', e, 'dedicated'); }
+    if ((e === 'dedicated' && a.neglect >= ARC_NEED.neglect) || (e === 'ordinary' && a.neglect >= ARC_NEED.neglectDown)) {
+      a.neglect = 0; a.focus = 0;
+      const to = e === 'dedicated' ? 'ordinary' : 'distracted';
+      setEthic(app, to);
+      return record('neglect', 'ethic', e, to);
+    }
+  }
+  const bibs = attitudeToBibs(p);
+  if (bibs !== 'adaptable' && a.open >= ARC_NEED.open) {
+    a.open = 0;
+    const to = bibs === 'specialist' ? 'willing' : 'adaptable';
+    h.bibAttitude = to;
+    return record('open', 'bibs', bibs, to);
+  }
+  return null;
+}
+
+/* Add to one of her counters from outside the week (a check-in answer, a
+   position talk that proved right). Never below zero. */
+function nudgeArc(league, p, key, amount) {
+  const a = arcOf(p);
+  a[key] = Math.max(0, (a[key] || 0) + amount);
+  return settleArc(league, p);
+}
+
+/* The week's experiences, once the match is played and morale is updated.
+   `club` is the managed club; `lm` is what happened to her on Saturday
+   (noteMatchForCheckIn), or null if she was not in the squad. */
+function personalityWeek(league, club, p, lm) {
+  const a = arcOf(p);
+  const h = p.hidden;
+  const mor = (club.morale && club.morale[p.id]) || { value: MORALE_START };
+  const cap = captainOf(club);
+  const captain = !!(cap && cap.id === p.id);
+  const mentee = menteeOf(club, p);
+  const mentoringWell = mentee && mentoringFeel(p) === 'enjoys';
+  const t = h.temperament;
+  const ethic = h.application ? h.application.ethic : 'ordinary';
+  const result = lm ? (lm.us > lm.them ? 'win' : lm.us < lm.them ? 'loss' : 'draw') : null;
+  const close = lm && Math.abs(lm.us - lm.them) <= 3;
+
+  if (t === 'nervy') {
+    if (lm && close && lm.quarters >= 2) a.calm = result === 'loss' ? Math.max(0, a.calm - 0.5) : a.calm + 1;
+    if (captain) a.calm = Math.max(0, a.calm - 0.3);
+  }
+  if (t === 'frontrunner' && lm && lm.behindQuarters > 0) {
+    if (lm.cameBack) a.grit += 2;
+    else if (result === 'loss') a.scar += lm.behindQuarters >= 2 ? 1.5 : 1;
+  }
+  if (t === 'steady') a.lead += (captain ? 1 : 0) + (mentoringWell ? 0.5 : 0);
+  if (ethic === 'distracted' || ethic === 'ordinary') {
+    a.focus += (mor.value >= 65 && lm && lm.quarters >= 2 ? 0.5 : 0) + (captain || mentee ? 1 : 0);
+  }
+  if (ethic === 'dedicated' || ethic === 'ordinary') {
+    a.neglect += ((mor.unusedWeeks || 0) >= 4 ? 1 : 0) + (mor.value < 35 ? 1 : 0);
+  }
+  if (attitudeToBibs(p) !== 'adaptable' && lm && mor.value >= 55) a.open += 0.25 * (lm.offBib || 0);
+  return settleArc(league, p);
 }
 
 /* Her best friend at the club and whether they are in the same group, for
@@ -4099,6 +4277,8 @@ function reviewPositionTalks(club) {
       mor.trustRecord = clamp((mor.trustRecord || 0) + 0.12, -0.4, 0.3);
       mor.value = clamp(mor.value + 4, 0, 100);
       news.push({ kind: 'squad', text: `${p.name} is glad she listened. She feels at home at ${t.pos} now.` });
+      /* Being shown a new bib that suits her opens her mind to others. */
+      arcOf(p).open += 3;
     } else {
       mor.trustRecord = clamp((mor.trustRecord || 0) - 0.18, -0.4, 0.3);
       mor.value = clamp(mor.value - 5, 0, 100);
@@ -7372,6 +7552,7 @@ export {
   trainPlayer,
   understandingRate,
   updateMorale, mateStatus, noteSessionRun, noteMatchForCheckIn,
+  arcOf, arcProgress, recentArcChange, personalityWeek, nudgeArc, settleArc, ARC_NEED,
   rivalStatus, captainOf, setCaptain, captainFit, mentorOf, menteeOf, setMentor, mentorQuality,
   mentoringFeel, isJoker, squadMix, relationsFor, relationsTraining,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,

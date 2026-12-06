@@ -9,7 +9,7 @@ at something the manager can do. This page is for people working on the game.
 The game itself never says any of this out loud (see
 `docs/HELP_MAINTENANCE.md`).
 
-**82 states, 847 lines, plus 92 reactions to the manager's answers.** In the worst case, a manager who
+**97 states, 941 lines, plus 92 reactions to the manager's answers.** In the worst case, a manager who
 checks in with all twenty girls every week (280 check-ins a season) hears a line
 already heard that season about one time in twenty
 (`node tools/dev-harness/checkins.mjs`). A manager who asks a few girls a
@@ -48,6 +48,29 @@ draw nothing from the game's random stream and old saves pick them up when
 they load. None of them changes a match directly: they work through her mood
 (which changes what she takes from training, and whether she stays) and her
 training.
+
+## Personalities that change
+
+Who she is can change over a career (`personalityWeek` in `src/career.js`,
+run once a week for every girl at the managed club). Each change is a counter
+on her (`hidden.arc`) that fills over weeks and empties when it fires. The
+manager is never told; she says so in check-ins, halfway there
+(`arc:toward:*`) and for six weeks after (`arc:changed:*`).
+
+| Change | From → to | What fills it (per week unless stated) | Needs |
+|---|---|---|---|
+| Calm | nervy → steady | +1 for two or more quarters in a close match (within 3) not lost; −0.5 for a close one lost; −0.3 a week as captain; +0.5 for a reassurance that lands | 6 |
+| Grit | front-runner → battler | +2 when she started a quarter with the team behind and they avoided defeat; +0.5 for a challenge that lands | 5 |
+| Scar | front-runner → nervy | +1 (+1.5 for two or more quarters) when she started quarters behind and they lost; +0.5 for a challenge that crushes her; −0.5 for a reassurance that lands | 6 |
+| Lead | steady → leader (14 and over) | +1 a week as captain; +0.5 a week looking after somebody and enjoying it | 10 |
+| Focus | distracted → ordinary → dedicated | +0.5 when happy (65+) and playing two quarters; +1 a week as captain or looking after somebody; +0.5 for a challenge that lands | 8, then 16 |
+| Neglect | dedicated → ordinary → distracted | +1 a week unused for four weeks or more; +1 a week unhappy (under 35); +0.5 when a dedicated girl is left unheard | 8 (dedicated), 10 (ordinary) |
+| Open | specialist → willing → adaptable | +0.25 per quarter out of her own bib while happy (55+); +3 when a position talk proves right | 10 |
+
+A new temperament changes how she plays (`temperamentOnCourt`). A new work
+ethic resets her training multiplier and reliability to that ethic's range. A
+new attitude to bibs is stored as `hidden.bibAttitude` and read by
+`attitudeToBibs`.
 
 ## Answering her
 
@@ -284,6 +307,26 @@ each girl remembers her last 40.
 |---|---|---|---|---|---|
 | `squad:bickering` | After a defeat, when four or more of the first team are fierce competitors and the captain is not a leader. | The squad turned on each other after the defeat. Too many fierce competitors, and nobody to calm them. | A leader as captain would settle them. So would fewer fierce girls in the same team. | 6 | {n} says the squad group chat has been on fire since {opp}. Not the good kind of fire. |
 | `squad:lifted` | After a defeat, when the squad has a joker. | {joker} took the sting out of the defeat for everyone. | The joker is earning her place in the squad. | 6 | {n} says {joker} declared the {opp} match "a moral victory", and everybody decided to believe her. |
+
+### Growing and changing
+
+| State | When | What it tells the manager | What the manager might do | Lines | For example |
+|---|---|---|---|---|---|
+| `arc:toward:calm` | A nervy girl, halfway or more to becoming steady. | Coming through close games is settling her nerves. | Keep giving her minutes in close games she can come through. | 6 | {n} says she has been through a few tight ones now, and she is still here. |
+| `arc:changed:calm` | Was nervy, has become steady. | Her nerves have gone. She is steady in close games now. | Trust her when it is tight. She is a different player in a close finish. | 8 | {n} says she likes the close ones now. She cannot believe she just said that. |
+| `arc:toward:grit` | A front-runner, halfway or more to becoming a battler. | Being on court for comebacks is toughening her up. | Keep trusting her when you are behind; it is making her. | 6 | {n} says she kept going on Saturday when she wanted to stop, and it worked. |
+| `arc:changed:grit` | Was a front-runner, has become a battler. | She has learned to fight from behind. She raises her game when you are losing now. | She is your comeback girl now. Have her on court when you are behind. | 7 | {n} says somebody told her she is a fighter now, and she has decided they are right. |
+| `arc:toward:scar` | A front-runner, halfway or more to losing her nerve. | Being on court while the team loses from behind is getting to her. | Protect her: use her when you are ahead, or she may never get over it. | 6 | {n} says she would rather not be on court when it goes badly. She says it very quietly. |
+| `arc:changed:scar` | Was a front-runner, has become nervy. | Too many defeats from behind have shaken her. She is nervy now, especially in close games. | She needs comfortable games and reassurance to come back from this. | 6 | {n} says her hands shake at the end of tight matches now. They never used to. |
+| `arc:toward:lead` | A steady girl, halfway or more to becoming a leader. | Responsibility is bringing her out of herself. | Keep giving her responsibility: the armband, or a newer girl to look after. | 6 | {n} says she used to keep her head down. Lately she has been looking up. |
+| `arc:changed:lead` | Was steady, has become a leader. | She has become a leader. She lifts the girls around her now, especially when it is tight. | Keep her on court in close games, and consider the armband. | 7 | {n} says the younger girls keep coming to her, and she does not mind at all. |
+| `arc:toward:focus` | A distracted or ordinary girl, halfway or more to knuckling down. | Enjoying it, playing and being trusted are sharpening her focus. | Keep her happy, playing and trusted; responsibility helps most. | 6 | {n} says being trusted with things makes her want to be better at them. |
+| `arc:changed:focusUp` | Was distracted, has knuckled down. | She has stopped drifting. She trains properly now and turns up when she says she will. | Training is no longer wasted on her. Count on her more than you used to. | 6 | {n} says the old her would have turned up on the wrong day. The new her turned up early. |
+| `arc:changed:dedicated` | Was ordinary, has become dedicated. | She has become dedicated. She gets far more from training now, and hardly ever misses. | Invest in her: individual work will pay off now. | 6 | {n} says somebody believed in her, so she started believing in herself, and now she cannot stop practising. |
+| `arc:toward:neglect` | A dedicated or ordinary girl, halfway or more to giving up a little. | Being left out or unhappy is wearing down her commitment. | Get her on court and happier, before she stops trying as hard. | 6 | {n} says she has started wondering why she bothers with the extra sessions. |
+| `arc:changed:neglect` | Has slipped a step in commitment. | She has stopped trying as hard. She gets less from training now, and turns up less reliably. | It can come back: happiness, minutes and responsibility build it up again. | 6 | {n} says the old her would have stayed behind after training. She went home. |
+| `arc:toward:open` | A specialist or willing girl, halfway or more to loosening up about other bibs. | Playing other bibs while happy is opening her up to them. | Keep it up: she is learning to enjoy other bibs. | 6 | {n} says she is less fussy about her bib than she used to be. A bit less. |
+| `arc:changed:open` | Has loosened up about other bibs. | She is more willing to play and train away from her own bib now. | You can move her about more freely than before. | 6 | {n} says every bib has something to teach you. She did not use to think that. |
 
 ## Her reactions to an answer
 
