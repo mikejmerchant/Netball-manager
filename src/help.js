@@ -636,8 +636,8 @@ export const HELP_ENTRIES = [
   {
     id: 'kit', term: 'Kit', section: 'Your club',
     text: [
-      'Your kit has a main colour and a trim colour. Pick each one from the colours shown, or choose "any colour". The preview shows your players next to this week’s opponents.',
-      'When two kits look too alike, the home team keeps its kit and the away team wears a different one. The preview tells you when this will happen.',
+      'Design your netball dress in the Kit Room: a main colour, a pattern colour and a trim, a pattern, a dress or top & skirt, and the sleeves. Try the ready-made kits or press Surprise me. Pick colours from the swatches, or choose "any colour". The main colour and trim are what your players wear on court (a filled circle with an outline), and the preview shows them next to this week’s opponents.',
+      'When two kits look too alike, the home team keeps its kit and the visitors wear a change kit. The preview tells you when this will happen.',
     ],
     see: ['club', 'kits-on-court'],
   },
