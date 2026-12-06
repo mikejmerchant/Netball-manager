@@ -341,6 +341,13 @@ function instructionOutcomeFor(m, byId, playerId, brief) {
 
 function creditQuarter(m, isHome, lineup) {
   const side = isHome ? 'home' : 'away';
+  /* Who started each quarter for the managed side, in order, for the
+     check-ins (who was taken off, brought on or moved bibs) and for how a
+     girl's personality grows (career.js, personalityWeek). Recorded only. */
+  if (isHome) {
+    const prev = m.quarterLineups || [];
+    m.quarterLineups = [...prev, { q: prev.length + 1, lineup: { ...lineup } }];
+  }
   for (const pos of POS_ORDER) {
     const id = lineup[pos];
     if (!id) continue;

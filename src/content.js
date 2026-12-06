@@ -498,6 +498,8 @@ function preferredPos(player) {
 const BIB_EFFORT_BANDS = { adaptable: 1, willing: 0.82, specialist: 0.62 };
 
 function attitudeToBibs(player) {
+  /* It can loosen over a career (career.js, PERSONALITIES THAT CHANGE). */
+  if (player.hidden && player.hidden.bibAttitude) return player.hidden.bibAttitude;
   const u = traitHash(player.id, 'bibs');
   return u < 0.40 ? 'adaptable' : u < 0.75 ? 'willing' : 'specialist';
 }
@@ -513,6 +515,92 @@ function bibEffort(player, pos, pref = preferredPos(player)) {
    of suitability(), which the selection screens use to rate a bib. */
 function bibEnthusiasm(player, pos) {
   return 1 - 0.12 * (1 - bibEffort(player, pos));
+}
+
+/* ============================================================
+   MORE OF WHO SHE IS
+
+   Three more hidden sides to her, made the same way as her attitude to bibs:
+   from her id, so they draw nothing from the game's random stream and old
+   saves pick them up on load. None of them touches a match. They work through
+   her mood and her training, and the manager hears about them only when she
+   is checked in with (checkin.js).
+
+   COMPETITIVENESS. How much she minds winning and losing. A fierce competitor
+   is lifted by a win and stung by a defeat far more than most, and a losing
+   run gets to her sooner; an easygoing girl hardly notices the score.
+
+   APPETITE FOR VARIETY. How she takes the same squad session week after
+   week. A restless girl is bored by the third week running and takes less
+   from it; a girl who likes routine takes a little more once she knows it.
+
+   CLOSENESS. Some girls have a best friend at the club and hate being apart
+   from her. Together, in the same group, they are happier; split between
+   the first team and the development group, she misses her.
+   ============================================================ */
+
+function competitivenessOf(player) {
+  const u = traitHash(player.id, 'compete');
+  return u < 0.24 ? 'fierce' : u >= 0.80 ? 'easygoing' : 'ordinary';
+}
+
+/* How results move her: a multiplier on what a win and a defeat do to her
+   mood, and how many defeats in a row before the losing gets to her. */
+const RESULT_FEELING = {
+  fierce:    { win: 1.5, loss: 1.7, losingRun: 5 },
+  ordinary:  { win: 1,   loss: 1,   losingRun: 8 },
+  easygoing: { win: 0.6, loss: 0.4, losingRun: 11 },
+};
+
+function varietyOf(player) {
+  const u = traitHash(player.id, 'variety');
+  return u < 0.25 ? 'restless' : u >= 0.78 ? 'routine' : 'flexible';
+}
+
+/* The same squad session this many weeks running is where variety starts to
+   matter. */
+const SAME_SESSION_WEEKS = 3;
+
+/* What a session is worth to her given how many weeks running the squad has
+   done it (`run`, this week included). */
+function sessionAppetite(player, run) {
+  if (!run || run < SAME_SESSION_WEEKS) return 1;
+  const v = varietyOf(player);
+  return v === 'restless' ? 0.85 : v === 'routine' ? 1.06 : 1;
+}
+
+function closenessOf(player) {
+  return traitHash(player.id, 'bond') < 0.3 ? 'inseparable' : 'easy';
+}
+
+/* Her best friend among `players`: the girl she gets on with best, from the
+   pair's ids, so it is the same answer every time and changes only when the
+   squad does. Only an inseparable girl has one that matters. */
+function bestMateOf(player, players) {
+  if (closenessOf(player) !== 'inseparable') return null;
+  let best = null;
+  let top = -1;
+  for (const q of players) {
+    if (!q || q.id === player.id) continue;
+    const key = player.id < q.id ? `${player.id}|${q.id}` : `${q.id}|${player.id}`;
+    const v = traitHash(key, 'friend');
+    if (v > top) { top = v; best = q; }
+  }
+  return best;
+}
+
+/* A bib that secretly suits her better than the one she thinks of as hers
+   (a "hidden gem" in her aptitude), or null. */
+function hiddenGemOf(player) {
+  const apt = player.hidden && player.hidden.aptitude;
+  if (!apt) return null;
+  const pref = preferredPos(player);
+  let best = null;
+  for (const pos of POS_ORDER) {
+    if (pos === pref) continue;
+    if ((apt[pos] ?? 0) > (apt[pref] ?? 1) + 0.05 && (!best || apt[pos] > apt[best])) best = pos;
+  }
+  return best;
 }
 
 // 1.0 = natural, down to ~0.55 = badly out of position
@@ -1555,6 +1643,8 @@ export {
   bibEffort,
   bibEnthusiasm,
   BIB_EFFORT_BANDS,
+  competitivenessOf, RESULT_FEELING, varietyOf, SAME_SESSION_WEEKS, sessionAppetite,
+  closenessOf, bestMateOf, hiddenGemOf,
   isAvailable,
   log,
   mulberry32,

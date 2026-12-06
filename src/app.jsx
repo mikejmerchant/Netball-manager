@@ -107,7 +107,8 @@ import {
   tacticsLabel,
   tick,
   turnover,
-  updateMorale,
+  updateMorale, mateStatus, noteMatchForCheckIn,
+  relationsFor, captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
@@ -126,7 +127,7 @@ import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
-import { checkIn } from './checkin.js';
+import { checkIn, replyToCheckIn, REPLIES, roleReaction } from './checkin.js';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, palette, TINTS, FONTS } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
 
@@ -2038,7 +2039,8 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
   ];
   const dxYours = (
     <GroupedTable S={S} groups={dxGroups} rows={rows} rowKey={(r) => r.id}
-                  rowStyle={(r) => ({ opacity: r.av && !isAvailable(r.av) ? 0.6 : 1 })}
+                  /* No fading in dyslexia-friendly mode: faded text is hard to
+                     read, and the reason under her name already says she is out. */
                   first={{ label: 'Your players', cell: (r) => (
                     <>
                       {r.p.name}
@@ -2144,13 +2146,16 @@ function PlayerPicker({ you, selected, onSelect, S }) {
   );
 }
 
-/* What she said when the coach checked in. */
-function ChatBubble({ chat }) {
+/* What she said when the coach checked in, and the coach's answer. */
+function ChatBubble({ chat, onReply, S }) {
+  const reply = chat.reply;
+  const said = reply ? REPLIES.find((r) => r.id === reply.id) : null;
+  const tone = reply ? (reply.outcome === 'good' ? ac('#9FD8A8') : reply.outcome === 'bad' ? ac('#E5A99B') : fg('#C4B49A')) : null;
   return (
     <div style={{
       position: 'relative', margin: '2px 0 12px', padding: '9px 12px', borderRadius: 10,
       background: bg('#2A2318'), border: `1px solid ${bd('#4A3D2A')}`, color: fg('#EDE2CC'),
-      fontSize: fs(12), lineHeight: lh(1.5),
+      fontSize: fs(12), lineHeight: lh(1.5), ...(dyslexic() ? { maxWidth: '65ch' } : {}),
     }}>
       {chat.repeat && (
         <div style={{ fontSize: fs(10), color: fg('#8A7758'), marginBottom: 3 }}>
@@ -2158,6 +2163,27 @@ function ChatBubble({ chat }) {
         </div>
       )}
       💬 {chat.text}
+      {!reply && onReply && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+          <span style={{ fontSize: fs(10), color: fg('#8A7758') }}>Answer:</span>
+          {REPLIES.map((r) => (
+            <button key={r.id} onClick={() => onReply(chat.id, r.id)} title={`${r.label}. You can answer once.`}
+                    style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10) }}>
+              {up(r.label.toUpperCase())}
+            </button>
+          ))}
+        </div>
+      )}
+      {reply && (
+        <div style={{ marginTop: 7, paddingTop: 6, borderTop: `1px solid ${bd('#4A3D2A')}` }}>
+          <div style={{ fontSize: fs(10), color: fg('#8A7758'), marginBottom: 2 }}>You: {said ? said.label.toLowerCase() : ''}.</div>
+          <div style={{ color: tone }}>
+            {/* Colour is never the only signal in dyslexia-friendly mode. */}
+            {dyslexic() && reply.outcome !== 'ok' && <span aria-hidden="true" style={{ marginRight: 6 }}>{reply.outcome === 'good' ? '▲' : '▼'}</span>}
+            {reply.text}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -2203,6 +2229,75 @@ function MatchDayPanel({ you, S }) {
    Nothing about how she will take it is shown before the talk: not her trust
    in you, not the fit. Finding out is the conversation; judging the fit is
    the manager's job. */
+/* CLUB ROLES. Captain, and looking after a newer girl. Both are the manager's
+   to give; how each girl takes them is hers (career.js, RELATIONSHIPS). */
+function ClubRoles({ you, player, onCaptain, onMentor, reply, S }) {
+  const [open, setOpen] = useState(false);
+  const [pick, setPick] = useState('');
+  useEffect(() => { setOpen(false); setPick(''); }, [player.id]);
+  const first = player.name.split(' ')[0];
+  const inFirst = you.team.players.some((x) => x.id === player.id);
+  const cap = captainOf(you);
+  const isCap = !!(cap && cap.id === player.id);
+  const mentor = mentorOf(you, player);
+  const mentee = menteeOf(you, player);
+  const everyone = [...you.team.players, ...(you.development || [])];
+  const choices = everyone.filter((x) => x.id !== player.id && !mentorOf(you, x)
+    && !(mentor && mentor.mentor.id === x.id));
+  const small = { ...S.btn(false), padding: '3px 8px', fontSize: fs(10) };
+  const note = { color: fg('#8A7758') };
+  return (
+    <div style={{ margin: '0 0 12px', padding: '7px 10px', borderRadius: 5, background: bg('#1E1811'), border: `1px solid ${bd('#2C251C')}`, fontSize: fs(11) }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <span style={note}>
+          {isCap ? <strong style={{ color: fg('#E3C98A') }}>Captain</strong>
+            : cap ? <>Captain: {cap.name}</> : 'No captain'}
+        </span>
+        <span style={{ flex: 1 }} />
+        {isCap && <button onClick={() => onCaptain(null)} style={small}>{up('STOP BEING CAPTAIN')}</button>}
+        {!isCap && inFirst && (
+          <button onClick={() => onCaptain(player.id)} title={`Make ${first} captain`} style={small}>{up('MAKE HER CAPTAIN')}</button>
+        )}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+        {mentor && <span style={note}>Looked after by {mentor.mentor.name}</span>}
+        {mentor && <button onClick={() => onMentor(player.id, null)} style={small}>{up('STOP LOOKING AFTER HER')}</button>}
+        {mentee && <span style={note}>Looking after {mentee.name}</span>}
+        {mentee && <button onClick={() => onMentor(mentee.id, null)} style={small}>{up('STOP LOOKING AFTER')} {dyslexic() ? mentee.name.split(' ')[0] : mentee.name.split(' ')[0].toUpperCase()}</button>}
+        {!mentor && !open && (
+          <button onClick={() => setOpen(true)} title={`Ask somebody to look after ${first}`} style={small}>
+            {up('ASK SOMEBODY TO LOOK AFTER HER')}
+          </button>
+        )}
+        {!mentor && open && (
+          <>
+            <span style={{ color: fg('#C4B49A') }}>Ask</span>
+            <select value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Who will look after her"
+                    style={{ fontSize: fs(11), background: bg('#2A2319'), color: fg('#E8DCC6'), border: `1px solid ${bd('#3E342A')}`, borderRadius: 4, padding: '3px 4px' }}>
+              <option value="">choose…</option>
+              {choices.map((x) => (
+                <option key={x.id} value={x.id} disabled={!!menteeOf(you, x)}>
+                  {x.name}{menteeOf(you, x) ? ' (already looking after somebody)' : ''}
+                </option>
+              ))}
+            </select>
+            <span style={{ color: fg('#C4B49A') }}>to look after {first}</span>
+            <button onClick={() => { if (pick) { onMentor(player.id, pick); setOpen(false); setPick(''); } }} disabled={!pick}
+                    style={{ ...small, opacity: pick ? 1 : 0.35 }}>{up('ASK')}</button>
+            <button onClick={() => { setOpen(false); setPick(''); }} style={small}>{up('NOT NOW')}</button>
+          </>
+        )}
+      </div>
+      {reply && (
+        <div style={{ fontSize: fs(11), color: reply.bad ? ac('#E5A99B') : fg('#E3C98A'), marginTop: 6, lineHeight: lh(1.45), ...(dyslexic() ? { maxWidth: '65ch' } : {}) }}>
+          {dyslexic() && reply.bad && <span aria-hidden="true" style={{ marginRight: 6 }}>▼</span>}
+          {reply.text}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PositionTalk({ league, player, onTalk, reply, S }) {
   const status = positionTalkStatus(league, player.id);
   const [open, setOpen] = useState(false);
@@ -2248,7 +2343,14 @@ function PositionTalk({ league, player, onTalk, reply, S }) {
           She is more likely to listen if she trusts you, and if she has already played there. You can only ask her every few weeks.
         </div>
       )}
-      {reply && <div style={{ fontSize: fs(11), color: ac(replyColour), marginTop: 6, lineHeight: lh(1.45) }}>{reply.text}</div>}
+      {reply && (
+        <div style={{ fontSize: fs(11), color: ac(replyColour), marginTop: 6, lineHeight: lh(1.45), ...(dyslexic() ? { maxWidth: '65ch' } : {}) }}>
+          {dyslexic() && (reply.bad || reply.outcome === 'refused' || reply.outcome === 'agreed') && (
+            <span aria-hidden="true" style={{ marginRight: 6 }}>{reply.outcome === 'agreed' && !reply.bad ? '▲' : '▼'}</span>
+          )}
+          {reply.text}
+        </div>
+      )}
     </div>
   );
 }
@@ -2317,6 +2419,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                 {posTag(p)}
                 <span style={{ flex: 1, color: fg('#E8DCC6') }}>
                   {p.name}
+                  {you.captainId === p.id && <span title="Captain" style={{ color: fg('#E3C98A'), fontSize: fs(10), marginLeft: 6 }}>(captain)</span>}
                   {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(10), marginLeft: 6 }}>playing up</span>}
                   {/* In the Squads layout there is room to say more about everyone. */}
                   {detailed && (
@@ -3047,6 +3150,23 @@ export default function NetballManager() {
         posPlayed[id][pos] = (posPlayed[id][pos] || 0) + 1;
       }
     }
+    /* What happened to each of them, for next week's check-ins, and before
+       morale, which compares rivals' quarters in it. */
+    const oppName = opponent ? (opponent.name || opponent.team.name) : 'the opposition';
+    const clubPlayers = (next.clubRecords && next.clubRecords.players) || {};
+    for (const p of squad) {
+      if (!you.morale[p.id]) you.morale[p.id] = newMorale();
+      noteMatchForCheckIn(you.morale[p.id], p, {
+        seasonNo: playedSeason, week: playedWeek, opp: oppName,
+        us: managed.ourScore, them: managed.theirScore,
+        part: mm.participation && mm.participation.home ? mm.participation.home[p.id] || null : null,
+        history: mm.quarterLineups || mm.lineupHistory || [],
+        scores: mm.quarterScores || [],
+        available: !!fixtureAvailability[p.id],
+        potm: !!(mm.playerOfMatch && mm.playerOfMatch.side === 'home' && mm.playerOfMatch.playerId === p.id),
+        clubQuarters: clubPlayers[p.id] ? clubPlayers[p.id].quarters || 0 : 0,
+      });
+    }
     for (const p of squad) {
       if (!you.morale[p.id]) you.morale[p.id] = newMorale();
       const participation = mm.participation && mm.participation.home
@@ -3060,6 +3180,11 @@ export default function NetballManager() {
         playedPos: mainPos,
         result,
         rank: ranked.findIndex((x) => x.id === p.id) + 1,
+        // The same squad session week after week, and her best friend at the club.
+        sessionRun: you.sessionRun ? you.sessionRun.n : 0,
+        mate: (() => { const ms = mateStatus(you, p); return ms ? (ms.together ? 'together' : 'apart') : null; })(),
+        // Rivals, the captain, a mentor, and the squad's make-up.
+        relations: relationsFor(you, p, result),
         // Her form in this match, judged for her bib (the recap's measure).
         form: participation && participation.quarters && mainPos
           ? performanceScore(p, participation.stats, participation.quarters, mainPos) : undefined,
@@ -3080,6 +3205,12 @@ export default function NetballManager() {
     }
     // Anyone talked into a new bib who has now played there knows whether you were right.
     news.push(...reviewPositionTalks(you));
+    /* How the week has shaped who they are (career.js, PERSONALITIES THAT
+       CHANGE). Never announced: they say so when checked in with. */
+    for (const p of [...you.team.players, ...(you.development || [])]) {
+      const lm = you.morale && you.morale[p.id] && you.morale[p.id].lastMatch;
+      personalityWeek(next, you, p, lm && lm.week === playedWeek && lm.seasonNo === playedSeason ? lm : null);
+    }
 
 
     // The manager's players' player. A lift for the winner, and a small
@@ -3545,7 +3676,49 @@ export default function NetballManager() {
     const p = [...you.team.players, ...(you.development || [])].find((x) => x.id === id);
     if (!p) return;
     const r = checkIn(league, you, p);
-    setChat({ id, text: r.text, repeat: r.repeat, first: p.name.split(' ')[0] });
+    setChat({ id, text: r.text, repeat: r.repeat, reply: r.reply || null, first: p.name.split(' ')[0] });
+  }, [league, you]);
+  /* ANSWERING HER. One answer per check-in; how it lands is up to her (see
+     checkin.js). It moves her mood, so the screens are redrawn. */
+  const onReply = useCallback((id, replyId) => {
+    const p = [...you.team.players, ...(you.development || [])].find((x) => x.id === id);
+    if (!p) return;
+    const r = replyToCheckIn(league, you, p, replyId);
+    if (!r.ok) return;
+    setChat((c) => (c && c.id === id ? { ...c, reply: { id: r.id, text: r.text, outcome: r.outcome } } : c));
+    setLeague({ ...league });
+    force((n) => n + 1);
+  }, [league, you]);
+  /* CLUB ROLES. The captain, and who looks after whom. Her answer is shown
+     under the roles and filed in the news. */
+  const [roleChat, setRoleChat] = useState(null);
+  const onCaptain = useCallback((id) => {
+    const before = captainOf(you);
+    const res = setCaptain(league, id);
+    if (!res.ok) { setRoleChat({ id: id || (before && before.id), bad: true, text: res.error }); return; }
+    const p = id ? you.team.players.find((x) => x.id === id) : null;
+    const text = p
+      ? `${p.name} is captain.${before ? ` ${before.name.split(' ')[0]} hands over the armband.` : ''} ${roleReaction(league, you, p, 'captain', res.mood)}`
+      : res.text;
+    setRoleChat({ id: id || (before && before.id), text });
+    setWeekNews((prev) => [{ kind: 'squad', text }, ...prev]);
+    setLeague({ ...league });
+    force((n) => n + 1);
+  }, [league, you]);
+  const onMentor = useCallback((menteeId, mentorId) => {
+    const all = [...you.team.players, ...(you.development || [])];
+    const mentee = all.find((x) => x.id === menteeId);
+    const was = mentee ? mentorOf(you, mentee) : null;
+    const res = setMentor(league, menteeId, mentorId);
+    if (!res.ok) { setRoleChat({ id: menteeId, bad: true, text: res.error }); return; }
+    const mentor = mentorId ? all.find((x) => x.id === mentorId) : null;
+    const text = mentor
+      ? `You ask ${mentor.name} to look after ${mentee.name}. ${roleReaction(league, you, mentor, 'mentor', res.mood, mentee)}`
+      : `${was ? was.mentor.name : 'Nobody'} is no longer looking after ${mentee.name}.`;
+    setRoleChat({ id: menteeId, other: mentorId || (was && was.mentor.id), text });
+    setWeekNews((prev) => [{ kind: 'squad', text }, ...prev]);
+    setLeague({ ...league });
+    force((n) => n + 1);
   }, [league, you]);
   /* TALKING ABOUT HER POSITION. The career layer decides whether she agrees
      (positionTalk); her answer is shown under her name and filed in the news. */
@@ -3558,7 +3731,7 @@ export default function NetballManager() {
     setLeague({ ...league });
     force((n) => n + 1);
   }, [league]);
-  useEffect(() => { setChat(null); setPosChat(null); }, [league.week, league.seasonNo]);
+  useEffect(() => { setChat(null); setPosChat(null); setRoleChat(null); }, [league.week, league.seasonNo]);
   const onCancelCallUp = useCallback((id) => squadMove(cancelCallUp(league, id), id), [league, squadMove]);
 
   /* Open the pre-season taster session when week 1 comes round. */
@@ -4092,7 +4265,7 @@ export default function NetballManager() {
                          onStandDown={onStandDown} onPromote={onPromote} onInvite={onInvite}
                          onAskHelper={onAskHelper} onCheckIn={onCheckIn} chat={chat}
                          detailed={sqLayout === 'squads'} />
-            {chat && !(selected && chat.id === selected.id) && <ChatBubble chat={chat} />}
+            {chat && !(selected && chat.id === selected.id) && <ChatBubble chat={chat} onReply={onReply} S={S} />}
             {squadMsg && (
               <div style={{
                 fontSize: fs(11.5), margin: '-4px 0 12px', padding: '8px 11px', borderRadius: 5,
@@ -4267,7 +4440,9 @@ export default function NetballManager() {
                       {up("💬 CHECK IN")}
                     </button>
                   </div>
-                  {chat && chat.id === selected.id && <ChatBubble chat={chat} />}
+                  {chat && chat.id === selected.id && <ChatBubble chat={chat} onReply={onReply} S={S} />}
+                  <ClubRoles you={you} player={selected} onCaptain={onCaptain} onMentor={onMentor}
+                             reply={roleChat && (roleChat.id === selected.id || roleChat.other === selected.id) ? roleChat : null} S={S} />
                   <PositionTalk league={league} player={selected} onTalk={onPositionTalk}
                                 reply={posChat && posChat.id === selected.id ? posChat : null} S={S} />
                   <div style={{ fontSize: fs(11), color: fg('#B39B78'), marginBottom: 12 }}>

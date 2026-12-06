@@ -486,8 +486,31 @@ export const HELP_ENTRIES = [
     text: [
       'Ask a player how she is getting on. Press 💬 next to her name in the Squads panel, or CHECK IN at the top of her details on the Squad tab. Her answer appears in a speech bubble.',
       'You can check in with each player once a week. If you ask again in the same week, you get the same answer.',
+      'After she answers, you can answer her: REASSURE HER, CHALLENGE HER, HAVE A LAUGH or LEAVE IT THERE. You can answer once each check-in. Her reaction appears under your answer.',
     ],
+    image: 'check-in', caption: 'A check-in, with your answer and her reaction underneath.',
     see: ['mood', 'squads', 'position-talk'],
+  },
+  {
+    id: 'captain', term: 'Captain', section: 'Squads',
+    text: [
+      'You do not have to have a captain. A new career starts with none.',
+      'You can name one first-team player as captain. Press MAKE HER CAPTAIN at the top of her details on the Squad tab. The Squads panel shows "(captain)" after her name.',
+      'To change captain, make somebody else captain. To have no captain, press STOP BEING CAPTAIN on the captain’s details. She tells you how she feels about it, in the panel and in the week’s news.',
+      'If the captain moves to the development group, the team has no captain until you name one.',
+    ],
+    image: 'club-roles', caption: 'The captain and looking-after controls, at the top of a player’s details.',
+    see: ['looking-after', 'checking-in', 'mood'],
+  },
+  {
+    id: 'looking-after', term: 'Looking after a player', section: 'Squads',
+    text: [
+      'You can ask one player to look after another. Open the details of the player who needs looking after, press ASK SOMEBODY TO LOOK AFTER HER, choose who, and press ASK.',
+      'Each player can look after one other player, and each player can have one person looking after her. Two players cannot look after each other. Anyone in the first team or the development group can be asked.',
+      'The player you ask tells you how she feels about it. To end it, press STOP LOOKING AFTER HER on the details of the player being looked after, or STOP LOOKING AFTER and her name on the details of the player looking after her. Both players’ details show who is looking after whom.',
+    ],
+    image: 'club-roles', caption: 'The captain and looking-after controls, at the top of a player’s details.',
+    see: ['captain', 'checking-in', 'development-places'],
   },
   {
     id: 'match-day-fatigue', term: 'Tiredness on match day', section: 'Squads',
@@ -702,9 +725,10 @@ export const HELP_ENTRIES = [
     text: [
       'Tap a player in the squad table to see her details: her usual position, age, height, hand and condition, her mood, her skills, what she understands about the game, and her bad habits.',
       'Bad habits show in matches. When one costs the ball or a goal, the commentary names the player.',
+      'At the top of her details are CHECK IN, the captain and looking-after controls, and TALK ABOUT HER POSITION.',
       'To see the details of a player in the development group, use the Player layout.',
     ],
-    see: ['squad-table', 'skills', 'understanding', 'mood', 'squad-layouts'],
+    see: ['squad-table', 'skills', 'understanding', 'mood', 'squad-layouts', 'checking-in', 'captain', 'looking-after', 'position-talk'],
   },
   {
     id: 'condition', term: 'Condition', section: 'Words and numbers',

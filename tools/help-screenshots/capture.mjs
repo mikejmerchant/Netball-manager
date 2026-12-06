@@ -217,6 +217,18 @@ try {
   await p.locator('table tbody tr').first().click(); await p.waitForTimeout(300);
   await shot(p.locator('table').first().locator('xpath=ancestor::div[3]').locator(':scope > div').nth(1), 'player-detail');
   await walkSteps(p, 'player-detail');
+  // Checking in, and answering her; then the captain and looking-after controls.
+  await p.getByRole('button', { name: /check in$/i }).first().click(); await p.waitForTimeout(300);
+  await p.getByRole('button', { name: /^reassure her$/i }).first().click(); await p.waitForTimeout(300);
+  await shot(p.locator('text=/^You: /').first().locator('xpath=ancestor::div[2]'), 'check-in');
+  await p.getByRole('button', { name: /^make her captain$/i }).click(); await p.waitForTimeout(300);
+  await p.getByRole('button', { name: /^ask somebody to look after her$/i }).click(); await p.waitForTimeout(200);
+  {
+    const sel = p.locator('select[aria-label="Who will look after her"]');
+    await sel.selectOption(await sel.locator('option').nth(1).getAttribute('value'));
+    await p.getByRole('button', { name: /^ask$/i }).click(); await p.waitForTimeout(300);
+  }
+  await shot(p.getByRole('button', { name: /^stop being captain$/i }).locator('xpath=../..'), 'club-roles');
   await view('Squads');
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
