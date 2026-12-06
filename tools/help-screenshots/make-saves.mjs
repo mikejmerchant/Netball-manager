@@ -5,6 +5,8 @@
      .saves/season4.json    season 4 pre-season — the squad has just moved up an age
                             group: girls coming up from the younger team, a player
                             from another club, parent helpers
+     .saves/seasonend.json  the end of season 1 — the season review and its awards,
+                            waiting for ON TO NEXT SEASON
 
    Run from the project root:  node tools/help-screenshots/make-saves.mjs
    Deterministic: the same code gives the same saves. If a game change means a
@@ -105,6 +107,21 @@ const write = (name, league) => {
   while (c.league.week < 4) playWeek(c);
   write('week4', c.league);
   console.log(`week4.json: festivals played ${(c.you.festivals || []).length}`);
+}
+
+/* The end of season 1: every match played, the season closed the way the game
+   closes it (awards, departures, birthdays), and the review not yet read. */
+{
+  const c = makeCareer(31, 7);
+  while (c.league.week <= c.league.fixtures.length) playWeek(c);
+  const awards = K.seasonAwards(c.league);
+  const turnover = K.processDepartures(c.rng, c.you, c.league.seasonNo, c.usedEx, { squads: true });
+  const report = K.advanceSeason(c.league);
+  report.turnover = turnover;
+  c.league.awards = awards;
+  c.league.lastReport = report;
+  write('seasonend', c.league);
+  console.log(`seasonend.json: finished ${awards.position}, birthdays ${report.growth.length}, leaving ${turnover.departures.length}`);
 }
 
 /* Season 4 pre-season: the squad has just moved up to U15. The screenshot

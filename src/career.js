@@ -55,86 +55,86 @@ const WEAKNESS_KEYS = LAPSE_KEYS;
 const SKILL_INFO = {
   leading: {
     label: 'Leading',
-    short: 'Getting free to receive',
-    text: 'Breaking away from her defender to offer a target. A good lead is sharp and straight, into space rather than towards the ball.',
-    matters: 'Without leads there is nobody to pass to, and the three-second count runs out.',
+    short: 'Getting free for a pass',
+    text: 'Running away from her defender so a team-mate can pass to her. A good lead is quick and straight. It goes into empty space, not towards the ball.',
+    matters: 'Without leads there is nobody to pass to. The player with the ball has only three seconds to pass it.',
     key: ['GA', 'WA', 'C'],
   },
   holding: {
     label: 'Holding',
-    short: 'Keeping a position under pressure',
-    text: 'Standing her ground when a defender is leaning on her, especially in the circle. Strength and balance rather than speed.',
-    matters: 'A shooter who can hold her spot near the post gets far easier shots.',
+    short: 'Keeping her spot when pushed',
+    text: 'Staying where she is when a defender leans on her, mostly in the circle. It takes strength and balance, not speed.',
+    matters: 'A shooter who can keep her spot near the post gets much easier shots.',
     key: ['GS', 'GA'],
   },
   driving: {
     label: 'Driving',
-    short: 'Explosive first few steps',
-    text: 'Acceleration off the mark. A drive is a hard, committed run at the ball, usually to meet a pass under pressure.',
-    matters: 'Beats a defender who is a fraction slow to react, and turns a risky pass into a safe one.',
+    short: 'A fast start',
+    text: 'How fast she gets going. A drive is a hard, fast run to meet a pass, often with a defender close by.',
+    matters: 'It beats a defender who is a little slow to react. It also makes a risky pass safe.',
     key: ['WA', 'C', 'WD'],
   },
   accuracy: {
     label: 'Accuracy',
-    short: 'Putting the pass where it should be',
-    text: 'Hitting the receiver in a spot she can catch cleanly — in front of her, away from the defender, at a sensible height.',
-    matters: 'Most turnovers at this age are poor passes, not brilliant interceptions.',
+    short: 'Passing to the right spot',
+    text: 'Putting the ball where a team-mate can catch it easily: in front of her, away from the defender, at a good height.',
+    matters: 'At this age, most lost balls come from bad passes, not clever interceptions.',
     key: ['C', 'WA', 'WD'],
   },
   vision: {
     label: 'Vision',
-    short: 'Seeing the right option',
-    text: 'Noticing who is free, and how much space she has, before committing to a pass. Also how well she leads a moving receiver.',
-    matters: 'A player with vision passes to where a team-mate will be, not where she was.',
+    short: 'Seeing the best pass',
+    text: 'Noticing who is free, and how much space they have, before she passes. It also means passing ahead of a team-mate who is running.',
+    matters: 'A player with vision passes to where a team-mate is going, not where she was.',
     key: ['C', 'WA'],
   },
   feed: {
     label: 'Feeding',
     short: 'Passing into the circle',
-    text: 'The specific craft of delivering the ball to a shooter with defenders around her. Timing and angle matter more than power.',
-    matters: 'The feed is the hardest pass on the court and the one that creates goals.',
+    text: 'Getting the ball to a shooter in the circle when defenders are all around her. Timing and angle matter more than power.',
+    matters: 'The feed is the hardest pass in netball. It is also the pass that makes goals.',
     key: ['WA', 'GA', 'C'],
   },
   marking: {
     label: 'Marking',
-    short: 'Staying with her attacker',
-    text: 'Shadowing an opponent closely and legally — within three feet, but goal-side and balanced.',
-    matters: 'A well-marked attacker never becomes an option, so the ball has to go elsewhere.',
+    short: 'Staying with her player',
+    text: 'Staying close to one opponent without breaking the rules. She keeps about a metre away, between her player and the goal, and stays balanced.',
+    matters: 'If her player is well marked, nobody can pass to her, so the ball has to go somewhere else.',
     key: ['GK', 'GD', 'WD'],
   },
   intercepting: {
     label: 'Intercepting',
-    short: 'Reading and taking the ball',
-    text: 'Judging when to leave her player and go for the pass. Timing is everything: too early and she is beaten, too late and she fouls.',
-    matters: 'Interceptions are the quickest route from defending to attacking.',
+    short: 'Reading the pass and taking it',
+    text: 'Knowing when to leave her player and go for the ball. Timing is everything. Too early and she is beaten. Too late and she gives away a penalty.',
+    matters: 'An interception is the quickest way to turn defence into attack.',
     key: ['GD', 'WD', 'GK'],
   },
   rebounding: {
     label: 'Rebounding',
-    short: 'Claiming a missed shot',
-    text: 'Getting to the ball when a shot comes off the ring. Position and timing beat height more often than people expect.',
-    matters: 'At U13 many shots miss, so rebounds decide a lot of possessions.',
+    short: 'Catching a missed shot',
+    text: 'Getting to the ball when a shot bounces off the ring. Being in the right place at the right time often beats being tall.',
+    matters: 'Young players miss a lot of shots, so rebounds decide who gets the ball next.',
     key: ['GK', 'GD', 'GS'],
   },
   speed: {
     label: 'Speed',
-    short: 'How quickly she covers ground',
-    text: 'Straight-line pace across the court, and how quickly she recovers when she has been beaten.',
-    matters: 'Useful everywhere, but especially in mid-court where the distances are longest.',
+    short: 'How fast she runs',
+    text: 'How fast she runs across the court, and how quickly she gets back after she has been beaten.',
+    matters: 'Useful everywhere, but most of all in the middle of the court, where the runs are longest.',
     key: ['C', 'WA', 'WD'],
   },
   stamina: {
     label: 'Stamina',
-    short: 'Holding up over four quarters',
-    text: 'How well she keeps her level as the match goes on. Tired players mark loosely and pass poorly.',
-    matters: 'Matches are often decided in the fourth quarter by whoever is still running.',
+    short: 'Lasting four quarters',
+    text: 'How well she keeps going as the match goes on. Tired players mark loosely and pass badly.',
+    matters: 'Many matches are won in the last quarter by the side that can still run.',
     key: ['C', 'WA', 'WD'],
   },
   shooting: {
     label: 'Shooting',
-    short: 'Putting the ball through the ring',
-    text: 'Technique and nerve at the post. Distance matters enormously — a shot from under the post is far easier than one from the circle edge.',
-    matters: 'Only GS and GA may shoot, so everything the team does is to get the ball to one of them.',
+    short: 'Scoring goals',
+    text: 'Her technique and nerve when she shoots. Distance matters a lot: a shot from under the post is much easier than one from the edge of the circle.',
+    matters: 'Only the GS and GA may shoot, so the whole team works to get the ball to one of them.',
     key: ['GS', 'GA'],
   },
 };
@@ -142,20 +142,20 @@ const SKILL_INFO = {
 
 /* Position descriptions: where she may go and what she is for. */
 const POSITION_INFO = {
-  GS: { text: 'Lives in the attacking third and shooting circle. Her job is to get free near the post and score.',
-        area: 'Attacking third only, and she may shoot.' },
-  GA: { text: 'The other shooter, but also a feeder. Works between the circle and the centre third.',
-        area: 'Attacking and centre thirds, and she may shoot.' },
-  WA: { text: 'The main supplier. Wins the ball in the centre third and feeds the circle.',
-        area: 'Attacking and centre thirds, but not the circle.' },
-  C:  { text: 'Links defence to attack and takes the centre pass. The busiest player on court.',
-        area: 'Everywhere except both shooting circles.' },
-  WD: { text: 'Marks the opposing Wing Attack and tries to cut off the feed before it happens.',
-        area: 'Defensive and centre thirds, but not the circle.' },
-  GD: { text: 'Marks the Goal Attack. Needs to defend the circle and start attacks with an intercept.',
-        area: 'Defensive and centre thirds, including the circle.' },
-  GK: { text: 'Last line. Marks the Goal Shooter, defends shots and claims rebounds.',
-        area: 'Defensive third and circle only.' },
+  GS: { text: 'Goal Shooter. Stays near the goal she attacks. Her job is to get free near the post and score.',
+        area: 'The attacking third and its circle only. She may shoot.' },
+  GA: { text: 'Goal Attack. The other shooter. She also passes into the circle, and works between the circle and the centre third.',
+        area: 'The attacking and centre thirds, including the circle. She may shoot.' },
+  WA: { text: 'Wing Attack. Gets the ball in the centre third and passes it to the shooters in the circle.',
+        area: 'The attacking and centre thirds, but not the circle.' },
+  C:  { text: 'Centre. Links the defence to the attack and takes the centre pass. She has more to do than anyone.',
+        area: 'Everywhere except the two circles.' },
+  WD: { text: 'Wing Defence. Marks the other side\'s Wing Attack and tries to stop her passing into the circle.',
+        area: 'The defending and centre thirds, but not the circle.' },
+  GD: { text: 'Goal Defence. Marks the other side\'s Goal Attack. She defends the circle and starts attacks by intercepting.',
+        area: 'The defending and centre thirds, including the circle.' },
+  GK: { text: 'Goal Keeper. The last defender. She marks the Goal Shooter, defends shots and catches rebounds.',
+        area: 'The defending third and its circle only.' },
 };
 
 
@@ -848,7 +848,8 @@ function settleClubAvailability(squad, avail) {
 /* ============================================================
    TRAINING
 
-   One team session per week plus individual assignments. Sessions
+   One team session per week plus individual assignments (a girl with none
+   set chooses her own: ownFocusFor). Sessions
    move skills slowly; understanding moves in tiers and needs
    repeated work; lapses can be coached out.
 
@@ -868,82 +869,82 @@ const TRAINING = {
   /* ---- What each girl can do ---- */
   shooting_drill: {
     label: 'Shooting practice', group: 'Players', area: 'player',
-    blurb: 'Repetition from close range, then stepping back.',
+    blurb: 'Lots of shots close to the post, then from further out.',
     skills: { shooting: 1.0, holding: 0.3 },
     appliesTo: ['GS', 'GA'],
-    about: 'Shooting is the goal shooter\'s and goal attack\'s job: they are the only two who may shoot, and only from inside the circle. Most junior goals come from close to the post, so what matters is a balanced, unhurried release, the same way every time, and the strength to hold a space under the post while the ball comes in.',
+    about: 'Only the Goal Shooter and Goal Attack may shoot, and only from inside the circle. Most junior goals come from close to the post. So what matters is a calm, balanced shot, done the same way every time. She also needs the strength to keep her space under the post while the ball comes in.',
   },
   passing_drill: {
     label: 'Passing and decisions', group: 'Players', area: 'player',
-    blurb: 'Two-on-one boxes under the count: which pass, and when to hold it.',
+    blurb: 'Small games against the three-second count: which pass to make, and when to wait.',
     skills: { accuracy: 0.8, vision: 0.6, feed: 0.4 },
     understanding: 'ballChoice', understandingWeight: 0.6,
     fixes: ['ball_lead', 'flat_pass'], fixWeight: 0.6,
-    about: 'Netball is a passing game: nobody may run with the ball or hold it for more than three seconds, so every attack is a chain of passes. This session works on the pass itself (putting the ball where a team-mate can take it at full stretch, and the feed into the circle) and on the choice: seeing who is really free, when to hold, and when to go back and start again rather than throw the first ball she sees.',
+    about: 'In netball nobody may run with the ball or hold it for more than three seconds. So every attack is a chain of passes. This session works on the pass itself: putting the ball where a team-mate can reach it, and passing into the circle. It also works on the choice. Who is really free? When should she wait? When should she pass back and start again, instead of throwing to the first player she sees?',
   },
   footwork_drill: {
     label: 'Footwork and leading', group: 'Players', area: 'player',
-    blurb: 'Landing, pivoting, driving off, and timing the run.',
+    blurb: 'Landing, turning on one foot, getting away fast, and timing the run.',
     skills: { speed: 0.7, driving: 0.7, leading: 0.4 },
     understanding: 'leadTiming', understandingWeight: 0.6,
-    about: 'Once a player has caught the ball, the foot she lands on cannot move until she has passed. Clean landings, quick pivots and a sharp first step let her get free and keep the ball moving without being pulled up for stepping. The lead is the run to get free: go too early and the defender catches up, too late and the passer has run out of time.',
+    about: 'Once a player catches the ball, the foot she lands on must stay still until she passes. Moving it is called stepping, and it gives the ball away. Good landings, quick turns and a fast first step help her get free and keep the ball moving. The lead is the run to get free. Too early, and the defender catches up. Too late, and the passer has run out of time.',
   },
   defensive_drill: {
     label: 'Marking and fronting', group: 'Players', area: 'player',
-    blurb: 'Shadowing, getting in front, arms over, timing the intercept.',
+    blurb: 'Staying close, getting in front, arms up, and timing the interception.',
     skills: { marking: 0.8, intercepting: 0.8 },
     understanding: 'denyFront', understandingWeight: 0.6,
     fixes: ['loses_mark', 'ball_watch', 'stops_watching'], fixWeight: 0.6,
-    about: 'Netball defending is done without contact, and from about a metre away once the attacker has the ball, so good defenders win the ball before it arrives. This session works on staying with her player rather than watching the ball, getting in front of an attacker to block the pass before it is thrown, and timing the jump for the interception.',
+    about: 'In netball, defenders may not touch the attacker. Once the attacker has the ball, the defender must stand about a metre away. So good defenders win the ball before it arrives. This session works on three things. Staying with her player instead of watching the ball. Getting in front of an attacker to block the pass. And timing the jump to catch the pass.',
   },
   rebound_drill: {
     label: 'Rebounding and boxing out', group: 'Players', area: 'player',
-    blurb: 'Body on the attacker, then contest the ring at the highest point.',
+    blurb: 'Get between the attacker and the post, then jump for the ball as high as she can.',
     skills: { rebounding: 1.0, holding: 0.3 },
     understanding: 'reboundBox', understandingWeight: 0.6,
-    about: 'When a shot misses, whoever claims the ball off the ring decides the next possession. Boxing out is getting your body between your player and the post as the shot goes up; rebounding is timing the jump and holding on with bodies all around. It matters most for the goal keeper and goal defence at one end, and the goal shooter at the other.',
+    about: 'When a shot misses, whoever catches the ball off the ring gets the next attack. Boxing out means getting your body between your player and the post as the shot goes up. Rebounding means timing the jump and holding on to the ball with players all around. It matters most for the Goal Keeper and Goal Defence at one end, and the Goal Shooter at the other.',
   },
   composure_work: {
     label: 'Composure', group: 'Players', area: 'player',
-    blurb: 'Settling under the count and before the shot.',
+    blurb: 'Staying calm with the ball and before a shot.',
     fixes: ['rush_shot', 'panics'],
-    about: 'Pressure makes young players hurry: snatching at a pass on the three-second count, or rushing a shot with a hand in her face. Composure is taking the time the rules allow, setting her feet, and making the simple choice.',
+    about: 'Pressure makes young players hurry. They throw a pass too soon because of the three-second count, or rush a shot with a hand in their face. Composure means using the time the rules allow, getting her feet set, and making the simple choice.',
   },
 
   /* ---- What the team can run ---- */
   spacing_work: {
     label: 'Court spacing', group: 'Team', area: 'team',
-    blurb: 'Where to stand so the court stays wide.',
+    blurb: 'Where to stand so the team stays spread out.',
     understanding: 'spacing',
-    about: 'Each position may only go in certain thirds of the court, so space is precious. Good spacing means players spread out so there is always someone free to pass to, instead of everyone crowding the ball. Most set plays start from it.',
+    about: 'Each position may only go in some parts of the court, so space is precious. Good spacing means players spread out, so there is always someone free to pass to. Nobody crowds round the ball. Most set plays start from good spacing.',
   },
   circle_work: {
     label: 'Circle craft', group: 'Team', area: 'team',
-    blurb: 'Holding, rolling, and finding the space near the post.',
+    blurb: 'Keeping space, turning off a defender, and getting free near the post.',
     understanding: 'circleWork',
-    about: 'The goal circle is where matches are won. The two shooters move around each other and their defenders, holding a space, rolling off a body, offering a target close to the post, so the feeder always has a safe ball in.',
+    about: 'The circle is where matches are won. The two shooters move around each other and their defenders. They keep a space, turn off a defender, and get free close to the post. That way, the player passing in always has a safe pass.',
   },
   cover_work: {
     label: 'Defensive cover', group: 'Team', area: 'team',
-    blurb: 'Reading when a team-mate is beaten and stepping across.',
+    blurb: 'Seeing when a team-mate is beaten, and moving across to help.',
     understanding: 'helpCover',
-    about: 'No defender wins every contest. Cover is reading when a team-mate has been beaten and stepping across to close the gap, with everyone else shifting to fill the space she left. Good defensive sides move together, as one.',
+    about: 'No defender wins every time. Cover means seeing when a team-mate has been beaten, and moving across to close the gap. Everyone else then moves to fill the space she left. Good defending teams move together.',
   },
   transition_work: {
     label: 'Work rate and the turnover moment', group: 'Team', area: 'team',
-    blurb: 'Whistle drills: react the instant the ball changes hands, then get back and clear the space.',
+    blurb: 'Whistle games: react as soon as the other side gets the ball, then get back and make space.',
     understanding: 'transition', understandingWeight: 0.8,
     fixes: ['slow_recover', 'no_clear', 'drifts', 'fades_late'], fixWeight: 0.7,
-    about: 'The instant the ball changes hands, every player has to switch from attack to defence or the other way round, and get there. Sides that react first score easy goals from turnovers. Work rate is everything she does without the ball: getting back, keeping to her area, clearing space after she has passed, and still doing it in the last quarter.',
+    about: 'When the ball changes sides, every player has to switch from attack to defence, or back again, and get into place. Teams that react first score easy goals when they win the ball. Work rate is everything she does without the ball. She gets back, stays in her area, and moves away after passing to make space. And she still does it in the last quarter.',
   },
 
   /* ---- Fitness ---- */
   conditioning: {
     label: 'Conditioning', group: 'Fitness', area: 'fitness',
-    blurb: 'Shuttles and interval work. Tiring now, useful in the last quarter.',
+    blurb: 'Short sprints and running drills. Tiring now, useful in the last quarter.',
     skills: { stamina: 1.0, speed: 0.3 },
     condCost: 14,
-    about: 'A match is four quarters of short sprints, jumps and changes of direction. Stamina is what lets a player do in the last quarter what she did in the first. Fitness work is hard, and players feel it for a few days afterwards.',
+    about: 'A match is four quarters of short sprints, jumps and turns. Stamina lets a player do in the last quarter what she did in the first. Fitness work is hard. Players feel it for a few days afterwards.',
   },
 };
 
@@ -2813,6 +2814,23 @@ function awardLeaderSnapshot(leader) {
 }
 
 
+/* Your squad's season numbers, for the season review. advanceSeason() clears
+   seasonStats, so the review keeps its own copy; it includes girls who are
+   leaving, because they played this season too. Older snapshots have none. */
+function awardSquadStatsSnapshot(rows) {
+  if (!Array.isArray(rows)) return null;
+  const n = (v) => (Number.isFinite(v) ? v : 0);
+  return rows.map((r) => ({
+    id: r.id ?? null,
+    name: r.name ?? '—',
+    pos: r.pos ?? null,
+    age: Number.isFinite(r.age) ? r.age : null,
+    goals: n(r.goals), assists: n(r.assists), intercepts: n(r.intercepts),
+    rebounds: n(r.rebounds), matches: n(r.matches),
+  }));
+}
+
+
 function awardTableSnapshot(table) {
   if (!Array.isArray(table)) return [];
   return table.map((club, index) => ({
@@ -2881,6 +2899,7 @@ function normaliseAwardsSnapshot(awards, league) {
     wall: awardLeaderSnapshot(awards.wall),
     queen: awardLeaderSnapshot(awards.queen),
     countyCallUp: awardPlayerSnapshot(awards.countyCallUp),
+    squadStats: awardSquadStatsSnapshot(awards.squadStats),
     managerOfSeason: typeof awards.managerOfSeason === 'boolean'
       ? awards.managerOfSeason
       : position === 1,
@@ -3016,6 +3035,8 @@ function listSaves() {
           club: you ? you.name : '—',
           week: raw.league.week,
           season: raw.league.seasonNo,
+          // Saved on the season review: the end of the season before.
+          seasonEnd: !!(raw.league.awards && raw.league.lastReport),
           record: you ? you.record : null,
         });
       } catch (e) { /* skip a corrupt slot rather than lose the list */ }
@@ -3048,6 +3069,54 @@ function readSave(key) {
 
 function deleteSave(key) {
   try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
+}
+
+
+/* SAVES AS FILES. A save lives in this browser only: clearing its data, or
+   playing on another device or at another address, loses it. A save can be
+   downloaded as a file and loaded back from one.
+
+   exportSave(key) gives the save exactly as stored, and a file name.
+   importSave(text) checks a file is a Netball Manager save this version can
+   read, stores it in a new slot (never over an existing save), and returns
+   that slot's key. */
+function exportSave(key) {
+  let text = null;
+  try { text = window.localStorage.getItem(key); } catch { text = null; }
+  if (!text) return null;
+  let raw = null;
+  try { raw = JSON.parse(text); } catch { return null; }
+  const you = raw && raw.league && (raw.league.clubs || []).find((c) => c.isPlayer);
+  const slug = String(you ? you.name : 'career').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'career';
+  const lg = (raw && raw.league) || {};
+  const season = lg.seasonNo || 1;
+  // Saved on the season review: the new season is built, but this is the
+  // end of the one before.
+  const when = lg.awards && lg.lastReport && season > 1 ? `season${season - 1}-end` : `season${season}-week${lg.week || 1}`;
+  return { text, filename: `netball-manager-${slug}-${when}.json` };
+}
+
+
+function importSave(text) {
+  let raw = null;
+  try { raw = JSON.parse(text); } catch {
+    return { ok: false, error: 'That file is not a Netball Manager save.' };
+  }
+  const looksRight = raw && typeof raw === 'object' && raw.league && Array.isArray(raw.league.clubs)
+    && raw.league.clubs.some((c) => c && c.isPlayer && c.team && Array.isArray(c.team.players));
+  if (!looksRight) return { ok: false, error: 'That file is not a Netball Manager save.' };
+  if (raw.version > SAVE_VERSION) {
+    return { ok: false, error: 'That save comes from a newer version of the game. Reload the page to get the latest version, then try again.' };
+  }
+  let mig = null;
+  try { mig = migrateSave(raw); } catch { mig = null; }
+  if (!mig) return { ok: false, error: 'That save is too old for this version of the game to read.' };
+  let slot = `slot-${Date.now()}`;
+  try {
+    while (window.localStorage.getItem(SAVE_PREFIX + slot) !== null) slot = `slot-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  } catch { /* storage unavailable: writeSave reports it */ }
+  const res = writeSave(slot, raw);
+  return res.ok ? { ok: true, key: SAVE_PREFIX + slot } : res;
 }
 
 
@@ -5018,8 +5087,8 @@ const AWARDS = {
   TEAM_PROMOTION:    { name: 'Promotion Badge', category: 'Team', prestige: 25 },
   GOLDEN_HAND:       { name: 'Golden Hand', sub: 'Top shooter in the division', category: 'Player', morale: 30 },
   DEFENSIVE_WALL:    { name: 'Defensive Wall', sub: 'Most interceptions in the division', category: 'Player', morale: 30 },
-  CENTRE_PASS_QUEEN: { name: 'Centre Pass Queen', sub: 'Most assists in the division', category: 'Player', morale: 30 },
-  MOST_IMPROVED:     { name: 'Most Improved Player', sub: 'Biggest gain across the season', category: 'Player', morale: 20 },
+  CENTRE_PASS_QUEEN: { name: 'Centre Pass Queen', sub: 'Most goal assists in the division: passes that led straight to a goal', category: 'Player', morale: 30 },
+  MOST_IMPROVED:     { name: 'Most Improved Player', sub: 'Improved the most this season', category: 'Player', morale: 20 },
   COUNTY_CALL_UP:    { name: 'County Honours', sub: 'Selected for the county academy', category: 'Player', morale: 40 },
   MANAGER_OF_SEASON: { name: 'Coach of the Season', category: 'Manager', reputation: 100 },
 };
@@ -5409,6 +5478,13 @@ function seasonAwards(league) {
     improvements: bestGain,
     position,
     golden, wall, queen, countyCallUp,
+    squadStats: you.team.players
+      .map((p) => ({ p, s: you.seasonStats ? you.seasonStats[p.id] : null }))
+      .filter((x) => x.s && x.s.matches > 0)
+      .map(({ p, s }) => ({
+        id: p.id, name: p.name, pos: preferredPos(p), age: p.age ?? 12,
+        goals: s.goals, assists: s.assists, intercepts: s.intercepts, rebounds: s.rebounds, matches: s.matches,
+      })),
     managerOfSeason: position === 1,
   }, league);
 }
@@ -5588,11 +5664,11 @@ const AGE_BANDS = [
   { tier: 1, key: 'U13', label: 'U13', suffix: 'Juniors', startAge: 11, maxAge: 12,
     note: 'Junior league, for girls of 11 and 12.' },
   { tier: 2, key: 'U15', label: 'U15', suffix: 'U15s', startAge: 13, maxAge: 14,
-    note: 'Faster, stronger, and the gap between sides widens.' },
+    note: 'Faster and stronger, and the gap between good and weak teams grows.' },
   { tier: 3, key: 'U17', label: 'U17', suffix: 'U17s', startAge: 15, maxAge: 16,
-    note: 'National Performance League. Serious netball.' },
+    note: 'The National Performance League. Serious netball.' },
   { tier: 4, key: 'SENIOR', label: 'Senior', suffix: 'Seniors', startAge: 17, maxAge: 99,
-    note: 'The senior pyramid. Super League is the summit.' },
+    note: 'Adult netball, in many leagues, one above another. The Super League is the top.' },
 ];
 
 
@@ -6137,6 +6213,37 @@ function leagueTable(league) {
 }
 
 
+/* HER OWN CHOICE. A girl the coach has not given extra work picks some for
+   herself, so nobody does nothing: a session for one of the key skills of
+   the position she thinks of as hers, the weakest one she still has room to
+   improve. Something other than the week's squad session when she can, and
+   never the fitness session (nobody volunteers to be tired on match day).
+   No randomness, so the Training tab can show her choice before the week
+   runs and it is the one she makes. */
+function ownFocusFor(player, teamSession = null) {
+  const pos = preferredPos(player);
+  const keys = POS_KEY_ATTRS[pos] || [];
+  const h = player.hidden;
+  const room = (k) => (!h || player.attr[k] < (h.potential.byAttr[k] ?? 20) ? 1 : 0);
+  const order = [...keys].sort((a, b) => (room(b) - room(a)) || (player.attr[a] - player.attr[b]));
+  const fits = (k) => {
+    const t = TRAINING[k];
+    return !!t.skills && !t.condCost && (!t.appliesTo || t.appliesTo.includes(pos));
+  };
+  for (const avoidSquad of [true, false]) {
+    for (const attr of order) {
+      let best = null, bestW = 0;
+      for (const k of TRAINING_KEYS) {
+        if (!fits(k) || (avoidSquad && k === teamSession)) continue;
+        const w = TRAINING[k].skills[attr] || 0;
+        if (w > bestW) { best = k; bestW = w; }
+      }
+      if (best) return best;
+    }
+  }
+  return TRAINING_KEYS.find(fits) || null;
+}
+
 /* AI clubs train on the same rules as the manager's squad (development plan
    G16): every girl who can train gets the week's squad session and an
    individual focus of her own. It used to be one random session that landed
@@ -6284,6 +6391,7 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
   const schoolWeek = options.teamSession === 'school_visit';
   const planWeek = options.teamSession === 'plan_drill';
   if (schoolWeek) news.push(schoolVisit(league, you));
+  const squadSession = schoolWeek || planWeek ? null : (options.teamSession || null);
   const sessionEntries = [];
   const missedSession = [];
   for (const player of you.team.players) {
@@ -6294,8 +6402,8 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
       player,
       you.dev[player.id],
       you.avail[player.id],
-      schoolWeek || planWeek ? null : (options.teamSession || null),
-      individual[player.id] || null,
+      squadSession,
+      individual[player.id] || ownFocusFor(player, squadSession),
       track,
       you.morale && you.morale[player.id] ? you.morale[player.id].value : null,
     );
@@ -6778,6 +6886,7 @@ export {
   TIER_PROGRESS,
   TRAINING,
   TRAINING_KEYS,
+  ownFocusFor,
   V1_HACKS,
   WEAKNESSES,
   WEAKNESS_KEYS,
@@ -6827,6 +6936,8 @@ export {
   coachingSummary,
   completeWeeklyLifecycle,
   deleteSave,
+  exportSave,
+  importSave,
   departureExcuse,
   departureRisk,
   divisionLeader,

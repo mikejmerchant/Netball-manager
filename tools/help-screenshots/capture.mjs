@@ -9,6 +9,14 @@
    Or all in one: npm run help:shots (see README.md in this folder).
 
    Set HELP_URL to point somewhere else (default http://localhost:4173).
+   Set HELP_RAW_DIR to write full-size PNGs there instead of public/help/
+   (used to compare screens before and after a change), and HELP_SEED to fix
+   the game's random numbers and clock so two runs draw the same squads.
+
+   Set HELP_READING to a reading setting, e.g. '{"on":true,"tint":"cream"}',
+   to take the screenshots in dyslexia-friendly mode. Add HELP_AUDIT=1 and
+   every screen captured is also checked against the dyslexia-mode rules
+   (see audit.mjs); the run fails if any screen breaks one.
    Exits with an error if any screenshot could not be taken, so a screen that
    has changed shape is noticed rather than silently left out of date. */
 import fs from 'node:fs';
@@ -17,6 +25,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { SHOTS } from './shots.mjs';
+import { audit } from './audit.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '../..');
@@ -26,7 +35,7 @@ const URL = process.env.HELP_URL || 'http://localhost:4173';
 const SAVE_KEY = 'netball-manager:save:help';
 fs.mkdirSync(OUT, { recursive: true });
 
-for (const f of ['week4.json', 'season4.json']) {
+for (const f of ['week4.json', 'season4.json', 'seasonend.json']) {
   if (!fs.existsSync(path.join(SAVES, f))) {
     console.error(`Missing ${f}. Run: node tools/help-screenshots/make-saves.mjs`);
     process.exit(1);
@@ -35,11 +44,23 @@ for (const f of ['week4.json', 'season4.json']) {
 
 const done = new Set();
 const failed = [];
+const READING = process.env.HELP_READING || '';
+const AUDIT = !!process.env.HELP_AUDIT;
+const problems = [];
 
 /* Resize for the help panel and keep very tall panels to their top part,
    which is where the controls being described are. Captures are taken at
    1.5x so text stays sharp after resizing. */
+const RAW = process.env.HELP_RAW_DIR;
+if (RAW) fs.mkdirSync(RAW, { recursive: true });
+
 async function save(name, png) {
+  if (RAW) {
+    fs.writeFileSync(path.join(RAW, `${name}.png`), png);
+    done.add(name);
+    console.log('ok  ', name);
+    return;
+  }
   const img = sharp(png);
   const { width, height } = await img.metadata();
   const w = width > 1200 ? 960 : 640;
@@ -62,35 +83,82 @@ async function open(saveFile) {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => pageErrors.push(e.message));
   const save = saveFile ? fs.readFileSync(path.join(SAVES, saveFile), 'utf8') : null;
-  await p.addInitScript(([key, s]) => {
+  await p.addInitScript(([key, s, seed, reading]) => {
     localStorage.clear();
     if (s) localStorage.setItem(key, s);
-  }, [SAVE_KEY, save]);
+    if (reading) localStorage.setItem('netball-manager:reading', reading);
+    if (seed) {
+      let a = Number(seed) >>> 0;
+      Math.random = () => {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+  }, [SAVE_KEY, save, process.env.HELP_SEED || '', READING]);
   await p.goto(URL);
   await p.waitForTimeout(700);
   if (saveFile) {
     await p.click('text=LOAD');
     await p.waitForTimeout(400);
-    await p.locator('button:has-text("LOAD")').last().click();
+    // The save's own LOAD button, not DOWNLOAD or LOAD FROM A FILE.
+    await p.getByRole('button', { name: /^load$/i }).last().click();
     await p.waitForTimeout(800);
   }
   return p;
 }
 
-const button = (p, name) => p.getByRole('button', { name, exact: true });
+/* Case-insensitive, so the same steps work in dyslexia-friendly mode, where
+   the buttons are in sentence case. A tab that needs you ends in "•" (classic)
+   or "· New" (dyslexia mode). */
+const ALIAS = { LINEUP: 'line-?up' };
+const button = (p, name) => p.getByRole('button', {
+  name: new RegExp(`^${ALIAS[name] || name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*(·\\s*new|•))?$`, 'i'),
+});
 /* The panel a heading sits in, and the layout grid a whole screen sits in. */
 const panelOf = (p, text) => p.locator('h2', { hasText: text }).first().locator('xpath=..');
 const gridOf = (p, text) => p.locator('h2', { hasText: text }).first()
   .locator("xpath=ancestor::div[contains(@style,'grid-template-columns')][1]");
 
+const DYSLEXIC = READING && JSON.parse(READING).on;
+
 async function shot(loc, name) {
   try {
-    await loc.scrollIntoViewIfNeeded();
+    await loc.scrollIntoViewIfNeeded({ timeout: DYSLEXIC ? 3000 : 30000 });
+    if (AUDIT) for (const pr of await audit(loc.page(), loc)) problems.push(`${name}: ${pr}`);
     await save(name, await loc.screenshot());
   } catch (e) {
+    /* Dyslexia mode lays some screens out differently (steps, column
+       groups), so a panel a classic step looks for may not be there. Check
+       and picture the whole page instead, so the screen is still covered. */
+    if (DYSLEXIC) {
+      const p = loc.page();
+      if (AUDIT) for (const pr of await audit(p, p.locator('body'))) problems.push(`${name}: ${pr}`);
+      await save(name, await p.screenshot({ fullPage: true }));
+      return;
+    }
     failed.push(name);
     console.log('FAIL', name, '-', e.message.split('\n')[0]);
   }
+}
+
+/* Dyslexia mode: walk every step of a Steps screen, checking and picturing
+   each one (extra pictures only go to HELP_RAW_DIR, never public/help). */
+async function walkSteps(p, name, endOnLast = false) {
+  if (!DYSLEXIC) return;
+  const nav = p.locator('nav[aria-label="Steps"]').first();
+  if (!(await nav.count())) { problems.push(`${name}: no steps found`); return; }
+  const n = (await nav.locator('button').count()) - 1;   // the last is "Show all"
+  for (let k = 0; k < n; k++) {
+    await nav.locator('button').nth(k).click();
+    await p.waitForTimeout(200);
+    if (AUDIT) for (const pr of await audit(p, p.locator('body'))) problems.push(`${name} step ${k + 1}: ${pr}`);
+    if (RAW) fs.writeFileSync(path.join(RAW, `${name}-step${k + 1}.png`), await p.screenshot({ fullPage: true }));
+  }
+  await nav.locator('button').nth(endOnLast ? n - 1 : 0).click();
+  await p.waitForTimeout(150);
 }
 
 async function fillTeamSheet(p) {
@@ -113,6 +181,14 @@ async function fillTeamSheet(p) {
 try {
   /* ---- A new career, through its first week ---------------------------- */
   let p = await open(null);
+  // The reading settings on the title screen, pictured with the mode on.
+  {
+    const wasOn = READING && JSON.parse(READING).on;
+    const panel = p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..');
+    if (!wasOn) { await panel.locator('button', { hasText: /^on$/i }).click(); await p.waitForTimeout(300); }
+    await shot(p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..'), 'reading-settings');
+    if (!wasOn) { await p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..').locator('button', { hasText: /^off$/i }).click(); await p.waitForTimeout(300); }
+  }
   await p.click('text=NEW GAME');
   await p.waitForTimeout(300);
   try { await save('new-game', await p.screenshot({ clip: { x: 0, y: 0, width: 1280, height: 760 } })); }
@@ -124,24 +200,40 @@ try {
   await shot(button(p, 'SQUAD').locator('xpath=..'), 'tabs');
 
   await button(p, 'SQUAD').click(); await p.waitForTimeout(300);
+  // Dyslexia mode has no "everything at once" layout: pick each view in turn.
+  const view = async (name) => { if (DYSLEXIC) { await button(p, name).click(); await p.waitForTimeout(250); } };
+  await view('Squads');
   await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-preseason');
+  await view('Players');
   await shot(panelOf(p, 'Squad ·'), 'squad-table');
+  if (DYSLEXIC) {
+    // Every column group of the squad table.
+    const groups = panelOf(p, 'Squad ·').locator('[role="group"][aria-label="Columns"] button');
+    for (let k = 0; k < await groups.count(); k++) {
+      await groups.nth(k).click(); await p.waitForTimeout(120);
+      if (AUDIT) for (const pr of await audit(p, p.locator('body'))) problems.push(`squad-table group ${k + 1}: ${pr}`);
+    }
+  }
   await p.locator('table tbody tr').first().click(); await p.waitForTimeout(300);
-  await shot(p.locator('table').first().locator('xpath=ancestor::div[2]').locator(':scope > div').nth(1), 'player-detail');
+  await shot(p.locator('table').first().locator('xpath=ancestor::div[3]').locator(':scope > div').nth(1), 'player-detail');
+  await walkSteps(p, 'player-detail');
+  await view('Squads');
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
   await p.locator('button:has-text("STAND DOWN")').last().click(); await p.waitForTimeout(250);
   await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-after-moves');
   // The layout button: switch to the Player layout, picture the bar and the
   // picker beside a player's details, then go back to the default Overview.
-  for (let i = 0; i < 3; i++) { await p.getByRole('button', { name: 'Change layout' }).click(); await p.waitForTimeout(200); }
-  try {
+  if (DYSLEXIC) { await view('Player'); }
+  else for (let i = 0; i < 3; i++) { await p.getByRole('button', { name: 'Change layout' }).click(); await p.waitForTimeout(200); }
+  if (DYSLEXIC) await shot(p.locator('[role="group"][aria-label="View"]').locator('xpath=..'), 'squad-layouts');
+  else try {
     const bar = await p.getByRole('button', { name: 'Change layout' }).locator('xpath=..').boundingBox();
     await p.evaluate(() => window.scrollTo(0, 0));
     const box = await p.getByRole('button', { name: 'Change layout' }).locator('xpath=..').boundingBox();
     await save('squad-layouts', await p.screenshot({ clip: { x: box.x, y: box.y, width: Math.max(bar.width, 900), height: 520 } }));
   } catch (e) { failed.push('squad-layouts'); console.log('FAIL squad-layouts -', e.message.split('\n')[0]); }
-  await button(p, 'Overview').click(); await p.waitForTimeout(200);
+  if (!DYSLEXIC) { await button(p, 'Overview').click(); await p.waitForTimeout(200); }
 
   // TRAINING: the week bar and the four area pages.
   await button(p, 'TRAINING').click(); await p.waitForTimeout(300);
@@ -161,7 +253,7 @@ try {
   await button(p, 'THE TEAM').click(); await p.waitForTimeout(250);
   await shot(panelOf(p, 'The playbook'), 'playbook-training');
   await button(p, 'THE PLAN').click(); await p.waitForTimeout(250);
-  await clipBetween(panelOf(p, 'How settled the side'), panelOf(p, 'Which plan to drill'), 'training-plan', 700);
+  await clipBetween(panelOf(p, 'How well the team knows'), panelOf(p, 'Which plan to practise'), 'training-plan', 700);
   await button(p, 'PLAYERS').click(); await p.waitForTimeout(250);
   await p.click("button:has-text(\"RUN THIS WEEK'S TRAINING\")"); await p.waitForTimeout(400);
   await button(p, 'THIS WEEK').click(); await p.waitForTimeout(250);
@@ -173,28 +265,40 @@ try {
   await shot(panelOf(p, 'Team sheet'), 'team-sheet-picker');
   await p.click('text=Empty — tap to fill').catch(() => {});
   await fillTeamSheet(p);
+  await walkSteps(p, 'lineup');
   await shot(panelOf(p, 'Team plan').locator('xpath=..'), 'team-plan');
   await shot(panelOf(p, 'Match instructions'), 'instructions');
   await shot(panelOf(p, 'Scouting'), 'scouting');
 
   // The Team sheet layout with GS being chosen, then back to Overview.
-  await button(p, 'Team sheet').click(); await p.waitForTimeout(250);
-  await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(200);
-  await shot(gridOf(p, 'Player statistics'), 'lineup-layouts');
-  await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(150);
-  await button(p, 'Overview').click(); await p.waitForTimeout(250);
+  // Dyslexia mode has no Team sheet layout: picture its View buttons, and
+  // lay the steps out on one page so PLAY MATCH can be reached.
+  if (DYSLEXIC) {
+    await shot(p.locator('[role="group"][aria-label="View"]').locator('xpath=..'), 'lineup-layouts');
+    await p.getByRole('button', { name: 'Show all on one page' }).first().click(); await p.waitForTimeout(250);
+  } else {
+    await button(p, 'Team sheet').click(); await p.waitForTimeout(250);
+    await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(200);
+    await shot(gridOf(p, 'Player statistics'), 'lineup-layouts');
+    await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(150);
+    await button(p, 'Overview').click(); await p.waitForTimeout(250);
+  }
 
   await p.click('button:has-text("PLAY MATCH")'); await p.waitForTimeout(300);
   await button(p, '4×').click(); await p.waitForTimeout(9000);
   await button(p, 'PAUSE').click(); await p.waitForTimeout(300);
   await shot(gridOf(p, 'Commentary'), 'match');
+  // Dyslexia mode shows the commentary or the stats, one at a time.
+  if (DYSLEXIC) { await button(p, 'Match stats').click(); await p.waitForTimeout(200); }
   await shot(panelOf(p, 'Match stats'), 'match-stats');
+  if (DYSLEXIC) { await button(p, 'Commentary').click(); await p.waitForTimeout(200); }
   await shot(panelOf(p, 'Commentary'), 'commentary');
   await button(p, 'PLAY').click();
   await button(p, '20×').click();
   await p.waitForSelector('button:has-text("START QUARTER 2")', { timeout: 120000 });
   await shot(panelOf(p, 'Pick your seven'), 'quarter-break');
   await shot(p.locator('h2', { hasText: 'End of Q' }).first().locator('xpath=../..'), 'quarter-break-panel');
+  await walkSteps(p, 'quarter-break');
   for (let q = 2; q <= 4; q++) {
     await p.waitForSelector(`button:has-text("START QUARTER ${q}")`, { timeout: 120000 });
     await fillTeamSheet(p);
@@ -208,12 +312,14 @@ try {
   await button(p, 'MATCH').click(); await p.waitForTimeout(300);
   await p.click('text=THE WEEK IN REVIEW'); await p.waitForTimeout(400);
   await shot(gridOf(p, 'From the changing room'), 'recap');
+  await walkSteps(p, 'recap', true);
   await p.click("button:has-text('FINISH WEEK')"); await p.waitForTimeout(600);
   // Individual focus is its own sub-tab. Pictured after the first match, so
   // the rows have a match of form to show; then back to the week's page.
   await button(p, 'TRAINING').click(); await p.waitForTimeout(300);
   await button(p, 'PLAYERS').click(); await p.waitForTimeout(250);
   try {
+    await panelOf(p, 'Individual focus ·').scrollIntoViewIfNeeded();
     const box = await panelOf(p, 'Individual focus ·').locator('xpath=..').boundingBox();
     await save('individual-focus', await p.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, 470) } }));
   } catch (e) { failed.push('individual-focus'); console.log('FAIL individual-focus -', e.message.split('\n')[0]); }
@@ -237,12 +343,29 @@ try {
   await button(p, 'SQUAD').click(); await p.waitForTimeout(400);
   await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-arrivals');
   await p.close();
+
+  /* ---- The end of season 1: the season review ------------------------- */
+  p = await open('seasonend.json');
+  await button(p, 'SEASON').click(); await p.waitForTimeout(400);
+  if (DYSLEXIC) {
+    await walkSteps(p, 'season-review', true);
+    await shot(p.locator('nav[aria-label="Steps"]').first().locator('xpath=..'), 'season-review');
+  } else {
+    await shot(gridOf(p, 'Awards'), 'season-review');
+  }
+  await p.close();
 } catch (e) {
   console.log('STOPPED:', e.message.split('\n')[0]);
 } finally {
   await browser.close();
 }
 
+if (AUDIT) {
+  const uniq = [...new Set(problems)];
+  console.log(uniq.length ? `\nDyslexia-mode audit: ${uniq.length} problem(s)` : '\nDyslexia-mode audit: clean');
+  for (const pr of uniq) console.log('  ' + pr);
+  if (uniq.length) process.exitCode = 1;
+}
 const missing = SHOTS.filter((n) => !done.has(n));
 if (pageErrors.length) console.log('Errors in the game while capturing:', pageErrors);
 if (missing.length || pageErrors.length) {

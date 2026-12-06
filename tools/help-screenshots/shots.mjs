@@ -4,11 +4,11 @@
    `image:` fields in src/help.js. If you add a screenshot to an entry, add
    its name here and a step for it in capture.mjs. */
 export const SHOTS = [
-  'tabs', 'new-game',
+  'tabs', 'new-game', 'reading-settings',
   'squads-preseason', 'squad-table', 'player-detail', 'squads-after-moves', 'squad-layouts',
   'training-week', 'training-session', 'training-plan', 'individual-focus', 'playbook-training', 'news', 'session-report',
   'team-sheet-picker', 'lineup-layouts', 'team-plan', 'instructions', 'scouting',
   'match', 'match-stats', 'commentary', 'quarter-break', 'quarter-break-panel', 'full-time',
-  'replays', 'recap', 'league', 'record', 'club',
+  'replays', 'recap', 'league', 'season-review', 'record', 'club',
   'squads-festival', 'squads-arrivals',
 ];
