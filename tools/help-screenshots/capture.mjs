@@ -314,6 +314,13 @@ try {
   await shot(gridOf(p, 'From the changing room'), 'recap');
   await walkSteps(p, 'recap', true);
   await p.click("button:has-text('FINISH WEEK')"); await p.waitForTimeout(600);
+  // If the week made the papers, the paper spins in over the screen. Put it
+  // down so the steps below can be clicked. (Whether a week makes the papers
+  // depends on the match, so it is not one of the Help pictures.)
+  if (await p.locator('.paper-overlay').count()) {
+    console.log('This week made the papers:', await p.locator('.paper-overlay .paper').getAttribute('aria-label'));
+    await p.locator('.paper-overlay button').click(); await p.waitForTimeout(300);
+  }
   // Individual focus is its own sub-tab. Pictured after the first match, so
   // the rows have a match of form to show; then back to the week's page.
   await button(p, 'TRAINING').click(); await p.waitForTimeout(300);
