@@ -315,6 +315,24 @@ test('match experience credits every bib she wore', () => {
   assert.ok(gained('marking') < gained('feed') / 3, 'little for a bib she did not wear');
 });
 
+test('the news says a girl improved, not where she improved', () => {
+  const L = E.makeLeague(123);
+  const club = L.clubs.find((c) => c.isPlayer);
+  const opp = L.clubs.find((c) => !c.isPlayer);
+  const lineup = E.aiLineup(club.team, club.avail, null);
+  for (const id of Object.values(lineup)) {
+    const p = club.team.players.find((x) => x.id === id);
+    for (const k of Object.keys(p.attr)) { p.hidden.potential.byAttr[k] = 20; club.dev[id].skillProg[k] = 99.9; }
+  }
+  const m = E.createMatch(club.team, opp.team, club.tactics, 5, lineup, {}, opp.avail, { managedAvail: club.avail });
+  E.centrePass(m);
+  while (!m.finished) { if (m.awaitingLineup) E.applyLineup(m, { ...m.homeLineup }, {}); E.tick(m); }
+  const news = E.processMatchEnd(E.makeSeededRng(3), m, club) || [];
+  const texts = (Array.isArray(news) ? news : news.news || []).map((n) => n.text || '');
+  assert.ok(texts.some((t) => / up to \d+\.$/.test(t)), 'some skill went up');
+  for (const t of texts) assert.ok(!/match experience|learned from doing|in the middle of the match/.test(t), t);
+});
+
 /* P2.3: positional fit counts in the live match. */
 test('a girl plays her own bib at full value and a strange one for less', () => {
   for (const c of E.makeLeague(77).clubs) for (const p of c.team.players) {

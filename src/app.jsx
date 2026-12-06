@@ -1532,7 +1532,8 @@ function recentForm(league, player) {
   const formPos = Object.keys(recentWhere).sort((a, b) => recentWhere[b] - recentWhere[a])[0] || player.pos;
   const pom = all.filter(({ r }) => r.pom && r.pom.ours && r.pom.name === player.name).length;
   const theirs = all.filter(({ r }) => r.playersPlayer && r.playersPlayer.id === player.id).length;
-  return { matches: all.length, seasonMatches: thisSeason.length, mostPlayed, recent, tot, best, pom, theirs,
+  const ppom = all.filter(({ r }) => r.oppChoice && r.oppChoice.player && r.oppChoice.player.id === player.id).length;
+  return { matches: all.length, seasonMatches: thisSeason.length, mostPlayed, recent, tot, best, pom, theirs, ppom,
            spreadSeason: thisSeason.length > 0, formPos };
 }
 
@@ -1674,9 +1675,11 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
                         f.tot.penalties ? `${f.tot.penalties} penalt${f.tot.penalties === 1 ? 'y' : 'ies'} against` : null].filter(Boolean).join(', ')}.
                     </div>
                   )}
-                  {(f.pom > 0 || f.theirs > 0) && (
+                  {(f.pom > 0 || f.ppom > 0 || f.theirs > 0) && (
                     <div style={{ color: fg('#E3C98A'), fontSize: fs(10.5) }}>
-                      {[f.pom ? `🏅 Player of the Match ×${f.pom}` : null, f.theirs ? `Your players' player ×${f.theirs}` : null].filter(Boolean).join(' · ')}
+                      {[f.pom ? `🏅 Player of the Match ×${f.pom}` : null,
+                        f.ppom ? `Players' Player of the Match ×${f.ppom}` : null,
+                        f.theirs ? `Coach's Player of the Match ×${f.theirs}` : null].filter(Boolean).join(' · ')}
                     </div>
                   )}
                 </>
@@ -3098,7 +3101,7 @@ export default function NetballManager() {
   const refreshSaves = useCallback(() => { setSaves(listSaves()); }, []);
 
   /* Build the round-up and show it. finishWeek only runs once she has
-     read it and picked her players' player.                            */
+     read it and picked her Coach's Player of the Match.                            */
   const openRecap = useCallback(() => {
     const mm = matchRef.current;
     if (!mm || !mm.finished) return;
@@ -3213,13 +3216,14 @@ export default function NetballManager() {
     }
 
 
-    // The manager's players' player. A lift for the winner, and a small
-    // one for the opposition's pick too — being noticed by the other lot
+    // The Coach's Player of the Match (the manager's pick). A lift for the
+    // winner, and a small one for the Players' Player of the Match (the
+    // opposition's pick) too — being noticed by the other lot
     // counts for something.
     if (playersPlayer && you.morale && you.morale[playersPlayer]) {
       you.morale[playersPlayer].value = clamp(you.morale[playersPlayer].value + 9, 0, 100);
       const p = squad.find((x) => x.id === playersPlayer);
-      if (p) news.push({ kind: 'award', text: `${p.name} is your players' player of the match.` });
+      if (p) news.push({ kind: 'award', text: `${p.name} is your Coach's Player of the Match.` });
     }
     if (recap && recap.oppChoice) {
       const id = recap.oppChoice.player.id;
@@ -6006,7 +6010,7 @@ export default function NetballManager() {
                   <div style={{ ...S.panel, border: `1px solid ${bd('#6B5325')}` }}>
                     <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#E3C98A'),
                                   textTransform: tt('uppercase'), marginBottom: 5 }}>
-                      Their players' player
+                      Players' Player of the Match
                     </div>
                     <div style={{ fontSize: fs(15), color: fg('#F5E9D4') }}>
                       {view.oppChoice.player.name}
@@ -6015,7 +6019,7 @@ export default function NetballManager() {
                       </span>
                     </div>
                     <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginTop: 3, lineHeight: lh(1.45) }}>
-                      {view.opponent} picked her out.
+                      Chosen by the {view.opponent} players as the best player on your side.
                       {view.oppChoice.stats.goals ? ` ${view.oppChoice.stats.goals} goals.` : ''}
                       {view.oppChoice.stats.intercepts ? ` ${view.oppChoice.stats.intercepts} interceptions.` : ''}
                       {view.oppChoice.stats.assists ? ` ${view.oppChoice.stats.assists} assists.` : ''}
@@ -6051,9 +6055,9 @@ export default function NetballManager() {
 );
             const votePart = view.live && (
                 <div style={S.panel}>
-                  <h2 style={S.h}>Your players' player</h2>
+                  <h2 style={S.h}>Coach's Player of the Match</h2>
                   <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 9px', lineHeight: lh(1.5) }}>
-                    Pick one. She will be pleased with herself for a week, which is worth
+                    Your award, to the player you thought was best. Pick one. She will be pleased with herself for a week, which is worth
                     more than it sounds.
                   </p>
                   {recap.candidates.map((c) => {
@@ -6087,7 +6091,7 @@ export default function NetballManager() {
                 );
             const pastPart = !view.live && (
                   <div style={S.panel}>
-                    <h2 style={S.h}>Your players' player</h2>
+                    <h2 style={S.h}>Coach's Player of the Match</h2>
                     {view.playersPlayer ? (
                       <div style={{ fontSize: fs(13), color: fg('#E8DCC6') }}>
                         {view.playersPlayer.name}
@@ -6256,7 +6260,7 @@ export default function NetballManager() {
                 { id: 'mood', title: 'Morale and parents', body: dxMood },
                 numbersPart && { id: 'numbers', title: 'Match numbers', body: numbersPart },
                 { id: 'played', title: 'Everyone who played', body: dxPlayed },
-                { id: 'vote', title: 'Your players’ player', body: votePart || pastPart },
+                { id: 'vote', title: 'Coach’s Player of the Match', body: votePart || pastPart },
               ]} />
             );
           })() : (

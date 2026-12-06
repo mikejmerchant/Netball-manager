@@ -1491,7 +1491,8 @@ function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1, p
     if (dev.skillProg[attr] >= SKILL_PROGRESS) {
       dev.skillProg[attr] -= SKILL_PROGRESS;
       earnAttributePoint(player, attr);
-      results.push({ kind: 'skill', text: `${player.name}: ${attr} up to ${player.attr[attr]} through match experience.` });
+      // The news says she improved, not where: finding that out is the manager's job.
+      results.push({ kind: 'skill', from: 'match', text: `${player.name}: ${attr} up to ${player.attr[attr]}.` });
     }
   }
   dev.matchMinutes += quartersPlayed * 12;
@@ -2632,8 +2633,8 @@ function applyInstructionLearning(rng, match, club, conditionBefore = null, side
       const step = addUnderstandingProgress(p, dev, uk, gain);
       if (step.tiered) {
         results.push({
-          kind: 'tier',
-          text: `${p.name} learned from doing it: ${UNDERSTANDING[uk].label.toLowerCase()} is now "${UNDERSTANDING[uk].tiers[step.to]}"`,
+          kind: 'tier', from: 'match',
+          text: `${p.name} now understands ${UNDERSTANDING[uk].label.toLowerCase()}: "${UNDERSTANDING[uk].tiers[step.to]}"`,
         });
       } else {
         results.push({
@@ -2706,8 +2707,8 @@ function processMatchEnd(rng, match, club) {
     const thing = UNDERSTANDING[uk].label.toLowerCase();
     if (step.tiered) {
       news.push({
-        kind: 'tier',
-        text: `It landed for ${p.name} in the middle of the match. ${UNDERSTANDING[uk].label} went from something she was working on to something she does: "${UNDERSTANDING[uk].tiers[step.to]}"`,
+        kind: 'tier', from: 'match',
+        text: `${p.name} now understands ${UNDERSTANDING[uk].label.toLowerCase()}: "${UNDERSTANDING[uk].tiers[step.to]}"`,
       });
     } else {
       const lines = [
@@ -5369,7 +5370,7 @@ function fixtureScore(match) {
 /* Rate a player's contribution from what she actually did on court. */
 /* HOW WELL DID SHE PLAY, FOR HER POSITION?
 
-   Used to shortlist the players' player and to order the changing-room
+   Used to shortlist the Coach's Player of the Match and to order the changing-room
    quotes. A girl is judged against what is typical for the position she
    mostly played, on the numbers that position is about, so a wing defence
    who kept her wing attack quiet can stand beside a shooter who scored
@@ -5493,7 +5494,7 @@ function buildRecap(rng, match, club, opponent) {
     .filter(Boolean)
     .sort((a, b) => b.score - a.score);
 
-  // The opposition pick their players' player from OUR side. They notice
+  // The opposition pick the Players' Player of the Match from OUR side. They notice
   // whoever made their afternoon difficult — which is often the defender
   // who marked their shooter out of it, not our top scorer. Goals are
   // deliberately weighted DOWN here: everyone can see those anyway.
@@ -7260,7 +7261,8 @@ function coachNotes(player, dev, avail) {
   }
 
   // Training response, from how much of her progress came in training
-  const trainingGains = (dev.log || []).filter((l) => l.text && !l.text.includes('match experience')).length;
+  const trainingGains = (dev.log || []).filter((l) => (l.kind === 'skill' || l.kind === 'tier')
+    && l.from !== 'match' && !(l.text || '').includes('match experience')).length;
   if (gains >= 4) {
     const share = trainingGains / gains;
     if (share > 0.75) notes.push({ tone: 'good', text: 'Gets a lot out of training.' });
