@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
-import { checkIn, checkInStates, ALL_CHECKIN_LINES, replyToCheckIn, replyFit, REPLIES } from '../src/checkin.js';
+import { checkIn, checkInStates, ALL_CHECKIN_LINES, replyToCheckIn, replyFit, REPLIES, roleReaction } from '../src/checkin.js';
 import { CHECKIN_DB, REPLY_DB, linesOf } from '../src/checkin-lines.js';
 
 function squad(seed = 5) {
@@ -20,8 +20,9 @@ test('every check-in line names her and uses only placeholders its state can fil
     for (const { t, age } of linesOf(e)) {
       assert.ok(t.includes('{n}'), `${tag}: ${t}`);
       for (const ph of t.match(/\{[^}]*\}/g) || []) {
-        assert.match(ph, /^\{(n|first|pos|pref|mate|gem|age|opp|us|them|goals|intercepts|q|from|to|count)\}$/, `${tag}: ${ph}`);
-        if (/^\{(opp|us|them|goals|intercepts|q|from|to|count)\}$/.test(ph)) assert.match(tag, /^(event:|milestone:quarters)/, `${tag}: ${ph}`);
+        assert.match(ph, /^\{(n|first|pos|pref|mate|gem|age|opp|us|them|goals|intercepts|q|from|to|count|rival|captain|mentor|mentee|joker)\}$/, `${tag}: ${ph}`);
+        if (/^\{(rival|captain|mentor|mentee|joker)\}$/.test(ph)) assert.match(tag, /^(rival|captain|captaincy|mentee|mentor|squad):/, `${tag}: ${ph}`);
+        if (/^\{(opp|us|them|goals|intercepts|q|from|to|count)\}$/.test(ph)) assert.match(tag, /^(event:|milestone:quarters|squad:)/, `${tag}: ${ph}`);
         if (ph === '{age}') assert.equal(tag, 'milestone:birthday');
         if (ph === '{q}') assert.match(tag, /^event:(takenOff|cameOn)/);
         if (/^\{(from|to)\}$/.test(ph)) assert.equal(tag, 'event:movedBib');
@@ -220,4 +221,94 @@ test('the week after, she can talk about it, with the real opponent and numbers'
   /* A week later it is old news. */
   L.week = 6;
   assert.ok(!checkInStates(L, you, p).some((t) => t.startsWith('event:')));
+});
+
+
+/* ---- relationships ---------------------------------------------------------- */
+
+/* Two girls of the same bib and level, in an otherwise ordinary squad. */
+function rivals() {
+  const { L, you } = squad(12);
+  const [a, b] = you.team.players.filter((x) => E.competitivenessOf(x) !== 'easygoing');
+  const pos = E.preferredPos(a);
+  b.prefPos = pos;
+  b.attr = { ...a.attr };
+  b.hidden = { ...b.hidden, aptitude: { ...a.hidden.aptitude } };
+  b.bibQuarters = { ...a.bibQuarters };
+  return { L, you, a, b };
+}
+
+test('rivals: level ones push each other; the one left out minds', () => {
+  const { you, a, b } = rivals();
+  assert.equal(E.rivalStatus(you, a).rival.id, b.id);
+  assert.equal(E.rivalStatus(you, a).state, 'neck');
+  assert.ok(E.relationsTraining(you, a) > 1);
+  you.morale[a.id].lastMatch = { quarters: 1 };
+  you.morale[b.id].lastMatch = { quarters: 4 };
+  assert.equal(E.rivalStatus(you, a).state, 'behind');
+  assert.equal(E.rivalStatus(you, b).state, 'ahead');
+  const mood = (p) => E.updateMorale(p, { value: 60, reasons: [] }, { improvements: 1 },
+    { quartersPlayed: 4, quartersAvailable: 4, playedPos: null, result: 'draw', rank: 8,
+      relations: E.relationsFor(you, p, 'draw') }).value;
+  assert.ok(mood(a) < mood(b));
+});
+
+test('a captain who suits it is happier than one who does not, and the squad feels it', () => {
+  const { L, you } = squad(4);
+  const [p, q] = you.team.players;
+  p.hidden = { ...p.hidden, temperament: 'leader' };
+  q.hidden = { ...q.hidden, temperament: 'nervy' };
+  const week = (who) => E.updateMorale(who, { value: 60, reasons: [] }, { improvements: 1 },
+    { quartersPlayed: 4, quartersAvailable: 4, playedPos: null, result: 'draw', rank: 8,
+      relations: E.relationsFor(you, who, 'draw') }).value;
+  const other = you.team.players[2];
+  assert.equal(E.setCaptain(L, p.id).mood, 'proud');
+  const leaderSelf = week(p);
+  const underLeader = week(other);
+  const r = E.setCaptain(L, q.id);
+  assert.equal(r.mood, 'daunted');
+  assert.ok(you.morale[p.id].formerCaptain);
+  assert.ok(week(q) < leaderSelf);
+  assert.ok(week(other) < underLeader);
+  assert.ok(checkInStates(L, you, q).includes('captain:burden'));
+  assert.ok(checkInStates(L, you, other).includes('captaincy:poor'));
+  assert.ok(checkInStates(L, you, p).includes('captain:stripped'));
+  assert.equal(E.setCaptain(L, 'nobody').ok, false);
+  assert.match(roleReaction(L, you, q, 'captain', 'daunted'), new RegExp(q.name.split(' ')[0]));
+});
+
+test('a good mentor helps her learn; one mentee each; they cannot mentor each other', () => {
+  const { L, you } = squad(6);
+  const [m, n, o] = you.team.players;
+  m.hidden = { ...m.hidden, temperament: 'leader' };
+  assert.equal(E.setMentor(L, n.id, m.id).ok, true);
+  assert.equal(E.mentorOf(you, n).mentor.id, m.id);
+  assert.equal(E.menteeOf(you, m).id, n.id);
+  assert.ok(E.relationsTraining(you, n) > 1.1);
+  assert.equal(E.setMentor(L, o.id, m.id).ok, false);
+  assert.equal(E.setMentor(L, m.id, n.id).ok, false);
+  assert.ok(checkInStates(L, you, n).includes('mentee:good'));
+  assert.ok(checkInStates(L, you, m).some((t) => t.startsWith('mentor:')));
+  E.setMentor(L, n.id, null);
+  assert.equal(E.mentorOf(you, n), null);
+});
+
+test('jokers soften a defeat; too many fierce girls bicker unless a leader captains them', () => {
+  const { you } = squad(8);
+  /* Set the make-up by giving four girls ids the hash makes fierce. */
+  let k = 0;
+  for (const p of you.team.players.slice(0, 4)) {
+    while (E.competitivenessOf({ id: `f${k}` }) !== 'fierce') k++;
+    p.id = `f${k++}`;
+  }
+  const mix = E.squadMix(you, 'loss');
+  assert.equal(mix.bickering, true);
+  assert.equal(E.squadMix(you, 'win').bickering, false);
+  you.captainId = you.team.players[5].id;
+  you.team.players[5].hidden = { ...you.team.players[5].hidden, temperament: 'leader' };
+  assert.equal(E.squadMix(you, 'loss').bickering, false);
+  let j = 0;
+  while (!E.isJoker({ id: `j${j}` })) j++;
+  you.team.players[6].id = `j${j}`;
+  assert.ok(E.squadMix(you, 'loss').lossCushion < 1);
 });

@@ -332,6 +332,8 @@ export {
   trainPlayer,
   understandingRate,
   updateMorale, mateStatus, noteSessionRun, noteMatchForCheckIn,
+  rivalStatus, captainOf, setCaptain, captainFit, mentorOf, menteeOf, setMentor, mentorQuality,
+  mentoringFeel, isJoker, squadMix, relationsFor, relationsTraining,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,

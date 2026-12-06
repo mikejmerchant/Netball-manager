@@ -491,6 +491,24 @@ export const HELP_ENTRIES = [
     see: ['mood', 'squads', 'position-talk'],
   },
   {
+    id: 'captain', term: 'Captain', section: 'Squads',
+    text: [
+      'You can name one first-team player as captain. Press MAKE HER CAPTAIN at the top of her details on the Squad tab. The Squads panel shows "(captain)" after her name.',
+      'To change captain, make somebody else captain. To have no captain, press STOP BEING CAPTAIN on the captain’s details. She tells you how she feels about it, in the panel and in the week’s news.',
+      'If the captain moves to the development group, the team has no captain until you name one.',
+    ],
+    see: ['looking-after', 'checking-in', 'mood'],
+  },
+  {
+    id: 'looking-after', term: 'Looking after a player', section: 'Squads',
+    text: [
+      'You can ask one player to look after another. Open the details of the player who needs looking after, press ASK SOMEBODY TO LOOK AFTER HER, choose who, and press ASK.',
+      'Each player can look after one other player, and each player can have one person looking after her. Two players cannot look after each other. Anyone in the first team or the development group can be asked.',
+      'The player you ask tells you how she feels about it. Press STOP to end it. Both players’ details show who is looking after whom.',
+    ],
+    see: ['captain', 'checking-in', 'development-places'],
+  },
+  {
     id: 'match-day-fatigue', term: 'Tiredness on match day', section: 'Squads',
     text: [
       'Tiredness carries over from one match to the next. A week’s rest gets back most of a girl’s energy, but not all of it. So someone who played every quarter last week starts with some tiredness already in her legs. The Match day panel on the Line-up tab shows how tired each player is. Sitting on the bench does not get rid of all of it either.',

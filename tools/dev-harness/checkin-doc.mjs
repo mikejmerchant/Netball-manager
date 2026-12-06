@@ -46,6 +46,11 @@ Everything below is hidden from the manager.
 | **Appetite for variety** (new) | restless (25%), flexible, routine (22%) | The same squad session three weeks or more running: a restless girl takes 15% less from it and her mood drops a little each week; a girl who likes routine takes 6% more. | \`variety:restless\`, \`variety:routine\`, \`variety:bored\` |
 | Last Saturday (new) | the opponent, the score, her goals and interceptions, Player of the Match, taken off or brought on at a break, dropped, moved between bibs, quarters for the club | Recorded at the end of each match (\`mor.lastMatch\`); read the week after. | \`event:*\`, \`milestone:quarters\` |
 | Birthday | the term she was born in | Ages her at the end of that term's season. | \`milestone:birthday\`, first three weeks after |
+| **Rival** (new) | another first-team girl who prefers the same bib, within 1.5 rating points | Level (neither got 2+ quarters more last Saturday): both take 6% more from training. Behind: mood −0.8 a week (−1.2 if fierce). Ahead: +0.4. An easygoing girl has no rival. | \`rival:neck\`, \`rival:behind\`, \`rival:ahead\` |
+| **Captain** (new, the manager's choice) | one first-team girl | Her own mood each week by temperament: leader +0.6, steady/battler/big-game +0.2, front-runner 0, nervy −0.8 (ambitious +0.3, social +0.1). The rest of the first team: leader +0.3, steady/battler/big-game +0.1, front-runner +0.05 (−0.2 after a defeat), nervy −0.2. Made captain: +6 (nervy −2). Stripped: −6, or +4 if she was glad to give it up. A leader captain stops bickering. | \`captain:*\` (her), \`captaincy:good\`/\`poor\` (teammates) |
+| **Looking after** (new, the manager's choice) | one mentor per girl, one mentee per mentor | Mentor quality 0 to 1.3 (leader 1, steady 0.7, battler 0.6, big-game 0.5, front-runner 0.4, nervy 0.2; dedicated +0.3, distracted −0.3). The mentee takes up to 16% more from training and her mood rises 0.6 × quality a week (development group: settles 4 × quality higher). The mentor: +0.3 a week, or −0.3 if ambitious and not a leader. | \`mentee:good\`/\`poor\`, \`mentor:enjoys\`/\`minds\` |
+| **Joker** (new) | about one girl in seven | Each joker in the first team takes 15% off the mood cost of a defeat for every first-team girl (down to 70%). | \`joker\`, \`squad:lifted\` |
+| **Squad mix** (new) | four or more fierce girls in the first team | After a defeat, unless the captain is a leader: everyone −0.3, fierce girls −0.8. | \`squad:bickering\` |
 | **Closeness** (new) | inseparable (30%) or not | An inseparable girl has a best friend at the club. In the same group her mood rises a little each week; split between the first team and the development group it falls. | \`friend:together\`, \`friend:apart\` |
 
 The three new traits are made from her id, like her attitude to bibs, so they
@@ -95,6 +100,8 @@ const GROUP_TITLE = {
   temperament: 'Temperament', ethic: 'Work ethic', drive: 'Drive', compete: 'Competitiveness',
   variety: 'Appetite for variety', friend: 'Best friend', potential: 'Potential',
   insight: 'Understanding', gem: 'Hidden gem', event: 'Last Saturday', milestone: 'Milestones',
+  rival: 'Rivals', captain: 'Captain', captaincy: 'The captain, as the squad sees her', mentee: 'Being looked after',
+  mentor: 'Looking after somebody', joker: 'Joker', squad: 'Squad mix',
 };
 
 let out = INVENTORY;

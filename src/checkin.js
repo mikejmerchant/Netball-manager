@@ -59,8 +59,9 @@ import {
   outlookOf, attitudeToBibs, preferredPos, competitivenessOf, varietyOf, sessionAppetite,
   hiddenGemOf, bibQuartersOf, mateStatus, insightOf, epiphanyOf,
   birthTermOf, seasonOfYear, clamp,
+  rivalStatus, captainOf, captainFit, mentorOf, menteeOf, mentoringFeel, isJoker, squadMix,
 } from './engine.js';
-import { CHECKIN_DB, REPLY_DB, linesOf } from './checkin-lines.js';
+import { CHECKIN_DB, REPLY_DB, ROLE_DB, linesOf } from './checkin-lines.js';
 
 /* ---- how often each kind of state comes up ---------------------------------
    Mood is always there. A reason she is unhappy, or what is going on with her
@@ -91,7 +92,17 @@ const WEIGHT = {
   event: 3,
   eventResult: 2,
   milestone: 3,
+  rival: 1.6,
+  rivalSettled: 2.4,
+  captain: 2,
+  captaincy: 0.8,
+  mentoring: 1.8,
+  joker: 1.2,
+  squad: 2.6,
 };
+
+/* Weeks after losing the armband that she still talks about it. */
+const FORMER_CAPTAIN_WEEKS = 4;
 
 /* Quarters in a bib before she has found out for herself whether it suits. */
 const GEM_FOUND = 8;
@@ -167,6 +178,33 @@ function signals(league, club, p) {
     lastMatch: lastWeeksMatch(league, mor),
     birthday: league.seasonNo > 1 && league.week <= 3 && birthTermOf(p) === seasonOfYear(league.seasonNo - 1),
     age: p.age ?? 12,
+    ...relationSignals(league, club, p, mor),
+  };
+}
+
+/* Her rival, the captain, who looks after her and whom she looks after, and
+   what the squad's mix did after a defeat. */
+function relationSignals(league, club, p, mor) {
+  const rival = rivalStatus(club, p);
+  const cap = captainOf(club);
+  const fc = mor.formerCaptain;
+  const formerWeeks = fc ? (league.seasonNo - fc.seasonNo) * 14 + (league.week - fc.week) : Infinity;
+  const lm = lastWeeksMatch(league, mor);
+  const inFirst = club.team.players.some((x) => x.id === p.id);
+  const mix = lm && lm.us < lm.them && inFirst ? squadMix(club, 'loss') : null;
+  return {
+    rival,
+    captain: cap,
+    isCaptain: !!(cap && cap.id === p.id),
+    captainSuits: cap ? captainFit(cap) >= 0 : null,
+    formerCaptain: fc && formerWeeks <= FORMER_CAPTAIN_WEEKS && !(cap && cap.id === p.id) ? (fc.relieved ? 'relieved' : 'stripped') : null,
+    mentor: mentorOf(club, p),
+    mentee: menteeOf(club, p),
+    mentoringFeel: menteeOf(club, p) ? mentoringFeel(p) : null,
+    joker: isJoker(p),
+    bickering: !!(mix && mix.bickering),
+    jokerLift: mix && mix.joker && mix.joker.id !== p.id ? mix.joker : null,
+    inFirst,
   };
 }
 
@@ -179,6 +217,7 @@ function lastWeeksMatch(league, mor) {
 }
 
 const ORDINAL = ['', 'first', 'second', 'third', 'fourth'];
+const firstName = (p) => p.name.split(' ')[0];
 
 /* The states that apply to her this week, each with how likely it is. */
 function statesFor(s) {
@@ -235,6 +274,17 @@ function statesFor(s) {
     }
   }
   if (s.birthday) add('milestone:birthday', WEIGHT.milestone);
+
+  /* The people around her. */
+  if (s.rival) add(`rival:${s.rival.state}`, s.rival.state === 'neck' ? WEIGHT.rival : WEIGHT.rivalSettled);
+  if (s.isCaptain) add(s.captainSuits ? 'captain:thriving' : 'captain:burden', WEIGHT.captain);
+  else if (s.captain && s.inFirst) add(s.captainSuits ? 'captaincy:good' : 'captaincy:poor', WEIGHT.captaincy);
+  if (s.formerCaptain) add(`captain:${s.formerCaptain}`, WEIGHT.captain);
+  if (s.mentor) add(s.mentor.quality >= 0.6 ? 'mentee:good' : 'mentee:poor', WEIGHT.mentoring);
+  if (s.mentee) add(`mentor:${s.mentoringFeel}`, WEIGHT.mentoring);
+  if (s.joker) add('joker', WEIGHT.joker);
+  if (s.bickering) add('squad:bickering', WEIGHT.squad);
+  if (s.jokerLift) add('squad:lifted', WEIGHT.squad);
   return out;
 }
 
@@ -299,7 +349,12 @@ export function checkIn(league, club, player) {
     .replace(/\{pref\}/g, preferredPos(player))
     .replace(/\{mate\}/g, s.mate ? s.mate.mate.name.split(' ')[0] : 'her friend')
     .replace(/\{gem\}/g, s.gem || preferredPos(player))
-    .replace(/\{age\}/g, String(s.age));
+    .replace(/\{age\}/g, String(s.age))
+    .replace(/\{rival\}/g, s.rival ? firstName(s.rival.rival) : 'her rival')
+    .replace(/\{captain\}/g, s.captain ? firstName(s.captain) : 'the captain')
+    .replace(/\{mentor\}/g, s.mentor ? firstName(s.mentor.mentor) : 'her mentor')
+    .replace(/\{mentee\}/g, s.mentee ? firstName(s.mentee) : 'the new girl')
+    .replace(/\{joker\}/g, s.jokerLift ? firstName(s.jokerLift) : 'somebody');
   const m = s.lastMatch;
   const filled = !m ? text : text
     .replace(/\{opp\}/g, m.opp)
@@ -367,8 +422,8 @@ const REPLY_EFFECT = {
 };
 
 /* States in which she is hurting, and states in which she is flying. */
-const HURTING = /^(mood:low|mood:unhappy|reason:|streak:losing|friend:apart|dev:improvingLow|event:dropped|event:takenOff:minds|event:heavyLoss|event:narrowLoss)/;
-const FLYING = /^(mood:happy|streak:winning|event:potm|event:bigWin|event:shooting|event:defending|event:narrowWin|milestone:|dev:improving$|situation:(playerOfMatch|festivalStar|playingUp|comeback))/;
+const HURTING = /^(mood:low|mood:unhappy|reason:|streak:losing|friend:apart|dev:improvingLow|event:dropped|event:takenOff:minds|event:heavyLoss|event:narrowLoss|rival:behind|captain:burden|captain:stripped|mentee:poor|mentor:minds|squad:bickering)/;
+const FLYING = /^(mood:happy|streak:winning|event:potm|event:bigWin|event:shooting|event:defending|event:narrowWin|milestone:|dev:improving$|situation:(playerOfMatch|festivalStar|playingUp|comeback)|rival:ahead|captain:thriving|mentee:good)/;
 const LOSING = /^(streak:losing|reason:losing|event:heavyLoss|event:narrowLoss)/;
 
 /* How well `reply` suits her now: positive suits, negative does not. Also
@@ -393,7 +448,7 @@ export function replyFit(s, tag, reply) {
     if (s.compete === 'fierce') lift += LOSING.test(tag) ? 3 : 1;
     if (t === 'battler' || t === 'bigGame') lift++;
     if (s.ethic === 'dedicated') lift++;
-    if (tag === 'variety:bored' || tag === 'reason:stalled') lift += 2;
+    if (tag === 'variety:bored' || tag === 'reason:stalled' || tag === 'rival:neck' || tag === 'rival:behind') lift += 2;
     score += Math.min(lift, 3);
     let drag = 0;
     if (t === 'nervy') drag += 2;
@@ -413,7 +468,7 @@ export function replyFit(s, tag, reply) {
     flavour = score >= 1 ? 'laughs' : score <= -1 ? 'notNow' : 'politeLaugh';
   } else {
     score = 0;
-    if (hurting && /^(reason:|event:dropped|event:takenOff:minds|friend:apart|variety:bored)/.test(tag)) score -= 2;
+    if (hurting && /^(reason:|event:dropped|event:takenOff:minds|friend:apart|variety:bored|rival:behind|captain:burden|captain:stripped)/.test(tag)) score -= 2;
     else if (hurting) score -= 1;
     if (t === 'steady' && !hurting) score += 1;
     if (t === 'leader' && !hurting) score += 1;
@@ -449,4 +504,17 @@ export function replyToCheckIn(league, club, player, replyId) {
   if (eff.trust) mor.trustRecord = clamp((mor.trustRecord || 0) + eff.trust, -0.4, 0.3);
   mor.checkIn.reply = { id: replyId, text, outcome: fit.outcome };
   return { ok: true, id: replyId, text, outcome: fit.outcome, repeat: false };
+}
+
+
+/* How she takes a role the manager gives her (career.js, setCaptain and
+   setMentor say which way it went: proud, pleased or daunted; keen, willing or
+   reluctant). Her answer is the clue to how it will suit her. */
+export function roleReaction(league, club, player, kind, mood, mentee = null) {
+  const tag = `role:${kind}:${mood}`;
+  const e = ROLE_DB[tag];
+  if (!e) return '';
+  const lines = linesOf(e);
+  const line = lines[Math.floor(hash(`${player.id}:${league.seasonNo}:${league.week}:${tag}`) * lines.length)];
+  return line.t.replace(/\{first\}/g, firstName(player)).replace(/\{mentee\}/g, mentee ? firstName(mentee) : 'her');
 }

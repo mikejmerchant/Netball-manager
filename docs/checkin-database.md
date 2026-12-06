@@ -9,7 +9,7 @@ at something the manager can do. This page is for people working on the game.
 The game itself never says any of this out loud (see
 `docs/HELP_MAINTENANCE.md`).
 
-**66 states, 733 lines, plus 92 reactions to the manager's answers.** In the worst case, a manager who
+**82 states, 847 lines, plus 92 reactions to the manager's answers.** In the worst case, a manager who
 checks in with all twenty girls every week (280 check-ins a season) hears a line
 already heard that season about one time in twenty
 (`node tools/dev-harness/checkins.mjs`). A manager who asks a few girls a
@@ -36,6 +36,11 @@ Everything below is hidden from the manager.
 | **Appetite for variety** (new) | restless (25%), flexible, routine (22%) | The same squad session three weeks or more running: a restless girl takes 15% less from it and her mood drops a little each week; a girl who likes routine takes 6% more. | `variety:restless`, `variety:routine`, `variety:bored` |
 | Last Saturday (new) | the opponent, the score, her goals and interceptions, Player of the Match, taken off or brought on at a break, dropped, moved between bibs, quarters for the club | Recorded at the end of each match (`mor.lastMatch`); read the week after. | `event:*`, `milestone:quarters` |
 | Birthday | the term she was born in | Ages her at the end of that term's season. | `milestone:birthday`, first three weeks after |
+| **Rival** (new) | another first-team girl who prefers the same bib, within 1.5 rating points | Level (neither got 2+ quarters more last Saturday): both take 6% more from training. Behind: mood −0.8 a week (−1.2 if fierce). Ahead: +0.4. An easygoing girl has no rival. | `rival:neck`, `rival:behind`, `rival:ahead` |
+| **Captain** (new, the manager's choice) | one first-team girl | Her own mood each week by temperament: leader +0.6, steady/battler/big-game +0.2, front-runner 0, nervy −0.8 (ambitious +0.3, social +0.1). The rest of the first team: leader +0.3, steady/battler/big-game +0.1, front-runner +0.05 (−0.2 after a defeat), nervy −0.2. Made captain: +6 (nervy −2). Stripped: −6, or +4 if she was glad to give it up. A leader captain stops bickering. | `captain:*` (her), `captaincy:good`/`poor` (teammates) |
+| **Looking after** (new, the manager's choice) | one mentor per girl, one mentee per mentor | Mentor quality 0 to 1.3 (leader 1, steady 0.7, battler 0.6, big-game 0.5, front-runner 0.4, nervy 0.2; dedicated +0.3, distracted −0.3). The mentee takes up to 16% more from training and her mood rises 0.6 × quality a week (development group: settles 4 × quality higher). The mentor: +0.3 a week, or −0.3 if ambitious and not a leader. | `mentee:good`/`poor`, `mentor:enjoys`/`minds` |
+| **Joker** (new) | about one girl in seven | Each joker in the first team takes 15% off the mood cost of a defeat for every first-team girl (down to 70%). | `joker`, `squad:lifted` |
+| **Squad mix** (new) | four or more fierce girls in the first team | After a defeat, unless the captain is a leader: everyone −0.3, fierce girls −0.8. | `squad:bickering` |
 | **Closeness** (new) | inseparable (30%) or not | An inseparable girl has a best friend at the club. In the same group her mood rises a little each week; split between the first team and the development group it falls. | `friend:together`, `friend:apart` |
 
 The three new traits are made from her id, like her attitude to bibs, so they
@@ -228,6 +233,57 @@ each girl remembers her last 40.
 |---|---|---|---|---|---|
 | `milestone:quarters` | Passed 50, 100, 150… quarters for the club last week. | She has been here a long time, and she is proud of it. | A loyal girl. Worth marking. | 6 | {n} wants to know if anyone has played more than {count} quarters for the club, and if so, who, and how to catch them. |
 | `milestone:birthday` | Her birthday came over the break before this season. | She has just had a birthday. | Nothing to fix. A nice thing to know. | 8 | {n} has turned {age} and has been reminding everyone, in case they forgot to say happy birthday. |
+
+### Rivals
+
+| State | When | What it tells the manager | What the manager might do | Lines | For example |
+|---|---|---|---|---|---|
+| `rival:neck` | She and a first-team girl of the same bib and level are neck and neck. | She has a rival for her bib, and it is pushing her on. | Both train harder while it is close. Keep it close if you can: once one is clearly picked, the other minds. | 8 | {n} says it is good to have somebody to chase. Especially somebody called {rival}. |
+| `rival:behind` | Her rival for the bib got at least two more quarters than her last Saturday. | She is losing the battle for her bib, and minds. | Give her quarters, or a different bib, or tell her straight where she stands. A fierce girl minds most. | 8 | {n} has started saying "{rival} this" and "{rival} that" in a voice that is not quite a compliment. |
+| `rival:ahead` | She got at least two more quarters than her rival for the bib last Saturday. | She is winning the battle for her bib, and enjoying it. | She is happy. Keep an eye on the girl she is beating. | 6 | {n} says starting ahead of {rival} was the best part of her weekend, and she went to a theme park. |
+
+### Captain
+
+| State | When | What it tells the manager | What the manager might do | Lines | For example |
+|---|---|---|---|---|---|
+| `captain:thriving` | She is captain, and it suits her. | The armband suits her. She is growing into it. | A good choice. Leave the armband where it is. | 8 | {n} says she feels taller since she became captain. Her mum says she is not. She feels it anyway. |
+| `captain:burden` | She is captain, and it weighs on her. | The armband is too heavy for her at the moment. | Think about giving the captaincy to somebody it suits better. The squad feels it too. | 8 | {n} says she worries that if she plays badly, it is twice as bad because she is captain. |
+| `captain:stripped` | Within four weeks of losing the captaincy, and minding. | She is hurt about losing the armband. | It will pass, faster if she is playing and the new captain is a good one. | 6 | {n} keeps forgetting she is not captain and going to the coin toss. |
+| `captain:relieved` | Within four weeks of giving up the captaincy, and glad of it. | She is relieved not to be captain. | The right call. She can concentrate on her own game now. | 6 | {n} says she liked being asked. She likes not being captain more. |
+
+### The captain, as the squad sees her
+
+| State | When | What it tells the manager | What the manager might do | Lines | For example |
+|---|---|---|---|---|---|
+| `captaincy:good` | The captain is a good one (a teammate talking). | The squad likes the captain you chose. | A good captain lifts everyone a little. Keep her. | 8 | {n} says {captain} is brilliant at the huddle. Short and loud. The best kind. |
+| `captaincy:poor` | The captain is struggling with it (a teammate talking). | The squad can see the captain is not comfortable. | The armband might suit somebody else better. | 6 | {n} says {captain} is a great player, but captain might not be her thing. |
+
+### Being looked after
+
+| State | When | What it tells the manager | What the manager might do | Lines | For example |
+|---|---|---|---|---|---|
+| `mentee:good` | Somebody is looking after her, and doing it well. | {mentor} is helping her settle and learn. | Working well: she learns faster and settles quicker with {mentor} looking after her. | 8 | {n} says having {mentor} to ask is like having the answers in the back of the book. |
+| `mentee:poor` | Somebody is looking after her, not very well. | {mentor} is not much of a mentor for her. | Somebody else might look after her better: a leader, or a dedicated girl. | 6 | {n} says she likes {mentor}, but she has learned more from watching the others. |
+
+### Looking after somebody
+
+| State | When | What it tells the manager | What the manager might do | Lines | For example |
+|---|---|---|---|---|---|
+| `mentor:enjoys` | She is looking after somebody, and enjoys it. | She likes looking after {mentee}. | Good for her mood as well as for {mentee}. | 8 | {n} says she remembers being new, and wants {mentee} to have it easier than she did. |
+| `mentor:minds` | She is looking after somebody, and would rather be working on her own game. | Looking after {mentee} is getting in the way of what she wants. | She would rather focus on herself. Somebody else might suit the job better. | 6 | {n} says {mentee} is doing well. She says it while checking her own stats. |
+
+### Joker
+
+| State | When | What it tells the manager | What the manager might do | Lines | For example |
+|---|---|---|---|---|---|
+| `joker` | She is the squad joker (personality). | She is the squad’s joker. She keeps everyone’s spirits up, especially after a defeat. | Worth having in the first team: she takes the edge off losing for everyone. | 10 | {n} has been doing the commentary for training. Out loud. In a posh voice. |
+
+### Squad mix
+
+| State | When | What it tells the manager | What the manager might do | Lines | For example |
+|---|---|---|---|---|---|
+| `squad:bickering` | After a defeat, when four or more of the first team are fierce competitors and the captain is not a leader. | The squad turned on each other after the defeat. Too many fierce competitors, and nobody to calm them. | A leader as captain would settle them. So would fewer fierce girls in the same team. | 6 | {n} says the squad group chat has been on fire since {opp}. Not the good kind of fire. |
+| `squad:lifted` | After a defeat, when the squad has a joker. | {joker} took the sting out of the defeat for everyone. | The joker is earning her place in the squad. | 6 | {n} says {joker} declared the {opp} match "a moral victory", and everybody decided to believe her. |
 
 ## Her reactions to an answer
 

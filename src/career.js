@@ -1350,12 +1350,13 @@ function drillAim(player, t) {
   return plays ? Math.max(DRILL_OFF_BIB, bibEffort(player, t.appliesTo[0], pref)) : DRILL_OFF_BIB;
 }
 
-function trainPlayer(rng, player, dev, avail, teamSession, individual, track = null, mood = null, appetite = 1) {
+function trainPlayer(rng, player, dev, avail, teamSession, individual, track = null, mood = null, appetite = 1, bond = 1) {
   const results = [];
   const h = player.hidden;
   // Attitude to training: the dedicated ones get far more from the same hour,
-  // and how she feels this week counts too.
-  const ethicBase = (h ? h.application.training : 1.0) * moodUptake(mood);
+  // and how she feels this week counts too. `bond`: a rival pushing her, or a
+  // mentor helping her (relationsTraining).
+  const ethicBase = (h ? h.application.training : 1.0) * moodUptake(mood) * bond;
 
   [teamSession, individual].forEach((key, slot) => {
     if (!key) return;
@@ -3167,6 +3168,212 @@ function noteSessionRun(club, league, key) {
   return n;
 }
 
+/* ============================================================
+   RELATIONSHIPS
+
+   Beyond best friends (mateStatus), four more ways the girls bear on each
+   other. Every one works through mood and training, never the match engine,
+   and every one is heard about in check-ins (checkin.js).
+
+   RIVALS. Two first-team girls who think of the same bib as theirs and are
+   close in ability. While neither is clearly winning, they push each other
+   and both train harder. Once one is getting the quarters (two or more
+   more than the other last Saturday), the one left out minds, a fierce girl
+   most; the one ahead enjoys it. An easygoing girl does not see it as a
+   rivalry at all.
+
+   CAPTAIN. The manager names one. Her temperament decides how she carries
+   it: a leader grows into it and lifts the squad; a nervy girl feels the
+   weight, and the squad feels her nerves. Taking the armband away stings,
+   unless she was glad to give it back.
+
+   LOOKING AFTER A NEWER GIRL. The manager can ask one girl to look after
+   another. A leader or a dedicated girl makes a good mentor and her charge
+   learns faster and settles quicker; a distracted or nervy one, less so.
+   Leaders and girls who are there for their friends enjoy it; an ambitious
+   girl would rather be working on her own game.
+
+   SQUAD MIX. A joker (a new trait, about one girl in seven) takes the edge
+   off a defeat for everyone. Four or more fierce competitors in the first
+   team start bickering after a defeat, unless the captain is a leader.
+   ============================================================ */
+
+const RIVAL_GAP = 1.5;            // positionRating points between rivals
+const RIVAL_CLEAR = 2;            // quarters' difference that settles it
+
+function lastQuarters(club, p) {
+  const m = club.morale && club.morale[p.id] && club.morale[p.id].lastMatch;
+  return m ? m.quarters : null;
+}
+
+/* Her rival for her bib in the first team, and how it stands: 'neck' (neither
+   is winning it), 'behind' or 'ahead'. Null if she has none. */
+function rivalStatus(club, p) {
+  if (competitivenessOf(p) === 'easygoing') return null;
+  const first = club.team.players;
+  if (!first.some((x) => x.id === p.id)) return null;
+  const pos = preferredPos(p);
+  const mine = positionRating(p, pos);
+  let rival = null;
+  let gap = Infinity;
+  for (const q of first) {
+    if (q.id === p.id || preferredPos(q) !== pos) continue;
+    const d = Math.abs(positionRating(q, pos) - mine);
+    if (d <= RIVAL_GAP && d < gap) { gap = d; rival = q; }
+  }
+  if (!rival) return null;
+  const a = lastQuarters(club, p);
+  const b = lastQuarters(club, rival);
+  const state = a === null || b === null ? 'neck'
+    : b - a >= RIVAL_CLEAR ? 'behind' : a - b >= RIVAL_CLEAR ? 'ahead' : 'neck';
+  return { rival, state };
+}
+
+/* The captain, while she is in the first team. */
+function captainOf(club) {
+  if (!club.captainId) return null;
+  return club.team.players.find((x) => x.id === club.captainId) || null;
+}
+
+/* How she carries the armband (her own mood each week), and what she does
+   for the squad's (theirs). By temperament. */
+const CAPTAIN_SELF = { leader: 0.6, steady: 0.2, bigGame: 0.2, battler: 0.2, frontrunner: 0, nervy: -0.8 };
+const CAPTAIN_SQUAD = { leader: 0.3, steady: 0.1, bigGame: 0.1, battler: 0.1, frontrunner: 0.05, nervy: -0.2 };
+
+function captainFit(p) {
+  const t = (p.hidden && p.hidden.temperament) || 'steady';
+  const d = outlookOf(p).drive;
+  return (CAPTAIN_SELF[t] ?? 0) + (d === 'ambitious' ? 0.3 : d === 'social' ? 0.1 : 0);
+}
+
+/* Make `playerId` captain, or pass null to have none. Returns { ok, text }
+   with how she took it, or { ok: false, error }. */
+function setCaptain(league, playerId) {
+  const club = playerClub(league);
+  if (!club.morale) club.morale = {};
+  const before = captainOf(club);
+  if (playerId && !club.team.players.some((x) => x.id === playerId)) {
+    return { ok: false, error: 'The captain has to be in the first team.' };
+  }
+  if (before && before.id === playerId) return { ok: false, error: 'She is already captain.' };
+  if (before) {
+    const mor = club.morale[before.id] || (club.morale[before.id] = newMorale());
+    const relieved = captainFit(before) < 0;
+    mor.value = clamp(mor.value + (relieved ? 4 : -6), 0, 100);
+    mor.formerCaptain = { seasonNo: league.seasonNo, week: league.week, relieved };
+  }
+  club.captainId = playerId || null;
+  if (!playerId) return { ok: true, text: before ? `${before.name} is no longer captain.` : '', fit: null };
+  const p = club.team.players.find((x) => x.id === playerId);
+  const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
+  const fit = captainFit(p);
+  mor.value = clamp(mor.value + (fit < 0 ? -2 : 6), 0, 100);
+  mor.captainSince = { seasonNo: league.seasonNo, week: league.week };
+  delete mor.formerCaptain;
+  return { ok: true, fit, mood: fit >= 0.4 ? 'proud' : fit >= 0 ? 'pleased' : 'daunted' };
+}
+
+/* How good a mentor she would be, 0 to 1.3. */
+function mentorQuality(p) {
+  const t = (p.hidden && p.hidden.temperament) || 'steady';
+  const ethic = p.hidden && p.hidden.application ? p.hidden.application.ethic : 'ordinary';
+  const base = { leader: 1, steady: 0.7, battler: 0.6, bigGame: 0.5, frontrunner: 0.4, nervy: 0.2 }[t] ?? 0.6;
+  return clamp(base + (ethic === 'dedicated' ? 0.3 : ethic === 'distracted' ? -0.3 : 0), 0, 1.3);
+}
+
+/* Whether looking after somebody suits her own mood: leaders and social girls
+   enjoy it, an ambitious girl would rather be working on her own game. */
+function mentoringFeel(p) {
+  const t = p.hidden && p.hidden.temperament;
+  const d = outlookOf(p).drive;
+  if (d === 'ambitious' && t !== 'leader') return 'minds';
+  return 'enjoys';
+}
+
+function everyoneAt(club) { return [...club.team.players, ...(club.development || [])]; }
+
+/* Who is looking after her, and how well. */
+function mentorOf(club, p) {
+  const id = club.mentors && club.mentors[p.id];
+  if (!id) return null;
+  const mentor = everyoneAt(club).find((x) => x.id === id);
+  return mentor ? { mentor, quality: mentorQuality(mentor) } : null;
+}
+
+/* Who she is looking after. */
+function menteeOf(club, p) {
+  if (!club.mentors) return null;
+  const id = Object.keys(club.mentors).find((k) => club.mentors[k] === p.id);
+  return id ? everyoneAt(club).find((x) => x.id === id) || null : null;
+}
+
+/* Ask `mentorId` to look after `menteeId`, or pass null to end it. Returns
+   { ok, mood } with how the mentor took it, or { ok: false, error }. */
+function setMentor(league, menteeId, mentorId) {
+  const club = playerClub(league);
+  const all = everyoneAt(club);
+  const mentee = all.find((x) => x.id === menteeId);
+  if (!mentee) return { ok: false, error: 'She is not at the club.' };
+  if (!club.mentors) club.mentors = {};
+  if (!mentorId) { delete club.mentors[menteeId]; return { ok: true, mood: null }; }
+  const mentor = all.find((x) => x.id === mentorId);
+  if (!mentor || mentor.id === mentee.id) return { ok: false, error: 'Choose somebody else to look after her.' };
+  if (menteeOf(club, mentor)) return { ok: false, error: `${mentor.name.split(' ')[0]} is already looking after somebody.` };
+  if (club.mentors[mentor.id] === mentee.id) return { ok: false, error: 'They cannot look after each other.' };
+  club.mentors[mentee.id] = mentor.id;
+  const q = mentorQuality(mentor);
+  return { ok: true, mood: mentoringFeel(mentor) === 'minds' || q < 0.4 ? 'reluctant' : q >= 0.8 ? 'keen' : 'willing' };
+}
+
+/* The squad's jokers. */
+function isJoker(p) { return traitHash(p.id, 'joker') < 0.15; }
+
+/* How the squad's make-up colours a defeat, for everyone in the first team. */
+function squadMix(club, result) {
+  const first = club.team.players;
+  const jokers = first.filter(isJoker);
+  const fierce = first.filter((x) => competitivenessOf(x) === 'fierce').length;
+  const cap = captainOf(club);
+  const calm = cap && cap.hidden && cap.hidden.temperament === 'leader';
+  const loss = result === 'loss';
+  return {
+    lossCushion: loss ? Math.max(0.7, 1 - 0.15 * jokers.length) : 1,
+    bickering: loss && fierce >= 4 && !calm,
+    joker: loss && jokers.length ? jokers[0] : null,
+  };
+}
+
+/* Everything above as it bears on one girl this week, for updateMorale (the
+   `relations` part of its context) and for training. */
+function relationsFor(club, p, result = null) {
+  const rival = rivalStatus(club, p);
+  const cap = captainOf(club);
+  const mentor = mentorOf(club, p);
+  const mentee = menteeOf(club, p);
+  const mix = squadMix(club, result);
+  const inFirst = club.team.players.some((x) => x.id === p.id);
+  const t = cap && cap.hidden ? cap.hidden.temperament : null;
+  let captain = 0;
+  if (cap && cap.id === p.id) captain += captainFit(p);
+  else if (cap && inFirst) captain += (CAPTAIN_SQUAD[t] ?? 0) - (t === 'frontrunner' && result === 'loss' ? 0.25 : 0);
+  return {
+    rival: rival ? rival.state : null,
+    captain,
+    mentee: mentor ? mentor.quality : 0,
+    mentoring: mentee ? (mentoringFeel(p) === 'minds' ? -0.3 : 0.3) : 0,
+    lossCushion: inFirst ? mix.lossCushion : 1,
+    bickering: inFirst && mix.bickering,
+  };
+}
+
+/* What her relationships add to a session: a rival she is level with pushes
+   her; a good mentor helps her learn. */
+function relationsTraining(club, p) {
+  const rival = rivalStatus(club, p);
+  const mentor = mentorOf(club, p);
+  return (rival && rival.state === 'neck' ? 1.06 : 1) * (mentor ? 1 + 0.12 * mentor.quality : 1);
+}
+
 /* WHAT HAPPENED TO HER ON SATURDAY, for the check-in the week after (development:
    the check-in can talk about the real match: the opponent, the score, her
    goals, and what the manager did with her). Read-only on the match; writes
@@ -3302,7 +3509,7 @@ function updateMorale(player, mor, dev, ctx) {
   else if (ctx.result === 'loss') {
     // Losing wears on them, but a girl who is playing and improving will
     // put up with a bad season. Neglect is what actually loses players.
-    drift -= 0.55 * feel.loss;
+    drift -= 0.55 * feel.loss * ((ctx.relations && ctx.relations.lossCushion) ?? 1);
     mor.lossRun = (mor.lossRun || 0) + 1;
     if (mor.lossRun >= feel.losingRun) { drift -= 0.7 * feel.loss; reasons.push('losing'); }
   }
@@ -3319,6 +3526,17 @@ function updateMorale(player, mor, dev, ctx) {
   //     happier together, missing her when they are split between the groups.
   if (ctx.mate === 'together') drift += 0.25;
   else if (ctx.mate === 'apart') drift -= 0.8;
+
+  // 4d. Rivals, the captain, a mentor, and the squad's mix (relationsFor).
+  const rel = ctx.relations;
+  if (rel) {
+    if (rel.rival === 'behind') drift -= 0.8 * (competitivenessOf(player) === 'fierce' ? 1.5 : 1);
+    else if (rel.rival === 'ahead') drift += 0.4;
+    drift += rel.captain || 0;
+    drift += 0.6 * (rel.mentee || 0);
+    drift += rel.mentoring || 0;
+    if (rel.bickering) drift -= competitivenessOf(player) === 'fierce' ? 0.8 : 0.3;
+  }
 
   // 5. A good player who is not starting notices.
   if (share < 0.4 && ctx.rank !== undefined && ctx.rank <= 4) {
@@ -3916,7 +4134,8 @@ function developmentWeek(rng, club, week) {
       /* A point to prove is a second session's worth of effort. */
       const extra = o.pointToProve > 0 ? TRAINING_KEYS[Math.floor(rng() * TRAINING_KEYS.length)] : null;
       const results = trainPlayer(rng, p, d, av, session, extra, null,
-        club.morale && club.morale[p.id] ? club.morale[p.id].value : null);
+        club.morale && club.morale[p.id] ? club.morale[p.id].value : null, 1,
+        club.isPlayer ? relationsTraining(club, p) : 1);
       /* Logged and counted exactly as the first team's training is. It was
          not, so a development girl's improvement never registered anywhere
          that looks for it (the check-in, the season's improvement tally). */
@@ -3937,6 +4156,13 @@ function developmentWeek(rng, club, week) {
     if (o.busy >= 0.6) settle += 6;
     const ms = mateStatus(club, p);
     if (ms) settle += ms.together ? 3 : -6;
+    /* Somebody looking after her helps her settle; looking after somebody
+       suits some girls and not others. */
+    if (club.isPlayer) {
+      const mt = mentorOf(club, p);
+      if (mt) settle += 4 * mt.quality;
+      if (menteeOf(club, p)) settle += mentoringFeel(p) === 'minds' ? -3 : 3;
+    }
     const reasons = [];
     if (o.drive === 'ambitious' && mor.devWeeks > 8) {
       settle -= Math.min(26, (mor.devWeeks - 8) * 1.2);
@@ -6532,6 +6758,7 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
       track,
       you.morale && you.morale[player.id] ? you.morale[player.id].value : null,
       squadSession ? sessionAppetite(player, sessionRun) : 1,
+      relationsTraining(you, player),
     );
     news.push(...results);
     storeTrainingResults(you, player, results);
@@ -7145,6 +7372,8 @@ export {
   trainPlayer,
   understandingRate,
   updateMorale, mateStatus, noteSessionRun, noteMatchForCheckIn,
+  rivalStatus, captainOf, setCaptain, captainFit, mentorOf, menteeOf, setMentor, mentorQuality,
+  mentoringFeel, isJoker, squadMix, relationsFor, relationsTraining,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,
