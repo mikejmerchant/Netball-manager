@@ -253,7 +253,7 @@ try {
   await button(p, 'THE TEAM').click(); await p.waitForTimeout(250);
   await shot(panelOf(p, 'The playbook'), 'playbook-training');
   await button(p, 'THE PLAN').click(); await p.waitForTimeout(250);
-  await clipBetween(panelOf(p, 'How settled the side'), panelOf(p, 'Which plan to drill'), 'training-plan', 700);
+  await clipBetween(panelOf(p, 'How well the team knows'), panelOf(p, 'Which plan to practise'), 'training-plan', 700);
   await button(p, 'PLAYERS').click(); await p.waitForTimeout(250);
   await p.click("button:has-text(\"RUN THIS WEEK'S TRAINING\")"); await p.waitForTimeout(400);
   await button(p, 'THIS WEEK').click(); await p.waitForTimeout(250);

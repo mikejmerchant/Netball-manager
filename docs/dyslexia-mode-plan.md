@@ -1,9 +1,9 @@
 # Dyslexia-friendly mode: research and plan
 
-Status: **steps 0–3 built** (theme foundations, every screen on the theme,
-the dyslexia theme applied everywhere, the busy screens restructured). Step 4
-(the words) is on hold by decision. Written 5 December 2026; decisions
-recorded in section 4; what was built in section 5.
+Status: **steps 0–4 built** (theme foundations, every screen on the theme,
+the dyslexia theme applied everywhere, the busy screens restructured, the
+words in plain English). Written 5 December 2026; decisions recorded in
+section 4; what was built in sections 5 to 7.
 
 ## 1. What the research says
 
@@ -141,9 +141,8 @@ today's single page.
 1. **Instructions and explanations.** Panel intros, tooltips, help entries, session descriptions, button labels. These get rewritten to the plain-English rules: short sentences, one idea each, no abbreviations, no double negatives, verbs first on buttons ("Pick team", not "TEAM SHEET").
 2. **Flavour and jokes.** Commentary colour, the changing room, morale and parent lines, departures ("deeply involved in the world of competitive alpaca breeding"), news, chat replies. These **keep their wording**. The humour depends on it, and most lines are already one sentence. What changes is presentation: one line per card, never squeezed into a paragraph. If a joke runs over about 25 words, it gets split into two beats, with the punchline as its own line, rather than reworded.
 
-**Decided:** the plain-English rewrite is **not done now**. It stays an
-option for later (section 4, decision 3). For now the words are unchanged
-in both modes; dyslexia mode changes how they are presented.
+**Decided:** the plain-English rewrite is done, in **both modes** (section 4,
+decision 3; section 7). The flavour and jokes keep their wording.
 
 ## 3. How it gets built
 
@@ -198,8 +197,8 @@ Each step is its own commit, pushed to the working branch.
 
 1. **Light theme:** yes. Dyslexia mode uses dark text on a light background.
 2. **Background tints:** yes. Cream (default), peach, pale blue and soft dark.
-3. **Plain-English rewrite:** not now. Kept as an option for later. Step 4 is
-   on hold.
+3. **Plain-English rewrite:** at first, not now. Changed on 6 December 2026:
+   yes, for both modes, without losing any of the jokes. Built (section 7).
 4. **OpenDyslexic:** yes, as a font choice beside Verdana. Bundled from
    Fontsource under the SIL Open Font License (`public/fonts/`), and only
    downloaded when someone picks it.
@@ -281,6 +280,32 @@ each screen and is unchanged.
   (OpenDyslexic). The screenshot tools build a save at the end of a season
   (`seasonend.json`), so the season review and its award steps are captured
   and audited too; it is also the Help's Season review screenshot.
+
+## 7. What was built in step 4 (6 December 2026)
+
+The instructions and explanations were rewritten in plain English, in both
+modes: short sentences, one idea each, everyday words, and netball words
+explained where they appear.
+
+- **Game data:** the skill and position descriptions, the training sessions,
+  the understanding and its levels, the match instructions, every tactic
+  (what it is, when to use it, how it works, the notes on the court), the
+  award descriptions and the age-group notes.
+- **On screen:** panel intros, tooltips, the column and stat explanations,
+  the Training tab's page intros. A few names were made plainer: "What the
+  team can do", "How well the team knows its plan", "Which plan to
+  practise", "Practise the team plan", "step" for rung and "instruction" for
+  brief.
+- **Help:** every entry rewritten the same way, with the new names.
+- **Left exactly as they were:** the check-in replies, the coach's lines in
+  the session report, the week-in-review quotes, morale and parent lines,
+  the reasons for missing a match or turning up tired, departures and
+  arrivals, the commentary and the news. Lines that were already funny in
+  the explanations (a tier like "Stands still and hopes.") were kept too.
+- **Checks:** classic-mode screenshots compared before and after with a fixed
+  seed; only screens whose words changed differ, and their Help screenshots
+  were retaken. The dyslexia audit is clean in cream (Verdana) and soft dark
+  (OpenDyslexic).
 
 ## Sources
 

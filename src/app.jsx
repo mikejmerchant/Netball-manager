@@ -490,8 +490,7 @@ function TacticStudy({ rehearsal, frame, setFrame, playing, setPlaying, onClose,
             {UNDERSTANDING[rehearsal.teaches].label.toLowerCase()}
           </div>
           <div style={{ fontSize: fs(10), color: fg('#5C4E39'), marginTop: 6, lineHeight: lh(1.5) }}>
-            This is the ideal, run at full understanding against a defence that does not cheat.
-            Your side will not look like this. How close they get is what you are coaching.
+            This is how it looks when it goes perfectly, against a defence that does not cheat. Your team will not look like this. How close they get is what you are coaching.
           </div>
         </div>
       </div>
@@ -658,16 +657,16 @@ function MatchStats({ m, S }) {
       'Shots that went in, out of all shots taken.'],
     ['Shooting', pct(H.goals, H.shots), pct(A.goals, A.shots), null],
     ['Centre pass to goal', `${pct(H.cpGoals, H.cp)}`, `${pct(A.cpGoals, A.cp)}`,
-      'Of the possessions that started from your own centre pass, how many ended in a goal.'],
+      'Of the attacks that started from your own centre pass, how many ended in a goal.'],
     ['Goals from turnovers', `${n(H.gainGoals)}`, `${n(A.gainGoals)}`,
-      'Goals scored from ball won back rather than from a centre pass.'],
+      'Goals scored after winning the ball back, not from a centre pass.'],
     ['Gains', `${n(H.intercepts) + n(H.rebounds)}`, `${n(A.intercepts) + n(A.rebounds)}`,
-      'Ball won by the defence: intercepts plus defensive rebounds.'],
+      'Times the defence won the ball: interceptions plus rebounds at their own end.'],
     ['Intercepts', `${n(H.intercepts)}`, `${n(A.intercepts)}`, null],
     ['Rebounds', `${n(H.rebounds)}`, `${n(A.rebounds)}`, null],
-    ['Turnovers', `${n(H.turnovers)}`, `${n(A.turnovers)}`, 'Possessions lost without a shot.'],
+    ['Turnovers', `${n(H.turnovers)}`, `${n(A.turnovers)}`, 'Times the ball was lost without a shot.'],
     ['Penalties', `${n(H.penalties)}`, `${n(A.penalties)}`,
-      'Held ball, stepping, contact and offside given against.'],
+      'Penalties given against the team: holding the ball too long, stepping, contact and offside.'],
   ];
 
   /* Everyone who has taken a shot, by side, best first. */
@@ -912,11 +911,11 @@ const SQUAD_LAYOUTS = [
   { id: 'overview', label: 'Overview', note: 'Everything at once', dx: false,
     tip: 'The Squads panel, the squad table and one player’s details, all on one screen.' },
   { id: 'squads', label: 'Squads', note: 'First team, development group and taster session',
-    tip: 'The first team, the development group and this week’s taster session across the whole screen, with each first-team player’s height, position and key skills.' },
+    tip: 'The first team, the development group and this week’s taster session, across the whole screen. Each first-team player shows her height, position and main skills.' },
   { id: 'players', label: 'Players', note: 'The full squad table',
     tip: 'The squad table across the whole screen, so every column fits. Tap a player to open her in the Player layout.' },
   { id: 'player', label: 'Player', note: 'One player in detail',
-    tip: 'One player’s details shown large, with everyone at the club listed beside them, development group included. Tap a name to see her.' },
+    tip: 'One player’s details, shown large. Everyone at the club is listed beside them, including the development group. Tap a name to see her.' },
 ];
 
 /* The tabs' names and icons in dyslexia mode. */
@@ -1075,10 +1074,10 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
   };
   const groups = [
     { id: 'about', label: 'About her', cols: [
-      { key: 'pos', label: 'Position', tip: 'The bib she normally wears. It is a starting point, not a verdict — a player may turn out to suit somewhere else entirely.',
+      { key: 'pos', label: 'Position', tip: 'The position she usually plays. It is only a starting point. She may turn out to suit somewhere else.',
         cell: (p) => preferredPos(p), style: (p) => ({ color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }) },
       { key: 'age', label: 'Age', cell: (p) => p.age ?? 12, style: () => ({ color: fg('#8A7758') }) },
-      { key: 'height', label: 'Height', tip: 'In centimetres. Helps most for shooting over a defender, defending a shot, and claiming rebounds.',
+      { key: 'height', label: 'Height', tip: 'In centimetres. Height helps most with shooting over a defender, defending a shot, and catching rebounds.',
         cell: (p) => p.heightCm, style: () => ({ color: fg('#8A7758') }) },
       { key: 'hand', label: 'Hand', tip: 'Which hand she favours: L for left, R for right.',
         cell: (p) => handOf(p), style: (p) => ({ color: handOf(p) === 'L' ? ac('#C9A34E') : fg('#8A7758'), fontWeight: handOf(p) === 'L' ? 700 : 400 }) },
@@ -1133,7 +1132,7 @@ function PlayedTable({ view, S }) {
     { id: 'defending', label: 'Defending', cols: [
       { key: 'int', label: 'Intercepts', ...num('intercepts', ac('#E8C87A')) },
       { key: 'reb', label: 'Rebounds', cell: (c) => c.stats.rebounds || 0, style: () => ({ color: fg('#8A7758') }) },
-      { key: 'won', label: 'Won', tip: 'Ball won when the girl she was marking threw it away or was caught holding it.', ...num('forced', ac('#E8C87A')) },
+      { key: 'won', label: 'Won', tip: 'Times she won the ball because the girl she was marking threw it away, or held it too long.', ...num('forced', ac('#E8C87A')) },
       { key: 'mkd', label: 'Marked', tip: MARKED_TIP, cell: (c) => markedCell(c.pos, c.stats), style: () => ({ color: ac('#A8C0D8') }) },
     ] },
     { id: 'mistakes', label: 'Mistakes', cols: [
@@ -1207,9 +1206,9 @@ const LINEUP_LAYOUTS = [
     dxLabel: 'Step by step', dxNote: 'Pick the team, then the plan, one step at a time',
     tip: 'The team sheet, team plan, playbook, scouting and match instructions, all on one screen.' },
   { id: 'sheet', label: 'Team sheet', note: 'The team sheet beside every player’s statistics', dx: false,
-    tip: 'The team sheet beside a table of every player’s skills, mood, condition and season numbers. Tap a position, then a row in the table, to put her there.' },
+    tip: 'The team sheet, next to a table of every player’s skills, mood, condition and numbers this season. Tap a position, then a player in the table, to put her there.' },
   { id: 'plan', label: 'Plan', note: 'Team plan, playbook, scouting and instructions',
-    tip: 'The team plan, playbook, scouting report, match instructions and the players not selected, spread across the screen.' },
+    tip: 'The team plan, playbook, scouting report, match instructions and the players not picked, across the whole screen.' },
 ];
 
 // Every skill, grouped as in a player's details: attacking, passing,
@@ -1223,11 +1222,11 @@ const BOARD_SEASON = [
   ['matches', 'P', 'Played', 'League matches she has played in this season.'],
   ['goals', 'G', 'Goals', 'Goals she has scored this season.'],
   ['assists', 'A', 'Assists', 'Passes she made that led straight to a goal this season.'],
-  ['intercepts', 'Int', 'Intercepts', 'Passes she has caught or deflected from the other side this season.'],
-  ['rebounds', 'Reb', 'Rebounds', 'Missed shots she has claimed this season, at either end.'],
+  ['intercepts', 'Int', 'Intercepts', 'Passes from the other side that she has caught or knocked away this season.'],
+  ['rebounds', 'Reb', 'Rebounds', 'Missed shots she has caught this season, at either end.'],
 ];
 const BOARD_TIPS = {
-  name: ['Player', 'Everyone registered for the first team, including anyone playing up this week. Faded rows are not available.'],
+  name: ['Player', 'Everyone in the first team, and anyone from the development group playing for it this week. Faded players cannot play.'],
   pos: ['Position', 'The position she usually plays.'],
   on: ['On the sheet', 'Where she is on this week’s team sheet. A dash means she is not on it.'],
   height: ['Height', 'Her height in centimetres.'],
@@ -1264,7 +1263,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
     });
   }
   /* Every heading carries a card: hover it, or tap it (a tap sorts as well). */
-  const lit = (key) => (keyCols.includes(key) ? `Lit because it is one of the skills ${pickingFor} uses most.` : undefined);
+  const lit = (key) => (keyCols.includes(key) ? `Highlighted because it is one of the skills a ${pickingFor} uses most.` : undefined);
   const tip = (title, body, key, children) => (
     <Info passThrough title={title} body={body} note={lit(key)} width={240}>
       <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{children}</span>
@@ -1284,16 +1283,16 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
     <div style={{ ...S.panel, overflowX: 'auto' }}>
       <h2 style={S.h}>
         <Info title="Player statistics" width={250}
-              body="Every first-team player in one table. Skills run attacking, passing, defending, physical; the last five columns are this season’s numbers."
-              note="Hover over or tap a heading to see what it means. Tapping a heading also sorts by it.">
+              body="Every first-team player in one table. The skills go in this order: attacking, passing, defending, physical. The last five columns are this season’s numbers."
+              note="Point at or tap a heading to see what it means. Tapping a heading also sorts the table by it.">
           <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Player statistics</span>
         </Info>
       </h2>
       <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 8px', lineHeight: lh(1.5) }}>
         {pickingFor
           ? `Choosing ${pickingFor}, ${POSITIONS[pickingFor].name}. Tap a player to put her there. Lit columns: ${keyCols.join(', ')}.`
-          : 'Tap a position on the team sheet, then tap a player here to put her there. Tap a heading to sort; hold the pointer over one for its meaning.'}
-        {' '}Skills run attacking, passing, defending, physical; the last five columns are this season.
+          : 'Tap a position on the team sheet, then tap a player here to put her there. Tap a heading to sort by it. Point at a heading to see what it means.'}
+        {' '}The skills go in this order: attacking, passing, defending, physical. The last five columns are this season’s numbers.
       </p>
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11.5) }}>
         <thead>
@@ -1489,7 +1488,7 @@ function markedCell(pos, st = {}) {
   if (pos === 'WD') return `${st.feedsAgainst || 0}f`;
   return '';
 }
-const MARKED_TIP = 'How the girl she marked got on. GK and GD: goals out of shots by the shooter she marked. WD: how many times her WA fed the circle.';
+const MARKED_TIP = 'How the girl she marked got on. For a GK or GD: the goals and shots of the shooter she marked. For a WD: how many times her Wing Attack passed into the circle.';
 
 const FOCUS_SKILLS = ['leading', 'holding', 'driving', 'accuracy', 'vision', 'feed',
                       'marking', 'intercepting', 'rebounding', 'speed', 'stamina', 'shooting'];
@@ -1631,19 +1630,19 @@ const ALL_PLANS = ['patient', 'fast'].flatMap((a) => ['oneOnOne', 'zone', 'press
    the manager learns that from what happens in matches. */
 const TRAINING_AREAS = [
   { id: 'players', tab: 'Players', title: 'What each girl can do',
-    intro: 'Her skills, and the bad habits she has yet to shake. Choose a squad session here: each works mainly on skills, and several also on the understanding and the habits that go with them (the tags on each card say which). Give any player extra work of her own in Individual focus below, and remember that every quarter she plays teaches her something about the position she plays it in.' },
-  { id: 'team', tab: 'The team', title: 'What the team can run',
-    intro: 'The moves the side rehearses together, and how well the girls understand the game behind them. Choose a session here or rehearse a move from the playbook as this week’s squad session. Girls also learn in matches from the match instructions you give them on the Line-up tab.' },
-  { id: 'plan', tab: 'The plan', title: 'How settled the side is in its plan',
-    intro: 'Your team plan is how the side sets up: how it attacks (patient build-up or a fast break) and how it defends (one on one, a zone, or pressure on the feed). A side that knows its plan well plays it without thinking. Some plans suit some opponents better than others.' },
+    intro: 'Her skills, and the bad habits she still has. Choose a squad session here. Each one works mainly on skills. Some also work on understanding and bad habits: the tags on each card say which. You can give any player extra work of her own in Individual focus, below. And every quarter she plays teaches her something about the position she plays.' },
+  { id: 'team', tab: 'The team', title: 'What the team can do',
+    intro: 'The moves the team practises together, and how well the girls understand the game. For this week’s squad session, choose a session here, or practise a move from the playbook. Girls also learn in matches, from the match instructions you give them on the Line-up tab.' },
+  { id: 'plan', tab: 'The plan', title: 'How well the team knows its plan',
+    intro: 'Your team plan is how the team plays. It says how they attack: patient build-up, or a fast break. And how they defend: one on one, guarding areas (a zone), or pressure on the pass into the circle. A team that knows its plan well plays it without thinking. Some plans work better against some opponents.' },
   { id: 'fitness', tab: 'Fitness', title: 'Fitness',
-    intro: 'How much the girls have in their legs. It comes from fitness work in training, from rest, and from how many quarters each girl plays.' },
+    intro: 'How much energy the girls have. It depends on fitness work in training, on rest, and on how many quarters each girl plays.' },
 ];
 /* A session's `area` in the training table, to the sub-tab it lives on. */
 const AREA_OF = { player: 'players', team: 'team', fitness: 'fitness' };
-const PLAN_DRILL_ABOUT = 'Every player learns where she should be, in attack and in defence, until it is second nature: who leads, who holds, who covers, where the space will be. It takes the whole squad session.';
+const PLAN_DRILL_ABOUT = 'Every player learns where she should be in attack and in defence, until she does it without thinking: who runs, who stays, who helps, and where the space will be. It takes the whole squad session.';
 const REST_ABOUT = 'Rest is part of training. Girls recover between matches, and more so when they sit out a quarter or a match.';
-const SCHOOL_VISIT_ABOUT = 'Not training: the coaches take a session at a local school instead of training the squad. It is how new girls find out about the club.';
+const SCHOOL_VISIT_ABOUT = 'No training this week. Instead, the coaches run a session at a local school. It is how new girls find out about the club.';
 
 /* One squad session to choose: what the girls do, and what it is for. */
 function SessionCard({ id, picked, locked, onPick, S }) {
@@ -1706,7 +1705,7 @@ function SessionReport({ report, S }) {
     <div style={{ ...S.panel, marginBottom: 12, borderColor: bd('#4A5A3A') }}>
       <h2 style={S.h}>
         <Info title="Session report" width={260}
-              body="The assistant coach’s account of this week’s training: how it went, who moved on, who stood out, and how the squad compares with the rest of the division.">
+              body="The assistant coach’s report on this week’s training: how it went, who improved, who stood out, and how the squad compares with the other teams in the division.">
           <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Session report</span>
         </Info>
       </h2>
@@ -1724,7 +1723,7 @@ function SessionReport({ report, S }) {
           <div style={dyslexic() ? { borderTop: `1px solid ${bd('#2C251C')}`, paddingTop: 10 } : { borderLeft: `1px solid ${bd('#2C251C')}`, paddingLeft: 12 }}>
             <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 3 }}>
               <Info title="The squad" width={240}
-                    body="Where your first team stands against the first teams of the other clubs in the division.">
+                    body="How your first team compares with the first teams of the other clubs in the division.">
                 <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>The squad</span>
               </Info>
             </div>
@@ -1756,11 +1755,11 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
 
   const teamRows = [
     ['Goals / attempts', `${n(H.goals)}/${n(H.shots)}`, `${n(A.goals)}/${n(A.shots)}`, 'Shots that went in, out of all shots taken.'],
-    ['Shooting', pct(H.goals, H.shots), pct(A.goals, A.shots), 'The share of shots that went in.'],
-    ['Centre pass to goal', pct(H.cpGoals, H.cp), pct(A.cpGoals, A.cp), 'Of the possessions that started from a side’s own centre pass, how many ended in a goal.'],
-    ['Gains', `${n(H.intercepts) + n(H.rebounds)}`, `${n(A.intercepts) + n(A.rebounds)}`, 'Ball won by the defence: intercepts plus defensive rebounds.'],
-    ['Turnovers', `${n(H.turnovers)}`, `${n(A.turnovers)}`, 'Possessions lost without a shot.'],
-    ['Penalties', `${n(H.penalties)}`, `${n(A.penalties)}`, 'Held ball, stepping, contact and offside given against.'],
+    ['Shooting', pct(H.goals, H.shots), pct(A.goals, A.shots), 'The percentage of shots that went in.'],
+    ['Centre pass to goal', pct(H.cpGoals, H.cp), pct(A.cpGoals, A.cp), 'Of the attacks that started from a team’s own centre pass, how many ended in a goal.'],
+    ['Gains', `${n(H.intercepts) + n(H.rebounds)}`, `${n(A.intercepts) + n(A.rebounds)}`, 'Times the defence won the ball: interceptions plus rebounds at their own end.'],
+    ['Turnovers', `${n(H.turnovers)}`, `${n(A.turnovers)}`, 'Times the ball was lost without a shot.'],
+    ['Penalties', `${n(H.penalties)}`, `${n(A.penalties)}`, 'Penalties given against the team: holding the ball too long, stepping, contact and offside.'],
   ];
 
   /* Your players, in bib order for whoever is on the sheet, then the rest. */
@@ -1842,7 +1841,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
               <div style={{ marginTop: 10 }}>
                 <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 4 }}>
                   <Info title="Their players so far" width={230}
-                        body="Players on the other side with a goal, an intercept or a rebound in this match.">
+                        body="Players on the other team who have scored, intercepted or caught a rebound in this match.">
                     <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Their players so far</span>
                   </Info>
                 </div>
@@ -1864,18 +1863,18 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
               <thead>
                 <tr>
-                  {tipHead('Your players', 'Your players', 'Everyone in your squad for this match. Those on the team sheet for the next quarter come first, in bib order.', true)}
+                  {tipHead('Your players', 'Your players', 'Everyone in your squad for this match. Players on the team sheet for the next quarter come first, in position order.', true)}
                   {tipHead('Next', 'Next quarter', 'Where she is on the team sheet for the next quarter. A dash means she is not on it.')}
                   {tipHead('Played', 'Positions played', 'The positions she has played in this match.')}
                   {tipHead('Qtrs', 'Quarters', 'How many quarters she has played so far.')}
                   {tipHead('Energy', 'Energy', 'How much she has left. 100% is fresh.')}
                   {tipHead('G/Sh', 'Goals / shots', 'Goals scored, out of shots taken, in this match.')}
                   {tipHead('Ast', 'Assists', 'Passes that led straight to a goal, in this match.')}
-                  {tipHead('Int', 'Intercepts', 'Passes she caught or deflected from the other side, in this match.')}
+                  {tipHead('Int', 'Intercepts', 'Passes from the other side that she caught or knocked away, in this match.')}
                   {tipHead('Reb', 'Rebounds', 'Missed shots she claimed, in this match.')}
-                  {tipHead('Won', 'Won', 'Ball won when the girl she was marking threw it away or was caught holding it, in this match.')}
+                  {tipHead('Won', 'Won', 'Times she won the ball in this match because the girl she was marking threw it away, or held it too long.')}
                   {tipHead('Mkd', 'Marked', MARKED_TIP)}
-                  {tipHead('TO', 'Turnovers', 'Times the ball was lost from her hands without a shot, in this match.')}
+                  {tipHead('TO', 'Turnovers', 'Times she lost the ball, without a shot, in this match.')}
                   {tipHead('Pen', 'Penalties', 'Penalties given against her in this match.')}
                 </tr>
               </thead>
@@ -1943,13 +1942,13 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
       stat('ast', 'Assists', 'Passes that led straight to a goal, in this match.', (r) => n(r.st.assists)),
     ] },
     { id: 'defend', label: 'Defending', cols: [
-      stat('int', 'Intercepts', 'Passes she caught or deflected from the other side, in this match.', (r) => n(r.st.intercepts)),
+      stat('int', 'Intercepts', 'Passes from the other side that she caught or knocked away, in this match.', (r) => n(r.st.intercepts)),
       stat('reb', 'Rebounds', 'Missed shots she claimed, in this match.', (r) => n(r.st.rebounds)),
-      stat('won', 'Won', 'Ball won when the girl she was marking threw it away or was caught holding it, in this match.', (r) => n(r.st.forced)),
+      stat('won', 'Won', 'Times she won the ball in this match because the girl she was marking threw it away, or held it too long.', (r) => n(r.st.forced)),
       { key: 'mkd', label: 'Marked', tip: MARKED_TIP, cell: (r) => (mainPos(r.e) ? markedCell(mainPos(r.e), r.st) : ''), style: () => ({ color: ac('#A8C0D8') }) },
     ] },
     { id: 'mistakes', label: 'Mistakes', cols: [
-      stat('to', 'Turnovers', 'Times the ball was lost from her hands without a shot, in this match.', (r) => n(r.st.turnovers)),
+      stat('to', 'Turnovers', 'Times she lost the ball, without a shot, in this match.', (r) => n(r.st.turnovers)),
       { key: 'pen', label: 'Penalties', tip: 'Penalties given against her in this match.',
         cell: (r) => pens(r.id), style: (r) => ({ color: pens(r.id) ? ac('#E3C98A') : fg('#5C4E3A') }) },
     ] },
@@ -2109,8 +2108,7 @@ function MatchDayPanel({ you, S }) {
       ))}
       {carrying.length > 0 && (
         <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginTop: tired.length ? 7 : 0, lineHeight: lh(1.5) }}>
-          Carrying fatigue in from the week: {carrying.map(({ p, f }) => `${p.name.split(' ')[0]} ${f}%`).join(', ')}.
-          A girl who has played a lot starts tired, and the bench does not shake all of it off.
+          Carrying fatigue in from the week: {carrying.map(({ p, f }) => `${p.name.split(' ')[0]} ${f}%`).join(', ')}. A girl who has played a lot starts the match tired, and sitting on the bench does not fix all of it.
         </div>
       )}
     </div>
@@ -2163,7 +2161,7 @@ function PositionTalk({ league, player, onTalk, reply, S }) {
       )}
       {open && (
         <div style={{ fontSize: fs(10), color: fg('#6B5B42'), marginTop: 5, lineHeight: lh(1.45) }}>
-          She is more likely to listen if she trusts you and has already played there. You can only raise it with her every few weeks.
+          She is more likely to listen if she trusts you, and if she has already played there. You can only ask her every few weeks.
         </div>
       )}
       {reply && <div style={{ fontSize: fs(11), color: ac(replyColour), marginTop: 6, lineHeight: lh(1.45) }}>{reply.text}</div>}
@@ -2239,7 +2237,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                   {/* In the Squads layout there is room to say more about everyone. */}
                   {detailed && (
                     <Info title={p.name} width={240}
-                          body={`${p.heightCm}cm tall. Usually plays ${preferredPos(p)}. ${preferredPos(p)} ${keyAvg(p)} is the average of her ${(POS_KEY_ATTRS[preferredPos(p)] || []).length} key ${preferredPos(p)} skills: ${(POS_KEY_ATTRS[preferredPos(p)] || []).join(', ')}.`}
+                          body={`${p.heightCm}cm tall. Usually plays ${preferredPos(p)}. The number after ${preferredPos(p)}, ${keyAvg(p)}, is the average of the ${(POS_KEY_ATTRS[preferredPos(p)] || []).length} skills a ${preferredPos(p)} uses most: ${(POS_KEY_ATTRS[preferredPos(p)] || []).join(', ')}.`}
                           note={you.seasonStats && you.seasonStats[p.id] && you.seasonStats[p.id].matches
                             ? `Played in ${you.seasonStats[p.id].matches} league match${you.seasonStats[p.id].matches === 1 ? '' : 'es'} this season.` : 'No league matches yet this season.'}>
                       <span style={{ color: fg('#6B5B42'), marginLeft: 6, fontSize: fs(10), borderBottom: `1px dotted ${bd('#3E342A')}` }}>
@@ -2478,7 +2476,7 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
           <input value={d.name} maxLength={CLUB_NAME_MAX} disabled={locked}
                  onChange={(e) => set({ name: e.target.value })} style={{ ...input, fontSize: fs(14) }} />
           <div style={{ fontSize: fs(10), color: fg('#7A6849'), marginTop: 6, lineHeight: lh(1.45) }}>
-            When the squad moves up an age group the band is added for you, so “{baseClubName(clubName) || 'Your club'}”
+            When the squad moves up an age group, the age group is added to the name for you, so “{baseClubName(clubName) || 'Your club'}”
             becomes “{baseClubName(clubName) || 'Your club'} U15s”.
           </div>
         </div>
@@ -2493,7 +2491,7 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
           <KitPreview kits={{ home: kits.home, away: kits.away || { primary: '#A8A8A8', secondary: '#141414' } }}
                       homeName={clubName} awayName={opponent ? opponent.name : 'Opposition'} />
           <div style={{ fontSize: fs(11), color: changeNote ? fg('#E3C98A') : fg('#7A6849'), marginTop: 7, lineHeight: lh(1.45) }}>
-            {changeNote || 'Home sides keep their colours. If the visitors look too alike, the visitors change.'}
+            {changeNote || 'The home team keeps its colours. If the two teams look too alike, the visitors change.'}
           </div>
         </div>
       </div>
@@ -3903,7 +3901,7 @@ export default function NetballManager() {
             <div style={{ ...S.panel, overflowX: 'auto' }}>
               <h2 style={S.h}>Squad · {squad.length} players</h2>
               <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) }}>
-                Tap a column heading to sort. Hover or tap the small letters to find out what each one means.
+                Tap a column heading to sort. Point at or tap the short headings to see what each one means.
               </p>
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
                 <thead>
@@ -3912,7 +3910,7 @@ export default function NetballManager() {
                     <th style={S.th(sortKey === 'pos')} onClick={() => toggleSort('pos')}>
                       Pos
                       <Info title="Usual position"
-                            body="The bib she normally wears. It is a starting point, not a verdict — a player may turn out to suit somewhere else entirely."
+                            body="The position she usually plays. It is only a starting point. She may turn out to suit somewhere else."
                             note="Try her elsewhere and watch what happens.">
                         <span style={S.q}>?</span>
                       </Info>
@@ -3920,24 +3918,24 @@ export default function NetballManager() {
                     <th style={S.th(sortKey === 'age')} onClick={() => toggleSort('age')}>
                       Age
                       <Info title="Age"
-                            body="The squad grows up together. Every three seasons the team moves to the next age group and the girls age with it."
-                            note="Growing changes them: taller, stronger, and with more room to improve than they had at twelve.">
+                            body="The squad grows up together. Every few seasons the team moves up an age group, and the girls get older with it."
+                            note="Growing up changes them. They get taller and stronger, and they can improve more than they could at twelve.">
                         <span style={S.q}>?</span>
                       </Info>
                     </th>
                     <th style={S.th(sortKey === 'height')} onClick={() => toggleSort('height')}>
                       Ht
                       <Info title="Height (cm)"
-                            body="Helps most for shooting over a defender, defending a shot, and claiming rebounds."
-                            note="It changes as she grows, and not evenly — some girls shoot up early and others catch up late, so who is tallest can swap around between age groups.">
+                            body="Height helps most with shooting over a defender, defending a shot, and catching rebounds."
+                            note="It changes as she grows, and not evenly. Some girls shoot up early and others catch up later. So the tallest girl at twelve may not be the tallest at fourteen.">
                         <span style={S.q}>?</span>
                       </Info>
                     </th>
                     <th style={S.th(sortKey === 'hand')} onClick={() => toggleSort('hand')}>
                       Hand
                       <Info title="Dominant hand"
-                            body="Which hand she favours. She takes the ball on that side, leads that way, sets up on that side of the post, and reaches further to that side for an interception."
-                            note="About one girl in eight is left-handed. It counts for very little at this age — technique is too raw for a preferred side to mean much — but it matters more every year they play.">
+                            body="The hand she uses most. She catches on that side, runs that way, stands on that side of the post, and reaches further that way for an interception."
+                            note="About one girl in eight is left-handed. It makes very little difference at this age, because their technique is still rough. It matters more every year they play.">
                         <span style={S.q}>?</span>
                       </Info>
                     </th>
@@ -3959,16 +3957,16 @@ export default function NetballManager() {
                     <th style={S.th(sortKey === 'morale')} onClick={() => toggleSort('morale')}>
                       Mood
                       <Info title="Morale"
-                            body="How happy she is at the club. It falls if she never gets on court, is played somewhere that does not suit her, or if she stops improving."
-                            note="Below about 35 you will get a warning in the news. If she is still unhappy at the end of the season she may not come back.">
+                            body="How happy she is at the club. It drops if she hardly plays, if she plays somewhere that does not suit her, or if she stops improving."
+                            note="Below about 35, you get a warning in the news. If she is still unhappy at the end of the season, she may not come back.">
                         <span style={S.q}>?</span>
                       </Info>
                     </th>
                     <th style={S.th(sortKey === 'condition')} onClick={() => toggleSort('condition')}>
                       Cond
                       <Info title="Condition"
-                            body="How fresh she is. Playing four quarters takes it out of a player; a week off brings her back."
-                            note="Tired players get less from training and fade in the last quarter. Below about 45 she needs a rest.">
+                            body="How fresh she is. Playing four quarters tires a player out. A week off brings her back."
+                            note="Tired players learn less in training and get worse in the last quarter. Below about 45, she needs a rest.">
                         <span style={S.q}>?</span>
                       </Info>
                     </th>
@@ -4114,8 +4112,8 @@ export default function NetballManager() {
                     <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7FA98A'), textTransform: tt('uppercase'), marginBottom: 8 }}>
                       <Info title="Understanding of the game"
                             width={280}
-                            body="Separate from raw skill. A quick player who does not know where to stand is less use than a slower one who does. Each area runs from tier 0 to tier 3."
-                            note="Tiers move through training and through being asked to do it in a match. Not every player can reach tier 3 in everything.">
+                            body="This is not the same as skill. A fast player who does not know where to stand is less use than a slower one who does. Each area goes from tier 0, the lowest, to tier 3, the highest."
+                            note="She moves up a tier through training, and through being asked to do it in matches. Not every player can reach tier 3 in everything.">
                         <span style={{ borderBottom: `1px dotted ${bd('#4A6A54')}` }}>Understanding</span>
                       </Info>
                     </div>
@@ -4160,8 +4158,8 @@ export default function NetballManager() {
                       <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#B44A3E'), textTransform: tt('uppercase'), marginBottom: 8 }}>
                         <Info title="Lapses"
                               width={280}
-                              body="Habits that cost her possession or position. Every player has one or two — they are not a verdict on how good she is."
-                              note="Habit training can coach them out. The category tells you which session helps: attention, discipline, decision or composure.">
+                              body="Habits that lose her the ball or put her in the wrong place. Every player has one or two. They do not mean she is a bad player."
+                              note="Training can get rid of them. The type of habit tells you which session helps: attention, discipline, decisions or composure.">
                           <span style={{ borderBottom: `1px dotted ${bd('#6A3F36')}` }}>Lapses</span>
                         </Info>
                       </div>
@@ -4241,8 +4239,7 @@ export default function NetballManager() {
                 );
               })() : (
                 <p style={{ fontSize: fs(12), color: fg('#8A7758'), lineHeight: lh(1.5) }}>
-                  Select a player to see her skills, what she understands about the game, and the habits
-                  she has yet to shake.
+                  Choose a player to see her skills, what she understands about the game, and the bad habits she still has.
                 </p>
               )}
             </div>
@@ -4260,9 +4257,9 @@ export default function NetballManager() {
           const nIndiv = squad.filter((p) => individual[p.id]).length;
           const area = (id) => TRAINING_AREAS.find((a) => a.id === id);
           const drillPlan = planToDrill || tactics;
-          const sessionLabel = tacticDrill ? `Rehearse ${TACTICS[tacticDrill].name}`
+          const sessionLabel = tacticDrill ? `Practise ${TACTICS[tacticDrill].name}`
             : teamSession === 'school_visit' ? 'School visit (no squad session)'
-              : teamSession === 'plan_drill' ? `Drill the team plan: ${tacticsLabel(drillPlan)}`
+              : teamSession === 'plan_drill' ? `Practise the team plan: ${tacticsLabel(drillPlan)}`
                 : teamSession ? TRAINING[teamSession].label : null;
           const sessionArea = tacticDrill ? area('team')
             : teamSession === 'plan_drill' ? area('plan')
@@ -4395,8 +4392,7 @@ export default function NetballManager() {
                   <div style={S.panel}>
                     <h2 style={S.h}>How training works</h2>
                     <p style={{ fontSize: fs(11.5), color: fg('#A8977A'), margin: '0 0 8px', lineHeight: lh(1.55) }}>
-                      Each week the squad has one session together, chosen from Players, The team, The plan or
-                      Fitness. On top of that, any player can have extra work of her own (on Players). Then press
+                      Each week the squad has one session together. Choose it from Players, The team, The plan or Fitness. Any player can also have extra work of her own, on the Players page. Then press
                       {' '}{prose("RUN THIS WEEK'S TRAINING")}.
                     </p>
                     {TRAINING_AREAS.map((a) => (
@@ -4434,8 +4430,7 @@ export default function NetballManager() {
             <div style={{ ...S.panel }}>
               <h2 style={S.h}>The playbook</h2>
               <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 8px', lineHeight: lh(1.5) }}>
-                Moves the side rehearses together until they can run them in a match. Rehearsing one is this
-                week's squad session.
+                Moves the team practises together until they can do them in a match. Practising one takes this week's squad session.
                 {trainingDone ? ' This week’s work is done; you can still watch any of these to see how it should look.' : ''}
               </p>
               <div style={{ marginBottom: 12 }}>
@@ -4443,10 +4438,10 @@ export default function NetballManager() {
                   <span style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'), textTransform: tt('uppercase') }}>
                     Tactics
                   </span>
-                  <Info title="Rehearsing a pattern"
+                  <Info title="Practising a move"
                         width={290}
-                        body="A tactic is not something you switch on. It takes weeks of the squad's session before they can do it under pressure, and the bar moves at whatever rate the girls you have picked can manage."
-                        note="Once it is learned the same session sharpens it instead. Anything you stop working on goes slightly stale, so you cannot keep them all at their best.">
+                        body="A tactic is not something you can just switch on. It takes weeks of squad sessions before they can do it under pressure. The bar fills as fast as the girls you picked can learn."
+                        note="Once they have learned it, the same session keeps it sharp. Anything you stop practising gets a little rusty, so you cannot keep every tactic at its best.">
                     <span style={{ fontSize: fs(9), color: fg('#7A6849'), borderBottom: `1px dotted ${bd('#4A3F30')}` }}>
                       how this works
                     </span>
@@ -4512,9 +4507,9 @@ export default function NetballManager() {
                           style={{ ...S.btn(teamSession === 'plan_drill'), display: 'flex', flexDirection: 'column', alignItems: 'stretch',
                                    width: '100%', textAlign: 'left', padding: '10px 12px', cursor: trainingDone ? 'default' : 'pointer',
                                    opacity: trainingDone && teamSession !== 'plan_drill' ? 0.7 : 1 }}>
-                    <div style={{ fontWeight: 700, fontSize: fs(12.5), marginBottom: 3 }}>Drill the team plan</div>
+                    <div style={{ fontWeight: 700, fontSize: fs(12.5), marginBottom: 3 }}>Practise the team plan</div>
                     <div style={{ fontSize: fs(10.5), fontWeight: 600, lineHeight: lh(1.4), marginBottom: 6, opacity: 0.85 }}>
-                      Walk-throughs, then the shape at full speed against the second team.
+                      They walk through it first, then run it at full speed against the second team.
                     </div>
                     <div style={{ fontSize: fs(11), fontWeight: 400, lineHeight: lh(1.5), color: teamSession === 'plan_drill' ? fg('#2A2114') : fg('#A8977A') }}>
                       {PLAN_DRILL_ABOUT}
@@ -4523,7 +4518,7 @@ export default function NetballManager() {
                 </div>
 
                 <div style={S.panel}>
-                  <h2 style={S.h}>Which plan to drill</h2>
+                  <h2 style={S.h}>Which plan to practise</h2>
                   <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 8px', lineHeight: lh(1.5) }}>
                     The plan on the Line-up tab, unless you choose another to prepare for a later match.
                     {opponent ? (() => {
@@ -4636,7 +4631,7 @@ export default function NetballManager() {
                   <div style={{ background: bg('#2A2114'), border: `1px solid ${bd('#6B5325')}`, borderRadius: 5, padding: '9px 11px', marginBottom: 10 }}>
                     <div style={{ fontSize: fs(11), color: fg('#E3C98A'), marginBottom: 6, lineHeight: lh(1.45) }}>
                       Only {pu.available} first-team players are available this week.
-                      {pu.slots > 0 ? ` Up to ${pu.slots} more from the development group can play up.` : ''}
+                      {pu.slots > 0 ? ` Up to ${pu.slots} more from the development group can play for the first team.` : ''}
                     </div>
                     {pu.called.map((p) => (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: fs(11), padding: '3px 0' }}>
@@ -4667,9 +4662,7 @@ export default function NetballManager() {
                   background: bg('#1E2530'), border: `1px solid ${bd('#3A5068')}`,
                   fontSize: fs(11), color: fg('#A8C0D8'), lineHeight: lh(1.45),
                 }}>
-                  Training for week {league.week} has not been run yet. You can pick your side now, but
-                  knocks and absences are decided at training — anyone who becomes unavailable will be
-                  taken back out of the team sheet.
+                  Training for week {league.week} has not been run yet. You can pick your team now. But injuries and absences are decided at training, and anyone who cannot play will be taken off the team sheet.
                   <button onClick={() => setTab('training')}
                           style={{ ...S.btn(false), marginLeft: 8, padding: '4px 9px', fontSize: fs(10) }}>
                     {up("GO TO TRAINING")}
@@ -4730,7 +4723,7 @@ export default function NetballManager() {
                               {i > 0 && ', '}
                               <Info title={`${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`}
                                     body={SKILL_INFO[k].text}
-                                    note={`Shown here because it is one of the things ${pos} leans on most.`}>
+                                    note={`Shown here because it is one of the skills a ${pos} uses most.`}>
                                 <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}`, color: fg('#9A8B6E') }}>{k}</span>
                               </Info>
                             </span>
@@ -4739,8 +4732,8 @@ export default function NetballManager() {
                             <>
                               {' · '}
                               <Info title="Energy — how much she has left"
-                                    body={'How much she has left right now: 100% is fresh, 0% is spent. Tired legs go first — closing speed, marking, and the sharpness of a lead. Shooting touch follows. What she knows rather than does holds up longest.'}
-                                    note={'A player who sits out a quarter recovers most of it. One who stays on gets a breather and not much else.'}>
+                                    body={'How much energy she has left: 100% is fresh, 0% is worn out. Tired legs go first: her speed, her marking, and how sharp her runs are. Her shooting goes next. What she knows lasts longest.'}
+                                    note={'A player who sits out a quarter gets most of it back. One who stays on gets a short breather at the break, and not much else.'}>
                                 <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}`, color: fg('#9A8B6E') }}>energy</span>
                               </Info>
                             </>
@@ -4850,7 +4843,7 @@ export default function NetballManager() {
                       <span style={{ flex: 1 }} />
                       <Info title="How well drilled they are"
                             width={280}
-                            body="How well the side knows this plan. It can be drilled as the squad session on the Training tab, under The plan.">
+                            body="How well the team knows this plan. You can practise it as the squad session on the Training tab, under The plan.">
                         <span style={{ fontSize: fs(10), color: fg('#7A6849'), borderBottom: `1px dotted ${bd('#4A3F30')}` }}>
                           drilled
                         </span>
@@ -4915,8 +4908,7 @@ export default function NetballManager() {
                     <div style={S.panel}>
                       <h2 style={S.h}>Playbook</h2>
                       <p style={{ fontSize: fs(11), color: fg('#8A7758'), lineHeight: lh(1.5), margin: 0 }}>
-                        Nothing rehearsed yet. Spend a training session on a tactic and it will
-                        appear here once they can do it.
+                        Nothing practised yet. Spend training sessions on a tactic, and it will appear here once they can do it.
                         <button onClick={() => setTab('training')}
                                 style={{ ...S.btn(false), marginLeft: 8, padding: '4px 9px', fontSize: fs(10) }}>
                           {up("GO TO TRAINING")}
@@ -4974,8 +4966,7 @@ export default function NetballManager() {
                           ))}
                         </div>
                         <div style={{ fontSize: fs(9.5), color: fg('#5C4E39'), marginTop: 5, lineHeight: lh(1.4) }}>
-                          They look for these themselves. Carrying more than a few means the one
-                          they see first is not always the one that suited the moment.
+                          The players look for chances to use these on their own. If they know more than a few, they may use the first one they think of, not the one that fits.
                         </div>
                       </div>
                     )}
@@ -5023,7 +5014,7 @@ export default function NetballManager() {
                   <div style={S.panel}>
                     <h2 style={S.h}>
                       <Info title="Scouting" width={250}
-                            body="What is known about this week’s opponents: how they set up the last time you played them, if you have, and the players who have stood out against other teams this season.">
+                            body="What you know about this week’s opponents: how they played the last time you met them, if you have, and their best players against other teams this season.">
                         <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Scouting {opponent.team.name}</span>
                       </Info>
                     </h2>
@@ -5031,7 +5022,7 @@ export default function NetballManager() {
                       {sc.confidence === 'none'
                         ? 'You have not seen them yet this season. This is what the parents on the sideline reckon.'
                         : sc.confidence === 'thin'
-                        ? `Only ${sc.played} match${sc.played === 1 ? '' : 'es'} to go on, so treat it lightly.`
+                        ? `This is from only ${sc.played} match${sc.played === 1 ? '' : 'es'}, so do not rely on it too much.`
                         : `Based on ${sc.played} matches${sc.form ? ` (${sc.form})` : ''}.`}
                     </div>
                     <div style={{ padding: '8px 10px', borderRadius: 5, background: bg('#1E1811'),
@@ -5095,8 +5086,7 @@ export default function NetballManager() {
 <div style={{ ...S.panel, maxHeight: 420, overflowY: 'auto' }}>
                 <h2 style={S.h}>Match instructions</h2>
                 <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 8px', lineHeight: lh(1.5) }}>
-                  Ask a player to do something specific. If it is just beyond her she will be stretched
-                  and learn quickly. If it is well beyond her she will struggle and learn nothing.
+                  Ask a player to do something specific. If it is a little too hard for her, she will learn quickly. If it is far too hard, she will struggle and learn nothing.
                 </p>
                 {POS_ORDER.filter((pos) => lineup[pos]).map((pos) => {
                   const p = playerById(lineup[pos]);
@@ -5130,25 +5120,25 @@ export default function NetballManager() {
                                   <Info title={`${lad.label} \u2014 ${lad.now}`}
                                         body={UNDERSTANDING[need].why}
                                         note={lad.next
-                                          ? `Next rung: ${lad.next} She learns fastest from a brief one rung above where she is now.`
-                                          : 'She is on the top rung. Briefs here keep her sharp but teach her nothing new.'}>
+                                          ? `Next step: ${lad.next} She learns fastest from an instruction one step above where she is now.`
+                                          : 'She is on the top step. Instructions here keep her sharp, but teach her nothing new.'}>
                                     <span style={{
                                       fontSize: fs(9), color: fg('#9A8B6E'), textTransform: tt('uppercase'), letterSpacing: ls('1px'),
                                       borderBottom: `1px dotted ${bd('#4A3F30')}`,
                                     }}>{lad.label}</span>
                                   </Info>
                                   <span style={{ flex: 1 }} />
-                                  <span style={{ fontSize: fs(9), color: fg('#6B5B42') }}>rung {lad.tier} of 3</span>
+                                  <span style={{ fontSize: fs(9), color: fg('#6B5B42') }}>step {lad.tier} of 3</span>
                                 </div>
 
                                 {/* Progress toward the next rung. Fills and the rung arrives together. */}
                                 <Info block
-                                      title={lad.next ? 'Progress to the next rung' : 'Top rung reached'}
+                                      title={lad.next ? 'Progress to the next step' : 'Top step reached'}
                                       body={lad.next
-                                        ? 'How close she is to the next thing on this ladder. It fills after every match in which she carried a brief on it, fastest when the brief was one rung above where she is now. Training the same skill fills it too.'
-                                        : 'She has learned everything this ladder has to teach. Briefs here still change what she does on court, and she will carry them out well, but there is nothing left above her.'}
+                                        ? 'How close she is to the next step on this ladder. It fills after every match where she had an instruction on it. It fills fastest when the instruction was one step above where she is now. Training the same thing fills it too.'
+                                        : 'She has learned everything this ladder can teach. Instructions here still change what she does on court, and she will do them well. But there is nothing left to learn.'}
                                       note={lad.next
-                                        ? 'The bar filling and the rung arriving are the same moment, so it never sits at 100. A bar that has not moved for a long while usually means she has found her level here.'
+                                        ? 'When the bar fills, she moves up a step straight away, so it never shows 100. If a bar has not moved for a long time, she has probably gone as far as she can here.'
                                         : undefined}>
                                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 5 }}>
                                     <div style={{
@@ -5166,7 +5156,7 @@ export default function NetballManager() {
                                   </div>
                                 </Info>
                                 <div style={{ fontSize: fs(9.5), color: fg('#6B5B42'), lineHeight: lh(1.4), marginBottom: 4 }}>
-                                  {lad.next ? `Working toward: ${lad.next}` : 'Top rung reached.'}
+                                  {lad.next ? `Working towards: ${lad.next}` : 'Top step reached.'}
                                 </div>
 
                                 {keys.map((k) => {
@@ -5211,7 +5201,7 @@ export default function NetballManager() {
 <div style={S.panel}>
                 <h2 style={S.h}>
                   <Info title="Not selected" width={240}
-                        body="First-team players who are not on this week’s team sheet, with their condition, or why they are unavailable.">
+                        body="First-team players who are not on this week’s team sheet, with how fresh they are, or why they cannot play.">
                     <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Not selected</span>
                   </Info>
                 </h2>
@@ -5429,7 +5419,7 @@ export default function NetballManager() {
               <h2 style={S.h}>Key moments</h2>
               {moments.length === 0 && (
                 <p style={{ fontSize: fs(11), color: fg('#8A7758'), lineHeight: lh(1.5) }}>
-                  Play a match and the important passages appear here.
+                  Play a match, and its key moments appear here.
                 </p>
               )}
               {moments.map((mo, i) => {
@@ -5696,11 +5686,11 @@ export default function NetballManager() {
                   const perQ = qs.map((q, i) => ({ us: q.home - (i ? qs[i - 1].home : 0), them: q.away - (i ? qs[i - 1].away : 0) }));
                   const rows = [
                     ['Goals / attempts', `${U.goals}/${U.shots}`, `${T.goals}/${T.shots}`, 'Shots that went in, out of all shots taken.'],
-                    ['Shooting', pct(U.goals, U.shots), pct(T.goals, T.shots), 'The share of shots that went in.'],
-                    ['Centre pass to goal', pct(U.cpGoals, U.cp), pct(T.cpGoals, T.cp), 'Of the possessions that started from a side’s own centre pass, how many ended in a goal.'],
-                    ['Gains', `${U.intercepts + U.rebounds}`, `${T.intercepts + T.rebounds}`, 'Ball won by the defence: intercepts plus defensive rebounds.'],
-                    ['Turnovers', `${U.turnovers}`, `${T.turnovers}`, 'Possessions lost without a shot.'],
-                    ['Penalties', `${U.penalties}`, `${T.penalties}`, 'Held ball, stepping, contact and offside given against.'],
+                    ['Shooting', pct(U.goals, U.shots), pct(T.goals, T.shots), 'The percentage of shots that went in.'],
+                    ['Centre pass to goal', pct(U.cpGoals, U.cp), pct(T.cpGoals, T.cp), 'Of the attacks that started from a team’s own centre pass, how many ended in a goal.'],
+                    ['Gains', `${U.intercepts + U.rebounds}`, `${T.intercepts + T.rebounds}`, 'Times the defence won the ball: interceptions plus rebounds at their own end.'],
+                    ['Turnovers', `${U.turnovers}`, `${T.turnovers}`, 'Times the ball was lost without a shot.'],
+                    ['Penalties', `${U.penalties}`, `${T.penalties}`, 'Penalties given against the team: holding the ball too long, stepping, contact and offside.'],
                   ];
                   const td = { padding: '4px 4px', textAlign: 'right', color: fg('#C4B49A') };
                   return (
@@ -5764,7 +5754,7 @@ export default function NetballManager() {
                         <th style={{ textAlign: 'right', padding: '4px 3px' }}>Int</th>
                         <th style={{ textAlign: 'right', padding: '4px 3px' }}>Reb</th>
                         <th style={{ textAlign: 'right', padding: '4px 3px' }}>
-                          <Info title="Won" body="Ball won when the girl she was marking threw it away or was caught holding it." width={220}><span style={{ borderBottom: `1px dotted ${bd('#3E342A')}` }}>Won</span></Info>
+                          <Info title="Won" body="Times she won the ball because the girl she was marking threw it away, or held it too long." width={220}><span style={{ borderBottom: `1px dotted ${bd('#3E342A')}` }}>Won</span></Info>
                         </th>
                         <th style={{ textAlign: 'right', padding: '4px 3px' }}>
                           <Info title="Marked" body={MARKED_TIP} width={240}><span style={{ borderBottom: `1px dotted ${bd('#3E342A')}` }}>Mkd</span></Info>
@@ -5884,7 +5874,7 @@ export default function NetballManager() {
                                  : mv.action === 'RELEGATE' ? ac('#E5A99B') : ac('#C4B49A');
                       const text = mv.action === 'PROMOTE' ? 'Promoted.'
                                  : mv.action === 'RELEGATE' ? 'Relegated.'
-                                 : mv.action === 'GRADUATE' ? 'The cohort has grown out of this age group.'
+                                 : mv.action === 'GRADUATE' ? 'The squad has grown too old for this age group.'
                                  : 'Staying in the same division.';
                       return (
                         <div style={{ fontSize: fs(12), color: ac(tone), lineHeight: lh(1.5), marginBottom: 8 }}>
@@ -5994,9 +5984,7 @@ export default function NetballManager() {
                     <div style={S.panel}>
                       <h2 style={S.h}>Birthdays</h2>
                       <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) }}>
-                        {seasonReport.report.growth.length === 1 ? 'One girl' : `${seasonReport.report.growth.length} girls`} had
-                        a birthday this season. Girls grow fastest around twelve and are close to finished by
-                        sixteen, so the early years change the team most.
+                        {seasonReport.report.growth.length === 1 ? 'One girl' : `${seasonReport.report.growth.length} girls`} had a birthday this season. Girls grow fastest at about twelve, and have nearly stopped by sixteen. So the early years change the team most.
                       </p>
                       {seasonReport.report.growth.map((g, i) => (
                         <div key={i} style={{
@@ -6016,7 +6004,7 @@ export default function NetballManager() {
                           </span>
                           {g.spurt && (
                             <Info title="Growth spurt"
-                                  body="She has shot up quickly. A fast-growing teenager is briefly less coordinated — her accuracy and driving have dipped while she gets used to her new size."
+                                  body="She has grown quickly. A girl who grows fast is clumsy for a while. Her passing and her fast starts have got worse while she gets used to her new size."
                                   note="It comes back. Keep training her.">
                               <span style={{ fontSize: fs(9), color: fg('#D08A7A'), borderBottom: `1px dotted ${bd('#6A3F36')}` }}>spurt</span>
                             </Info>
