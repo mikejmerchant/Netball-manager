@@ -15,7 +15,7 @@ import {
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
   tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
   suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf, bibEffort,
-  workloadAcross,
+  workloadAcross, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf,
 } from './content.js';
 
 import {
@@ -1350,15 +1350,18 @@ function drillAim(player, t) {
   return plays ? Math.max(DRILL_OFF_BIB, bibEffort(player, t.appliesTo[0], pref)) : DRILL_OFF_BIB;
 }
 
-function trainPlayer(rng, player, dev, avail, teamSession, individual, track = null, mood = null) {
+function trainPlayer(rng, player, dev, avail, teamSession, individual, track = null, mood = null, appetite = 1) {
   const results = [];
   const h = player.hidden;
   // Attitude to training: the dedicated ones get far more from the same hour,
   // and how she feels this week counts too.
-  const ethic = (h ? h.application.training : 1.0) * moodUptake(mood);
+  const ethicBase = (h ? h.application.training : 1.0) * moodUptake(mood);
 
   [teamSession, individual].forEach((key, slot) => {
     if (!key) return;
+    /* `appetite`: how she takes the squad session being the same one again
+       (sessionAppetite). Only the squad's session; her own focus is hers. */
+    const ethic = slot === 0 ? ethicBase * appetite : ethicBase;
     const t = TRAINING[key];
     if (!t) return;
     /* A drill aimed at shooters does little for a goalkeeper. "Her position"
@@ -3151,6 +3154,31 @@ function newMorale() {
   return { value: MORALE_START, reasons: [], warned: false, seasonsUnhappy: 0 };
 }
 
+/* Count the weeks the squad has done the same session in a row. `key` is
+   this week's session (null for none). Idempotent within a week, so a
+   prepared week read again does not count twice. Returns the run, this week
+   included; 0 when there was no squad session. */
+function noteSessionRun(club, league, key) {
+  const stamp = `${league.seasonNo}:${league.week}`;
+  const r = club.sessionRun || { key: null, n: 0, stamp: null };
+  if (r.stamp === stamp) return r.key === key ? r.n : (key ? 1 : 0);
+  const n = key && r.key === key ? r.n + 1 : key ? 1 : 0;
+  club.sessionRun = { key, n, stamp };
+  return n;
+}
+
+/* Her best friend at the club and whether they are in the same group, for
+   a girl who cannot be without her (content.js, bestMateOf). Null for
+   everyone else. */
+function mateStatus(club, p) {
+  const first = club.team.players;
+  const dev = club.development || [];
+  const mate = bestMateOf(p, [...first, ...dev]);
+  if (!mate) return null;
+  const inDev = (x) => dev.some((d) => d.id === x.id);
+  return { mate, together: inDev(p) === inDev(mate) };
+}
+
 
 /* Recompute morale at the end of a week. Deliberately slow: a single
    bad week should not lose a player, but a term of neglect should.   */
@@ -3222,17 +3250,32 @@ function updateMorale(player, mor, dev, ctx) {
   }
   if (sinceLast > 0) mor.flatWeeks = 0;
 
-  // 4. Results. Everyone puts up with losing for a while.
-  if (ctx.result === 'win') drift += 1.3;
+  // 4. Results. Everyone puts up with losing for a while. How much a result
+  //    moves her, and how long she puts up with losing, depends on how
+  //    competitive she is (content.js, RESULT_FEELING).
+  const feel = RESULT_FEELING[competitivenessOf(player)];
+  if (ctx.result === 'win') drift += 1.3 * feel.win;
   else if (ctx.result === 'draw') drift += 0.2;
   else if (ctx.result === 'loss') {
     // Losing wears on them, but a girl who is playing and improving will
     // put up with a bad season. Neglect is what actually loses players.
-    drift -= 0.55;
+    drift -= 0.55 * feel.loss;
     mor.lossRun = (mor.lossRun || 0) + 1;
-    if (mor.lossRun >= 8) { drift -= 0.7; reasons.push('losing'); }
+    if (mor.lossRun >= feel.losingRun) { drift -= 0.7 * feel.loss; reasons.push('losing'); }
   }
   if (ctx.result === 'win') mor.lossRun = 0;
+  /* The run of wins, for the check-in. */
+  if (ctx.result === 'win') mor.winRun = (mor.winRun || 0) + 1;
+  else if (ctx.result) mor.winRun = 0;
+
+  // 4b. The same squad session week after week: a restless girl gets bored
+  //     and a little fed up; one who likes routine does not mind at all.
+  if (ctx.sessionRun && sessionAppetite(player, ctx.sessionRun) < 1) drift -= 0.5;
+
+  // 4c. Her best friend at the club, if she has one she cannot be without:
+  //     happier together, missing her when they are split between the groups.
+  if (ctx.mate === 'together') drift += 0.25;
+  else if (ctx.mate === 'apart') drift -= 0.8;
 
   // 5. A good player who is not starting notices.
   if (share < 0.4 && ctx.rank !== undefined && ctx.rank <= 4) {
@@ -3849,6 +3892,8 @@ function developmentWeek(rng, club, week) {
        nobody notices her, unless she can see herself getting better. */
     let settle = o.drive === 'social' ? 68 : o.drive === 'steady' ? 56 : 52;
     if (o.busy >= 0.6) settle += 6;
+    const ms = mateStatus(club, p);
+    if (ms) settle += ms.together ? 3 : -6;
     const reasons = [];
     if (o.drive === 'ambitious' && mor.devWeeks > 8) {
       settle -= Math.min(26, (mor.devWeeks - 8) * 1.2);
@@ -6053,6 +6098,7 @@ function processAIMatchEnd(rng, match, club, isHome, opts = {}) {
         quartersPlayed: part ? part.quarters : 0,
         quartersAvailable: isAvailable(av) ? 4 : 0,
         playedPos: mainPos, result,
+        mate: (() => { const ms = mateStatus(club, p); return ms ? (ms.together ? 'together' : 'apart') : null; })(),
         rank: ranked.findIndex((x) => x.id === p.id) + 1,
         form: part && part.quarters && mainPos ? performanceScore(p, part.stats, part.quarters, mainPos) : undefined,
       });
@@ -6423,6 +6469,11 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
   const planWeek = options.teamSession === 'plan_drill';
   if (schoolWeek) news.push(schoolVisit(league, you));
   const squadSession = schoolWeek || planWeek ? null : (options.teamSession || null);
+  /* How many weeks running the squad has done this same session, for the
+     girls who get bored of it and the ones who like routine. */
+  const runKey = schoolWeek ? 'school_visit' : planWeek ? 'plan_drill'
+    : options.tacticDrill ? `tactic:${options.tacticDrill}` : (options.teamSession || null);
+  const sessionRun = noteSessionRun(you, league, runKey);
   const sessionEntries = [];
   const missedSession = [];
   for (const player of you.team.players) {
@@ -6437,6 +6488,7 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
       individual[player.id] || ownFocusFor(player, squadSession),
       track,
       you.morale && you.morale[player.id] ? you.morale[player.id].value : null,
+      squadSession ? sessionAppetite(player, sessionRun) : 1,
     );
     news.push(...results);
     storeTrainingResults(you, player, results);
@@ -7049,7 +7101,7 @@ export {
   tierStrengthBand,
   trainPlayer,
   understandingRate,
-  updateMorale,
+  updateMorale, mateStatus, noteSessionRun,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,

@@ -107,7 +107,7 @@ import {
   tacticsLabel,
   tick,
   turnover,
-  updateMorale,
+  updateMorale, mateStatus,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
@@ -3060,6 +3060,9 @@ export default function NetballManager() {
         playedPos: mainPos,
         result,
         rank: ranked.findIndex((x) => x.id === p.id) + 1,
+        // The same squad session week after week, and her best friend at the club.
+        sessionRun: you.sessionRun ? you.sessionRun.n : 0,
+        mate: (() => { const ms = mateStatus(you, p); return ms ? (ms.together ? 'together' : 'apart') : null; })(),
         // Her form in this match, judged for her bib (the recap's measure).
         form: participation && participation.quarters && mainPos
           ? performanceScore(p, participation.stats, participation.quarters, mainPos) : undefined,

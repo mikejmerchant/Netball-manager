@@ -23,192 +23,77 @@
 
    Lines: {n} her full name, {first} her first name, {pos} the bib she last
    played, {pref} the bib she thinks of as hers.
-   Keep them light, kind and suitable for a twelve-year-old's game. */
-import { outlookOf, attitudeToBibs, preferredPos } from './engine.js';
+   Keep them light, kind and suitable for a twelve-year-old's game.
 
-/* ---- the everyday answers, by mood ---------------------------------------- */
-const MOOD_LINES = {
-  happy: [
-    '{n} is super excited because her K-pop idol liked her comment. She has screenshotted it eleven times.',
-    '{n} is buzzing because the school canteen has brought the cookies back.',
-    '{n} has named her new trainers. They are called Gerald, and they are fast.',
-    '{n} is delighted. Her nan has learned to send voice notes, and they are all forty seconds of wind.',
-    '{n} says this is the best week of her life, and it is only Tuesday.',
-    '{n} beat her dad at Mario Kart. He says he let her win. He did not let her win.',
-    '{n} is in a great mood. Her science teacher called her experiment "ambitious", which she has decided is a compliment.',
-    '{n} has been practising a goal celebration. It involves a cartwheel. She would like to know if that is allowed.',
-    '{n} is thrilled because her dog has learned to high-five. Mostly it just slaps people.',
-    '{n} reports that her hair did exactly what she wanted today, which has never happened before.',
-    '{n} is grinning and will not say why. It is probably a boy band.',
-    '{n} says the vibes are immaculate.',
-    '{n} has been asked to be a bridesmaid and has already chosen the dance for the reception.',
-    '{n} got a merit for her poem about a sock. She will read it to you if you like. You have been warned.',
-  ],
-  settled: [
-    '{n} is worried about where gravitons come from and what holds the universe together.',
-    '{n} thinks her younger brother is really annoying, but she supposes she would miss him. Probably.',
-    '{n} has strong opinions about which biscuit is best and would like to share all of them.',
-    '{n} is fine. She says "fine" like someone who has been asked a lot today.',
-    '{n} is mostly thinking about whether a hot dog is a sandwich.',
-    '{n} is quietly confident about her French test, and not at all confident about her French.',
-    '{n} is worried that Pogi’s dominance will make the Tour de France boring.',
-    '{n} wonders whether netball bibs come in a less itchy fabric.',
-    '{n} says she’s alright, ta, and asks if there’s any orange squash.',
-    '{n} is deciding whether to get a fringe. The squad is split down the middle.',
-    '{n} has been watching videos of people tidying their rooms instead of tidying her room.',
-    '{n} is fine, although her phone is on 3% and that is a lot to deal with.',
-    '{n} wants to know who decided a netball court should be this exact size, and whether they are still available for questions.',
-    '{n} is thinking about getting a hamster. Or a lizard. Or a hamster that looks like a lizard.',
-  ],
-  low: [
-    '{n} is sad because her hamster died. His name was Captain Nibbles and he was a good boy.',
-    '{n} is a bit flat. She says everyone else seems to know what they’re doing except her.',
-    '{n} shrugs and says netball is "fine". The shrug did most of the talking.',
-    '{n} is grumpy because it rained on the way here and her shoes are still squelching.',
-    '{n} says she’s tired. Of what, she would not say.',
-    '{n} has been listening to the same sad song on repeat. Her mum has asked her to stop.',
-    '{n} asks, not quite as a joke, whether badminton is any good.',
-    '{n} says it’s been "a week". Just "a week".',
-    '{n} is staring at the ball like it owes her money.',
-    '{n} has decided that Mondays are a personal attack.',
-    '{n} says nobody understands her, including, to be fair, herself.',
-  ],
-  unhappy: [
-    '{n} gives you a look that could curdle milk.',
-    '{n} answers in one word. The word is "whatever".',
-    '{n} mentions that her mum says she could do drama on Saturdays instead. Just so you know.',
-    '{n} is thinking about taking up the oboe. Nobody takes up the oboe on a good day.',
-    '{n} has put her earphones in. There is nothing playing.',
-    '{n} says she’s "not being funny, but", and then is not funny.',
-    '{n} has written "why" on her water bottle in marker pen.',
-    '{n} says she has been looking at the swimming club’s website. For no reason.',
-  ],
+   THE DATABASE. Every line now lives in checkin-lines.js, indexed by the
+   state she is in (mood:happy, reason:benched, temperament:nervy and so on),
+   with a note on what each state tells the manager. The lines described above
+   are all there, under the same state names and in the same order, so the
+   lines a save remembers she has said still match. Besides mood, reasons,
+   situation, development and her attitude to bibs, she now also lets slip:
+
+     - her TEMPERAMENT: how she talks about close games, being behind, being
+       ahead and the big matches (battler, front-runner, leader, steady,
+       nervy, big-game player);
+     - her WORK ETHIC: the girl who is always first in, and the one who
+       turned up on the wrong day;
+     - whether she is there for her FRIENDS rather than to climb;
+     - how COMPETITIVE she is, and how a run of results is landing with her;
+     - whether she is BORED of the same squad session week after week, or
+       likes knowing what is coming;
+     - her BEST FRIEND at the club, and whether they are apart;
+     - her POTENTIAL as she sees her own story (a late bloomer, an early
+       starter, a girl who is good at everything she tries);
+     - how readily she UNDERSTANDS the game, and whether it arrives in a rush;
+     - a bib that secretly suits her better than her own.
+
+   NOT REPEATING. A squad checked in with every week would hear the same line
+   again and again if each girl only avoided her own. So the club keeps a
+   season's ledger of every line said: a line anybody has said this season is
+   the last choice, and a state whose lines are all used is rarely picked.
+
+   AGE. Some lines are only said by a girl at school, some only by a grown-up
+   (see checkin-lines.js). */
+
+import {
+  outlookOf, attitudeToBibs, preferredPos, competitivenessOf, varietyOf, sessionAppetite,
+  hiddenGemOf, bibQuartersOf, mateStatus, insightOf, epiphanyOf,
+} from './engine.js';
+import { CHECKIN_DB, linesOf } from './checkin-lines.js';
+
+/* ---- how often each kind of state comes up ---------------------------------
+   Mood is always there. A reason she is unhappy, or what is going on with her
+   now, outweighs her personality, which is always true and so can wait: it
+   comes through steadily over a season, never all at once. */
+const WEIGHT = {
+  mood: 3.4,
+  reason: 3,
+  attitude: 3,
+  situation: 2.5,
+  situationRare: 1.5,
+  development: 2.5,
+  growing: 0.7,
+  streak: 2.5,
+  winning: 1.6,
+  bored: 3,
+  friendApart: 2.6,
+  temperament: 1.5,
+  ethic: 1.2,
+  drive: 1.0,
+  compete: 1.1,
+  variety: 0.8,
+  friendTogether: 0.9,
+  potential: 0.6,
+  insight: 0.55,
+  epiphany: 0.45,
+  gem: 0.9,
 };
 
-/* ---- reasons she might give directly -------------------------------------- */
-const REASON_LINES = {
-  benched: [
-    '{n} has counted the ceiling tiles from the bench. There are 412. She would like to count something else.',
-    '{n} wonders whether she is in the team or just its biggest fan.',
-    '{n} asks if the bench is part of a long-term plan. It is a nice bench, she admits.',
-    '{n} would like to know what she has to do to get on court. She is prepared to bake.',
-  ],
-  overlooked: [
-    '{n} would like it noted that she is warmed up. She has been warmed up since September.',
-    '{n} has made a highlights video of herself. It is mostly her waving from the bench.',
-  ],
-  outOfPos: [
-    '{n} says playing {pos} feels like wearing someone else’s shoes. On the wrong feet.',
-    '{n} has looked up what a {pos} is supposed to do. She is not convinced it is her.',
-    '{n} misses her old bib. They had a connection.',
-  ],
-  losing: [
-    '{n} is furious because she hates losing.',
-    '{n} has worked out how many points they need to stay up. She would rather not say the number out loud.',
-    '{n} says if they lose again she is moving to the moon. Nobody plays netball on the moon.',
-  ],
-  stalled: [
-    '{n} feels like she’s been doing the same drill since Year 7.',
-    '{n} says she’s stuck, like a phone update at 99%.',
-    '{n} asks if there is a cheat code. There is not.',
-  ],
-  stoodDown: [
-    '{n} is still cross about being stood down, but she has been practising her footwork in the kitchen. The kitchen has suffered.',
-    '{n} says the development group is fine. She said "fine" through her teeth.',
-    '{n} has a point to prove, and has written it on a Post-it on her mirror.',
-  ],
-  waiting: [
-    '{n} wonders if anyone has looked at the development group lately. She has been there ages. She has grown a centimetre.',
-    '{n} asks, politely, whether she is being saved for something.',
-    '{n} has started a countdown to the next registration window. It is on her phone. It has an alarm.',
-  ],
-};
+/* Quarters in a bib before she has found out for herself whether it suits. */
+const GEM_FOUND = 8;
 
-/* ---- her attitude to other bibs -------------------------------------------
-   A hint, never a statement. Said only while she is playing a bib that is not
-   the one she prefers, and only about that bib: said when she is in her own
-   bib, these read as if the coach were about to move her, which the coach
-   has not said. {pos} here is the bib she last played. Never names the
-   trait. */
-const ATTITUDE_LINES = {
-  adaptable: [
-    '{n} says she is enjoying having a go at {pos}. She would still pick {pref}, if anybody asked her.',
-    '{n} has been practising the {pos} footwork at home. Her sister has been a very patient GK.',
-    '{n} says she does not mind playing {pos}. She says it cheerfully, and then adds that {pref} is, obviously, the best one.',
-    '{n} says {pos} is a good puzzle and she has very nearly worked it out.',
-  ],
-  willing: [
-    '{n} says {pos} is fine, but she hopes you will not mind if she is a little quiet about it.',
-    '{n} says the {pos} bib is fine. She said "fine" and then looked at the {pref} bib for a bit.',
-    '{n} asks how long the {pos} bib usually takes to feel normal.',
-  ],
-  specialist: [
-    '{n} is a {pref}. She mentions it often. She mentions it in case it had slipped your mind.',
-    '{n} has asked, hopefully, whether it would be possible to have the {pref} bib back "just for the warm-up".',
-    '{n} says she is not saying a bib is the wrong shape, only that it is not hers.',
-    '{n} says she can play {pos}, and then spends a while explaining why she should not have to.',
-    '{n} has drawn the {pref} bib on her pencil case. She has not drawn any other.',
-  ],
-};
-
-/* ---- her situation ---------------------------------------------------------- */
-const SITUATION_LINES = {
-  playingUp: [
-    '{n} can’t believe she is playing up for the first team. She has told everyone, including the bus driver.',
-    '{n} is terrified and thrilled about playing up. Mostly terrified. Thrilled is catching up.',
-  ],
-  comeback: [
-    '{n} is back in the first team and says she never doubted it. Her mum says she doubted it every day.',
-    '{n} is thrilled by the trust you placed in her, and is going to repay it, starting with remembering her kit.',
-  ],
-  newcomer: [
-    '{n} is still learning everyone’s names. She has privately nicknamed the whole squad. They will never know.',
-    '{n} has been to three sessions and already has a favourite cone.',
-    '{n} asks if there is a club hoodie, and whether it comes in glitter.',
-  ],
-  fromAnotherClub: [
-    '{n} says the orange squash here is much better than at her old club. She means it as a compliment.',
-    '{n} keeps calling you by her old coach’s name, which is awkward for everyone.',
-  ],
-  busy: [
-    '{n} has a maths test, a trumpet recital and a sleepover, all on Thursday. She would like Thursday cancelled.',
-    '{n} is juggling Guides, swimming, homework and netball, and is currently losing to the homework.',
-    '{n} has colour-coded her week. Netball is purple. There is a lot of purple fighting for space.',
-  ],
-  keen: [
-    '{n} asks if she can do extra sessions. And extra extra sessions.',
-    '{n} has watched last year’s Super League final four times and taken notes. In a notebook. With tabs.',
-    '{n} has drawn the court on her bedroom wall. Her dad has not found it yet.',
-  ],
-  playerOfMatch: [
-    '{n} still has her Player of the Match certificate on her bedroom wall, next to a poster of herself, which she made.',
-  ],
-  festivalStar: [
-    '{n} is still buzzing about the festival, and has described every goal to the family dog, who was very supportive.',
-  ],
-};
-
-/* ---- her development ------------------------------------------------------- */
-const DEVELOPMENT_LINES = {
-  improving: [
-    '{n} is thrilled. She did the thing in training she couldn’t do last month, then did a little dance about it.',
-    '{n} says it’s starting to click. She clicked her fingers to show you. It didn’t click.',
-    '{n} has noticed she’s getting better and is being very modest about it. Loudly.',
-    '{n} says her passes are going where she means them to now, which makes a nice change.',
-    '{n} is quietly pleased with herself. Not that quietly.',
-  ],
-  /* Getting better, but fed up: both come through. */
-  improvingLow: [
-    '{n} knows she is getting better, which she says only makes it more annoying.',
-    '{n} has got her passing sorted and would now like something to pass to.',
-    '{n} admits training is going well. She admits it the way people admit to eating the last biscuit.',
-  ],
-  growing: [
-    '{n} has grown again. None of her trousers fit and she keeps hitting her head on the top bunk.',
-    '{n} says her arms seem to have got longer overnight and she is still getting used to where her hands are.',
-    '{n} has gone up a shoe size for the third time this year. Her mum has opinions.',
-  ],
-};
+/* How many of her own recent lines she remembers not to repeat. */
+const OWN_MEMORY = 40;
 
 /* ---- choosing ------------------------------------------------------------- */
 
@@ -233,7 +118,7 @@ function signals(league, club, p) {
   const dev = club.dev && club.dev[p.id];
   const o = outlookOf(p);
   const inDev = (club.development || []).some((x) => x.id === p.id);
-  const reasons = (mor.reasons || []).filter((r) => REASON_LINES[r]);
+  const reasons = (mor.reasons || []).filter((r) => CHECKIN_DB[`reason:${r}`]);
   const improvements = dev ? dev.improvements || 0 : 0;
   const since = mor.checkInGains === undefined ? null : improvements - mor.checkInGains;
   /* Never "getting better" while she is marked as not improving. */
@@ -241,6 +126,12 @@ function signals(league, club, p) {
     : inDev ? !!(dev && dev.seasonImprovements > 0) : (mor.flatWeeks || 0) <= 1 && improvements > 0);
   const rec = league.clubRecords && league.clubRecords.players && league.clubRecords.players[p.id];
   const fest = club.festivalStats && club.festivalStats[p.id];
+  const h = p.hidden || {};
+  const gem = hiddenGemOf(p);
+  const mate = mateStatus(club, p);
+  /* The squad's session run only counts for a girl who trains with it. */
+  const run = !inDev && club.sessionRun ? club.sessionRun.n : 0;
+  const insight = insightOf(p);
   return {
     mor, band: moodBand(mor.value), reasons, improving,
     stalled: reasons.includes('stalled'),
@@ -255,7 +146,70 @@ function signals(league, club, p) {
     growing: (p.age || 12) >= 13 && (p.age || 12) <= 15,
     attitude: attitudeToBibs(p),
     awayFromHome: !!(mor.lastPlayedPos && mor.lastPlayedPos !== preferredPos(p)),
+    /* Personality, and how it meets this week. */
+    temperament: h.temperament || null,
+    ethic: h.application ? h.application.ethic : null,
+    drive: o.drive,
+    compete: competitivenessOf(p),
+    variety: varietyOf(p),
+    bored: run > 0 && sessionAppetite(p, run) < 1,
+    losingRun: (mor.lossRun || 0) >= 3 && !reasons.includes('losing'),
+    winningRun: (mor.winRun || 0) >= 3,
+    mate,
+    potential: h.potential ? h.potential.shape : null,
+    insight: insight >= 1.25 ? 'quick' : insight <= 0.75 ? 'slow' : null,
+    epiphany: epiphanyOf(p) >= 0.4,
+    gem: gem && bibQuartersOf(p, gem) < GEM_FOUND ? gem : null,
   };
+}
+
+/* The states that apply to her this week, each with how likely it is. */
+function statesFor(s) {
+  const out = [];
+  const add = (tag, weight) => { if (CHECKIN_DB[tag]) out.push({ tag, weight }); };
+  add(`mood:${s.band}`, WEIGHT.mood);
+  for (const r of s.reasons) add(`reason:${r}`, WEIGHT.reason);
+  for (const k of ['playingUp', 'comeback', 'newcomer', 'fromAnotherClub', 'busy', 'keen', 'playerOfMatch', 'festivalStar']) {
+    if (s[k]) add(`situation:${k}`, k === 'playerOfMatch' || k === 'festivalStar' ? WEIGHT.situationRare : WEIGHT.situation);
+  }
+  if (s.improving) {
+    const fedUp = s.band === 'low' || s.band === 'unhappy';
+    add(fedUp ? 'dev:improvingLow' : 'dev:improving', WEIGHT.development);
+  }
+  if (s.growing) add('dev:growing', WEIGHT.growing);
+  /* She only says it while she is playing away from her own bib. */
+  if (s.awayFromHome) add(`attitude:${s.attitude}`, WEIGHT.attitude);
+
+  if (s.losingRun) add(`streak:losing:${s.compete}`, WEIGHT.streak);
+  if (s.winningRun) add('streak:winning', WEIGHT.winning);
+  if (s.bored) add('variety:bored', WEIGHT.bored);
+  if (s.mate) add(s.mate.together ? 'friend:together' : 'friend:apart', s.mate.together ? WEIGHT.friendTogether : WEIGHT.friendApart);
+
+  if (s.temperament) add(`temperament:${s.temperament}`, WEIGHT.temperament);
+  if (s.ethic === 'dedicated' || s.ethic === 'distracted') add(`ethic:${s.ethic}`, WEIGHT.ethic);
+  if (s.drive === 'social') add('drive:social', WEIGHT.drive);
+  if (s.compete !== 'ordinary') add(`compete:${s.compete}`, WEIGHT.compete);
+  if (s.variety !== 'flexible' && !s.bored) add(`variety:${s.variety}`, WEIGHT.variety);
+  if (s.potential && s.potential !== 'normal') add(`potential:${s.potential}`, WEIGHT.potential);
+  if (s.insight) add(`insight:${s.insight}`, WEIGHT.insight);
+  if (s.epiphany) add('insight:epiphany', WEIGHT.epiphany);
+  if (s.gem) add('gem', WEIGHT.gem);
+  return out;
+}
+
+/* Lines she can say from one state, by her age. */
+function sayable(tag, age) {
+  return linesOf(CHECKIN_DB[tag])
+    .map((l, i) => ({ ...l, i }))
+    .filter((l) => !l.age || (l.age === 'kid' ? age < 18 : age >= 18));
+}
+
+/* The club's ledger of lines said this season. */
+function clubLedger(league, club) {
+  if (!club.checkInLog || club.checkInLog.season !== league.seasonNo) {
+    club.checkInLog = { season: league.seasonNo, seen: [] };
+  }
+  return club.checkInLog;
 }
 
 /* Check in with a player. Returns { text, repeat }. Once a week: asking again
@@ -266,45 +220,56 @@ export function checkIn(league, club, player) {
   if (mor.checkIn && mor.checkIn.key === key) return { text: mor.checkIn.text, repeat: true };
 
   const s = signals(league, club, player);
-  const pools = [];
-  const add = (lines, weight, tag) => { if (lines && lines.length) pools.push({ lines, weight, tag }); };
-  add(MOOD_LINES[s.band], 4, `mood:${s.band}`);
-  for (const r of s.reasons) add(REASON_LINES[r], 3, `reason:${r}`);
-  for (const k of ['playingUp', 'comeback', 'newcomer', 'fromAnotherClub', 'busy', 'keen', 'playerOfMatch', 'festivalStar']) {
-    if (s[k]) add(SITUATION_LINES[k], k === 'playerOfMatch' || k === 'festivalStar' ? 1.5 : 2.5, `situation:${k}`);
-  }
-  if (s.improving) {
-    const fedUp = s.band === 'low' || s.band === 'unhappy';
-    add(fedUp ? DEVELOPMENT_LINES.improvingLow : DEVELOPMENT_LINES.improving, 2.5, fedUp ? 'dev:improvingLow' : 'dev:improving');
-  }
-  if (s.growing) add(DEVELOPMENT_LINES.growing, 0.7, 'dev:growing');
-  /* She only says it while she is playing away from her own bib. */
-  if (s.awayFromHome) add(ATTITUDE_LINES[s.attitude], 3, `attitude:${s.attitude}`);
+  const age = player.age ?? 12;
+  const ledger = clubLedger(league, club);
+  const clubSeen = new Set(ledger.seen);
+  const ownSeen = new Set(mor.checkInSeen || []);
 
-  /* Pick a pool by weight, then a line she has not said recently. */
-  const seen = new Set(mor.checkInSeen || []);
+  /* Each state, with the lines she could say and which of them are fresh to
+     the whole club this season. A state with nothing fresh left is kept, but
+     rarely chosen. */
+  const pools = statesFor(s)
+    .map((st) => {
+      const lines = sayable(st.tag, age);
+      const fresh = lines.filter((l) => !clubSeen.has(`${st.tag}:${l.i}`));
+      return { ...st, lines, fresh, w: st.weight * (fresh.length ? 1 : 0.1) };
+    })
+    .filter((pl) => pl.lines.length);
+
+  /* Pick a state by weight. */
   const r1 = hash(`${player.id}:${key}:pool`);
-  const total = pools.reduce((a, b) => a + b.weight, 0);
+  const total = pools.reduce((a, b) => a + b.w, 0);
   let acc = 0;
   let pool = pools[0];
-  for (const pl of pools) { acc += pl.weight / total; if (r1 < acc) { pool = pl; break; } }
-  const fresh = pool.lines.map((_, i) => i).filter((i) => !seen.has(`${pool.tag}:${i}`));
-  const choices = fresh.length ? fresh : pool.lines.map((_, i) => i);
-  const idx = choices[Math.floor(hash(`${player.id}:${key}:line`) * choices.length)];
+  for (const pl of pools) { acc += pl.w / total; if (r1 < acc) { pool = pl; break; } }
 
-  const text = pool.lines[idx]
+  /* Then a line: one nobody at the club has said this season and she has not
+     said lately; failing that, one she has not said lately; failing that, any. */
+  const notMine = (l) => !ownSeen.has(`${pool.tag}:${l.i}`);
+  const best = pool.fresh.filter(notMine);
+  const choices = best.length ? best : pool.lines.filter(notMine).length ? pool.lines.filter(notMine) : pool.lines;
+  const line = choices[Math.floor(hash(`${player.id}:${key}:line`) * choices.length)];
+
+  const first = player.name.split(' ')[0];
+  const text = line.t
     .replace(/\{n\}/g, player.name)
-    .replace(/\{first\}/g, player.name.split(' ')[0])
+    .replace(/\{first\}/g, first)
     .replace(/\{pos\}/g, (s.mor && s.mor.lastPlayedPos) || player.pos)
-    .replace(/\{pref\}/g, preferredPos(player));
-  mor.checkIn = { key, text };
-  mor.checkInSeen = [...(mor.checkInSeen || []), `${pool.tag}:${idx}`].slice(-12);
+    .replace(/\{pref\}/g, preferredPos(player))
+    .replace(/\{mate\}/g, s.mate ? s.mate.mate.name.split(' ')[0] : 'her friend')
+    .replace(/\{gem\}/g, s.gem || preferredPos(player));
+  const said = `${pool.tag}:${line.i}`;
+  mor.checkIn = { key, text, tag: pool.tag };
+  mor.checkInSeen = [...(mor.checkInSeen || []), said].slice(-OWN_MEMORY);
+  ledger.seen.push(said);
   mor.checkInGains = club.dev && club.dev[player.id] ? (club.dev[player.id].improvements || 0) : 0;
   return { text, repeat: false };
 }
 
 /* For tests and tuning: every line, so they can be checked for placeholders. */
-export const ALL_CHECKIN_LINES = [
-  ...Object.values(MOOD_LINES), ...Object.values(REASON_LINES),
-  ...Object.values(SITUATION_LINES), ...Object.values(DEVELOPMENT_LINES), ...Object.values(ATTITUDE_LINES),
-].flat();
+export const ALL_CHECKIN_LINES = Object.values(CHECKIN_DB).flatMap((e) => linesOf(e).map((l) => l.t));
+
+/* For tests and tuning: which states apply to a player this week. */
+export function checkInStates(league, club, player) {
+  return statesFor(signals(league, club, player)).map((st) => st.tag);
+}
