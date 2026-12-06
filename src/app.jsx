@@ -123,6 +123,7 @@ import { KIT_SWATCHES, kitOf, matchKits, readable, textOn, baseClubName, kitsCla
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
 import { checkIn } from './checkin.js';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, palette, TINTS, FONTS } from './theme.js';
+import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
 
 /* ============================================================
    RENDERING
@@ -446,7 +447,7 @@ function TacticStudy({ rehearsal, frame, setFrame, playing, setPlaying, onClose,
         }}>{up("CLOSE")}</button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(200px, 300px) minmax(240px, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(200px, 300px) minmax(240px, 1fr)'), gap: 12 }}>
         <div>
           <ReplayCourt frame={rehearsal.frames[i]} showMarking focusIsHome kits={kits} />
           <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 8 }}>
@@ -689,7 +690,7 @@ function MatchStats({ m, S }) {
   return (
     <div style={S.panel}>
       <h2 style={S.h}>Match stats</h2>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+      <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
         <thead>
           <tr style={{ fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase') }}>
             <th style={{ textAlign: 'left', color: fg('#7A6849'), fontWeight: 400 }} />
@@ -706,7 +707,7 @@ function MatchStats({ m, S }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 9 }}>
         {['home', 'away'].map((side) => (
           <div key={side}>
@@ -839,7 +840,7 @@ function HelpTab({ S }) {
   });
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 280px) minmax(280px, 1fr)', gap: 12 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(220px, 280px) minmax(280px, 1fr)'), gap: 12 }}>
       <div style={{ ...S.panel, maxHeight: 760, overflowY: 'auto' }}>
         <h2 style={S.h}>Help</h2>
         <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search…"
@@ -1027,7 +1028,7 @@ function GroupedTable({ groups, rows, rowKey, first, onRowClick, rowStyle, sort,
         ))}
       </div>
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+        <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
           <thead>
             <tr>
               <th style={{ ...th(sort && sort.key === 'name'), textAlign: 'left' }}
@@ -1055,7 +1056,7 @@ function GroupedTable({ groups, rows, rowKey, first, onRowClick, rowStyle, sort,
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       </div>
     </div>
   );
@@ -1295,7 +1296,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
           : 'Tap a position on the team sheet, then tap a player here to put her there. Tap a heading to sort by it. Point at a heading to see what it means.'}
         {' '}The skills go in this order: attacking, passing, defending, physical. The last five columns are this season’s numbers.
       </p>
-      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11.5) }}>
+      <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11.5) }}>
         <thead>
           <tr>
             {fixed('name', 'Player')}
@@ -1357,7 +1358,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
             );
           })}
         </tbody>
-      </table>
+      </table></div>
     </div>
   );
 }
@@ -1519,21 +1520,21 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
         Every player does some extra work of her own, on top of the squad session. Choose it for her, or leave her choice: she picks a skill her usual position needs. What you choose carries on from week to week until you change it.
         {trainingDone ? ' This week’s training is done; changes now apply from next week.' : ''}
       </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(170px, 1.1fr) minmax(250px, 1.3fr) minmax(220px, 1.6fr) minmax(160px, 0.9fr)',
+      {!isCompact() && <div style={{ display: 'grid', gridTemplateColumns: 'minmax(170px, 1.1fr) minmax(250px, 1.3fr) minmax(220px, 1.6fr) minmax(160px, 0.9fr)',
                     gap: '0 14px', fontSize: fs(9), letterSpacing: ls('1px'), textTransform: tt('uppercase'), color: fg('#7A6849'),
                     padding: '0 0 5px', borderBottom: `1px solid ${bd('#2C251C')}` }}>
         <span>{tip('Player', 'Player', 'Her usual position, and the positions you have played her in this season, by quarters.')}</span>
         <span>{tip('Skills', 'Skills', 'All twelve of her skills. The ones her usual position uses most are underlined.')}</span>
         <span>{tip(`Last ${FORM_MATCHES} matches`, 'Recent matches', `Her numbers over the last ${FORM_MATCHES} matches she played, her best match among them, and any awards.`)}</span>
         <span>{tip('Extra work', 'Extra work', 'Her own session this week. If you leave it, she chooses one for a skill her usual position needs. What you choose stays set until you change it.')}</span>
-      </div>
+      </div>}
       {squad.map((p) => {
         const f = recentForm(league, p);
         const keys = POS_KEY_ATTRS[preferredPos(p)] || [];
         const mor = you.morale && you.morale[p.id];
         return (
-          <div key={p.id} style={{ display: 'grid', gap: '0 14px', alignItems: 'start', padding: '9px 0', borderBottom: `1px solid ${bd('#2C251C')}`,
-                                   gridTemplateColumns: 'minmax(170px, 1.1fr) minmax(250px, 1.3fr) minmax(220px, 1.6fr) minmax(160px, 0.9fr)' }}>
+          <div key={p.id} style={{ display: 'grid', gap: isCompact() ? '8px 14px' : '0 14px', alignItems: 'start', padding: isCompact() ? '11px 0' : '9px 0', borderBottom: `1px solid ${bd('#2C251C')}`,
+                                   gridTemplateColumns: cols('minmax(170px, 1.1fr) minmax(250px, 1.3fr) minmax(220px, 1.6fr) minmax(160px, 0.9fr)', { tablet: 'minmax(0, 1fr) minmax(0, 1fr)' }) }}>
             {/* Who she is, and where she has been playing */}
             <div>
               <div style={{ fontSize: fs(12.5), color: fg('#E8DCC6') }}>
@@ -1711,7 +1712,7 @@ function SessionReport({ report, S }) {
         </Info>
       </h2>
       <div style={{ fontSize: fs(13), color: fg('#E8DCC6'), marginBottom: 8, lineHeight: lh(1.45) }}>{report.headline}</div>
-      <div style={{ display: 'grid', gridTemplateColumns: dyslexic() ? '1fr' : 'repeat(auto-fit, minmax(280px, 1fr))', gap: dyslexic() ? 12 : '4px 18px', ...(dyslexic() ? { maxWidth: '65ch' } : {}) }}>
+      <div style={{ display: 'grid', gridTemplateColumns: dyslexic() ? '1fr' : cols('repeat(auto-fit, minmax(280px, 1fr))'), gap: dyslexic() ? 12 : '4px 18px', ...(dyslexic() ? { maxWidth: '65ch' } : {}) }}>
         <div>
           {session.map((l, i) => (
             <div key={i} style={{ display: 'flex', gap: 7, fontSize: fs(11.5), lineHeight: lh(1.5), padding: '2px 0', color: fg('#C4B49A') }}>
@@ -1794,7 +1795,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
 
   const scorePart = (
           <>
-            <table style={{ borderCollapse: 'collapse', fontSize: fs(11.5), marginBottom: 10 }}>
+            <div className="nm-scroll-x"><table style={{ borderCollapse: 'collapse', fontSize: fs(11.5), marginBottom: 10 }}>
               <thead>
                 <tr>
                   <th style={{ ...th, textAlign: 'left' }}> </th>
@@ -1813,8 +1814,8 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+            </table></div>
+            <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
               <thead>
                 <tr>
                   <th style={{ ...th, textAlign: 'left' }}>So far</th>
@@ -1835,7 +1836,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           </>
   );
   const theirsPart = theirs.length > 0 && (
@@ -1861,7 +1862,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
   );
   const yoursPart = (
           <div style={{ overflowX: 'auto', gridColumn: 'span 2' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+            <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
               <thead>
                 <tr>
                   {tipHead('Your players', 'Your players', 'Everyone in your squad for this match. Players on the team sheet for the next quarter come first, in position order.', true)}
@@ -1917,7 +1918,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                   );
                 })}
               </tbody>
-            </table>
+            </table></div>
           </div>
   );
 
@@ -2002,7 +2003,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
         </div>
       )}
       {open && !dyslexic() && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 14, marginTop: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: cols('repeat(auto-fit, minmax(250px, 1fr))'), gap: 14, marginTop: 10 }}>
           {/* Quarter by quarter, and the team numbers. */}
           <div>
             {scorePart}
@@ -2222,7 +2223,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
       </div>
       {problem && <div style={{ fontSize: fs(11), color: fg('#E5A99B'), marginBottom: 8 }}>{problem}</div>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: taster ? 'repeat(auto-fit, minmax(240px, 1fr))' : 'repeat(auto-fit, minmax(260px, 1fr))', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: cols(taster ? 'repeat(auto-fit, minmax(240px, 1fr))' : 'repeat(auto-fit, minmax(260px, 1fr))'), gap: 14 }}>
         <div>
           <div style={{ fontSize: fs(10), color: fg('#B39B78'), letterSpacing: ls('1px'), textTransform: tt('uppercase'), marginBottom: 4 }}>
             First team · {registered.length}/{FIRST_TEAM_MAX}
@@ -2470,7 +2471,7 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(260px, 1fr)', gap: 12 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(280px, 1fr) minmax(260px, 1fr)'), gap: 12 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={S.panel}>
           <h2 style={S.h}>Club name</h2>
@@ -2613,6 +2614,10 @@ export default function NetballManager() {
      below renders. */
   const [reading, setReadingState] = useState(loadReading);
   setReading(reading);
+  /* The kind of screen (mobile, tablet or desktop) likewise: layouts read it
+     through cols() and pick() while everything below renders. */
+  const deviceKind = useDevice();
+  setDevice(deviceKind);
   const [readingOpen, setReadingOpen] = useState(false);
   const changeReading = useCallback((patch) => {
     setReadingState((r) => {
@@ -2642,7 +2647,25 @@ export default function NetballManager() {
 
   const [league, setLeague] = useState(() => makeLeague(20260720, 0));
   const [tab, setTab] = useState('squad');
+  /* On a phone the tab strip scrolls sideways: keep the open tab in view. */
+  const tabStrip = useRef(null);
+  useEffect(() => {
+    const strip = tabStrip.current;
+    const btn = strip && strip.querySelector(`[data-tab="${tab}"]`);
+    if (!btn || strip.scrollWidth <= strip.clientWidth) return;
+    const left = btn.offsetLeft - (strip.clientWidth - btn.offsetWidth) / 2;
+    strip.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
+  }, [tab, deviceKind]);
   const [selected, setSelected] = useState(null);
+  /* On a phone the player's details sit below the list, out of sight: bring
+     them into view when a player is chosen. */
+  const detailRef = useRef(null);
+  useEffect(() => {
+    const el = detailRef.current;
+    if (!el || !selected || deviceKind !== 'mobile') return;
+    const top = el.getBoundingClientRect().top;
+    if (top > window.innerHeight * 0.6 || top < 0) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [selected?.id, deviceKind]);  // eslint-disable-line react-hooks/exhaustive-deps
   const [sortKey, setSortKey] = useState('name');
   const [sortDir, setSortDir] = useState(1);
 
@@ -3489,10 +3512,10 @@ export default function NetballManager() {
     page: {
       minHeight: '100vh', background: bg('#191510'), color: fg('#F0E7D8'),
       fontFamily: ff('ui-sans-serif, system-ui, -apple-system, sans-serif'),
-      padding: '14px', boxSizing: 'border-box',
+      padding: pick({ desktop: '14px', mobile: '10px 8px' }), boxSizing: 'border-box',
       ...pageType(),
     },
-    panel: { background: bg('#221C15'), border: `1px solid ${bd('#372E23')}`, borderRadius: 8, padding: 14 },
+    panel: { background: bg('#221C15'), border: `1px solid ${bd('#372E23')}`, borderRadius: 8, padding: pick({ desktop: 14, mobile: 11 }) },
     h: { font: ft('700 12px ui-sans-serif'), letterSpacing: ls('1.4px'), textTransform: tt('uppercase'), color: fg('#B39B78'), margin: '0 0 10px' },
     btn: (on) => ({
       padding: '7px 11px', fontSize: fs(12), fontWeight: 600, borderRadius: 5, cursor: 'pointer',
@@ -3521,7 +3544,7 @@ export default function NetballManager() {
     const wrap = {
       minHeight: '100vh', background: bg('#191510'), color: fg('#F0E7D8'),
       fontFamily: ff('ui-sans-serif, system-ui, -apple-system, sans-serif'),
-      padding: 20, boxSizing: 'border-box',
+      padding: pick({ desktop: 20, mobile: 10 }), boxSizing: 'border-box',
       display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
       ...pageType(),
     };
@@ -3762,17 +3785,20 @@ export default function NetballManager() {
     <div style={S.page} className={dyslexic() ? 'dx-root' : undefined}>
       <div style={{ maxWidth: 1220, margin: '0 auto' }}>
 
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
-          <h1 style={{ font: ft('800 22px ui-sans-serif'), letterSpacing: ls('-0.5px'), margin: 0, color: fg('#F5E9D4') }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: pick({ desktop: 12, mobile: 8 }), marginBottom: pick({ desktop: 12, mobile: 8 }), flexWrap: 'wrap' }}>
+          <h1 style={{ font: ft(isMobile() ? '800 18px ui-sans-serif' : '800 22px ui-sans-serif'), letterSpacing: ls('-0.5px'), margin: 0, color: fg('#F5E9D4'),
+                       ...(isMobile() ? { order: 0, flex: 1 } : {}) }}>
             {dyslexic() ? 'Netball Manager' : 'NETBALL MANAGER'}
           </h1>
-          <span style={{ fontSize: fs(11), color: fg('#8A7758'), letterSpacing: ls('1px') }}>
+          <span style={{ fontSize: fs(11), color: fg('#8A7758'), letterSpacing: ls('1px'),
+                         ...(isMobile() ? { order: 2, flexBasis: '100%', letterSpacing: ls('0.3px') } : {}) }}>
             {manager.name ? `${manager.name} · ` : ''}{you.name} · {divisionName(league.tier, league.division)} ·
             {seasonOver ? ' Season complete' : ` Week ${league.week} of ${league.fixtures.length}`}
           </span>
-          <span style={{ flex: 1 }} />
+          {!isMobile() && <span style={{ flex: 1 }} />}
           {saveMsg && (
-            <span style={{ fontSize: fs(11), color: saveMsg.tone === 'bad' ? fg('#E5A99B') : fg('#9FD8A8') }}>
+            <span style={{ fontSize: fs(11), color: saveMsg.tone === 'bad' ? fg('#E5A99B') : fg('#9FD8A8'),
+                           ...(isMobile() ? { order: 3, flexBasis: '100%' } : {}) }}>
               {dyslexic() ? (saveMsg.tone === 'bad' ? '✗ ' : '✓ ') : ''}{saveMsg.text}
             </span>
           )}
@@ -3808,7 +3834,7 @@ export default function NetballManager() {
           const isNew = (t) => (t === 'lineup' && m && m.awaitingLineup) || (t === 'season' && seasonReport) || (t === 'recap' && recap);
           const row = (label, ids) => (
             <div role="group" aria-label={label} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
-              <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), width: 92 }}>{label}</span>
+              <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), width: 92, ...(isMobile() ? { flexBasis: '100%' } : {}) }}>{label}</span>
               {ids.map((t) => (
                 <button key={t} onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
                         style={{ ...S.btn(tab === t), padding: '8px 12px', ...(isNew(t) && tab !== t ? { borderColor: bd('#C08A3E'), borderWidth: 2 } : {}) }}>
@@ -3827,9 +3853,15 @@ export default function NetballManager() {
           );
         })()}
         {!dyslexic() && (
-        <div style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
+        /* On a phone the tabs are one row that scrolls sideways and stays at
+           the top of the screen; elsewhere they wrap. */
+        <div ref={tabStrip} className="nm-tabstrip" style={isMobile()
+          ? { display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'nowrap', overflowX: 'auto', position: 'sticky', top: 0, zIndex: 20,
+              background: bg('#191510'), margin: '0 -8px 10px', padding: '6px 8px', borderBottom: `1px solid ${bd('#2C251C')}` }
+          : { display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
           {['squad', 'training', 'lineup', 'match', 'recap', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
-            <button key={t} onClick={() => setTab(t)} style={{
+            <button key={t} onClick={() => setTab(t)} data-tab={t} style={{
+              ...(isMobile() ? { flex: '0 0 auto', whiteSpace: 'nowrap' } : {}),
               ...S.btn(tab === t),
               ...(t === 'lineup' && m && m.awaitingLineup ? { borderColor: bd('#C08A3E') } : {}),
               ...(t === 'season' && seasonReport ? { borderColor: bd('#C08A3E') } : {}),
@@ -3880,10 +3912,10 @@ export default function NetballManager() {
         )}
 
         {tab === 'squad' && sqLayout !== 'squads' && (
-          <div style={{ display: 'grid', gap: 12, gridTemplateColumns:
+          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: cols(
             sqLayout === 'players' ? 'minmax(300px, 1fr)'
               : sqLayout === 'player' ? (dyslexic() ? 'minmax(260px, 340px) minmax(300px, 1fr)' : 'minmax(200px, 270px) minmax(300px, 1fr)')
-                : 'minmax(300px, 1.4fr) minmax(260px, 1fr)' }}>
+                : 'minmax(300px, 1.4fr) minmax(260px, 1fr)') }}>
             {sqLayout === 'player' && (
               <PlayerPicker you={you} selected={selected} onSelect={setSelected} S={S} />
             )}
@@ -3904,7 +3936,7 @@ export default function NetballManager() {
               <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) }}>
                 Tap a column heading to sort. Point at or tap the short headings to see what each one means.
               </p>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+              <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
                 <thead>
                   <tr>
                     <th style={{ ...S.th(sortKey === 'name'), textAlign: 'left' }} onClick={() => toggleSort('name')}>Player</th>
@@ -4022,13 +4054,14 @@ export default function NetballManager() {
                     );
                   })}
                 </tbody>
-              </table>
+              </table></div>
             </div>
 
             )}
 
             {sqLayout !== 'players' && (
-            <div style={{ ...S.panel, ...(sqLayout === 'player' ? { fontSize: fs(13) } : { maxHeight: 640, overflowY: 'auto' }) }}>
+            <div ref={detailRef} style={{ ...S.panel, scrollMarginTop: isMobile() && !dyslexic() ? 64 : 8,
+                                          ...(sqLayout === 'player' ? { fontSize: fs(13) } : isMobile() ? {} : { maxHeight: 640, overflowY: 'auto' }) }}>
               {selected ? (() => {
                 /* Her details, in sections. Classic mode shows them in one long
                    column; dyslexia mode as three steps. */
@@ -4094,7 +4127,7 @@ export default function NetballManager() {
                         {g.label}
                       </div>
                       {g.keys.map((k) => (
-                        <div key={k} style={{ display: 'grid', gridTemplateColumns: dyslexic() ? '160px 1fr' : '82px 1fr', gap: 8, alignItems: 'center', marginBottom: 3 }}>
+                        <div key={k} style={{ display: 'grid', gridTemplateColumns: dyslexic() ? (isMobile() ? '118px 1fr' : '160px 1fr') : '82px 1fr', gap: 8, alignItems: 'center', marginBottom: 3 }}>
                           <Info title={`${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`}
                                 body={SKILL_INFO[k].text}
                                 note={`${SKILL_INFO[k].matters} Matters most for: ${SKILL_INFO[k].key.join(', ')}.`}>
@@ -4268,7 +4301,7 @@ export default function NetballManager() {
           const fam = Math.round(familiarityOf(you.familiarity, tactics));
           const pick = (k) => { if (trainingDone) return; setTeamSession(k); setTacticDrill(null); };
           const cards = (ids) => (
-            <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${wd(250)}px, 1fr))`, gap: 8, ...(dyslexic() ? { alignItems: 'start' } : {}) }}>
+            <div style={{ display: 'grid', gridTemplateColumns: cols(`repeat(auto-fill, minmax(${wd(250)}px, 1fr))`), gap: 8, ...(dyslexic() ? { alignItems: 'start' } : {}) }}>
               {ids.map((k) => (
                 <SessionCard key={k} id={k} picked={teamSession === k} locked={trainingDone} onPick={() => pick(k)} S={S} />
               ))}
@@ -4337,7 +4370,7 @@ export default function NetballManager() {
                 const rep = weekNews.find((n) => n.kind === 'report');
                 return rep && rep.report ? <SessionReport report={rep.report} S={S} /> : null;
               })()}
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1.3fr) minmax(240px, 1fr)', gap: 12, alignItems: 'start' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(280px, 1.3fr) minmax(240px, 1fr)'), gap: 12, alignItems: 'start' }}>
               {(() => {
               /* Dyslexia mode: five stories a page, each with room around it. */
               const stories = weekNews.filter((n) => n.kind !== 'report');
@@ -4502,7 +4535,7 @@ export default function NetballManager() {
 
             {trainingView === 'plan' && (<>
               {areaHead('plan')}
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(280px, 1.2fr)', gap: 12, alignItems: 'start' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(260px, 1fr) minmax(280px, 1.2fr)'), gap: 12, alignItems: 'start' }}>
                 <div style={S.panel}>
                   {kindHead('A squad session')}
                   <button onClick={() => pick('plan_drill')} disabled={trainingDone}
@@ -4562,7 +4595,7 @@ export default function NetballManager() {
 
             {trainingView === 'fitness' && (<>
               {areaHead('fitness')}
-              <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(240px, 1fr)', gap: 12, alignItems: 'start' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(260px, 1fr) minmax(240px, 1fr)'), gap: 12, alignItems: 'start' }}>
                 <div style={S.panel}>
                   {kindHead('Fitness — a squad session')}
                   {cards(TRAINING_KEYS.filter((k) => TRAINING[k].area === 'fitness'))}
@@ -5244,17 +5277,18 @@ export default function NetballManager() {
               );
             }
             return (
-          <div style={{ display: 'grid', gap: 12, alignItems: 'start', gridTemplateColumns:
+          <div style={{ display: 'grid', gap: 12, alignItems: 'start', gridTemplateColumns: cols(
             luLayout === 'sheet' ? 'minmax(240px, 290px) minmax(400px, 1fr)'
               : luLayout === 'plan' ? 'minmax(260px, 1fr)'
-                : 'minmax(280px, 1fr) minmax(260px, 1fr)' }}>
+                : 'minmax(280px, 1fr) minmax(260px, 1fr)',
+            { tablet: luLayout === 'sheet' ? 'minmax(240px, 290px) minmax(0, 1fr)' : undefined }) }}>
             {sheetPart}
 
             {boardPart}
 
 {luLayout !== 'sheet' && (
             <div style={luLayout === 'plan'
-              ? { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12, alignItems: 'start' }
+              ? { display: 'grid', gridTemplateColumns: cols('repeat(auto-fit, minmax(320px, 1fr))'), gap: 12, alignItems: 'start' }
               : { display: 'flex', flexDirection: 'column', gap: 12 }}>
               {planPart}
               {playbookPart}
@@ -5270,10 +5304,14 @@ export default function NetballManager() {
 
         {/* ============ MATCH ============ */}
         {tab === 'match' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(230px, 310px) minmax(280px, 1fr)', gap: 12 }}>
-            <div style={S.panel}>
-              <CourtSVG match={m} showGhosts={showGhosts} highlight={selected?.id}
-                        circleFocus={slowCircle ? circleMoment(m) : null} />
+          /* On a phone: the score and controls first, then the court, sized so
+             both fit on the screen together, then the numbers and commentary. */
+          <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(230px, 310px) minmax(280px, 1fr)'), gap: isMobile() ? 10 : 12 }}>
+            <div style={{ ...S.panel, ...(isMobile() ? { order: 1 } : {}) }}>
+              <div style={isMobile() ? { maxWidth: 'min(100%, 31vh)', margin: '0 auto' } : undefined}>
+                <CourtSVG match={m} showGhosts={showGhosts} highlight={selected?.id}
+                          circleFocus={slowCircle ? circleMoment(m) : null} />
+              </div>
               {(() => {
                 const cm = m ? circleMoment(m) : null;
                 if (!cm || !slowCircle) return null;
@@ -5301,8 +5339,8 @@ export default function NetballManager() {
               })()}
             </div>
 
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={S.panel}>
+            <div style={isMobile() ? { display: 'contents' } : { display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ ...S.panel, ...(isMobile() ? { order: 0 } : {}) }}>
                 {m ? (
                   <>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 9, flexWrap: 'wrap', gap: 8 }}>
@@ -5376,7 +5414,7 @@ export default function NetballManager() {
 
               {/* Dyslexia mode: the commentary or the numbers, one at a time. */}
               {m && dyslexic() && (
-                <div role="group" aria-label="Show" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <div role="group" aria-label="Show" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', ...(isMobile() ? { order: 2 } : {}) }}>
                   {[['commentary', 'Commentary'], ['stats', 'Match stats']].map(([id, label]) => (
                     <button key={id} onClick={() => setMatchView(id)} aria-pressed={matchView === id}
                             style={{ ...S.btn(matchView === id), padding: '8px 14px' }}>{label}</button>
@@ -5384,10 +5422,10 @@ export default function NetballManager() {
                 </div>
               )}
 
-              {m && (!dyslexic() || matchView === 'stats') && <MatchStats m={m} S={S} />}
+              {m && (!dyslexic() || matchView === 'stats') && (isMobile() ? <div style={{ order: 3 }}><MatchStats m={m} S={S} /></div> : <MatchStats m={m} S={S} />)}
 
               {(!dyslexic() || matchView === 'commentary') && (
-              <div style={{ ...S.panel, flex: 1, minHeight: 180, maxHeight: dyslexic() ? 520 : 340, overflowY: 'auto' }}>
+              <div style={{ ...S.panel, flex: 1, minHeight: 180, maxHeight: dyslexic() ? 520 : 340, overflowY: 'auto', ...(isMobile() ? { order: 2 } : {}) }}>
                 <h2 style={S.h}>Commentary</h2>
                 {m && [...m.events].reverse().slice(0, 40).map((e, i) => (
                   <div key={i} style={{
@@ -5416,8 +5454,8 @@ export default function NetballManager() {
 
         {/* ============ REPLAYS ============ */}
         {tab === 'replays' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(210px, 290px) minmax(280px, 1fr)', gap: 12 }}>
-            <div style={{ ...S.panel, maxHeight: 600, overflowY: 'auto' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(210px, 290px) minmax(280px, 1fr)'), gap: 12 }}>
+            <div style={{ ...S.panel, maxHeight: pick({ desktop: 600, mobile: 240 }), overflowY: 'auto' }}>
               <h2 style={S.h}>Key moments</h2>
               {moments.length === 0 && (
                 <p style={{ fontSize: fs(11), color: fg('#8A7758'), lineHeight: lh(1.5) }}>
@@ -5452,7 +5490,7 @@ export default function NetballManager() {
                   <div style={S.panel}>
                     {/* The same size as the court on the match screen. It used to
                         fill the whole column, several times taller than the window. */}
-                    <div style={{ maxWidth: COURT_VIEW_MAX, margin: '0 auto' }}>
+                    <div style={{ maxWidth: isMobile() ? `min(${COURT_VIEW_MAX}px, 34vh)` : COURT_VIEW_MAX, margin: '0 auto' }}>
                       <ReplayCourt
                         frame={currentMoment.frames[Math.min(replayFrame, currentMoment.frames.length - 1)]}
                         showMarking={showMarking}
@@ -5699,7 +5737,7 @@ export default function NetballManager() {
                     <div style={S.panel}>
                       <h2 style={S.h}>Match numbers</h2>
                       {perQ.length > 0 && (
-                        <table style={{ borderCollapse: 'collapse', fontSize: fs(11.5), marginBottom: 10 }}>
+                        <div className="nm-scroll-x"><table style={{ borderCollapse: 'collapse', fontSize: fs(11.5), marginBottom: 10 }}>
                           <thead>
                             <tr style={{ color: fg('#7A6849'), fontSize: fs(9), textTransform: tt('uppercase'), letterSpacing: ls('0.6px') }}>
                               <th style={{ textAlign: 'left', padding: '3px 4px' }}> </th>
@@ -5716,9 +5754,9 @@ export default function NetballManager() {
                               </tr>
                             ))}
                           </tbody>
-                        </table>
+                        </table></div>
                       )}
-                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+                      <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
                         <thead>
                           <tr style={{ color: fg('#7A6849'), fontSize: fs(9), textTransform: tt('uppercase'), letterSpacing: ls('0.6px') }}>
                             <th style={{ textAlign: 'left', padding: '3px 4px' }}> </th>
@@ -5739,14 +5777,14 @@ export default function NetballManager() {
                             </tr>
                           ))}
                         </tbody>
-                      </table>
+                      </table></div>
                     </div>
                   );
                 })();
             const playedPart = (
 <div style={{ ...S.panel, maxHeight: 340, overflowY: 'auto' }}>
                   <h2 style={S.h}>Everyone who played</h2>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+                  <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
                     <thead>
                       <tr style={{ color: fg('#7A6849'), fontSize: fs(9), textTransform: tt('uppercase'), letterSpacing: ls('0.6px') }}>
                         <th style={{ textAlign: 'left', padding: '4px 3px' }}>Player</th>
@@ -5784,12 +5822,12 @@ export default function NetballManager() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></div>
                 </div>
 );
             if (!dyslexic()) {
               return (
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(260px, 1fr)', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(280px, 1fr) minmax(260px, 1fr)'), gap: 12 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {resultPart}
                 {pomPart}
@@ -6112,7 +6150,7 @@ export default function NetballManager() {
                     return <p style={{ fontSize: fs(11), color: fg('#8A7758') }}>No matches played yet this season.</p>;
                   }
                   return (
-                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+                    <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
                       <thead>
                         <tr style={{ color: fg('#7A6849'), fontSize: fs(9), textTransform: tt('uppercase'), letterSpacing: ls('0.6px') }}>
                           <th style={{ textAlign: 'left', padding: '4px 3px' }}>Player</th>
@@ -6139,7 +6177,7 @@ export default function NetballManager() {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </table></div>
                   );
                 })()}
               </div>
@@ -6167,7 +6205,7 @@ export default function NetballManager() {
             );
           }
           return (
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(280px, 1fr) minmax(260px, 1fr)', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(280px, 1fr) minmax(260px, 1fr)'), gap: 12 }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {seasonReport ? (
                 <>
@@ -6264,7 +6302,7 @@ export default function NetballManager() {
             + live.months.filter((mm) => mm.earned).length;
 
           return (
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 1.3fr) minmax(260px, 1fr)', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(300px, 1.3fr) minmax(260px, 1fr)'), gap: 12 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
 
                 <div style={S.panel}>
@@ -6519,10 +6557,10 @@ export default function NetballManager() {
 
         {/* ============ LEAGUE ============ */}
         {tab === 'league' && (
-          <div style={{ display: 'grid', gridTemplateColumns: dyslexic() ? 'minmax(0, 1fr)' : 'minmax(280px, 1.2fr) minmax(240px, 1fr)', gap: 12, ...(dyslexic() ? { maxWidth: 860 } : {}) }}>
+          <div style={{ display: 'grid', gridTemplateColumns: dyslexic() ? 'minmax(0, 1fr)' : cols('minmax(280px, 1.2fr) minmax(240px, 1fr)'), gap: 12, ...(dyslexic() ? { maxWidth: 860 } : {}) }}>
             <div style={S.panel}>
               <h2 style={S.h}>{divisionName(league.tier, league.division)}</h2>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+              <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
                 <thead>
                   <tr style={{ color: fg('#7A6849'), fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase') }}>
                     <th style={{ textAlign: 'left', padding: '5px 3px' }}>Club</th>
@@ -6557,7 +6595,7 @@ export default function NetballManager() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></div>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

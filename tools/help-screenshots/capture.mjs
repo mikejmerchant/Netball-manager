@@ -215,7 +215,7 @@ try {
     }
   }
   await p.locator('table tbody tr').first().click(); await p.waitForTimeout(300);
-  await shot(p.locator('table').first().locator('xpath=ancestor::div[2]').locator(':scope > div').nth(1), 'player-detail');
+  await shot(p.locator('table').first().locator('xpath=ancestor::div[3]').locator(':scope > div').nth(1), 'player-detail');
   await walkSteps(p, 'player-detail');
   await view('Squads');
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);

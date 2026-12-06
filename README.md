@@ -95,3 +95,18 @@ this repo.
 
 
 Changing anything the player sees? Update the Help tab too: see docs/HELP_MAINTENANCE.md
+
+## Phones, tablets and desktops
+
+`src/device.js` decides which kind of screen the game is on: under 600px
+wide is **mobile**, under 1024px **tablet**, wider is **desktop**; a
+touch-only screen is never a desktop (up to 1366px it is a tablet, and a
+phone on its side is still mobile). It is worked out again when the window
+changes, and written onto `<html data-device="…">` for `src/responsive.css`.
+
+Screens pick their layout with `cols(desktopColumns, { tablet, mobile })` and
+`pick({ desktop, tablet, mobile })`. Desktop always gets exactly what it is
+given, so the desktop game is unchanged. On a phone the side-by-side panels
+stack into one column, the tabs become one sticky row that scrolls sideways,
+wide tables scroll inside their panel, and the match screen puts the score and
+controls above a court sized to fit beside them.
