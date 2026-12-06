@@ -3029,7 +3029,7 @@ function listSaves() {
       const key = window.localStorage.key(i);
       if (!key || !key.startsWith(SAVE_PREFIX)) continue;
       try {
-        const raw = JSON.parse(window.localStorage.getItem(key));
+        const raw = unsealSave(JSON.parse(window.localStorage.getItem(key)));
         const mig = migrateSave(raw);
         if (!mig) continue;
         const you = raw.league.clubs.find((c) => c.isPlayer);
@@ -3053,9 +3053,70 @@ function listSaves() {
 }
 
 
+/* SEALED FIELDS. A save is plain JSON, in the browser and as a downloaded
+   file, so anything stored in it can be read. The fields below would give a
+   girl's hidden personality away (her traits, how they are changing, her
+   trust in the manager, which check-in states she has been in), so they are
+   sealed when a save is written and unsealed when it is read. A sealed value
+   is a string, 'nm1:' and then the value's JSON, scrambled and in base64.
+
+   This keeps the traits out of sight of anyone opening the file. It is not
+   encryption: the game has to read them back, so the key is in the game. */
+const SEALED_KEYS = new Set(['hidden', 'checkIn', 'checkInSeen', 'checkInLog', 'trustRecord', 'formerCaptain', 'posTalk']);
+const SEAL_TAG = 'nm1:';
+
+function sealStream(n) {
+  const out = new Uint8Array(n);
+  let a = 0x5EA1ED;
+  for (let i = 0; i < n; i++) {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    out[i] = ((t ^ (t >>> 14)) >>> 0) & 0xFF;
+  }
+  return out;
+}
+
+function sealValue(v) {
+  const bytes = new TextEncoder().encode(JSON.stringify(v));
+  const key = sealStream(bytes.length);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i] ^ key[i]);
+  return SEAL_TAG + btoa(bin);
+}
+
+function unsealValue(s) {
+  const bin = atob(s.slice(SEAL_TAG.length));
+  const key = sealStream(bin.length);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) ^ key[i];
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+/* A copy of `x` with every sealed field sealed (sealSave) or opened
+   (unsealSave). Saves from before sealing have nothing sealed, and pass
+   through unsealSave unchanged. */
+function walkSave(x, fn) {
+  if (Array.isArray(x)) return x.map((v) => walkSave(v, fn));
+  if (!x || typeof x !== 'object') return x;
+  const out = {};
+  for (const [k, v] of Object.entries(x)) out[k] = SEALED_KEYS.has(k) ? fn(v) : walkSave(v, fn);
+  return out;
+}
+function sealSave(raw) {
+  return walkSave(raw, (v) => (v === undefined || (typeof v === 'string' && v.startsWith(SEAL_TAG)) ? v : sealValue(v)));
+}
+function unsealSave(raw) {
+  return walkSave(raw, (v) => {
+    if (typeof v !== 'string' || !v.startsWith(SEAL_TAG)) return v;
+    const open = unsealValue(v);
+    return open && typeof open === 'object' ? unsealSave(open) : open;
+  });
+}
+
 function writeSave(slot, payload) {
   try {
-    window.localStorage.setItem(SAVE_PREFIX + slot, JSON.stringify(payload));
+    window.localStorage.setItem(SAVE_PREFIX + slot, JSON.stringify(sealSave(payload)));
     return { ok: true };
   } catch (e) {
     // Most likely the browser quota, which a long career can reach
@@ -3068,7 +3129,7 @@ function writeSave(slot, payload) {
 
 function readSave(key) {
   try {
-    const raw = JSON.parse(window.localStorage.getItem(key));
+    const raw = unsealSave(JSON.parse(window.localStorage.getItem(key)));
     return migrateSave(raw);
   } catch (e) { return null; }
 }
@@ -3106,7 +3167,7 @@ function exportSave(key) {
 
 function importSave(text) {
   let raw = null;
-  try { raw = JSON.parse(text); } catch {
+  try { raw = unsealSave(JSON.parse(text)); } catch {
     return { ok: false, error: 'That file is not a Netball Manager save.' };
   }
   const looksRight = raw && typeof raw === 'object' && raw.league && Array.isArray(raw.league.clubs)
@@ -7546,6 +7607,7 @@ export {
   whenRemembered,
   seasonAwards,
   serialiseLeague,
+  sealSave, unsealSave,
   settleClubAvailability,
   simulateAI,
   tacticAptitude,
