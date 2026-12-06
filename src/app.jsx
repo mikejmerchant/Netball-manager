@@ -765,6 +765,16 @@ function energyColour(energy) {
   return ac('#4E9B6A');
 }
 
+/* Energy for the line-up screen, before or during a match. Before the first
+   whistle there is no match yet, so the reading is what she will start on:
+   the fatigue carried in from the week (`startFatigue`, the same figure the
+   match itself is seeded with). Once the match is running, the live value. */
+function lineupFatigue(m, avail, id) {
+  if (m) return fatigueOf(m, id, true);
+  const av = avail && avail[id];
+  return av ? startFatigue(av.condition) : 0;
+}
+
 export function EnergyPip({ fatigue, showPct = true }) {
   const pct = Math.round((1 - fatigue) * 100);
   const col = energyColour(1 - fatigue);
@@ -1237,7 +1247,7 @@ const BOARD_TIPS = {
   hand: ['Hand', 'L for left-handed, R for right-handed.'],
   morale: ['Mood', 'How she feels about being at the club, out of 100.'],
   condition: ['Condition', 'How fresh she is this week, out of 100.'],
-  energy: ['Energy', 'How much she has left in this match. 100% is fresh.'],
+  energy: ['Energy', 'How much she has left. 100% is fresh. Before the match, this is what she will start on: a girl who played a lot this week starts a little tired.'],
   qtrs: ['Quarters', 'How many of this match’s quarters she has played so far.'],
 };
 
@@ -1255,7 +1265,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
     if (key === 'height') return p.heightCm;
     if (key === 'morale') return you.morale && you.morale[p.id] ? you.morale[p.id].value : MORALE_START;
     if (key === 'condition') return you.avail[p.id].condition;
-    if (key === 'energy') return m ? -fatigueOf(m, p.id, true) : 0;
+    if (key === 'energy') return -lineupFatigue(m, you.avail, p.id);
     if (key === 'name') return p.name;
     return (stats[p.id] && stats[p.id][key]) || 0;
   };
@@ -1309,7 +1319,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
             {BOARD_SKILLS.map((k) => head(k, BOARD_ABBR[k], { title: `${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`, body: SKILL_INFO[k].text }))}
             {fixed('morale', 'Mood')}
             {fixed('condition', 'Cond')}
-            {m && fixed('energy', 'Energy')}
+            {fixed('energy', 'Energy')}
             {m && head('qtrs', 'Qtrs', { title: BOARD_TIPS.qtrs[0], body: BOARD_TIPS.qtrs[1] }, false)}
             {BOARD_SEASON.map(([k, l, t, b]) => head(k, l, { title: t, body: b }))}
           </tr>
@@ -1351,7 +1361,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
                 ))}
                 <td style={{ ...td, color: ac(mor < 25 ? fg('#E5645A') : mor < 40 ? fg('#E09A5A') : mor < 60 ? fg('#C9A34E') : fg('#7FA98A')) }}>{mor}</td>
                 <td style={{ ...td, color: ac(av.condition > 70 ? fg('#7FA98A') : av.condition > 45 ? fg('#C9A34E') : fg('#D08A7A')) }}>{Math.round(av.condition)}</td>
-                {m && <td style={td}><EnergyPip fatigue={fatigueOf(m, p.id, true)} /></td>}
+                <td style={td}>{out ? '' : <EnergyPip fatigue={lineupFatigue(m, you.avail, p.id)} />}</td>
                 {m && <td style={{ ...td, color: fg('#6B5B42') }}>{(played[p.id] || 0)}/4</td>}
                 {BOARD_SEASON.map(([k]) => (
                   <td key={k} style={{ ...td, color: st[k] ? fg('#C4B49A') : fg('#4A3F30') }}>{st[k] || 0}</td>
@@ -4726,7 +4736,7 @@ export default function NetballManager() {
                               {handOf(p) === 'L' && (
                                 <span style={{ color: fg('#C9A34E'), fontWeight: 700 }}>left</span>
                               )}
-                              {m && <EnergyPip fatigue={fatigueOf(m, p.id, true)} />}
+                              <EnergyPip fatigue={lineupFatigue(m, you.avail, p.id)} />
                             </div>
                           </>
                         ) : (
@@ -4754,16 +4764,14 @@ export default function NetballManager() {
                               </Info>
                             </span>
                           ))}
-                          {m && (
-                            <>
-                              {' · '}
-                              <Info title="Energy — how much she has left"
-                                    body={'How much energy she has left: 100% is fresh, 0% is worn out. Tired legs go first: her speed, her marking, and how sharp her runs are. Her shooting goes next. What she knows lasts longest.'}
-                                    note={'A player who sits out a quarter gets most of it back. One who stays on gets a short breather at the break, and not much else.'}>
-                                <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}`, color: fg('#9A8B6E') }}>energy</span>
-                              </Info>
-                            </>
-                          )}
+                          <>
+                            {' · '}
+                            <Info title="Energy — how much she has left"
+                                  body={'How much energy she has left: 100% is fresh, 0% is worn out. Tired legs go first: her speed, her marking, and how sharp her runs are. Her shooting goes next. What she knows lasts longest.'}
+                                  note={m ? 'A player who sits out a quarter gets most of it back. One who stays on gets a short breather at the break, and not much else.' : 'Before the match, this is what she will start on. A girl who played a lot this week starts a little tired, and sitting on the bench does not fix all of it.'}>
+                              <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}`, color: fg('#9A8B6E') }}>energy</span>
+                            </Info>
+                          </>
                         </div>
                         {squad.map((cand) => {
                           const av = you.avail[cand.id];
@@ -4793,7 +4801,7 @@ export default function NetballManager() {
                                   {cand.attr[k]}
                                 </span>
                               ))}
-                              {m && <EnergyPip fatigue={fatigueOf(m, cand.id, true)} showPct={false} />}
+                              {!out && <EnergyPip fatigue={lineupFatigue(m, you.avail, cand.id)} showPct={false} />}
                               {m && <span style={{ fontSize: fs(9), color: fg('#6B5B42'), width: wd(20), textAlign: 'right' }}>{q}/4</span>}
                               {out && <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>out</span>}
                               {onCourt && onCourt !== pos && <span style={{ fontSize: fs(9), color: fg('#8A7758') }}>swap</span>}

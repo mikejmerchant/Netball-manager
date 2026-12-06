@@ -218,7 +218,7 @@ export const HELP_ENTRIES = [
     text: [
       'The Line-up tab can be set out in three ways, called layouts. Press the LAYOUT button at the top of the tab to go to the next one, or tap a name beside it to go straight there.',
       'Overview: everything at once. The team sheet, team plan, playbook, scouting and match instructions.',
-      'Team sheet: the team sheet next to a table of every first-team player’s numbers. These are position, height, hand, all twelve skills, mood, condition, and this season’s matches, goals, assists, intercepts and rebounds. During a match it also shows energy and quarters played.',
+      'Team sheet: the team sheet next to a table of every first-team player’s numbers. These are position, height, hand, all twelve skills, mood, condition, and this season’s matches, goals, assists, intercepts and rebounds. It also shows energy: before a match, the energy she will start with; during a match, how much she has left. During a match it shows quarters played too.',
       'To use it, tap a position on the team sheet, then tap a row in the table to put her there. The skills that position uses most are highlighted. Point at or tap a heading to see what it means. Tapping it also sorts the table.',
       'Plan: the team plan, playbook, scouting, match instructions and the players not picked, spread across the screen.',
       'The game remembers your choice on this device.',
@@ -305,6 +305,7 @@ export const HELP_ENTRIES = [
     id: 'energy', term: 'Energy', section: 'Match day',
     text: [
       'Shown as a bar and a percentage next to a player during a match. 100% means fully fresh. It goes down while she plays and comes back while she rests.',
+      'Before a match, the Line-up tab shows the energy each player will start with. A girl who played a lot last week starts a little tired, so you can see this when you pick the team.',
     ],
     see: ['quarter-break', 'condition'],
   },
