@@ -163,12 +163,33 @@ test('engine fingerprint', () => {
    experience in a bib, positional fit in the live match, BASE_SHOT 0.555.
    Updated for phase 5: temperament in the live match.
    Updated 5 Dec 2026 for attitude to other bibs: a girl who is not in her
-   preferred bib brings less of herself to it if she is a specialist. */
+   preferred bib brings less of herself to it if she is a specialist.
+   Updated 6 Dec 2026: fatigue depends on the bib (POSITION_WORKLOAD): the C
+   tires fastest, GS and GK slowest. Goals per AI match 40.6 -> 41.1. */
 const FINGERPRINT = {
-  ab42: { home: 16, away: 16 },
-  bc7: { home: 16, away: 20 },
-  managed7: { home: 20, away: 21 },
+  ab42: { home: 17, away: 15 },
+  bc7: { home: 14, away: 19 },
+  managed7: { home: 19, away: 23 },
 };
+
+test('centre court tires fastest, and stamina matters most there', () => {
+  const w = E.POSITION_WORKLOAD;
+  assert.ok(w.C > w.WA && w.WA > w.GA && w.GA > w.GS, 'C > WA > GA > GS');
+  const mean = E.POS_ORDER.reduce((a, p) => a + w[p], 0) / E.POS_ORDER.length;
+  assert.ok(Math.abs(mean - 1) < 0.03, `average workload ${mean.toFixed(3)} stays about 1`);
+  // A fit and an unfit girl: the gap between them is widest at C.
+  const cost = (pos, stamina) => E.workloadOf(pos) * (1.45 - 0.045 * stamina);
+  assert.ok(cost('C', 6) - cost('C', 18) > cost('GK', 6) - cost('GK', 18));
+  assert.ok(E.workloadAcross({ C: 2, GK: 2 }) === (w.C + w.GK) / 2);
+});
+
+test('height is shown as a word for her age', () => {
+  assert.equal(E.heightWord(161, 12), 'Medium');
+  assert.equal(E.heightWord(150, 12), 'Very short');
+  assert.equal(E.heightWord(172, 12), 'Very tall');
+  // The same height reads differently at different ages.
+  assert.notEqual(E.heightWord(162, 11), E.heightWord(162, 16));
+});
 
 /* DOUBLING UP IS DELIBERATE (decided 3 Dec 2026, plan item G3). When a girl's
    individual focus is the same session as the squad session, BOTH slots get the

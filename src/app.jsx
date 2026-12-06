@@ -107,7 +107,7 @@ import {
   tick,
   turnover,
   updateMorale,
-  positionTalk, positionTalkStatus, reviewPositionTalks,
+  positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
   TACTICS,
@@ -1016,11 +1016,16 @@ function Steps({ steps, S, finish = null }) {
   );
 }
 
-/* groups: [{ id, label, cols: [{ key, label, tip, note, cell(row), style(row) }] }]
+/* groups: [{ id, label, set?, title?, intro?, cols: [{ key, label, tip, note, extra?, cell(row), style(row) }] }]
+   set:    optional heading the group's button sits under, so the buttons can
+           be offered in rows (By position / Other views).
+   first:  on a group, the one shown to begin with (else the first).
+   intro:  optional line shown above the table while the group is chosen.
+   extra:  a column shown after a divider, as "also worth a look".
    first:  { label, cell(row) } — the column every group shows (the name).
    sort:   optional { key, toggle(key) } to make headings sort the rows. */
 function GroupedTable({ groups, rows, rowKey, first, onRowClick, rowStyle, sort, S }) {
-  const [gid, setGid] = useState(groups[0].id);
+  const [gid, setGid] = useState((groups.find((g) => g.first) || groups[0]).id);
   const group = groups.find((g) => g.id === gid) || groups[0];
   const th = (active) => ({
     padding: '8px 8px', fontSize: fs(10), fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap',
@@ -1030,15 +1035,22 @@ function GroupedTable({ groups, rows, rowKey, first, onRowClick, rowStyle, sort,
   const td = { padding: '8px 8px', textAlign: 'right' };
   return (
     <div>
-      <div role="group" aria-label="Columns" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 10, alignItems: 'center' }}>
-        <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginRight: 2 }}>Show:</span>
-        {groups.map((g) => (
-          <button key={g.id} onClick={() => setGid(g.id)} aria-pressed={g.id === group.id}
-                  style={{ ...S.btn(g.id === group.id), padding: '6px 11px', fontSize: fs(11) }}>
-            {g.label}
-          </button>
-        ))}
-      </div>
+      {[...new Set(groups.map((g) => g.set || ''))].map((set) => (
+        <div key={set} role="group" aria-label={set || 'Columns'} style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8, alignItems: 'center' }}>
+          <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginRight: 2, minWidth: set ? wd(92) : undefined }}>{set ? `${set}:` : 'Show:'}</span>
+          {groups.filter((g) => (g.set || '') === set).map((g) => (
+            <button key={g.id} onClick={() => setGid(g.id)} aria-pressed={g.id === group.id} title={g.title}
+                    style={{ ...S.btn(g.id === group.id), padding: '6px 11px', fontSize: fs(11) }}>
+              {g.label}
+            </button>
+          ))}
+        </div>
+      ))}
+      {group.intro && (
+        <p style={{ fontSize: fs(11), color: fg('#B39B78'), margin: '4px 0 8px', lineHeight: lh(1.5) }}>
+          {group.title && <strong style={{ color: fg('#E8DCC6') }}>{group.title}. </strong>}{group.intro}
+        </p>
+      )}
       <div style={{ overflowX: 'auto' }}>
         <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
           <thead>
@@ -1046,7 +1058,7 @@ function GroupedTable({ groups, rows, rowKey, first, onRowClick, rowStyle, sort,
               <th style={{ ...th(sort && sort.key === 'name'), textAlign: 'left' }}
                   onClick={sort ? () => sort.toggle('name') : undefined}>{first.label}</th>
               {group.cols.map((c) => (
-                <th key={c.key} style={th(sort && sort.key === c.key)}
+                <th key={c.key} style={{ ...th(sort && sort.key === c.key), ...(c.extra || c.key === 'height' ? { borderLeft: `1px solid ${bd('#2C251C')}` } : {}) }}
                     onClick={sort && c.sortable !== false ? () => sort.toggle(c.key) : undefined}>
                   {c.tip ? (
                     <Info title={c.label} body={c.tip} note={c.note} passThrough width={300}>
@@ -1063,7 +1075,7 @@ function GroupedTable({ groups, rows, rowKey, first, onRowClick, rowStyle, sort,
                   style={{ borderTop: `1px solid ${bd('#2C251C')}`, cursor: onRowClick ? 'pointer' : 'default', ...(rowStyle ? rowStyle(r) : {}) }}>
                 <td style={{ ...td, textAlign: 'left', color: fg('#E8DCC6') }}>{first.cell(r)}</td>
                 {group.cols.map((c) => (
-                  <td key={c.key} style={{ ...td, ...(c.style ? c.style(r) : {}) }}>{c.cell(r)}</td>
+                  <td key={c.key} style={{ ...td, ...(c.extra || c.key === 'height' ? { borderLeft: `1px solid ${bd('#2C251C')}` } : {}), ...(c.style ? c.style(r) : {}) }}>{c.cell(r)}</td>
                 ))}
               </tr>
             ))}
@@ -1074,9 +1086,44 @@ function GroupedTable({ groups, rows, rowKey, first, onRowClick, rowStyle, sort,
   );
 }
 
-/* The squad table for dyslexia mode: the same columns as the classic table,
-   in five groups, with the headings in full words. Tap a heading to sort;
-   tap a row to see that player. */
+/* The average of the skills a position uses most (POS_KEY_ATTRS), the same
+   figure the squad lists show after her position. */
+function posKeyAvg(p, pos) {
+  const keys = POS_KEY_ATTRS[pos] || [];
+  return keys.length ? Math.round(keys.reduce((a, k) => a + (p.attr[k] || 0), 0) / keys.length) : 0;
+}
+
+/* The squad table for dyslexia mode, with the headings in full words. Tap a
+   heading to sort; tap a row to see that player.
+
+   Two ways to slice it. BY POSITION: what a coach looking for a WA or a GD
+   needs side by side. The skill types cut across the positions (a WA wants
+   leading and feeding from Attacking, vision from Passing, and the legs from
+   Physical; a GD wants marking and intercepting without the shooting), so
+   picking one from the type groups meant flicking between four views. Each
+   position view shows the skills that position uses most, then what else
+   the area of court asks: speed and stamina in the centre third, where the
+   running is, height in the circles. "Suits" is the average of the skills
+   it uses most, so the table can be sorted by how well each girl fits.
+   OTHER VIEWS: her details, and every skill grouped by type as before. */
+const POS_TABLE_EXTRA = {
+  GS: ['leading', 'height'],
+  GA: ['speed', 'stamina'],
+  WA: ['speed', 'stamina'],
+  C:  ['feed', 'speed'],
+  WD: ['vision', 'stamina'],
+  GD: ['speed', 'stamina', 'height'],
+  GK: ['holding', 'height'],
+};
+const POS_TABLE_NOTE = {
+  GS: 'Shoots, and stays strong under the post.',
+  GA: 'Shoots, and feeds from the edge of the circle. She runs further than the GS.',
+  WA: 'Gets free in the centre third and feeds the circle. Lots of running.',
+  C:  'Plays everywhere except the circles, so she runs the most of anybody. Stamina matters most here.',
+  WD: 'Marks the WA all over the centre third. Speed and stamina matter.',
+  GD: 'Marks the GA, in the circle and out of it: defending, rebounding, and running.',
+  GK: 'Guards the post: marking, rebounding and height.',
+};
 function SquadTable({ rows, you, selected, onPick, sort, S }) {
   const morale = (p) => { const mor = you.morale && you.morale[p.id]; return mor ? Math.round(mor.value) : MORALE_START; };
   const skill = (k) => {
@@ -1086,13 +1133,27 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
       cell: (p) => p.attr[k], style: (p) => ({ color: ac(attrColour(p.attr[k])), fontWeight: 700 }),
     };
   };
+  const heightCol = { key: 'height', label: 'Height', tip: HEIGHT_TIP,
+    cell: (p) => heightWord(p), style: () => ({ color: fg('#8A7758'), whiteSpace: 'nowrap' }) };
   const groups = [
-    { id: 'about', label: 'About her', cols: [
+    ...POS_ORDER.map((pos) => ({
+      id: `pos:${pos}`, set: 'By position', label: pos, title: `${pos} · ${POSITIONS[pos].name}`,
+      intro: POS_TABLE_NOTE[pos],
+      cols: [
+        { key: 'pos', label: 'Plays', tip: 'The position she usually plays.',
+          cell: (p) => preferredPos(p), style: (p) => ({ color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }) },
+        { key: `fit:${pos}`, label: 'Suits', tip: `The average of the skills a ${pos} uses most: ${POS_KEY_ATTRS[pos].join(', ')}. Sort by it to find your best ${pos}.`,
+          cell: (p) => posKeyAvg(p, pos), style: (p) => ({ color: ac(attrColour(posKeyAvg(p, pos))), fontWeight: 800 }) },
+        ...POS_KEY_ATTRS[pos].map(skill),
+        ...POS_TABLE_EXTRA[pos].filter((k) => !POS_KEY_ATTRS[pos].includes(k))
+          .map((k) => (k === 'height' ? heightCol : { ...skill(k), extra: true })),
+      ],
+    })),
+    { id: 'about', set: 'Other views', label: 'About her', first: true, cols: [
       { key: 'pos', label: 'Position', tip: 'The position she usually plays. It is only a starting point. She may turn out to suit somewhere else.',
         cell: (p) => preferredPos(p), style: (p) => ({ color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }) },
       { key: 'age', label: 'Age', cell: (p) => p.age ?? 12, style: () => ({ color: fg('#8A7758') }) },
-      { key: 'height', label: 'Height', tip: 'In centimetres. Height helps most with shooting over a defender, defending a shot, and catching rebounds.',
-        cell: (p) => p.heightCm, style: () => ({ color: fg('#8A7758') }) },
+      heightCol,
       { key: 'hand', label: 'Hand', tip: 'Which hand she favours: L for left, R for right.',
         cell: (p) => handOf(p), style: (p) => ({ color: handOf(p) === 'L' ? ac('#C9A34E') : fg('#8A7758'), fontWeight: handOf(p) === 'L' ? 700 : 400 }) },
       { key: 'morale', label: 'Mood', tip: 'How happy she is at the club, out of 100.',
@@ -1102,10 +1163,10 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
         cell: (p) => Math.round(you.avail[p.id].condition),
         style: (p) => { const c = you.avail[p.id].condition; return { color: ac(c > 70 ? '#7FA98A' : c > 45 ? '#C9A34E' : '#D08A7A') }; } },
     ] },
-    { id: 'attacking', label: 'Attacking', cols: ['shooting', 'leading', 'feed'].map(skill) },
-    { id: 'passing', label: 'Passing', cols: ['vision', 'accuracy'].map(skill) },
-    { id: 'defending', label: 'Defending', cols: ['marking', 'intercepting', 'rebounding'].map(skill) },
-    { id: 'physical', label: 'Physical', cols: ['speed', 'stamina'].map(skill) },
+    { id: 'attacking', set: 'Other views', label: 'Attacking', cols: ['shooting', 'holding', 'leading', 'driving', 'feed'].map(skill) },
+    { id: 'passing', set: 'Other views', label: 'Passing', cols: ['vision', 'accuracy'].map(skill) },
+    { id: 'defending', set: 'Other views', label: 'Defending', cols: ['marking', 'intercepting', 'rebounding'].map(skill) },
+    { id: 'physical', set: 'Other views', label: 'Physical', cols: ['speed', 'stamina'].map(skill) },
   ];
   return (
     <GroupedTable S={S} groups={groups} rows={rows} rowKey={(p) => p.id} sort={sort} onRowClick={onPick}
@@ -1243,13 +1304,18 @@ const BOARD_TIPS = {
   name: ['Player', 'Everyone in the first team, and anyone from the development group playing for it this week. Faded players cannot play.'],
   pos: ['Position', 'The position she usually plays.'],
   on: ['On the sheet', 'Where she is on this week’s team sheet. A dash means she is not on it.'],
-  height: ['Height', 'Her height in centimetres.'],
+  height: ['Height', HEIGHT_TIP],
   hand: ['Hand', 'L for left-handed, R for right-handed.'],
   morale: ['Mood', 'How she feels about being at the club, out of 100.'],
   condition: ['Condition', 'How fresh she is this week, out of 100.'],
   energy: ['Energy', 'How much she has left. 100% is fresh. Before the match, this is what she will start on: a girl who played a lot this week starts a little tired.'],
   qtrs: ['Quarters', 'How many of this match’s quarters she has played so far.'],
 };
+
+/* Height is shown as a word judged against girls of her own age (heightBand
+   in career.js): centimetres mean little without knowing what is normal at
+   eleven, or at sixteen. The game still uses the real number. */
+const HEIGHT_TIP = 'How tall she is compared with other girls her age: very short, short, medium, tall or very tall. Height helps most with shooting over a defender, defending a shot, and catching rebounds.';
 
 /* THE LINEUP STATISTICS BOARD. Everything about every player who could be
    picked, in one sortable table: skills, height, hand, mood, condition,
@@ -1262,7 +1328,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
   const keyCols = pickingFor ? POS_KEY_ATTRS[pickingFor] : [];
   const valueOf = (p, key) => {
     if (BOARD_SKILLS.includes(key)) return p.attr[key];
-    if (key === 'height') return p.heightCm;
+    if (key === 'height') return heightBand(p).z;
     if (key === 'morale') return you.morale && you.morale[p.id] ? you.morale[p.id].value : MORALE_START;
     if (key === 'condition') return you.avail[p.id].condition;
     if (key === 'energy') return -lineupFatigue(m, you.avail, p.id);
@@ -1350,7 +1416,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
                 </td>
                 <td style={{ ...td, color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }}>{preferredPos(p)}</td>
                 <td style={{ ...td, color: ac(onAt ? POSITIONS[onAt].colour : fg('#4A3F30')), fontWeight: 700 }}>{onAt || '—'}</td>
-                <td style={{ ...td, color: fg('#8A7758') }}>{p.heightCm}</td>
+                <td style={{ ...td, color: fg('#8A7758'), whiteSpace: 'nowrap' }}>{heightWord(p)}</td>
                 <td style={{ ...td, color: handOf(p) === 'L' ? fg('#C9A34E') : fg('#6B5B42'), fontWeight: handOf(p) === 'L' ? 700 : 400 }}>{handOf(p)}</td>
                 {BOARD_SKILLS.map((k) => (
                   <td key={k} style={{ ...td, color: ac(attrColour(p.attr[k])), fontWeight: keyCols.includes(k) ? 800 : 600,
@@ -2130,9 +2196,10 @@ function MatchDayPanel({ you, S }) {
 }
 
 /* "I think you might be a GD." The manager suggests a different preferred
-   position; whether she agrees is up to her (positionTalk in career.js). The
-   trust line is the only hint at her side of it: no fit numbers are shown,
-   because judging the fit is the manager's job. */
+   position; whether she agrees is up to her (positionTalk in career.js).
+   Nothing about how she will take it is shown before the talk: not her trust
+   in you, not the fit. Finding out is the conversation; judging the fit is
+   the manager's job. */
 function PositionTalk({ league, player, onTalk, reply, S }) {
   const status = positionTalkStatus(league, player.id);
   const [open, setOpen] = useState(false);
@@ -2149,7 +2216,7 @@ function PositionTalk({ league, player, onTalk, reply, S }) {
         <span style={{ color: fg('#8A7758') }}>
           Prefers <strong style={{ color: ac(POSITIONS[status.prefers].colour) }}>{status.prefers}</strong>
         </span>
-        <span style={{ flex: 1, fontSize: fs(10.5), color: fg('#7A6849') }}>{status.trustText}</span>
+        <span style={{ flex: 1 }} />
         {!open && (
           <button onClick={() => setOpen(true)} disabled={!status.canTalk}
                   title={status.canTalk ? `Suggest to ${first} that a different position is hers`
@@ -2251,11 +2318,11 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                   {/* In the Squads layout there is room to say more about everyone. */}
                   {detailed && (
                     <Info title={p.name} width={240}
-                          body={`${p.heightCm}cm tall. Usually plays ${preferredPos(p)}. The number after ${preferredPos(p)}, ${keyAvg(p)}, is the average of the ${(POS_KEY_ATTRS[preferredPos(p)] || []).length} skills a ${preferredPos(p)} uses most: ${(POS_KEY_ATTRS[preferredPos(p)] || []).join(', ')}.`}
+                          body={`${heightWord(p)} for her age. Usually plays ${preferredPos(p)}. The number after ${preferredPos(p)}, ${keyAvg(p)}, is the average of the ${(POS_KEY_ATTRS[preferredPos(p)] || []).length} skills a ${preferredPos(p)} uses most: ${(POS_KEY_ATTRS[preferredPos(p)] || []).join(', ')}.`}
                           note={you.seasonStats && you.seasonStats[p.id] && you.seasonStats[p.id].matches
                             ? `Played in ${you.seasonStats[p.id].matches} league match${you.seasonStats[p.id].matches === 1 ? '' : 'es'} this season.` : 'No league matches yet this season.'}>
                       <span style={{ color: fg('#6B5B42'), marginLeft: 6, fontSize: fs(10), borderBottom: `1px dotted ${bd('#3E342A')}` }}>
-                        {p.heightCm}cm · {preferredPos(p)} {keyAvg(p)}
+                        {heightWord(p).toLowerCase()} · {preferredPos(p)} {keyAvg(p)}
                         {you.seasonStats && you.seasonStats[p.id] && you.seasonStats[p.id].matches
                           ? ` · ${you.seasonStats[p.id].matches} played` : ''}
                       </span>
@@ -2309,7 +2376,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                 <span style={{ flex: 1, color: fg('#E8DCC6') }}>
                   {p.name}
                   <span style={{ color: fg('#6B5B42'), marginLeft: 6, fontSize: fs(10) }}>
-                    {p.heightCm}cm · {preferredPos(p)} {keyAvg(p)}
+                    {heightWord(p).toLowerCase()} · {preferredPos(p)} {keyAvg(p)}
                     {fest[p.id] && fest[p.id].matches > 0 && (
                       <> · {fest[p.id].matches} fest{fest[p.id].shots ? ` · ${fest[p.id].goals}/${fest[p.id].shots}` : ''}
                         {fest[p.id].intercepts ? ` · ${fest[p.id].intercepts} int` : ''}</>
@@ -2711,7 +2778,7 @@ export default function NetballManager() {
   const [replayFrame, setReplayFrame] = useState(0);
   const [replayPlaying, setReplayPlaying] = useState(false);
   const [showMarking, setShowMarking] = useState(true);
-  const [, force] = useState(0);
+  const [forceTick, force] = useState(0);
 
   const matchRef = useRef(null);
   const workerRef = useRef(null);
@@ -2768,7 +2835,7 @@ export default function NetballManager() {
       let va, vb;
       if (sortKey === 'name') { va = a.name; vb = b.name; return sortDir * va.localeCompare(vb); }
       if (sortKey === 'pos') { va = POS_ORDER.indexOf(preferredPos(a)); vb = POS_ORDER.indexOf(preferredPos(b)); }
-      else if (sortKey === 'height') { va = a.heightCm; vb = b.heightCm; }
+      else if (sortKey === 'height') { va = heightBand(a).z; vb = heightBand(b).z; }
       else if (sortKey === 'hand') { va = handOf(a) === 'L' ? 0 : 1; vb = handOf(b) === 'L' ? 0 : 1; }
       else if (sortKey === 'age') { va = a.age ?? 12; vb = b.age ?? 12; }
       else if (sortKey === 'morale') {
@@ -2776,6 +2843,7 @@ export default function NetballManager() {
         vb = you.morale && you.morale[b.id] ? you.morale[b.id].value : MORALE_START;
       }
       else if (sortKey === 'condition') { va = you.avail[a.id].condition; vb = you.avail[b.id].condition; }
+      else if (sortKey.startsWith('fit:')) { va = posKeyAvg(a, sortKey.slice(4)); vb = posKeyAvg(b, sortKey.slice(4)); }
       else if (UNDERSTANDING_KEYS.includes(sortKey)) { va = a.understanding[sortKey]; vb = b.understanding[sortKey]; }
       else { va = a.attr[sortKey] ?? 0; vb = b.attr[sortKey] ?? 0; }
       return sortDir * (va - vb);
@@ -3282,8 +3350,10 @@ export default function NetballManager() {
     force((n) => n + 1);
   }, [newClub, newName, resetCareerView]);
 
-  const saveGame = useCallback(() => {
-    if (!saveSlot) return;
+  /* Write the game as it stands to its slot. Used by the SAVE button and by
+     the auto-save below; returns writeSave's result, or null with no slot. */
+  const writeCurrent = useCallback(() => {
+    if (!saveSlot) return null;
     const payload = makeSave(
       `${manager.name} · ${you.name}`,
       league,
@@ -3293,13 +3363,47 @@ export default function NetballManager() {
         week: { trainingDone, teamSession, individual, lineup, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook },
       }
     );
-    const res = writeSave(saveSlot, payload);
+    return writeSave(saveSlot, payload);
+  }, [saveSlot, manager, league, you, trainingDone, teamSession, individual, lineup, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook]);
+
+  const saveGame = useCallback(() => {
+    const res = writeCurrent();
+    if (!res) return;
     setSaveMsg(res.ok
       ? { tone: 'good', text: 'Saved.' }
       : { tone: 'bad', text: res.error });
     refreshSaves();
     setTimeout(() => setSaveMsg(null), 2600);
-  }, [saveSlot, manager, league, you, trainingDone, teamSession, individual, lineup, instructions, weekNews, refreshSaves, tactics, planToDrill, tacticDrill, playbook]);
+  }, [writeCurrent, refreshSaves]);
+
+  /* AUTO-SAVE. Whenever anything the save holds changes (a training choice,
+     a name on the team sheet, a tab change after a squad move), the game is
+     written to its slot a moment later, quietly. Not while a match is on:
+     the save holds the week, not the match, and a half-played match cannot
+     be put back. The end of the week saves itself in finishWeek as before.
+     Also on closing or hiding the tab, so nothing is lost to a closed
+     browser. A failure is shown, since the player is relying on it. */
+  const autoSaveRef = useRef(null);
+  const liveMatch = !!matchRef.current;
+  useEffect(() => {
+    if (screen !== 'playing' || !saveSlot || liveMatch) { autoSaveRef.current = null; return undefined; }
+    autoSaveRef.current = writeCurrent;
+    const t = setTimeout(() => {
+      const res = writeCurrent();
+      if (res && !res.ok) setSaveMsg({ tone: 'bad', text: res.error });
+    }, 700);
+    return () => clearTimeout(t);
+  }, [screen, saveSlot, liveMatch, writeCurrent, tab, forceTick]);
+  useEffect(() => {
+    const flush = () => { if (autoSaveRef.current) autoSaveRef.current(); };
+    const onHide = () => { if (document.visibilityState === 'hidden') flush(); };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, []);
 
   /* Apply the club editor's changes. Names already written into the record
      book follow the player; past seasons keep the names they were won under. */
@@ -3499,12 +3603,17 @@ export default function NetballManager() {
     instructions, weekNews, tactics, planToDrill, refreshSaves, tacticDrill, playbook,
   ]);
 
+  /* QUIT asks first, so a stray tap does not end the session. The game is
+     saved on the way out unless a match is being played. */
+  const [confirmQuit, setConfirmQuit] = useState(false);
   const quitToTitle = useCallback(() => {
+    setConfirmQuit(false);
+    if (!matchRef.current) writeCurrent();
     setRunning(false);
     matchRef.current = null;
     setScreen('title');
     refreshSaves();
-  }, [refreshSaves]);
+  }, [refreshSaves, writeCurrent]);
 
   useEffect(() => { refreshSaves(); }, [refreshSaves]);
 
@@ -3814,10 +3923,36 @@ export default function NetballManager() {
                            opacity: m && !m.finished ? 0.4 : 1 }}>
             {up("SAVE")}
           </button>
-          <button onClick={quitToTitle} style={{ ...S.btn(false), padding: '5px 10px', fontSize: fs(11) }}>
+          <button onClick={() => setConfirmQuit(true)} style={{ ...S.btn(false), padding: '5px 10px', fontSize: fs(11) }}>
             {up("QUIT")}
           </button>
         </div>
+
+        {confirmQuit && (
+          <div onClick={() => setConfirmQuit(false)}
+               style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000,
+                        display: 'grid', placeItems: 'center', padding: 16 }}>
+            <div role="alertdialog" aria-modal="true" aria-labelledby="quit-title" onClick={(e) => e.stopPropagation()}
+                 style={{ ...S.panel, maxWidth: 380, width: '100%' }}>
+              <h2 id="quit-title" style={S.h}>Quit to the title screen?</h2>
+              <p style={{ fontSize: fs(12.5), color: fg('#C4B49A'), lineHeight: lh(1.5), margin: '0 0 14px' }}>
+                {m && !m.finished
+                  ? 'A match is being played. If you quit now, this match will be lost and you will start the week again from the line-up.'
+                  : m
+                    ? 'Your game is saved, but this match has not been reviewed yet. If you quit now, you will play the match again next time.'
+                    : 'Your game is saved. You can carry on from here next time.'}
+              </p>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button autoFocus onClick={() => setConfirmQuit(false)} style={{ ...S.btn(true), padding: '7px 14px' }}>
+                  {up("KEEP PLAYING")}
+                </button>
+                <button onClick={quitToTitle} style={{ ...S.btn(false), padding: '7px 14px' }}>
+                  {up("QUIT")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {readingOpen && (
           <div style={{ ...S.panel, marginBottom: 12, maxWidth: 560, marginLeft: 'auto' }}>
@@ -3959,8 +4094,8 @@ export default function NetballManager() {
                     </th>
                     <th style={S.th(sortKey === 'height')} onClick={() => toggleSort('height')}>
                       Ht
-                      <Info title="Height (cm)"
-                            body="Height helps most with shooting over a defender, defending a shot, and catching rebounds."
+                      <Info title="Height"
+                            body={HEIGHT_TIP}
                             note="It changes as she grows, and not evenly. Some girls shoot up early and others catch up later. So the tallest girl at twelve may not be the tallest at fourteen.">
                         <span style={S.q}>?</span>
                       </Info>
@@ -4027,7 +4162,7 @@ export default function NetballManager() {
                         </td>
                         <td style={{ padding: '6px 4px', textAlign: 'right', color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }}>{preferredPos(p)}</td>
                         <td style={{ padding: '6px 4px', textAlign: 'right', color: fg('#8A7758') }}>{p.age ?? 12}</td>
-                        <td style={{ padding: '6px 4px', textAlign: 'right', color: fg('#8A7758') }}>{p.heightCm}</td>
+                        <td style={{ padding: '6px 4px', textAlign: 'right', color: fg('#8A7758'), whiteSpace: 'nowrap' }}>{heightWord(p)}</td>
                         <td style={{
                           padding: '6px 4px', textAlign: 'right',
                           // The unusual one is worth spotting at a glance; the
@@ -4079,7 +4214,7 @@ export default function NetballManager() {
                   <PositionTalk league={league} player={selected} onTalk={onPositionTalk}
                                 reply={posChat && posChat.id === selected.id ? posChat : null} S={S} />
                   <div style={{ fontSize: fs(11), color: fg('#B39B78'), marginBottom: 12 }}>
-                    Usually plays {selected.pos} · age {selected.age ?? 12} · {selected.heightCm}cm ·{' '}
+                    Usually plays {selected.pos} · age {selected.age ?? 12} · {heightWord(selected).toLowerCase()} for her age ·{' '}
                     {HAND_LABEL[handOf(selected)].toLowerCase()}-handed ·
                     condition {Math.round(you.avail[selected.id].condition)}
                   </div>
@@ -5095,7 +5230,7 @@ export default function NetballManager() {
                             <span style={{ color: fg('#E8DCC6') }}>{t.player.name}</span>
                             <span style={{ flex: 1 }} />
                             <span style={{ color: fg('#8A7758'), fontSize: fs(10) }}>
-                              {t.line}{t.tall ? ` \u00b7 ${t.player.heightCm}cm` : ''}
+                              {t.line}{t.tall ? ` \u00b7 ${heightWord(t.player).toLowerCase()}` : ''}
                               {t.leftHanded ? ' \u00b7 left-handed' : ''}
                             </span>
                           </div>
@@ -6009,7 +6144,7 @@ export default function NetballManager() {
                               <span style={{ color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700, width: wd(26) }}>{preferredPos(p)}</span>
                               <span style={{ flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
                               <span style={{ color: fg('#6B5B42') }}>age {p.age}</span>
-                              <span style={{ color: fg('#6B5B42') }}>{p.heightCm}cm</span>
+                              <span style={{ color: fg('#6B5B42') }}>{heightWord(p).toLowerCase()}</span>
                             </div>
                           ))}
                           <p style={{ fontSize: fs(10.5), color: fg('#8A7758'), margin: '8px 0 0', lineHeight: lh(1.5) }}>
@@ -6032,14 +6167,17 @@ export default function NetballManager() {
                         }}>
                           <span style={{ color: fg('#6B5B42'), width: wd(24) }}>{g.pos}</span>
                           <span style={{ flex: 1, color: fg('#C4B49A') }}>{g.name} <span style={{ color: fg('#6B5B42') }}>· {g.age}</span></span>
-                          <span style={{ color: fg('#8A7758') }}>{g.from}cm</span>
+                          {/* Words, not centimetres: each judged against girls
+                              of the age she was then and is now, so "Medium →
+                              Tall" means she has grown faster than the others. */}
+                          <span style={{ color: fg('#8A7758') }}>{heightWord(g.from, g.age - 1)}</span>
                           <span style={{ color: fg('#5C4E3A') }}>→</span>
-                          <span style={{ color: fg('#E8DCC6'), width: wd(42) }}>{g.to}cm</span>
+                          <span style={{ color: fg('#E8DCC6'), width: wd(66) }}>{heightWord(g.to, g.age)}</span>
                           <span style={{
-                            width: wd(44), textAlign: 'right', fontWeight: 700,
+                            width: wd(70), textAlign: 'right', fontWeight: 700,
                             color: ac(g.grew >= 5 ? fg('#9FD8A8') : g.grew >= 3 ? fg('#C9E08A') : fg('#8A7758')),
                           }}>
-                            +{g.grew}cm
+                            {g.grew >= 5 ? 'grew a lot' : g.grew >= 3 ? 'grew' : g.grew >= 1 ? 'grew a little' : 'no change'}
                           </span>
                           {g.spurt && (
                             <Info title="Growth spurt"
