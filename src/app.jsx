@@ -40,6 +40,7 @@ import {
   TICK,
   TRAINING,
   TRAINING_KEYS,
+  ownFocusFor,
   UNDERSTANDING,
   UNDERSTANDING_KEYS,
   acknowledgeSeasonEnd,
@@ -1499,7 +1500,7 @@ const FOCUS_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac'
    player with what the coach needs to choose her extra work: the position she
    usually plays, where she has actually been playing, every skill, and how
    her recent matches went. */
-function IndividualFocusPage({ league, you, squad, individual, setIndividual, trainingDone, S }) {
+function IndividualFocusPage({ league, you, squad, individual, setIndividual, trainingDone, squadSession, S }) {
   const setCount = squad.filter((p) => individual[p.id]).length;
   const tip = (label, title, body, w = 240) => (
     <Info title={title} body={body} width={w}>
@@ -1509,13 +1510,13 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
   return (
     <div style={S.panel}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-        <h2 style={{ ...S.h, flex: 1 }}>Individual focus · {setCount} of {squad.length} with extra work</h2>
+        <h2 style={{ ...S.h, flex: 1 }}>Individual focus · {setCount} of {squad.length} chosen by you</h2>
         {!trainingDone && setCount > 0 && (
           <button onClick={() => setIndividual({})} style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10) }}>{up("CLEAR ALL")}</button>
         )}
       </div>
       <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) }}>
-        Extra work for one player each, on top of the team session. It carries on from week to week until you change it.
+        Every player does some extra work of her own, on top of the squad session. Choose it for her, or leave her choice: she picks a skill her usual position needs. What you choose carries on from week to week until you change it.
         {trainingDone ? ' This week’s training is done; changes now apply from next week.' : ''}
       </p>
       <div style={{ display: 'grid', gridTemplateColumns: 'minmax(170px, 1.1fr) minmax(250px, 1.3fr) minmax(220px, 1.6fr) minmax(160px, 0.9fr)',
@@ -1524,7 +1525,7 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
         <span>{tip('Player', 'Player', 'Her usual position, and the positions you have played her in this season, by quarters.')}</span>
         <span>{tip('Skills', 'Skills', 'All twelve of her skills. The ones her usual position uses most are underlined.')}</span>
         <span>{tip(`Last ${FORM_MATCHES} matches`, 'Recent matches', `Her numbers over the last ${FORM_MATCHES} matches she played, her best match among them, and any awards.`)}</span>
-        <span>{tip('Extra work', 'Extra work', 'Her individual session this week. It stays set until you change it.')}</span>
+        <span>{tip('Extra work', 'Extra work', 'Her own session this week. If you leave it, she chooses one for a skill her usual position needs. What you choose stays set until you change it.')}</span>
       </div>
       {squad.map((p) => {
         const f = recentForm(league, p);
@@ -1607,7 +1608,7 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
                       onChange={(e) => setIndividual((prev) => ({ ...prev, [p.id]: e.target.value || null }))}
                       style={{ width: '100%', fontSize: fs(11), background: bg('#2A2319'), color: individual[p.id] ? fg('#E8DCC6') : fg('#8A7758'),
                                border: `1px solid ${individual[p.id] ? bd('#6B5325') : bd('#3E342A')}`, borderRadius: 4, padding: '4px 5px' }}>
-                <option value="">— none —</option>
+                <option value="">{(() => { const own = ownFocusFor(p, squadSession); return own ? `Her choice: ${TRAINING[own].label}` : '— none —'; })()}</option>
                 {TRAINING_KEYS.map((k) => (
                   <option key={k} value={k}>{TRAINING[k].label}</option>
                 ))}
@@ -1630,7 +1631,7 @@ const ALL_PLANS = ['patient', 'fast'].flatMap((a) => ['oneOnOne', 'zone', 'press
    the manager learns that from what happens in matches. */
 const TRAINING_AREAS = [
   { id: 'players', tab: 'Players', title: 'What each girl can do',
-    intro: 'Her skills, and the bad habits she still has. Choose a squad session here. Each one works mainly on skills. Some also work on understanding and bad habits: the tags on each card say which. You can give any player extra work of her own in Individual focus, below. And every quarter she plays teaches her something about the position she plays.' },
+    intro: 'Her skills, and the bad habits she still has. Choose a squad session here. Each one works mainly on skills. Some also work on understanding and bad habits: the tags on each card say which. Every player also does extra work of her own in Individual focus, below. You can choose it, or leave it to her. And every quarter she plays teaches her something about the position she plays.' },
   { id: 'team', tab: 'The team', title: 'What the team can do',
     intro: 'The moves the team practises together, and how well the girls understand the game. For this week’s squad session, choose a session here, or practise a move from the playbook. Girls also learn in matches, from the match instructions you give them on the Line-up tab.' },
   { id: 'plan', tab: 'The plan', title: 'How well the team knows its plan',
@@ -4297,7 +4298,7 @@ export default function NetballManager() {
                   <span style={{ color: fg('#7A6849') }}>Team plan for the match: </span>
                   {tacticsLabel(tactics)}
                   <span style={{ color: fg('#7A6849') }}> · Individual focus: </span>
-                  {nIndiv ? `${nIndiv} player${nIndiv === 1 ? '' : 's'}` : 'none'}
+                  {nIndiv ? `${nIndiv} chosen by you, the rest their own choice` : 'each player’s own choice'}
                 </div>
               </div>
               {trainingDone ? (
@@ -4418,7 +4419,8 @@ export default function NetballManager() {
                 {cards(TRAINING_KEYS.filter((k) => TRAINING[k].area === 'player'))}
               </div>
               <IndividualFocusPage league={league} you={you} squad={squad} individual={individual}
-                                   setIndividual={setIndividual} trainingDone={trainingDone} S={S} />
+                                   setIndividual={setIndividual} trainingDone={trainingDone}
+                                   squadSession={teamSession && TRAINING[teamSession] ? teamSession : null} S={S} />
             </>)}
 
             {trainingView === 'team' && (<>

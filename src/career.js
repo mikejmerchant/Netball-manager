@@ -848,7 +848,8 @@ function settleClubAvailability(squad, avail) {
 /* ============================================================
    TRAINING
 
-   One team session per week plus individual assignments. Sessions
+   One team session per week plus individual assignments (a girl with none
+   set chooses her own: ownFocusFor). Sessions
    move skills slowly; understanding moves in tiers and needs
    repeated work; lapses can be coached out.
 
@@ -6212,6 +6213,37 @@ function leagueTable(league) {
 }
 
 
+/* HER OWN CHOICE. A girl the coach has not given extra work picks some for
+   herself, so nobody does nothing: a session for one of the key skills of
+   the position she thinks of as hers, the weakest one she still has room to
+   improve. Something other than the week's squad session when she can, and
+   never the fitness session (nobody volunteers to be tired on match day).
+   No randomness, so the Training tab can show her choice before the week
+   runs and it is the one she makes. */
+function ownFocusFor(player, teamSession = null) {
+  const pos = preferredPos(player);
+  const keys = POS_KEY_ATTRS[pos] || [];
+  const h = player.hidden;
+  const room = (k) => (!h || player.attr[k] < (h.potential.byAttr[k] ?? 20) ? 1 : 0);
+  const order = [...keys].sort((a, b) => (room(b) - room(a)) || (player.attr[a] - player.attr[b]));
+  const fits = (k) => {
+    const t = TRAINING[k];
+    return !!t.skills && !t.condCost && (!t.appliesTo || t.appliesTo.includes(pos));
+  };
+  for (const avoidSquad of [true, false]) {
+    for (const attr of order) {
+      let best = null, bestW = 0;
+      for (const k of TRAINING_KEYS) {
+        if (!fits(k) || (avoidSquad && k === teamSession)) continue;
+        const w = TRAINING[k].skills[attr] || 0;
+        if (w > bestW) { best = k; bestW = w; }
+      }
+      if (best) return best;
+    }
+  }
+  return TRAINING_KEYS.find(fits) || null;
+}
+
 /* AI clubs train on the same rules as the manager's squad (development plan
    G16): every girl who can train gets the week's squad session and an
    individual focus of her own. It used to be one random session that landed
@@ -6359,6 +6391,7 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
   const schoolWeek = options.teamSession === 'school_visit';
   const planWeek = options.teamSession === 'plan_drill';
   if (schoolWeek) news.push(schoolVisit(league, you));
+  const squadSession = schoolWeek || planWeek ? null : (options.teamSession || null);
   const sessionEntries = [];
   const missedSession = [];
   for (const player of you.team.players) {
@@ -6369,8 +6402,8 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
       player,
       you.dev[player.id],
       you.avail[player.id],
-      schoolWeek || planWeek ? null : (options.teamSession || null),
-      individual[player.id] || null,
+      squadSession,
+      individual[player.id] || ownFocusFor(player, squadSession),
       track,
       you.morale && you.morale[player.id] ? you.morale[player.id].value : null,
     );
@@ -6853,6 +6886,7 @@ export {
   TIER_PROGRESS,
   TRAINING,
   TRAINING_KEYS,
+  ownFocusFor,
   V1_HACKS,
   WEAKNESSES,
   WEAKNESS_KEYS,
