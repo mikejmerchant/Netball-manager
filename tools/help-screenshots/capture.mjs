@@ -103,7 +103,8 @@ async function open(saveFile) {
   if (saveFile) {
     await p.click('text=LOAD');
     await p.waitForTimeout(400);
-    await p.locator('button:has-text("LOAD")').last().click();
+    // The save's own LOAD button, not DOWNLOAD or LOAD FROM A FILE.
+    await p.getByRole('button', { name: /^load$/i }).last().click();
     await p.waitForTimeout(800);
   }
   return p;

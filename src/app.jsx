@@ -57,6 +57,8 @@ import {
   completeWeeklyLifecycle,
   createMatch,
   deleteSave,
+  exportSave,
+  importSave,
   dist,
   divisionName,
   emptyLineup,
@@ -2635,6 +2637,8 @@ export default function NetballManager() {
   const [newName, setNewName] = useState('');
   const [newClub, setNewClub] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [fileMsg, setFileMsg] = useState(null);   // the load screen: how a save file went
+  const fileInput = useRef(null);
   const [seasonReport, setSeasonReport] = useState(null);
 
   const [league, setLeague] = useState(() => makeLeague(20260720, 0));
@@ -3565,11 +3569,11 @@ export default function NetballManager() {
                       style={{ ...S.btn(true), width: '100%', padding: '13px', fontSize: fs(14), marginBottom: 8 }}>
                 {up("NEW GAME")}
               </button>
-              <button onClick={() => { refreshSaves(); setScreen('load'); }}
-                      disabled={saves.length === 0}
-                      style={{ ...S.btn(false), width: '100%', padding: '13px', fontSize: fs(14),
-                               opacity: saves.length ? 1 : 0.4 }}>
-                {saves.length ? up(`LOAD GAME (${saves.length})`) : up('NO SAVED GAMES')}
+              {/* Always open: with nothing saved here, a save can still be
+                  loaded from a file. */}
+              <button onClick={() => { refreshSaves(); setFileMsg(null); setScreen('load'); }}
+                      style={{ ...S.btn(false), width: '100%', padding: '13px', fontSize: fs(14) }}>
+                {saves.length ? up(`LOAD GAME (${saves.length})`) : up('LOAD A SAVED GAME')}
               </button>
               {saveMsg && (
                 <div style={{ marginTop: 12, fontSize: fs(12), color: saveMsg.tone === 'bad' ? fg('#E5A99B') : fg('#9FD8A8') }}>
@@ -3660,6 +3664,35 @@ export default function NetballManager() {
                             textTransform: tt('uppercase'), marginBottom: 8 }}>
                 Saved games
               </div>
+              {/* Saves live in this browser only. A downloaded save file can be
+                  loaded here on any device, or after the browser is cleared. */}
+              <p style={{ fontSize: fs(11), color: fg('#8A7758'), lineHeight: lh(1.5), margin: '0 0 8px' }}>
+                Saves are kept in this browser only. Download a save to keep a copy, or to carry
+                on with it on another device.
+              </p>
+              <input ref={fileInput} type="file" accept=".json,application/json" style={{ display: 'none' }}
+                     aria-label="Choose a save file"
+                     onChange={(e) => {
+                       const file = e.target.files && e.target.files[0];
+                       e.target.value = '';
+                       if (!file) return;
+                       file.text().then((text) => {
+                         const res = importSave(text);
+                         if (!res.ok) { setFileMsg({ tone: 'bad', text: res.error }); return; }
+                         setFileMsg(null);
+                         refreshSaves();
+                         loadGame(res.key);
+                       }, () => setFileMsg({ tone: 'bad', text: 'That file could not be read.' }));
+                     }} />
+              <button onClick={() => fileInput.current && fileInput.current.click()}
+                      style={{ ...S.btn(false), width: '100%', padding: '9px 12px', fontSize: fs(12), marginBottom: 10 }}>
+                {up("LOAD FROM A FILE…")}
+              </button>
+              {fileMsg && (
+                <div role="alert" style={{ marginBottom: 10, fontSize: fs(12), lineHeight: lh(1.5), color: fileMsg.tone === 'bad' ? fg('#E5A99B') : fg('#9FD8A8') }}>
+                  {dyslexic() ? (fileMsg.tone === 'bad' ? '✗ ' : '✓ ') : ''}{fileMsg.text}
+                </div>
+              )}
               {saves.length === 0 && (
                 <p style={{ fontSize: fs(12), color: fg('#8A7758'), lineHeight: lh(1.5) }}>
                   Nothing saved yet.
@@ -3673,17 +3706,29 @@ export default function NetballManager() {
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 3 }}>
                     <span style={{ fontSize: fs(13), color: fg('#E8DCC6'), flex: 1 }}>{sv.club}</span>
                     <span style={{ fontSize: fs(10), color: fg('#6B5B42') }}>
-                      Season {sv.season} · week {sv.week}
+                      {sv.seasonEnd && sv.season > 1 ? `End of season ${sv.season - 1}` : `Season ${sv.season} · week ${sv.week}`}
                     </span>
                   </div>
                   <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginBottom: 7 }}>
                     {sv.manager && sv.manager.name ? sv.manager.name : 'Manager'}
-                    {sv.record ? ` · ${sv.record.w}W ${sv.record.d}D ${sv.record.l}L` : ''}
+                    {sv.record && !sv.seasonEnd ? ` · ${sv.record.w}W ${sv.record.d}D ${sv.record.l}L` : ''}
                     {sv.savedAt ? ` · ${new Date(sv.savedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : ''}
                   </div>
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button onClick={() => loadGame(sv.key)} style={{ ...S.btn(true), padding: '6px 11px', fontSize: fs(11) }}>
                       {up("LOAD")}
+                    </button>
+                    <button onClick={() => {
+                              const ex = exportSave(sv.key);
+                              if (!ex) { setFileMsg({ tone: 'bad', text: 'That save could not be read.' }); return; }
+                              const url = URL.createObjectURL(new Blob([ex.text], { type: 'application/json' }));
+                              const a = document.createElement('a');
+                              a.href = url; a.download = ex.filename;
+                              document.body.appendChild(a); a.click(); a.remove();
+                              setTimeout(() => URL.revokeObjectURL(url), 1000);
+                            }}
+                            style={{ ...S.btn(false), padding: '6px 11px', fontSize: fs(11) }}>
+                      {up("DOWNLOAD")}
                     </button>
                     {confirmDelete === sv.key ? (
                       <>
@@ -6063,9 +6108,15 @@ export default function NetballManager() {
               <div style={{ ...S.panel, maxHeight: 340, overflowY: 'auto' }}>
                 <h2 style={S.h}>Squad statistics</h2>
                 {(() => {
-                  const rows = squad
-                    .map((p) => ({ p, s: (you.seasonStats && you.seasonStats[p.id]) || null }))
-                    .filter((r) => r.s && r.s.matches > 0)
+                  /* At the end of a season the live numbers have already been
+                     cleared for the new one, so the review shows the copy kept
+                     with the awards. */
+                  const kept = seasonReport && seasonReport.awards && seasonReport.awards.squadStats;
+                  const rows = (kept
+                    ? kept.map((r) => ({ id: r.id, name: r.name, pos: r.pos, age: r.age ?? 12, s: r }))
+                    : squad
+                      .map((p) => ({ id: p.id, name: p.name, pos: preferredPos(p), age: p.age ?? 12, s: (you.seasonStats && you.seasonStats[p.id]) || null }))
+                      .filter((r) => r.s && r.s.matches > 0))
                     .sort((a, b) => (b.s.goals + b.s.assists + b.s.intercepts) - (a.s.goals + a.s.assists + a.s.intercepts));
                   if (!rows.length) {
                     return <p style={{ fontSize: fs(11), color: fg('#8A7758') }}>No matches played yet this season.</p>;
@@ -6084,12 +6135,12 @@ export default function NetballManager() {
                         </tr>
                       </thead>
                       <tbody>
-                        {rows.map(({ p, s }) => (
-                          <tr key={p.id} style={{ borderTop: `1px solid ${bd('#2C251C')}` }}>
+                        {rows.map(({ id, name, pos, age, s }) => (
+                          <tr key={id} style={{ borderTop: `1px solid ${bd('#2C251C')}` }}>
                             <td style={{ padding: '5px 3px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
-                              {p.name} <span style={{ color: fg('#6B5B42'), fontSize: fs(9) }}>{preferredPos(p)}</span>
+                              {name} <span style={{ color: fg('#6B5B42'), fontSize: fs(9) }}>{pos}</span>
                             </td>
-                            <td style={{ padding: '5px 3px', textAlign: 'right', color: fg('#8A7758') }}>{p.age ?? 12}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: fg('#8A7758') }}>{age}</td>
                             <td style={{ padding: '5px 3px', textAlign: 'right', color: s.goals ? fg('#C9E08A') : fg('#5C4E3A') }}>{s.goals}</td>
                             <td style={{ padding: '5px 3px', textAlign: 'right', color: s.assists ? fg('#8FC7E8') : fg('#5C4E3A') }}>{s.assists}</td>
                             <td style={{ padding: '5px 3px', textAlign: 'right', color: s.intercepts ? fg('#E8C87A') : fg('#5C4E3A') }}>{s.intercepts}</td>

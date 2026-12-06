@@ -55,6 +55,8 @@ export const HELP_ENTRIES = [
     text: [
       'The game saves itself at the end of every week. You can also press SAVE at the top of the screen at any time except during a match.',
       'Saves are kept in the web browser on the device you are playing on. To carry on, choose LOAD GAME on the title screen and pick your save.',
+      'Clearing the browser’s data deletes its saves, and another device or browser cannot see them. To keep a copy, press DOWNLOAD beside a save on the LOAD GAME screen: the save is put in a file on your device.',
+      'To carry on from a file, on this device or another, choose LOAD GAME, then LOAD FROM A FILE… and pick the file. The game copies it into this browser as a new save and opens it. It never replaces a save you already have.',
       'QUIT returns you to the title screen.',
     ],
     see: ['new-game', 'reading'],
@@ -559,7 +561,7 @@ export const HELP_ENTRIES = [
     id: 'season-review', term: 'Season review', section: 'League and seasons',
     image: 'season-review', caption: 'The Season tab at the end of a season.',
     text: [
-      'After the last match of the season, the Season tab shows where your club finished and where it goes next, the awards, who is leaving the club, and how the players have grown. When you have read it, press ON TO NEXT SEASON.',
+      'After the last match of the season, the Season tab shows where your club finished and where it goes next, the awards, who is leaving the club, how the players have grown, and each player’s numbers for the season. When you have read it, press ON TO NEXT SEASON.',
     ],
     see: ['awards', 'leaving', 'promotion'],
   },

@@ -2813,6 +2813,23 @@ function awardLeaderSnapshot(leader) {
 }
 
 
+/* Your squad's season numbers, for the season review. advanceSeason() clears
+   seasonStats, so the review keeps its own copy; it includes girls who are
+   leaving, because they played this season too. Older snapshots have none. */
+function awardSquadStatsSnapshot(rows) {
+  if (!Array.isArray(rows)) return null;
+  const n = (v) => (Number.isFinite(v) ? v : 0);
+  return rows.map((r) => ({
+    id: r.id ?? null,
+    name: r.name ?? '—',
+    pos: r.pos ?? null,
+    age: Number.isFinite(r.age) ? r.age : null,
+    goals: n(r.goals), assists: n(r.assists), intercepts: n(r.intercepts),
+    rebounds: n(r.rebounds), matches: n(r.matches),
+  }));
+}
+
+
 function awardTableSnapshot(table) {
   if (!Array.isArray(table)) return [];
   return table.map((club, index) => ({
@@ -2881,6 +2898,7 @@ function normaliseAwardsSnapshot(awards, league) {
     wall: awardLeaderSnapshot(awards.wall),
     queen: awardLeaderSnapshot(awards.queen),
     countyCallUp: awardPlayerSnapshot(awards.countyCallUp),
+    squadStats: awardSquadStatsSnapshot(awards.squadStats),
     managerOfSeason: typeof awards.managerOfSeason === 'boolean'
       ? awards.managerOfSeason
       : position === 1,
@@ -3016,6 +3034,8 @@ function listSaves() {
           club: you ? you.name : '—',
           week: raw.league.week,
           season: raw.league.seasonNo,
+          // Saved on the season review: the end of the season before.
+          seasonEnd: !!(raw.league.awards && raw.league.lastReport),
           record: you ? you.record : null,
         });
       } catch (e) { /* skip a corrupt slot rather than lose the list */ }
@@ -3048,6 +3068,54 @@ function readSave(key) {
 
 function deleteSave(key) {
   try { window.localStorage.removeItem(key); return true; } catch (e) { return false; }
+}
+
+
+/* SAVES AS FILES. A save lives in this browser only: clearing its data, or
+   playing on another device or at another address, loses it. A save can be
+   downloaded as a file and loaded back from one.
+
+   exportSave(key) gives the save exactly as stored, and a file name.
+   importSave(text) checks a file is a Netball Manager save this version can
+   read, stores it in a new slot (never over an existing save), and returns
+   that slot's key. */
+function exportSave(key) {
+  let text = null;
+  try { text = window.localStorage.getItem(key); } catch { text = null; }
+  if (!text) return null;
+  let raw = null;
+  try { raw = JSON.parse(text); } catch { return null; }
+  const you = raw && raw.league && (raw.league.clubs || []).find((c) => c.isPlayer);
+  const slug = String(you ? you.name : 'career').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'career';
+  const lg = (raw && raw.league) || {};
+  const season = lg.seasonNo || 1;
+  // Saved on the season review: the new season is built, but this is the
+  // end of the one before.
+  const when = lg.awards && lg.lastReport && season > 1 ? `season${season - 1}-end` : `season${season}-week${lg.week || 1}`;
+  return { text, filename: `netball-manager-${slug}-${when}.json` };
+}
+
+
+function importSave(text) {
+  let raw = null;
+  try { raw = JSON.parse(text); } catch {
+    return { ok: false, error: 'That file is not a Netball Manager save.' };
+  }
+  const looksRight = raw && typeof raw === 'object' && raw.league && Array.isArray(raw.league.clubs)
+    && raw.league.clubs.some((c) => c && c.isPlayer && c.team && Array.isArray(c.team.players));
+  if (!looksRight) return { ok: false, error: 'That file is not a Netball Manager save.' };
+  if (raw.version > SAVE_VERSION) {
+    return { ok: false, error: 'That save comes from a newer version of the game. Reload the page to get the latest version, then try again.' };
+  }
+  let mig = null;
+  try { mig = migrateSave(raw); } catch { mig = null; }
+  if (!mig) return { ok: false, error: 'That save is too old for this version of the game to read.' };
+  let slot = `slot-${Date.now()}`;
+  try {
+    while (window.localStorage.getItem(SAVE_PREFIX + slot) !== null) slot = `slot-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  } catch { /* storage unavailable: writeSave reports it */ }
+  const res = writeSave(slot, raw);
+  return res.ok ? { ok: true, key: SAVE_PREFIX + slot } : res;
 }
 
 
@@ -5409,6 +5477,13 @@ function seasonAwards(league) {
     improvements: bestGain,
     position,
     golden, wall, queen, countyCallUp,
+    squadStats: you.team.players
+      .map((p) => ({ p, s: you.seasonStats ? you.seasonStats[p.id] : null }))
+      .filter((x) => x.s && x.s.matches > 0)
+      .map(({ p, s }) => ({
+        id: p.id, name: p.name, pos: preferredPos(p), age: p.age ?? 12,
+        goals: s.goals, assists: s.assists, intercepts: s.intercepts, rebounds: s.rebounds, matches: s.matches,
+      })),
     managerOfSeason: position === 1,
   }, league);
 }
@@ -6827,6 +6902,8 @@ export {
   coachingSummary,
   completeWeeklyLifecycle,
   deleteSave,
+  exportSave,
+  importSave,
   departureExcuse,
   departureRisk,
   divisionLeader,
