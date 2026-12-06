@@ -1536,9 +1536,9 @@ export const CHECKIN_DB = {
     ],
   },
   'squad:bickering': {
-    group: 'squad', when: 'After a defeat, when four or more of the first team are fierce competitors and the captain is not a leader.',
+    group: 'squad', when: 'After a defeat, when four or more of the first team are fierce competitors and none of the first team is a leader.',
     reveals: 'The squad turned on each other after the defeat. Too many fierce competitors, and nobody to calm them.',
-    manage: 'A leader as captain would settle them. So would fewer fierce girls in the same team.',
+    manage: 'A natural leader in the first team would settle them. So would fewer fierce girls in the same team.',
     lines: [
       '{n} says the bus home after {opp} was not a nice place to be. Everyone was blaming everyone.',
       '{n} says three people had an argument about whose fault the {opp} result was. It was a very long argument.',

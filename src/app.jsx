@@ -2039,7 +2039,8 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
   ];
   const dxYours = (
     <GroupedTable S={S} groups={dxGroups} rows={rows} rowKey={(r) => r.id}
-                  rowStyle={(r) => ({ opacity: r.av && !isAvailable(r.av) ? 0.6 : 1 })}
+                  /* No fading in dyslexia-friendly mode: faded text is hard to
+                     read, and the reason under her name already says she is out. */
                   first={{ label: 'Your players', cell: (r) => (
                     <>
                       {r.p.name}
@@ -2154,7 +2155,7 @@ function ChatBubble({ chat, onReply, S }) {
     <div style={{
       position: 'relative', margin: '2px 0 12px', padding: '9px 12px', borderRadius: 10,
       background: bg('#2A2318'), border: `1px solid ${bd('#4A3D2A')}`, color: fg('#EDE2CC'),
-      fontSize: fs(12), lineHeight: lh(1.5),
+      fontSize: fs(12), lineHeight: lh(1.5), ...(dyslexic() ? { maxWidth: '65ch' } : {}),
     }}>
       {chat.repeat && (
         <div style={{ fontSize: fs(10), color: fg('#8A7758'), marginBottom: 3 }}>
@@ -2176,7 +2177,11 @@ function ChatBubble({ chat, onReply, S }) {
       {reply && (
         <div style={{ marginTop: 7, paddingTop: 6, borderTop: `1px solid ${bd('#4A3D2A')}` }}>
           <div style={{ fontSize: fs(10), color: fg('#8A7758'), marginBottom: 2 }}>You: {said ? said.label.toLowerCase() : ''}.</div>
-          <div style={{ color: tone }}>{reply.text}</div>
+          <div style={{ color: tone }}>
+            {/* Colour is never the only signal in dyslexia-friendly mode. */}
+            {dyslexic() && reply.outcome !== 'ok' && <span aria-hidden="true" style={{ marginRight: 6 }}>{reply.outcome === 'good' ? '▲' : '▼'}</span>}
+            {reply.text}
+          </div>
         </div>
       )}
     </div>
@@ -2256,9 +2261,9 @@ function ClubRoles({ you, player, onCaptain, onMentor, reply, S }) {
       </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
         {mentor && <span style={note}>Looked after by {mentor.mentor.name}</span>}
-        {mentor && <button onClick={() => onMentor(player.id, null)} style={small}>{up('STOP')}</button>}
+        {mentor && <button onClick={() => onMentor(player.id, null)} style={small}>{up('STOP LOOKING AFTER HER')}</button>}
         {mentee && <span style={note}>Looking after {mentee.name}</span>}
-        {mentee && <button onClick={() => onMentor(mentee.id, null)} style={small}>{up('STOP')}</button>}
+        {mentee && <button onClick={() => onMentor(mentee.id, null)} style={small}>{up('STOP LOOKING AFTER')} {dyslexic() ? mentee.name.split(' ')[0] : mentee.name.split(' ')[0].toUpperCase()}</button>}
         {!mentor && !open && (
           <button onClick={() => setOpen(true)} title={`Ask somebody to look after ${first}`} style={small}>
             {up('ASK SOMEBODY TO LOOK AFTER HER')}
@@ -2283,7 +2288,12 @@ function ClubRoles({ you, player, onCaptain, onMentor, reply, S }) {
           </>
         )}
       </div>
-      {reply && <div style={{ fontSize: fs(11), color: reply.bad ? ac('#E5A99B') : fg('#E3C98A'), marginTop: 6, lineHeight: lh(1.45) }}>{reply.text}</div>}
+      {reply && (
+        <div style={{ fontSize: fs(11), color: reply.bad ? ac('#E5A99B') : fg('#E3C98A'), marginTop: 6, lineHeight: lh(1.45), ...(dyslexic() ? { maxWidth: '65ch' } : {}) }}>
+          {dyslexic() && reply.bad && <span aria-hidden="true" style={{ marginRight: 6 }}>▼</span>}
+          {reply.text}
+        </div>
+      )}
     </div>
   );
 }
@@ -2333,7 +2343,14 @@ function PositionTalk({ league, player, onTalk, reply, S }) {
           She is more likely to listen if she trusts you, and if she has already played there. You can only ask her every few weeks.
         </div>
       )}
-      {reply && <div style={{ fontSize: fs(11), color: ac(replyColour), marginTop: 6, lineHeight: lh(1.45) }}>{reply.text}</div>}
+      {reply && (
+        <div style={{ fontSize: fs(11), color: ac(replyColour), marginTop: 6, lineHeight: lh(1.45), ...(dyslexic() ? { maxWidth: '65ch' } : {}) }}>
+          {dyslexic() && (reply.bad || reply.outcome === 'refused' || reply.outcome === 'agreed') && (
+            <span aria-hidden="true" style={{ marginRight: 6 }}>{reply.outcome === 'agreed' && !reply.bad ? '▲' : '▼'}</span>
+          )}
+          {reply.text}
+        </div>
+      )}
     </div>
   );
 }

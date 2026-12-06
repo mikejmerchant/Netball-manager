@@ -293,8 +293,9 @@ test('a good mentor helps her learn; one mentee each; they cannot mentor each ot
   assert.equal(E.mentorOf(you, n), null);
 });
 
-test('jokers soften a defeat; too many fierce girls bicker unless a leader captains them', () => {
+test('jokers soften a defeat; too many fierce girls bicker unless a leader is in the team', () => {
   const { you } = squad(8);
+  for (const p of you.team.players) p.hidden = { ...p.hidden, temperament: 'steady' };
   /* Set the make-up by giving four girls ids the hash makes fierce. */
   let k = 0;
   for (const p of you.team.players.slice(0, 4)) {
@@ -304,8 +305,11 @@ test('jokers soften a defeat; too many fierce girls bicker unless a leader capta
   const mix = E.squadMix(you, 'loss');
   assert.equal(mix.bickering, true);
   assert.equal(E.squadMix(you, 'win').bickering, false);
-  you.captainId = you.team.players[5].id;
+  /* A leader calms them whether or not she wears the armband. */
   you.team.players[5].hidden = { ...you.team.players[5].hidden, temperament: 'leader' };
+  assert.equal(you.captainId || null, null);
+  assert.equal(E.squadMix(you, 'loss').bickering, false);
+  you.captainId = you.team.players[5].id;
   assert.equal(E.squadMix(you, 'loss').bickering, false);
   let j = 0;
   while (!E.isJoker({ id: `j${j}` })) j++;
@@ -399,4 +403,18 @@ test('a friend with the same first name is called by her full name', () => {
     const t = checkIn(L, you, p).text;
     if (you.morale[p.id].checkIn.tag.startsWith('friend:')) assert.match(t, new RegExp(mate.name));
   }
+});
+
+test('a team with no captain is never worse off for it', () => {
+  const { you } = squad(8);
+  you.captainId = null;
+  for (const p of you.team.players) {
+    for (const res of ['win', 'loss', 'draw', null]) {
+      assert.equal(E.relationsFor(you, p, res).captain, 0);
+    }
+  }
+  /* Bickering does not depend on whether there is a captain. */
+  const before = E.squadMix(you, 'loss').bickering;
+  you.captainId = you.team.players.find((p) => p.hidden.temperament !== 'leader').id;
+  assert.equal(E.squadMix(you, 'loss').bickering, before);
 });

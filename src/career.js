@@ -3195,7 +3195,11 @@ function noteSessionRun(club, league, key) {
 
    SQUAD MIX. A joker (a new trait, about one girl in seven) takes the edge
    off a defeat for everyone. Four or more fierce competitors in the first
-   team start bickering after a defeat, unless the captain is a leader.
+   team start bickering after a defeat, unless a leader in the first team
+   calms them, whether or not she is captain.
+
+   Having a captain is the manager's choice, and a team without one is never
+   worse off for it: with no captain, nothing here adds or takes away.
    ============================================================ */
 
 const RIVAL_GAP = 1.5;            // positionRating points between rivals
@@ -3333,8 +3337,7 @@ function squadMix(club, result) {
   const first = club.team.players;
   const jokers = first.filter(isJoker);
   const fierce = first.filter((x) => competitivenessOf(x) === 'fierce').length;
-  const cap = captainOf(club);
-  const calm = cap && cap.hidden && cap.hidden.temperament === 'leader';
+  const calm = first.some((x) => x.hidden && x.hidden.temperament === 'leader');
   const loss = result === 'loss';
   return {
     lossCushion: loss ? Math.max(0.7, 1 - 0.15 * jokers.length) : 1,
