@@ -58,8 +58,9 @@
 import {
   outlookOf, attitudeToBibs, preferredPos, competitivenessOf, varietyOf, sessionAppetite,
   hiddenGemOf, bibQuartersOf, mateStatus, insightOf, epiphanyOf,
+  birthTermOf, seasonOfYear, clamp,
 } from './engine.js';
-import { CHECKIN_DB, linesOf } from './checkin-lines.js';
+import { CHECKIN_DB, REPLY_DB, linesOf } from './checkin-lines.js';
 
 /* ---- how often each kind of state comes up ---------------------------------
    Mood is always there. A reason she is unhappy, or what is going on with her
@@ -87,6 +88,9 @@ const WEIGHT = {
   insight: 0.55,
   epiphany: 0.45,
   gem: 0.9,
+  event: 3,
+  eventResult: 2,
+  milestone: 3,
 };
 
 /* Quarters in a bib before she has found out for herself whether it suits. */
@@ -160,8 +164,21 @@ function signals(league, club, p) {
     insight: insight >= 1.25 ? 'quick' : insight <= 0.75 ? 'slow' : null,
     epiphany: epiphanyOf(p) >= 0.4,
     gem: gem && bibQuartersOf(p, gem) < GEM_FOUND ? gem : null,
+    lastMatch: lastWeeksMatch(league, mor),
+    birthday: league.seasonNo > 1 && league.week <= 3 && birthTermOf(p) === seasonOfYear(league.seasonNo - 1),
+    age: p.age ?? 12,
   };
 }
+
+/* Last Saturday, if it was last week's match: what happened to her in it
+   (career.js, noteMatchForCheckIn). Older news is not news. */
+function lastWeeksMatch(league, mor) {
+  const m = mor.lastMatch;
+  if (!m || m.seasonNo !== league.seasonNo || league.week - m.week !== 1) return null;
+  return m;
+}
+
+const ORDINAL = ['', 'first', 'second', 'third', 'fourth'];
 
 /* The states that apply to her this week, each with how likely it is. */
 function statesFor(s) {
@@ -194,6 +211,30 @@ function statesFor(s) {
   if (s.insight) add(`insight:${s.insight}`, WEIGHT.insight);
   if (s.epiphany) add('insight:epiphany', WEIGHT.epiphany);
   if (s.gem) add('gem', WEIGHT.gem);
+
+  /* Last Saturday, and what the manager did with her. */
+  const m = s.lastMatch;
+  if (m) {
+    if (m.potm) add('event:potm', WEIGHT.event);
+    if (m.goals >= 10) add('event:shooting', WEIGHT.event);
+    if (m.intercepts >= 4) add('event:defending', WEIGHT.event);
+    if (m.dropped) add('event:dropped', WEIGHT.event);
+    if (m.takenOffAfter) {
+      const relaxed = s.compete === 'easygoing' || s.drive === 'social';
+      add(relaxed ? 'event:takenOff:fine' : 'event:takenOff:minds', WEIGHT.event);
+    }
+    if (m.cameOnAt) add('event:cameOn', WEIGHT.event);
+    if (m.bibs.length >= 2) add('event:movedBib', WEIGHT.event);
+    if (m.milestone) add('milestone:quarters', WEIGHT.milestone);
+    if (m.quarters > 0 || m.dropped) {
+      const margin = m.us - m.them;
+      if (margin >= 10) add('event:bigWin', WEIGHT.eventResult);
+      else if (margin <= -10) add('event:heavyLoss', WEIGHT.eventResult);
+      else if (margin < 0 && margin >= -3) add('event:narrowLoss', WEIGHT.eventResult);
+      else if (margin > 0 && margin <= 3) add('event:narrowWin', WEIGHT.eventResult);
+    }
+  }
+  if (s.birthday) add('milestone:birthday', WEIGHT.milestone);
   return out;
 }
 
@@ -217,7 +258,7 @@ function clubLedger(league, club) {
 export function checkIn(league, club, player) {
   const key = `${league.seasonNo}:${league.week}`;
   const mor = club.morale[player.id] || (club.morale[player.id] = { value: 60, reasons: [] });
-  if (mor.checkIn && mor.checkIn.key === key) return { text: mor.checkIn.text, repeat: true };
+  if (mor.checkIn && mor.checkIn.key === key) return { text: mor.checkIn.text, repeat: true, reply: mor.checkIn.reply || null };
 
   const s = signals(league, club, player);
   const age = player.age ?? 12;
@@ -257,13 +298,25 @@ export function checkIn(league, club, player) {
     .replace(/\{pos\}/g, (s.mor && s.mor.lastPlayedPos) || player.pos)
     .replace(/\{pref\}/g, preferredPos(player))
     .replace(/\{mate\}/g, s.mate ? s.mate.mate.name.split(' ')[0] : 'her friend')
-    .replace(/\{gem\}/g, s.gem || preferredPos(player));
+    .replace(/\{gem\}/g, s.gem || preferredPos(player))
+    .replace(/\{age\}/g, String(s.age));
+  const m = s.lastMatch;
+  const filled = !m ? text : text
+    .replace(/\{opp\}/g, m.opp)
+    .replace(/\{us\}/g, String(m.us))
+    .replace(/\{them\}/g, String(m.them))
+    .replace(/\{goals\}/g, String(m.goals))
+    .replace(/\{intercepts\}/g, String(m.intercepts))
+    .replace(/\{q\}/g, ORDINAL[pool.tag === 'event:cameOn' ? m.cameOnAt : m.takenOffAfter] || 'last')
+    .replace(/\{from\}/g, m.bibs[0] || player.pos)
+    .replace(/\{to\}/g, m.bibs[m.bibs.length - 1] || player.pos)
+    .replace(/\{count\}/g, String(m.milestone || 0));
   const said = `${pool.tag}:${line.i}`;
-  mor.checkIn = { key, text, tag: pool.tag };
+  mor.checkIn = { key, text: filled, tag: pool.tag };
   mor.checkInSeen = [...(mor.checkInSeen || []), said].slice(-OWN_MEMORY);
   ledger.seen.push(said);
   mor.checkInGains = club.dev && club.dev[player.id] ? (club.dev[player.id].improvements || 0) : 0;
-  return { text, repeat: false };
+  return { text: filled, repeat: false, reply: null };
 }
 
 /* For tests and tuning: every line, so they can be checked for placeholders. */
@@ -272,4 +325,128 @@ export const ALL_CHECKIN_LINES = Object.values(CHECKIN_DB).flatMap((e) => linesO
 /* For tests and tuning: which states apply to a player this week. */
 export function checkInStates(league, club, player) {
   return statesFor(signals(league, club, player)).map((st) => st.tag);
+}
+
+
+/* ============================================================
+   ANSWERING HER
+
+   Once she has said her piece, the coach can answer: reassure her, challenge
+   her, have a laugh, or leave it there. One answer per check-in. Whether it
+   lands depends on what she just said and on who she is:
+
+     - reassurance helps a girl who is hurting, and a nervy one; a battler or
+       a leader who is fine hears it as being handled with kid gloves;
+     - a challenge fires up an ambitious, fierce, battling or big-game girl,
+       and a bored one, and crushes a girl who is low or nervy; a girl who is
+       here for her friends, or does not mind the score, shrugs it off;
+     - a joke suits a girl who is happy or relaxed, and falls flat with one
+       who is hurting;
+     - leaving it suits a steady girl who wants no fuss, and lets down a girl
+       who came with something to say.
+
+   Her reaction says how it landed (REPLY_DB in checkin-lines.js). A good
+   answer lifts her mood a little and her trust in the coach; a bad one costs
+   both, a little more. This is the only part of the check-in that changes
+   anything. Deterministic, like the check-in: no random numbers drawn.
+   ============================================================ */
+
+export const REPLIES = [
+  { id: 'reassure', label: 'Reassure her' },
+  { id: 'challenge', label: 'Challenge her' },
+  { id: 'joke', label: 'Have a laugh' },
+  { id: 'leave', label: 'Leave it there' },
+];
+
+/* What a reply does: mood, and trust (the same record the position talk
+   builds, so a coach who reads her well is listened to there too). */
+const REPLY_EFFECT = {
+  good: { mood: 2, trust: 0.03 },
+  ok: { mood: 0.5, trust: 0 },
+  bad: { mood: -3, trust: -0.05 },
+};
+
+/* States in which she is hurting, and states in which she is flying. */
+const HURTING = /^(mood:low|mood:unhappy|reason:|streak:losing|friend:apart|dev:improvingLow|event:dropped|event:takenOff:minds|event:heavyLoss|event:narrowLoss)/;
+const FLYING = /^(mood:happy|streak:winning|event:potm|event:bigWin|event:shooting|event:defending|event:narrowWin|milestone:|dev:improving$|situation:(playerOfMatch|festivalStar|playingUp|comeback))/;
+const LOSING = /^(streak:losing|reason:losing|event:heavyLoss|event:narrowLoss)/;
+
+/* How well `reply` suits her now: positive suits, negative does not. Also
+   which way it went wrong, for the reaction. Exported for tests. */
+export function replyFit(s, tag, reply) {
+  const hurting = HURTING.test(tag) || s.band === 'unhappy';
+  const flying = !hurting && FLYING.test(tag);
+  const t = s.temperament;
+  let score = 0;
+  let flavour = null;
+  if (reply === 'reassure') {
+    score = hurting ? 2 : 0;
+    if (t === 'nervy') score += 1;
+    if (tag === 'situation:newcomer' || tag === 'situation:playingUp') score += 1;
+    if ((t === 'battler' || t === 'leader' || s.compete === 'fierce') && !hurting) score -= 2;
+    if (s.compete === 'fierce' && LOSING.test(tag)) score -= 1;   // she wants a target, not a hug
+    flavour = score >= 1 ? 'comforted' : score <= -1 ? 'patronised' : 'polite';
+  } else if (reply === 'challenge') {
+    score = flying ? 1 : hurting ? -2 : 0;
+    let lift = 0;
+    if (s.drive === 'ambitious') lift++;
+    if (s.compete === 'fierce') lift += LOSING.test(tag) ? 3 : 1;
+    if (t === 'battler' || t === 'bigGame') lift++;
+    if (s.ethic === 'dedicated') lift++;
+    if (tag === 'variety:bored' || tag === 'reason:stalled') lift += 2;
+    score += Math.min(lift, 3);
+    let drag = 0;
+    if (t === 'nervy') drag += 2;
+    if (s.band === 'unhappy' || s.band === 'low') drag += 1;
+    const relaxed = s.drive === 'social' || s.compete === 'easygoing';
+    if (relaxed) drag += 1;
+    score -= drag;
+    if (score >= 1) flavour = 'fired';
+    else if (score <= -1) flavour = relaxed && !hurting && t !== 'nervy' ? 'unbothered' : 'crushed';
+    else flavour = 'thinks';
+  } else if (reply === 'joke') {
+    score = hurting ? -2 : 1;
+    if (s.drive === 'social' || s.compete === 'easygoing') score += 1;
+    if (s.compete === 'fierce' && LOSING.test(tag)) score -= 1;
+    if (s.band === 'unhappy') score -= 1;
+    if (t === 'nervy' && /^event:(narrow|heavy)/.test(tag)) score -= 1;
+    flavour = score >= 1 ? 'laughs' : score <= -1 ? 'notNow' : 'politeLaugh';
+  } else {
+    score = 0;
+    if (hurting && /^(reason:|event:dropped|event:takenOff:minds|friend:apart|variety:bored)/.test(tag)) score -= 2;
+    else if (hurting) score -= 1;
+    if (t === 'steady' && !hurting) score += 1;
+    if (t === 'leader' && !hurting) score += 1;
+    flavour = score >= 1 ? 'relieved' : score <= -1 ? 'unheard' : 'shrug';
+  }
+  const outcome = score >= 1 ? 'good' : score <= -1 ? 'bad' : 'ok';
+  return { outcome, flavour, score };
+}
+
+/* Answer this week's check-in. Returns { ok, text, outcome } or
+   { ok: false, error }. Asking again returns the answer already given. */
+export function replyToCheckIn(league, club, player, replyId) {
+  const key = `${league.seasonNo}:${league.week}`;
+  const mor = club.morale && club.morale[player.id];
+  if (!mor || !mor.checkIn || mor.checkIn.key !== key) return { ok: false, error: 'Check in with her first.' };
+  if (mor.checkIn.reply) return { ok: true, ...mor.checkIn.reply, repeat: true };
+  if (!REPLIES.some((r) => r.id === replyId)) return { ok: false, error: 'Unknown reply.' };
+
+  const s = signals(league, club, player);
+  const fit = replyFit(s, mor.checkIn.tag || `mood:${s.band}`, replyId);
+  const tag = `reply:${replyId}:${fit.flavour}`;
+  const lines = linesOf(REPLY_DB[tag]).map((l, i) => ({ ...l, i }));
+  const ledger = clubLedger(league, club);
+  const seen = new Set(ledger.seen);
+  const fresh = lines.filter((l) => !seen.has(`${tag}:${l.i}`));
+  const pool = fresh.length ? fresh : lines;
+  const line = pool[Math.floor(hash(`${player.id}:${key}:reply:${replyId}`) * pool.length)];
+  ledger.seen.push(`${tag}:${line.i}`);
+  const text = line.t.replace(/\{first\}/g, player.name.split(' ')[0]);
+
+  const eff = REPLY_EFFECT[fit.outcome];
+  mor.value = clamp(mor.value + eff.mood, 0, 100);
+  if (eff.trust) mor.trustRecord = clamp((mor.trustRecord || 0) + eff.trust, -0.4, 0.3);
+  mor.checkIn.reply = { id: replyId, text, outcome: fit.outcome };
+  return { ok: true, id: replyId, text, outcome: fit.outcome, repeat: false };
 }

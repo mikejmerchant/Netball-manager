@@ -9,7 +9,7 @@ at something the manager can do. This page is for people working on the game.
 The game itself never says any of this out loud (see
 `docs/HELP_MAINTENANCE.md`).
 
-**52 states, 639 lines.** In the worst case, a manager who
+**66 states, 733 lines, plus 92 reactions to the manager's answers.** In the worst case, a manager who
 checks in with all twenty girls every week (280 check-ins a season) hears a line
 already heard that season about one time in twenty
 (`node tools/dev-harness/checkins.mjs`). A manager who asks a few girls a
@@ -34,6 +34,8 @@ Everything below is hidden from the manager.
 | Growth | early, typical, late | Height and the physical attributes that follow it. | `dev:growing` (ages 13 to 15) |
 | **Competitiveness** (new) | fierce (24%), ordinary, easygoing (20%) | How much a win or a defeat moves her mood: ×1.5/×1.7 for fierce, ×0.6/×0.4 for easygoing. A fierce girl counts a losing run as a reason to be unhappy after 5 defeats, an ordinary girl after 8, an easygoing girl after 11. | `compete:*`, `streak:losing:*` |
 | **Appetite for variety** (new) | restless (25%), flexible, routine (22%) | The same squad session three weeks or more running: a restless girl takes 15% less from it and her mood drops a little each week; a girl who likes routine takes 6% more. | `variety:restless`, `variety:routine`, `variety:bored` |
+| Last Saturday (new) | the opponent, the score, her goals and interceptions, Player of the Match, taken off or brought on at a break, dropped, moved between bibs, quarters for the club | Recorded at the end of each match (`mor.lastMatch`); read the week after. | `event:*`, `milestone:quarters` |
+| Birthday | the term she was born in | Ages her at the end of that term's season. | `milestone:birthday`, first three weeks after |
 | **Closeness** (new) | inseparable (30%) or not | An inseparable girl has a best friend at the club. In the same group her mood rises a little each week; split between the first team and the development group it falls. | `friend:together`, `friend:apart` |
 
 The three new traits are made from her id, like her attitude to bibs, so they
@@ -41,6 +43,23 @@ draw nothing from the game's random stream and old saves pick them up when
 they load. None of them changes a match directly: they work through her mood
 (which changes what she takes from training, and whether she stays) and her
 training.
+
+## Answering her
+
+After she speaks, the manager can answer once: *Reassure her*, *Challenge
+her*, *Have a laugh* or *Leave it there*. How it lands depends on the state she
+just spoke from and on who she is (`replyFit` in `src/checkin.js`):
+
+| Answer | Lands well with | Falls flat with |
+|---|---|---|
+| Reassure | a girl who is hurting (low mood, a reason, a bad result, dropped, missing her friend); a nervy girl; a newcomer or a girl playing up | a battler, leader or fierce girl who is fine (*patronised*); a fierce girl after defeats wants a target |
+| Challenge | a girl who is flying; ambitious, fierce (especially after defeats), battler, big-game, dedicated; a bored or stuck girl | a nervy or low girl (*crushed*); a social or easygoing girl just shrugs (*unbothered*) |
+| Have a laugh | a girl who is happy or settled; social and easygoing girls | a girl who is hurting or unhappy; a fierce girl after defeats; a nervy girl after a tight or heavy result |
+| Leave it there | a steady girl or a leader with nothing wrong (*relieved*) | a girl who came with a reason, was dropped or taken off, misses her friend, or is bored (*unheard*) |
+
+A good answer: mood +2 and trust +0.03 (the same trust record as the position
+talk). A bad one: mood −3 and trust −0.05. In between: mood +0.5. Her reaction
+is drawn from `REPLY_DB`, by answer and how it landed.
 
 ## How a line is chosen
 
@@ -185,3 +204,45 @@ each girl remembers her last 40.
 | State | When | What it tells the manager | What the manager might do | Lines | For example |
 |---|---|---|---|---|---|
 | `gem` | A bib suits her better than her own, and she has hardly played it. | She has a hidden talent for {gem}. | Try her at {gem}. If it works, talk to her about her position. | 8 | {n} says {gem} looks like fun. She says it like someone who has thought about it a lot. |
+
+### Last Saturday
+
+| State | When | What it tells the manager | What the manager might do | Lines | For example |
+|---|---|---|---|---|---|
+| `event:potm` | She was Player of the Match last week. | She knows she played well, and it meant a lot. | A confident girl this week. Recognition lands well; it is a good moment to ask more of her. | 8 | {n} says she wants to be Player of the Match again, but against somebody even better than {opp}. |
+| `event:shooting` | She scored 10 goals or more last week. | She is flying in front of goal. | Keep her in the circle while it is going in. | 8 | {n} has told her family she scored {goals}. By Sunday, in her nan’s version, it was forty. |
+| `event:defending` | She made 4 interceptions or more last week. | Her defending is coming off. | She is reading the game well: worth keeping her where she is. | 6 | {n} has been practising her "sorry, that is mine" face since the {opp} game. |
+| `event:bigWin` | Won by 10 or more last week. | She enjoyed the big win. | A happy week. Front-runners in particular will be flying. | 6 | {n} says the singing on the bus after {opp} could be heard from space. |
+| `event:heavyLoss` | Lost by 10 or more last week. | The heavy defeat is still with her. | How hard it lands depends on her. A fierce girl needs something to aim at; a nervy one needs reassurance. | 6 | {n} says the {opp} game was a long hour. A long, long hour. |
+| `event:narrowLoss` | Lost by three goals or fewer last week. | The near miss is bothering her. | She knows they were close. A fierce girl will be furious; most will want to go again. | 6 | {n} keeps saying "if only" about the {opp} game, and then not finishing the sentence. |
+| `event:narrowWin` | Won by three goals or fewer last week. | She loved, or survived, the tight finish. | Listen to how she talks about it: a nervy girl found it hard, a battler or leader loved it. | 6 | {n} says she could not watch the last minute against {opp}. She was playing in it. |
+| `event:takenOff:minds` | Taken off at a quarter break last week, and she minds. | She did not want to come off, and she noticed. | Explain, or give her the full match next time. Ambitious and fierce girls mind this most. | 8 | {n} says she was just getting going against {opp} when the {q} quarter ended. And so was she, apparently. |
+| `event:takenOff:fine` | Taken off at a quarter break last week, and she does not mind. | She was happy to come off and share it round. | Nothing to fix. She is relaxed about her minutes. | 6 | {n} says she does not mind coming off. She minds missing the snacks, and she did not. |
+| `event:dropped` | Available last week, did not play, and played the week before. | She was left out and she noticed. | Tell her why, or put her back in. A specialist or ambitious girl takes it hardest. | 8 | {n} asks if being left out against {opp} was a one-off. She asks it twice. |
+| `event:cameOn` | Started on the bench last week and came on at a quarter break. | She got her chance off the bench. | Note how she talks about it: some love being the spark off the bench, others want to start. | 6 | {n} says she was so excited to come on against {opp} that she forgot to take her jumper off. |
+| `event:movedBib` | Played more than one bib last week. | She was moved between bibs during the match. | Adaptable girls enjoy it; specialists and willing girls would rather stay put. | 6 | {n} says that against {opp} she was {from}, then {to}, and by the end she was mostly just tired. |
+
+### Milestones
+
+| State | When | What it tells the manager | What the manager might do | Lines | For example |
+|---|---|---|---|---|---|
+| `milestone:quarters` | Passed 50, 100, 150… quarters for the club last week. | She has been here a long time, and she is proud of it. | A loyal girl. Worth marking. | 6 | {n} wants to know if anyone has played more than {count} quarters for the club, and if so, who, and how to catch them. |
+| `milestone:birthday` | Her birthday came over the break before this season. | She has just had a birthday. | Nothing to fix. A nice thing to know. | 8 | {n} has turned {age} and has been reminding everyone, in case they forgot to say happy birthday. |
+
+## Her reactions to an answer
+
+| Reaction | When | What it tells the manager | Lines | For example |
+|---|---|---|---|---|
+| `reply:reassure:comforted` | Reassured, and it was what she needed. | Comfort works with her right now. | 8 | {first} lets out a long breath and says thanks. She looks lighter. |
+| `reply:reassure:patronised` | Reassured, when she did not want or need it. | She does not want to be handled gently. She wants to be taken seriously. | 8 | {first} looks at you like you have told her she is made of glass. |
+| `reply:reassure:polite` | Reassured; it did no harm and not much good. | Nothing much either way. | 6 | {first} says thanks, and goes back to what she was doing. |
+| `reply:challenge:fired` | Challenged, and she loved it. | She rises to a challenge. Setting her a target works. | 8 | {first}’s eyes light up. She asks if she can start now. |
+| `reply:challenge:crushed` | Challenged, when she was too low or too nervous for it. | Pressure is the last thing she needs at the moment. | 8 | {first} goes very quiet and looks at her shoes. |
+| `reply:challenge:unbothered` | Challenged, when she is not that bothered about climbing. | Targets do not move her. She is here for other reasons. | 6 | {first} says that sounds like a lot of effort, and asks who is bringing snacks on Saturday. |
+| `reply:challenge:thinks` | Challenged; she took it on board. | She heard it. Neither fired up nor knocked back. | 6 | {first} says she will think about it. |
+| `reply:joke:laughs` | A joke, and it landed. | She is in a good place, and a bit of fun is the way in with her. | 8 | {first} laughs so hard she has to sit down. |
+| `reply:joke:notNow` | A joke, when she was not in the mood. | She wanted to be taken seriously. Something is bothering her. | 8 | {first} does not laugh. Not even a little. |
+| `reply:joke:politeLaugh` | A joke; a polite laugh. | Nothing much either way. | 6 | {first} laughs politely, the way you laugh at a grown-up’s joke. |
+| `reply:leave:relieved` | Left there, and she was glad of it. | She does not need fuss. She gets on with it. | 6 | {first} nods and gets on with it. That suits her. |
+| `reply:leave:unheard` | Left there, when she wanted to be listened to. | She had something to say and you did not pick it up. | 8 | {first} waits a moment, as if there was more, then goes. |
+| `reply:leave:shrug` | Left there; nothing lost. | Nothing much either way. | 6 | {first} heads off to the warm-up. |

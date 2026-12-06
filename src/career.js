@@ -3167,6 +3167,49 @@ function noteSessionRun(club, league, key) {
   return n;
 }
 
+/* WHAT HAPPENED TO HER ON SATURDAY, for the check-in the week after (development:
+   the check-in can talk about the real match: the opponent, the score, her
+   goals, and what the manager did with her). Read-only on the match; writes
+   only `mor.lastMatch` and the little she needs to compare with next time.
+
+   info: { seasonNo, week, opp, us, them, part (her participation entry or
+   null), history (the match's lineupHistory), available, potm, clubQuarters
+   (her career quarters for the club, this match included) } */
+const QUARTER_MILESTONE = 50;
+function noteMatchForCheckIn(mor, p, info) {
+  const part = info.part;
+  const quarters = part ? part.quarters || 0 : 0;
+  /* Her bib in each quarter, null when she was off. */
+  const byQuarter = (info.history || []).map((h) => {
+    const pos = Object.keys(h.lineup || {}).find((k) => h.lineup[k] === p.id);
+    return pos || null;
+  });
+  const played = byQuarter.map((x, i) => (x ? i + 1 : 0)).filter(Boolean);
+  const last = played.length ? played[played.length - 1] : 0;
+  const firstQ = played.length ? played[0] : 0;
+  const bibs = [];
+  for (const b of byQuarter) if (b && bibs[bibs.length - 1] !== b) bibs.push(b);
+  const before = info.clubQuarters - quarters;
+  const milestone = Math.floor(info.clubQuarters / QUARTER_MILESTONE) > Math.floor(before / QUARTER_MILESTONE)
+    ? Math.floor(info.clubQuarters / QUARTER_MILESTONE) * QUARTER_MILESTONE : null;
+  mor.lastMatch = {
+    seasonNo: info.seasonNo, week: info.week, opp: info.opp,
+    us: info.us, them: info.them,
+    quarters,
+    goals: part && part.stats ? part.stats.goals || 0 : 0,
+    intercepts: part && part.stats ? part.stats.intercepts || 0 : 0,
+    /* Off at a break and not back on: the quarter after which she came off. */
+    takenOffAfter: last && last < byQuarter.length && played.length === last - firstQ + 1 ? last : null,
+    cameOnAt: info.available && firstQ > 1 ? firstQ : null,
+    dropped: !!(info.available && quarters === 0 && (mor.prevQuarters || 0) >= 2),
+    bibs,
+    potm: !!info.potm,
+    milestone: milestone && milestone > 0 ? milestone : null,
+  };
+  mor.prevQuarters = quarters;
+  return mor.lastMatch;
+}
+
 /* Her best friend at the club and whether they are in the same group, for
    a girl who cannot be without her (content.js, bestMateOf). Null for
    everyone else. */
@@ -7101,7 +7144,7 @@ export {
   tierStrengthBand,
   trainPlayer,
   understandingRate,
-  updateMorale, mateStatus, noteSessionRun,
+  updateMorale, mateStatus, noteSessionRun, noteMatchForCheckIn,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,

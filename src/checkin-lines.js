@@ -23,7 +23,11 @@
    Placeholders: {n} her full name, {first} her first name, {pos} the bib she
    last played, {pref} the bib she thinks of as hers, {mate} her best friend in
    the squad (friend states only), {gem} a bib that secretly suits her (gem
-   state only).
+   state only), {age} her age (birthday only). Last Saturday's match fills
+   {opp} {us} {them} {goals} {intercepts} {q} {from} {to} {count} (event and
+   milestone states only; see the EVENTS section).
+
+   Her reactions when the coach answers are in REPLY_DB, at the end.
 
    AGES. The game follows a squad from under-13s to seniors. A plain string
    suits anyone. K('…') is only said by a girl under 18 (school, parents,
@@ -1124,9 +1128,389 @@ export const CHECKIN_DB = {
       '{n} says {gem} looks like fun. She says it like someone who has thought about it a lot.',
     ],
   },
+
+  /* ================================================================ EVENTS
+     What happened last Saturday, with the real details: the opponent, the
+     score, her goals, and what the manager did with her. Offered only the
+     week after the match. Extra placeholders, filled from the match:
+     {opp} the opposition, {us} and {them} the score, {goals} her goals,
+     {intercepts} her interceptions, {q} the quarter (first, second, third),
+     {from} and {to} the bibs she started and finished in. */
+  'event:potm': {
+    group: 'event', when: 'She was Player of the Match last week.',
+    reveals: 'She knows she played well, and it meant a lot.',
+    manage: 'A confident girl this week. Recognition lands well; it is a good moment to ask more of her.',
+    lines: [
+      '{n} has not taken off the Player of the Match grin since the {opp} game.',
+      '{n} has told everyone she has ever met that she was Player of the Match against {opp}. Including a lollipop lady.',
+      '{n} says being Player of the Match against {opp} was the best thing that has happened to her this year, and she has had a good year.',
+      '{n} has asked whether there is a trophy for Player of the Match, or whether she should make one. She has started making one.',
+      '{n} has read the match report from {opp} so many times she can recite it.',
+      '{n} keeps saying "Player of the Match" in different accents to see which one sounds best.',
+      '{n} says she is trying to be humble about the {opp} game. It is not going well.',
+      '{n} says she wants to be Player of the Match again, but against somebody even better than {opp}.',
+    ],
+  },
+  'event:shooting': {
+    group: 'event', when: 'She scored 10 goals or more last week.',
+    reveals: 'She is flying in front of goal.',
+    manage: 'Keep her in the circle while it is going in.',
+    lines: [
+      '{n} has watched her {goals} goals against {opp} back eleven times.',
+      '{n} scored {goals} against {opp} and has worked out that is nearly one every two minutes. She has the maths written down.',
+      '{n} says the hoop against {opp} looked as big as a paddling pool.',
+      '{n} has drawn {goals} little stars on her trainers, one for every goal against {opp}.',
+      '{n} says she does not remember scoring {goals} against {opp}. She just remembers it going in. Over and over.',
+      '{n} wants to know if {goals} is a club record. It is not. She would like it to be checked again.',
+      '{n} says after the {opp} game her arm aches in a good way.',
+      '{n} has told her family she scored {goals}. By Sunday, in her nan’s version, it was forty.',
+    ],
+  },
+  'event:defending': {
+    group: 'event', when: 'She made 4 interceptions or more last week.',
+    reveals: 'Her defending is coming off.',
+    manage: 'She is reading the game well: worth keeping her where she is.',
+    lines: [
+      '{n} stole the ball {intercepts} times against {opp} and is now calling herself "the thief".',
+      '{n} says the {opp} shooters will be dreaming about her hands.',
+      '{n} has worked out that she got {intercepts} interceptions against {opp}. She says she could have had more, which is very her.',
+      '{n} says intercepting is the best feeling in netball. She felt it {intercepts} times on Saturday.',
+      '{n} says she could see where every {opp} pass was going before it went. She would like that to happen every week.',
+      '{n} has been practising her "sorry, that is mine" face since the {opp} game.',
+    ],
+  },
+  'event:bigWin': {
+    group: 'event', when: 'Won by 10 or more last week.',
+    reveals: 'She enjoyed the big win.',
+    manage: 'A happy week. Front-runners in particular will be flying.',
+    lines: [
+      '{n} is still enjoying the {us}–{them} against {opp}. She says she might frame the score.',
+      '{n} says the {opp} game felt like a dream where everything goes right.',
+      '{n} has made the {us}–{them} her phone background.',
+      '{n} says they were so far ahead against {opp} that she started to feel a bit sorry for them. Briefly.',
+      '{n} wants every match to be like {opp}. She says she would get used to it.',
+      '{n} says the singing on the bus after {opp} could be heard from space.',
+    ],
+  },
+  'event:heavyLoss': {
+    group: 'event', when: 'Lost by 10 or more last week.',
+    reveals: 'The heavy defeat is still with her.',
+    manage: 'How hard it lands depends on her. A fierce girl needs something to aim at; a nervy one needs reassurance.',
+    lines: [
+      '{n} would rather not talk about {opp}. She would rather not think about {opp}. She is thinking about {opp}.',
+      '{n} says {them}–{us} against {opp} felt like being run over by a very polite bus.',
+      '{n} says {opp} were good, and she does not want to say how good.',
+      '{n} has decided the {opp} match did not happen. She is sticking to it.',
+      '{n} says she learned a lot against {opp}, mostly about losing.',
+      '{n} says the {opp} game was a long hour. A long, long hour.',
+    ],
+  },
+  'event:narrowLoss': {
+    group: 'event', when: 'Lost by three goals or fewer last week.',
+    reveals: 'The near miss is bothering her.',
+    manage: 'She knows they were close. A fierce girl will be furious; most will want to go again.',
+    lines: [
+      '{n} is still thinking about the last minute against {opp}. She has replayed it so many times it has worn out.',
+      '{n} says losing {us}–{them} to {opp} is worse than losing by twenty, because you can taste it.',
+      '{n} says one more goal against {opp} and everything would be different. She has worked out which one.',
+      '{n} wants a rematch against {opp}. Tomorrow. She has already asked the fixtures secretary.',
+      '{n} says they were so close against {opp} that it does not count as a loss. It does count. She knows.',
+      '{n} keeps saying "if only" about the {opp} game, and then not finishing the sentence.',
+    ],
+  },
+  'event:narrowWin': {
+    group: 'event', when: 'Won by three goals or fewer last week.',
+    reveals: 'She loved, or survived, the tight finish.',
+    manage: 'Listen to how she talks about it: a nervy girl found it hard, a battler or leader loved it.',
+    lines: [
+      '{n} says the end of the {opp} game took three years off her life, and she would do it again.',
+      '{n} has not stopped talking about the last two minutes against {opp}. Nobody else has either.',
+      '{n} says beating {opp} {us}–{them} was the best and worst feeling at the same time.',
+      '{n} says her heart was going so fast against {opp} she could hear it over the whistle.',
+      '{n} says close wins are the best wins, and the {opp} game proves it.',
+      '{n} says she could not watch the last minute against {opp}. She was playing in it.',
+    ],
+  },
+  'event:takenOff:minds': {
+    group: 'event', when: 'Taken off at a quarter break last week, and she minds.',
+    reveals: 'She did not want to come off, and she noticed.',
+    manage: 'Explain, or give her the full match next time. Ambitious and fierce girls mind this most.',
+    lines: [
+      '{n} is still a bit cross you took her off after the {q} quarter against {opp}.',
+      '{n} would like to know what she did wrong in the {q} quarter against {opp}. She has been through it frame by frame.',
+      '{n} says she had loads left in her legs when you took her off against {opp}. Loads.',
+      '{n} says she watched the rest of the {opp} game from the bench with her arms folded, and her arms are still a bit folded.',
+      '{n} says coming off after the {q} quarter felt like being sent to bed before the end of the film.',
+      '{n} asks, very calmly, why she came off against {opp}. The calm is doing a lot of work.',
+      '{n} has decided to play so well this week that you will not dare take her off.',
+      '{n} says she was just getting going against {opp} when the {q} quarter ended. And so was she, apparently.',
+    ],
+  },
+  'event:takenOff:fine': {
+    group: 'event', when: 'Taken off at a quarter break last week, and she does not mind.',
+    reveals: 'She was happy to come off and share it round.',
+    manage: 'Nothing to fix. She is relaxed about her minutes.',
+    lines: [
+      '{n} says coming off after the {q} quarter against {opp} was fine. She got to sit next to the oranges.',
+      '{n} says she enjoyed watching the end of the {opp} game. It is nice to see it from the outside sometimes.',
+      '{n} says it was only fair someone else had a go against {opp}. She is very fair.',
+      '{n} says she was tired after the {q} quarter anyway, and the bench was very comfortable.',
+      '{n} cheered so loudly from the bench against {opp} that she lost her voice. She calls it "still contributing".',
+      '{n} says she does not mind coming off. She minds missing the snacks, and she did not.',
+    ],
+  },
+  'event:dropped': {
+    group: 'event', when: 'Available last week, did not play, and played the week before.',
+    reveals: 'She was left out and she noticed.',
+    manage: 'Tell her why, or put her back in. A specialist or ambitious girl takes it hardest.',
+    lines: [
+      '{n} watched the whole of the {opp} game from the bench. She would like to know what changed.',
+      '{n} says she brought her kit to {opp} and it did not get dirty. She has never been so sad about clean kit.',
+      '{n} wonders if she did something wrong in training, because she did not get on against {opp}.',
+      '{n} says she knows she cannot play every week. She would just like to know which weeks.',
+      '{n} has been going over last week in her head, trying to work out why she did not play against {opp}.',
+      '{n} says the bench was very nice against {opp}. She hopes not to see it again soon.',
+      '{n} says not playing against {opp} was the longest hour of her life, and she has been to a recorder concert.',
+      '{n} asks if being left out against {opp} was a one-off. She asks it twice.',
+    ],
+  },
+  'event:cameOn': {
+    group: 'event', when: 'Started on the bench last week and came on at a quarter break.',
+    reveals: 'She got her chance off the bench.',
+    manage: 'Note how she talks about it: some love being the spark off the bench, others want to start.',
+    lines: [
+      '{n} says coming on in the {q} quarter against {opp} was like being let out at playtime.',
+      '{n} says she had been warming up so long against {opp} that she was basically toast when she came on.',
+      '{n} says she wanted to make a difference when she came on against {opp}. She thinks she did. She would like you to confirm.',
+      '{n} says coming on against {opp} was great, but starting would be greater.',
+      '{n} has decided she is the team’s secret weapon. She was a bit less secret against {opp}.',
+      '{n} says she was so excited to come on against {opp} that she forgot to take her jumper off.',
+    ],
+  },
+  'event:movedBib': {
+    group: 'event', when: 'Played more than one bib last week.',
+    reveals: 'She was moved between bibs during the match.',
+    manage: 'Adaptable girls enjoy it; specialists and willing girls would rather stay put.',
+    lines: [
+      '{n} started at {from} and finished at {to} against {opp}, and would like to know which one she is.',
+      '{n} says swapping from {from} to {to} against {opp} made her brain do a forward roll.',
+      '{n} says {from} to {to} in one match is a lot of bibs for one girl.',
+      '{n} says being moved from {from} to {to} against {opp} was either very exciting or very confusing. She is still deciding which.',
+      '{n} says she enjoyed being {to} against {opp}, once she had worked out where she was standing.',
+      '{n} says that against {opp} she was {from}, then {to}, and by the end she was mostly just tired.',
+    ],
+  },
+
+  /* ============================================================ MILESTONES */
+  'milestone:quarters': {
+    group: 'milestone', when: 'Passed 50, 100, 150… quarters for the club last week.',
+    reveals: 'She has been here a long time, and she is proud of it.',
+    manage: 'A loyal girl. Worth marking.',
+    lines: [
+      '{n} played her {count}th quarter for the club against {opp}. She would like a cake. A small one is fine. A big one is better.',
+      '{n} has worked out she has now played {count} quarters for the club. That is a lot of orange slices.',
+      '{n} says {count} quarters for the club is a milestone, and milestones need celebrating, ideally with a party.',
+      '{n} has passed {count} quarters for the club. She says she remembers her first one. She was terrified.',
+      '{n} says {count} quarters means she has been part of this club for ages, and she would not have it any other way.',
+      '{n} wants to know if anyone has played more than {count} quarters for the club, and if so, who, and how to catch them.',
+    ],
+  },
+  'milestone:birthday': {
+    group: 'milestone', when: 'Her birthday came over the break before this season.',
+    reveals: 'She has just had a birthday.',
+    manage: 'Nothing to fix. A nice thing to know.',
+    lines: [
+      '{n} turned {age} over the break and says she already feels much wiser.',
+      '{n} is {age} now and would like that taken into account in all future decisions.',
+      '{n} had a birthday cake shaped like a netball. It was mostly icing. It was perfect.',
+      '{n} turned {age} and got a new pair of trainers. They are her fastest pair yet, she says.',
+      '{n} says {age} is going to be her year.',
+      '{n} has turned {age} and has been reminding everyone, in case they forgot to say happy birthday.',
+      K('{n} turned {age} and had a sleepover. Nobody slept. It was a success.'),
+      A('{n} turned {age} and says she is officially too old for a cake with candles. She had one anyway.'),
+    ],
+  },
 };
 
 /* Every line, for tests and tuning. */
 export function linesOf(entry) {
   return entry.lines.map((l) => (typeof l === 'string' ? { t: l, age: null } : l));
 }
+
+
+/* THE REPLIES. When the coach answers a check-in, she reacts, and how she
+   reacts says whether the answer suited her. Keyed by the reply and how it
+   landed. {first} is her first name. Same rule on order as above: add lines at
+   the end. */
+export const REPLY_DB = {
+  'reply:reassure:comforted': {
+    when: 'Reassured, and it was what she needed.',
+    reveals: 'Comfort works with her right now.',
+    lines: [
+      '{first} lets out a long breath and says thanks. She looks lighter.',
+      '{first} smiles properly for the first time today.',
+      '{first} says that helps. She means it.',
+      '{first} nods, and stands up a bit straighter.',
+      '{first} says it is nice to hear somebody say it.',
+      '{first} goes quiet, then says she will be alright. She sounds like she believes it.',
+      '{first} says she was worried you thought she was rubbish. She looks very relieved.',
+      '{first} gives you a thumbs up and jogs off, a little faster than she arrived.',
+    ],
+  },
+  'reply:reassure:patronised': {
+    when: 'Reassured, when she did not want or need it.',
+    reveals: 'She does not want to be handled gently. She wants to be taken seriously.',
+    lines: [
+      '{first} looks at you like you have told her she is made of glass.',
+      '{first} says she does not need a pep talk, thanks. She needs the ball.',
+      '{first} says "I know I’m fine," and goes slightly pink.',
+      '{first} says she is not a baby. She says it nicely. Mostly.',
+      '{first} raises an eyebrow and says she was not worried in the first place.',
+      '{first} says she does not need cheering up, she needs something to do.',
+      '{first} thanks you in a voice that means "please stop".',
+      '{first} says reassurance is for people who are worried, and walks off not being worried.',
+    ],
+  },
+  'reply:reassure:polite': {
+    when: 'Reassured; it did no harm and not much good.',
+    reveals: 'Nothing much either way.',
+    lines: [
+      '{first} says thanks, and goes back to what she was doing.',
+      '{first} nods politely.',
+      '{first} says "cool", which could mean anything.',
+      '{first} smiles and says she knows. She was fine anyway.',
+      '{first} says that is nice of you, and asks about the orange squash.',
+      '{first} shrugs, in a friendly way.',
+    ],
+  },
+  'reply:challenge:fired': {
+    when: 'Challenged, and she loved it.',
+    reveals: 'She rises to a challenge. Setting her a target works.',
+    lines: [
+      '{first}’s eyes light up. She asks if she can start now.',
+      '{first} says "watch me", and you believe her.',
+      '{first} cracks her knuckles. Nobody knows where she learned that.',
+      '{first} says challenge accepted, and shakes your hand very firmly.',
+      '{first} grins like you have just given her a present.',
+      '{first} says that is exactly what she wanted to hear, and jogs off to start a drill nobody asked for.',
+      '{first} writes it on her hand so she does not forget.',
+      '{first} says she will do it, and then do it again, to be sure.',
+    ],
+  },
+  'reply:challenge:crushed': {
+    when: 'Challenged, when she was too low or too nervous for it.',
+    reveals: 'Pressure is the last thing she needs at the moment.',
+    lines: [
+      '{first} goes very quiet and looks at her shoes.',
+      '{first} says she is already trying her best, and her voice wobbles a bit.',
+      '{first} nods, but she looks like she has been handed a very heavy bag.',
+      '{first} says okay. It is the smallest okay you have ever heard.',
+      '{first} says she does not think she can, and walks off before you can answer.',
+      '{first} bites her lip and says she will try. She does not look like she will enjoy trying.',
+      '{first} says everyone always wants more from her, and goes to sit down.',
+      '{first} says she was hoping you might say something nice.',
+    ],
+  },
+  'reply:challenge:unbothered': {
+    when: 'Challenged, when she is not that bothered about climbing.',
+    reveals: 'Targets do not move her. She is here for other reasons.',
+    lines: [
+      '{first} says that sounds like a lot of effort, and asks who is bringing snacks on Saturday.',
+      '{first} says she will see. She will not see.',
+      '{first} smiles and says she is happy as she is, thanks.',
+      '{first} says she does not really do targets. She does netball.',
+      '{first} nods, then asks if anyone has seen her hairband.',
+      '{first} says that is a very good idea, for someone.',
+    ],
+  },
+  'reply:challenge:thinks': {
+    when: 'Challenged; she took it on board.',
+    reveals: 'She heard it. Neither fired up nor knocked back.',
+    lines: [
+      '{first} says she will think about it.',
+      '{first} nods slowly, like she is filing it away.',
+      '{first} says fair enough.',
+      '{first} says she will give it a go, and sounds like she might.',
+      '{first} says okay, and looks thoughtful for a while.',
+      '{first} asks what exactly you mean. Then she says right, and goes.',
+    ],
+  },
+  'reply:joke:laughs': {
+    when: 'A joke, and it landed.',
+    reveals: 'She is in a good place, and a bit of fun is the way in with her.',
+    lines: [
+      '{first} laughs so hard she has to sit down.',
+      '{first} snorts, then pretends she did not.',
+      '{first} groans at your joke, which is how you know she loved it.',
+      '{first} says that was terrible, and tells it to three people.',
+      '{first} laughs and tells you a worse one.',
+      '{first} giggles all the way through the warm-up.',
+      '{first} says you are not as funny as you think. She is still smiling.',
+      '{first} does an impression of you telling the joke. It is better than yours.',
+    ],
+  },
+  'reply:joke:notNow': {
+    when: 'A joke, when she was not in the mood.',
+    reveals: 'She wanted to be taken seriously. Something is bothering her.',
+    lines: [
+      '{first} does not laugh. Not even a little.',
+      '{first} says she was being serious, actually.',
+      '{first} gives you a look that could stop a clock.',
+      '{first} says "ha", flatly, and walks off.',
+      '{first} says it is fine for you to joke, it is not you on the bench.',
+      '{first} says she does not really feel like laughing this week.',
+      '{first} smiles with her mouth only.',
+      '{first} says that is funny, in the voice people use when something is not.',
+    ],
+  },
+  'reply:joke:politeLaugh': {
+    when: 'A joke; a polite laugh.',
+    reveals: 'Nothing much either way.',
+    lines: [
+      '{first} laughs politely, the way you laugh at a grown-up’s joke.',
+      '{first} smiles and says "good one", kindly.',
+      '{first} says she has heard that one before. She laughs anyway.',
+      '{first} does a small laugh and a big nod.',
+      '{first} says she will tell her dad that one. He likes bad jokes.',
+      '{first} chuckles, then asks what time training finishes.',
+    ],
+  },
+  'reply:leave:relieved': {
+    when: 'Left there, and she was glad of it.',
+    reveals: 'She does not need fuss. She gets on with it.',
+    lines: [
+      '{first} nods and gets on with it. That suits her.',
+      '{first} seems pleased not to have to talk about it.',
+      '{first} gives you a quick smile and goes.',
+      '{first} says right, then, and is off to the warm-up.',
+      '{first} appreciates a coach who does not make a fuss.',
+      '{first} is already back at the drill before you have turned round.',
+    ],
+  },
+  'reply:leave:unheard': {
+    when: 'Left there, when she wanted to be listened to.',
+    reveals: 'She had something to say and you did not pick it up.',
+    lines: [
+      '{first} waits a moment, as if there was more, then goes.',
+      '{first} looks a bit disappointed you did not ask anything else.',
+      '{first} says "okay then", quietly, and walks off.',
+      '{first} opens her mouth to say something, then closes it again.',
+      '{first} says never mind, which usually means mind.',
+      '{first} goes back to her friends and you hear her say "told you".',
+      '{first} looks at you for a second longer than she needs to.',
+      '{first} says she did not think you would want to talk about it anyway.',
+    ],
+  },
+  'reply:leave:shrug': {
+    when: 'Left there; nothing lost.',
+    reveals: 'Nothing much either way.',
+    lines: [
+      '{first} heads off to the warm-up.',
+      '{first} says see you on Saturday.',
+      '{first} goes back to her water bottle.',
+      '{first} gives a little wave and goes.',
+      '{first} says okay, and that is that.',
+      '{first} wanders off, humming.',
+    ],
+  },
+};

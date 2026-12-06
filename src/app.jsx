@@ -107,7 +107,7 @@ import {
   tacticsLabel,
   tick,
   turnover,
-  updateMorale, mateStatus,
+  updateMorale, mateStatus, noteMatchForCheckIn,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
@@ -126,7 +126,7 @@ import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
-import { checkIn } from './checkin.js';
+import { checkIn, replyToCheckIn, REPLIES } from './checkin.js';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, palette, TINTS, FONTS } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
 
@@ -2144,8 +2144,11 @@ function PlayerPicker({ you, selected, onSelect, S }) {
   );
 }
 
-/* What she said when the coach checked in. */
-function ChatBubble({ chat }) {
+/* What she said when the coach checked in, and the coach's answer. */
+function ChatBubble({ chat, onReply, S }) {
+  const reply = chat.reply;
+  const said = reply ? REPLIES.find((r) => r.id === reply.id) : null;
+  const tone = reply ? (reply.outcome === 'good' ? ac('#9FD8A8') : reply.outcome === 'bad' ? ac('#E5A99B') : fg('#C4B49A')) : null;
   return (
     <div style={{
       position: 'relative', margin: '2px 0 12px', padding: '9px 12px', borderRadius: 10,
@@ -2158,6 +2161,23 @@ function ChatBubble({ chat }) {
         </div>
       )}
       💬 {chat.text}
+      {!reply && onReply && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+          <span style={{ fontSize: fs(10), color: fg('#8A7758') }}>Answer:</span>
+          {REPLIES.map((r) => (
+            <button key={r.id} onClick={() => onReply(chat.id, r.id)} title={`${r.label}. You can answer once.`}
+                    style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10) }}>
+              {up(r.label.toUpperCase())}
+            </button>
+          ))}
+        </div>
+      )}
+      {reply && (
+        <div style={{ marginTop: 7, paddingTop: 6, borderTop: `1px solid ${bd('#4A3D2A')}` }}>
+          <div style={{ fontSize: fs(10), color: fg('#8A7758'), marginBottom: 2 }}>You: {said ? said.label.toLowerCase() : ''}.</div>
+          <div style={{ color: tone }}>{reply.text}</div>
+        </div>
+      )}
     </div>
   );
 }
@@ -3068,6 +3088,20 @@ export default function NetballManager() {
           ? performanceScore(p, participation.stats, participation.quarters, mainPos) : undefined,
       });
     }
+    /* What happened to each of them, for next week's check-ins. */
+    const oppName = opponent ? (opponent.name || opponent.team.name) : 'the opposition';
+    const clubPlayers = (next.clubRecords && next.clubRecords.players) || {};
+    for (const p of squad) {
+      noteMatchForCheckIn(you.morale[p.id], p, {
+        seasonNo: playedSeason, week: playedWeek, opp: oppName,
+        us: managed.ourScore, them: managed.theirScore,
+        part: mm.participation && mm.participation.home ? mm.participation.home[p.id] || null : null,
+        history: mm.lineupHistory || [],
+        available: !!fixtureAvailability[p.id],
+        potm: !!(mm.playerOfMatch && mm.playerOfMatch.side === 'home' && mm.playerOfMatch.playerId === p.id),
+        clubQuarters: clubPlayers[p.id] ? clubPlayers[p.id].quarters || 0 : 0,
+      });
+    }
     // Warn once, clearly, when someone is drifting away
     for (const p of squad) {
       const mor = you.morale[p.id];
@@ -3548,7 +3582,18 @@ export default function NetballManager() {
     const p = [...you.team.players, ...(you.development || [])].find((x) => x.id === id);
     if (!p) return;
     const r = checkIn(league, you, p);
-    setChat({ id, text: r.text, repeat: r.repeat, first: p.name.split(' ')[0] });
+    setChat({ id, text: r.text, repeat: r.repeat, reply: r.reply || null, first: p.name.split(' ')[0] });
+  }, [league, you]);
+  /* ANSWERING HER. One answer per check-in; how it lands is up to her (see
+     checkin.js). It moves her mood, so the screens are redrawn. */
+  const onReply = useCallback((id, replyId) => {
+    const p = [...you.team.players, ...(you.development || [])].find((x) => x.id === id);
+    if (!p) return;
+    const r = replyToCheckIn(league, you, p, replyId);
+    if (!r.ok) return;
+    setChat((c) => (c && c.id === id ? { ...c, reply: { id: r.id, text: r.text, outcome: r.outcome } } : c));
+    setLeague({ ...league });
+    force((n) => n + 1);
   }, [league, you]);
   /* TALKING ABOUT HER POSITION. The career layer decides whether she agrees
      (positionTalk); her answer is shown under her name and filed in the news. */
@@ -4095,7 +4140,7 @@ export default function NetballManager() {
                          onStandDown={onStandDown} onPromote={onPromote} onInvite={onInvite}
                          onAskHelper={onAskHelper} onCheckIn={onCheckIn} chat={chat}
                          detailed={sqLayout === 'squads'} />
-            {chat && !(selected && chat.id === selected.id) && <ChatBubble chat={chat} />}
+            {chat && !(selected && chat.id === selected.id) && <ChatBubble chat={chat} onReply={onReply} S={S} />}
             {squadMsg && (
               <div style={{
                 fontSize: fs(11.5), margin: '-4px 0 12px', padding: '8px 11px', borderRadius: 5,
@@ -4270,7 +4315,7 @@ export default function NetballManager() {
                       {up("💬 CHECK IN")}
                     </button>
                   </div>
-                  {chat && chat.id === selected.id && <ChatBubble chat={chat} />}
+                  {chat && chat.id === selected.id && <ChatBubble chat={chat} onReply={onReply} S={S} />}
                   <PositionTalk league={league} player={selected} onTalk={onPositionTalk}
                                 reply={posChat && posChat.id === selected.id ? posChat : null} S={S} />
                   <div style={{ fontSize: fs(11), color: fg('#B39B78'), marginBottom: 12 }}>

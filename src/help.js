@@ -486,6 +486,7 @@ export const HELP_ENTRIES = [
     text: [
       'Ask a player how she is getting on. Press 💬 next to her name in the Squads panel, or CHECK IN at the top of her details on the Squad tab. Her answer appears in a speech bubble.',
       'You can check in with each player once a week. If you ask again in the same week, you get the same answer.',
+      'After she answers, you can answer her: REASSURE HER, CHALLENGE HER, HAVE A LAUGH or LEAVE IT THERE. You can answer once each check-in. Her reaction appears under your answer.',
     ],
     see: ['mood', 'squads', 'position-talk'],
   },

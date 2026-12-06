@@ -331,7 +331,7 @@ export {
   tierStrengthBand,
   trainPlayer,
   understandingRate,
-  updateMorale, mateStatus, noteSessionRun,
+  updateMorale, mateStatus, noteSessionRun, noteMatchForCheckIn,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,

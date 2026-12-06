@@ -3,9 +3,10 @@
 
    Run: node tools/dev-harness/checkin-doc.mjs */
 import { writeFileSync } from 'node:fs';
-import { CHECKIN_DB, linesOf } from '../../src/checkin-lines.js';
+import { CHECKIN_DB, REPLY_DB, linesOf } from '../../src/checkin-lines.js';
 
 const total = Object.values(CHECKIN_DB).reduce((a, e) => a + e.lines.length, 0);
+const replyTotal = Object.values(REPLY_DB).reduce((a, e) => a + e.lines.length, 0);
 
 const INVENTORY = `# Player personalities and the check-in database
 
@@ -18,7 +19,7 @@ at something the manager can do. This page is for people working on the game.
 The game itself never says any of this out loud (see
 \`docs/HELP_MAINTENANCE.md\`).
 
-**${Object.keys(CHECKIN_DB).length} states, ${total} lines.** In the worst case, a manager who
+**${Object.keys(CHECKIN_DB).length} states, ${total} lines, plus ${replyTotal} reactions to the manager's answers.** In the worst case, a manager who
 checks in with all twenty girls every week (280 check-ins a season) hears a line
 already heard that season about one time in twenty
 (\`node tools/dev-harness/checkins.mjs\`). A manager who asks a few girls a
@@ -43,6 +44,8 @@ Everything below is hidden from the manager.
 | Growth | early, typical, late | Height and the physical attributes that follow it. | \`dev:growing\` (ages 13 to 15) |
 | **Competitiveness** (new) | fierce (24%), ordinary, easygoing (20%) | How much a win or a defeat moves her mood: ×1.5/×1.7 for fierce, ×0.6/×0.4 for easygoing. A fierce girl counts a losing run as a reason to be unhappy after 5 defeats, an ordinary girl after 8, an easygoing girl after 11. | \`compete:*\`, \`streak:losing:*\` |
 | **Appetite for variety** (new) | restless (25%), flexible, routine (22%) | The same squad session three weeks or more running: a restless girl takes 15% less from it and her mood drops a little each week; a girl who likes routine takes 6% more. | \`variety:restless\`, \`variety:routine\`, \`variety:bored\` |
+| Last Saturday (new) | the opponent, the score, her goals and interceptions, Player of the Match, taken off or brought on at a break, dropped, moved between bibs, quarters for the club | Recorded at the end of each match (\`mor.lastMatch\`); read the week after. | \`event:*\`, \`milestone:quarters\` |
+| Birthday | the term she was born in | Ages her at the end of that term's season. | \`milestone:birthday\`, first three weeks after |
 | **Closeness** (new) | inseparable (30%) or not | An inseparable girl has a best friend at the club. In the same group her mood rises a little each week; split between the first team and the development group it falls. | \`friend:together\`, \`friend:apart\` |
 
 The three new traits are made from her id, like her attitude to bibs, so they
@@ -50,6 +53,23 @@ draw nothing from the game's random stream and old saves pick them up when
 they load. None of them changes a match directly: they work through her mood
 (which changes what she takes from training, and whether she stays) and her
 training.
+
+## Answering her
+
+After she speaks, the manager can answer once: *Reassure her*, *Challenge
+her*, *Have a laugh* or *Leave it there*. How it lands depends on the state she
+just spoke from and on who she is (\`replyFit\` in \`src/checkin.js\`):
+
+| Answer | Lands well with | Falls flat with |
+|---|---|---|
+| Reassure | a girl who is hurting (low mood, a reason, a bad result, dropped, missing her friend); a nervy girl; a newcomer or a girl playing up | a battler, leader or fierce girl who is fine (*patronised*); a fierce girl after defeats wants a target |
+| Challenge | a girl who is flying; ambitious, fierce (especially after defeats), battler, big-game, dedicated; a bored or stuck girl | a nervy or low girl (*crushed*); a social or easygoing girl just shrugs (*unbothered*) |
+| Have a laugh | a girl who is happy or settled; social and easygoing girls | a girl who is hurting or unhappy; a fierce girl after defeats; a nervy girl after a tight or heavy result |
+| Leave it there | a steady girl or a leader with nothing wrong (*relieved*) | a girl who came with a reason, was dropped or taken off, misses her friend, or is bored (*unheard*) |
+
+A good answer: mood +2 and trust +0.03 (the same trust record as the position
+talk). A bad one: mood −3 and trust −0.05. In between: mood +0.5. Her reaction
+is drawn from \`REPLY_DB\`, by answer and how it landed.
 
 ## How a line is chosen
 
@@ -74,7 +94,7 @@ const GROUP_TITLE = {
   situation: 'Situation', development: 'Development', streak: 'Results run',
   temperament: 'Temperament', ethic: 'Work ethic', drive: 'Drive', compete: 'Competitiveness',
   variety: 'Appetite for variety', friend: 'Best friend', potential: 'Potential',
-  insight: 'Understanding', gem: 'Hidden gem',
+  insight: 'Understanding', gem: 'Hidden gem', event: 'Last Saturday', milestone: 'Milestones',
 };
 
 let out = INVENTORY;
@@ -88,6 +108,11 @@ for (const [tag, e] of Object.entries(CHECKIN_DB)) {
   const ex = ls.filter((l) => !l.age).slice(-1)[0] || ls[0];
   const cell = (s) => s.replace(/\|/g, '\\|');
   out += `| \`${tag}\` | ${cell(e.when)} | ${cell(e.reveals)} | ${cell(e.manage)} | ${ls.length} | ${cell(ex.t)} |\n`;
+}
+out += '\n## Her reactions to an answer\n\n| Reaction | When | What it tells the manager | Lines | For example |\n|---|---|---|---|---|\n';
+for (const [tag, e] of Object.entries(REPLY_DB)) {
+  const ls = linesOf(e);
+  out += `| \`${tag}\` | ${e.when} | ${e.reveals} | ${ls.length} | ${ls[0].t} |\n`;
 }
 writeFileSync(new URL('../../docs/checkin-database.md', import.meta.url), out);
 console.log(`wrote docs/checkin-database.md: ${Object.keys(CHECKIN_DB).length} states, ${total} lines`);

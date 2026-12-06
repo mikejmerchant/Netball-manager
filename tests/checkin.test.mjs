@@ -2,8 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
-import { checkIn, checkInStates, ALL_CHECKIN_LINES } from '../src/checkin.js';
-import { CHECKIN_DB, linesOf } from '../src/checkin-lines.js';
+import { checkIn, checkInStates, ALL_CHECKIN_LINES, replyToCheckIn, replyFit, REPLIES } from '../src/checkin.js';
+import { CHECKIN_DB, REPLY_DB, linesOf } from '../src/checkin-lines.js';
 
 function squad(seed = 5) {
   const L = E.makeLeague(seed);
@@ -19,7 +19,13 @@ test('every check-in line names her and uses only placeholders its state can fil
     assert.ok(e.group && e.when && e.reveals && e.manage, `${tag} is described`);
     for (const { t, age } of linesOf(e)) {
       assert.ok(t.includes('{n}'), `${tag}: ${t}`);
-      for (const ph of t.match(/\{[^}]*\}/g) || []) assert.match(ph, /^\{(n|first|pos|pref|mate|gem)\}$/, `${tag}: ${ph}`);
+      for (const ph of t.match(/\{[^}]*\}/g) || []) {
+        assert.match(ph, /^\{(n|first|pos|pref|mate|gem|age|opp|us|them|goals|intercepts|q|from|to|count)\}$/, `${tag}: ${ph}`);
+        if (/^\{(opp|us|them|goals|intercepts|q|from|to|count)\}$/.test(ph)) assert.match(tag, /^(event:|milestone:quarters)/, `${tag}: ${ph}`);
+        if (ph === '{age}') assert.equal(tag, 'milestone:birthday');
+        if (ph === '{q}') assert.match(tag, /^event:(takenOff|cameOn)/);
+        if (/^\{(from|to)\}$/.test(ph)) assert.equal(tag, 'event:movedBib');
+      }
       if (t.includes('{mate}')) assert.ok(tag.startsWith('friend:'), tag);
       if (t.includes('{gem}')) assert.equal(tag, 'gem');
       if (/\{(pos|pref)\}/.test(t)) assert.match(tag, /^(attitude:|reason:outOfPos)/);
@@ -106,4 +112,112 @@ test('an inseparable girl has a best friend, and knows when they are split up', 
   you.team.players = you.team.players.filter((x) => x.id !== ms.mate.id);
   const apart = E.mateStatus(you, p);
   assert.equal(apart.together, false);
+});
+
+
+/* ---- answering a check-in ------------------------------------------------ */
+
+test('every reply reaction uses her first name and nothing else', () => {
+  for (const r of REPLIES) {
+    for (const f of ['comforted', 'patronised', 'polite', 'fired', 'crushed', 'unbothered', 'thinks', 'laughs', 'notNow', 'politeLaugh', 'relieved', 'unheard', 'shrug']) {
+      const e = REPLY_DB[`reply:${r.id}:${f}`];
+      if (!e) continue;
+      for (const { t } of linesOf(e)) {
+        assert.ok(t.includes('{first}'), t);
+        assert.deepEqual((t.match(/\{[^}]*\}/g) || []).filter((x) => x !== '{first}'), [], t);
+      }
+    }
+  }
+  for (const k of Object.keys(REPLY_DB)) assert.ok(REPLIES.some((r) => k.startsWith(`reply:${r.id}:`)), k);
+});
+
+test('each reply suits some girls and not others', () => {
+  const base = { band: 'settled', temperament: 'steady', drive: 'steady', compete: 'ordinary', ethic: 'ordinary' };
+  const nervyLow = { ...base, band: 'low', temperament: 'nervy' };
+  const fierceAmbitious = { ...base, drive: 'ambitious', compete: 'fierce', temperament: 'battler' };
+  const social = { ...base, drive: 'social', compete: 'easygoing' };
+  assert.equal(replyFit(nervyLow, 'mood:low', 'reassure').outcome, 'good');
+  assert.equal(replyFit(nervyLow, 'mood:low', 'challenge').flavour, 'crushed');
+  assert.equal(replyFit(fierceAmbitious, 'streak:losing:fierce', 'challenge').flavour, 'fired');
+  assert.equal(replyFit(fierceAmbitious, 'mood:happy', 'reassure').flavour, 'patronised');
+  assert.equal(replyFit(social, 'mood:settled', 'challenge').flavour, 'unbothered');
+  assert.equal(replyFit(social, 'drive:social', 'joke').outcome, 'good');
+  assert.equal(replyFit(base, 'reason:benched', 'joke').outcome, 'bad');
+  assert.equal(replyFit(base, 'reason:benched', 'leave').flavour, 'unheard');
+  assert.equal(replyFit(base, 'temperament:steady', 'leave').flavour, 'relieved');
+  assert.equal(replyFit({ ...base, temperament: 'nervy' }, 'variety:restless', 'challenge').outcome, 'bad');
+  assert.equal(replyFit(base, 'variety:bored', 'challenge').outcome, 'good');
+});
+
+test('one answer per check-in: it moves her mood, and asking again gives the same reaction', () => {
+  const { L, you } = squad();
+  const p = you.team.players[1];
+  assert.equal(replyToCheckIn(L, you, p, 'joke').ok, false);
+  checkIn(L, you, p);
+  const before = you.morale[p.id].value;
+  const a = replyToCheckIn(L, you, p, 'joke');
+  assert.equal(a.ok, true);
+  assert.doesNotMatch(a.text, /\{|\}/);
+  assert.notEqual(you.morale[p.id].value, before);
+  const after = you.morale[p.id].value;
+  const b = replyToCheckIn(L, you, p, 'challenge');
+  assert.equal(b.text, a.text);
+  assert.equal(b.repeat, true);
+  assert.equal(you.morale[p.id].value, after);
+  assert.equal(checkIn(L, you, p).reply.text, a.text);
+});
+
+/* ---- what happened on Saturday ------------------------------------------- */
+
+test('the match is remembered: taken off, moved bibs, dropped, milestones', () => {
+  const p = { id: 'x1' };
+  const lineup = (pos) => ({ [pos]: 'x1' });
+  const mor = { prevQuarters: 4 };
+  const m = E.noteMatchForCheckIn(mor, p, {
+    seasonNo: 1, week: 3, opp: 'Trafford', us: 30, them: 28,
+    part: { quarters: 2, stats: { goals: 12, intercepts: 0 } },
+    history: [{ q: 1, lineup: lineup('GA') }, { q: 2, lineup: lineup('GS') }, { q: 3, lineup: {} }, { q: 4, lineup: {} }],
+    available: true, potm: false, clubQuarters: 51,
+  });
+  assert.equal(m.takenOffAfter, 2);
+  assert.deepEqual(m.bibs, ['GA', 'GS']);
+  assert.equal(m.milestone, 50);
+  assert.equal(m.dropped, false);
+  assert.equal(m.cameOnAt, null);
+  const next = E.noteMatchForCheckIn(mor, p, {
+    seasonNo: 1, week: 4, opp: 'Sale', us: 10, them: 25, part: null,
+    history: [{ q: 1, lineup: {} }, { q: 2, lineup: {} }, { q: 3, lineup: {} }, { q: 4, lineup: {} }],
+    available: true, potm: false, clubQuarters: 51,
+  });
+  assert.equal(next.dropped, true);
+  assert.equal(next.milestone, null);
+});
+
+test('the week after, she can talk about it, with the real opponent and numbers', () => {
+  const { L, you } = squad(3);
+  L.week = 4;
+  const match = (p) => ({
+    seasonNo: L.seasonNo, week: 3, opp: 'Trafford Comets', us: 30, them: 31, quarters: 2,
+    goals: 12, intercepts: 0, takenOffAfter: 2, cameOnAt: null, dropped: false, bibs: ['GA', 'GS'],
+    potm: false, milestone: null, id: p.id,
+  });
+  const p = you.team.players.find((x) => E.competitivenessOf(x) !== 'easygoing' && E.outlookOf(x).drive !== 'social');
+  you.morale[p.id].lastMatch = match(p);
+  const states = checkInStates(L, you, p);
+  for (const t of ['event:shooting', 'event:takenOff:minds', 'event:movedBib', 'event:narrowLoss']) assert.ok(states.includes(t), t);
+
+  /* The whole squad had that Saturday: most of what they say is about it,
+     with the real opponent, and every placeholder filled. */
+  let named = 0;
+  for (const q of you.team.players) {
+    you.morale[q.id].lastMatch = match(q);
+    const res = checkIn(L, you, q);
+    assert.doesNotMatch(res.text, /\{|\}/, res.text);
+    if (/Trafford Comets/.test(res.text)) named++;
+  }
+  assert.ok(named >= 4, `${named} of ${you.team.players.length} talked about the match`);
+
+  /* A week later it is old news. */
+  L.week = 6;
+  assert.ok(!checkInStates(L, you, p).some((t) => t.startsWith('event:')));
 });
