@@ -181,8 +181,10 @@ export const HELP_ENTRIES = [
     text: [
       'This is on THE PLAN page of the Training tab. To work on a team plan, choose Practise the team plan as the week’s squad session.',
       'Next to it is every team plan, and how well your team knows each one. The team practises the plan on the Line-up tab, unless you tap another one. So you can get ready for a later match without changing the plan on the team sheet. If you have played this week’s opponents before, it says which plan they used last time.',
+      'Under each plan is a one-line description of how it attacks and defends, and the other plans it is strong and weak against.',
+      'Playing a plan in matches teaches it too, and every instruction you give the girls on the team sheet adds to that. The week in review says how much the match settled the plan in. Matches take a plan only so far; training makes it second nature.',
     ],
-    see: ['team-plan', 'training-areas', 'changing-plan'],
+    see: ['team-plan', 'training-areas', 'changing-plan', 'instructions'],
   },
   {
     id: 'conditioning-rest', term: 'Fitness and rest', section: 'Training',
@@ -218,7 +220,7 @@ export const HELP_ENTRIES = [
     text: [
       'The Line-up tab can be set out in three ways, called layouts. Press the LAYOUT button at the top of the tab to go to the next one, or tap a name beside it to go straight there.',
       'Overview: everything at once. The team sheet, team plan, playbook, scouting and match instructions.',
-      'Team sheet: the team sheet next to a table of every first-team player’s numbers. These are position, height, hand, all twelve skills, mood, condition, and this season’s matches, goals, assists, intercepts and rebounds. It also shows energy: before a match, the energy she will start with; during a match, how much she has left. During a match it shows quarters played too.',
+      'Team sheet: the team sheet next to a table of every first-team player’s numbers. These are position, height, hand, all twelve skills, mood, condition, and this season’s matches, goals, assists, intercepts and rebounds. It also shows energy: before a match, once training has been run, the energy she will start with; during a match, how much she has left. During a match it shows quarters played too.',
       'To use it, tap a position on the team sheet, then tap a row in the table to put her there. The skills that position uses most are highlighted. Point at or tap a heading to see what it means. Tapping it also sorts the table.',
       'Plan: the team plan, playbook, scouting, match instructions and the players not picked, spread across the screen.',
       'The game remembers your choice on this device.',
@@ -305,7 +307,7 @@ export const HELP_ENTRIES = [
     id: 'energy', term: 'Energy', section: 'Match day',
     text: [
       'Shown as a bar and a percentage next to a player during a match. 100% means fully fresh. It goes down while she plays and comes back while she rests.',
-      'Before a match, the Line-up tab shows the energy each player will start with. A girl who played a lot last week starts a little tired, so you can see this when you pick the team.',
+      'Before a match, the Line-up tab shows the energy each player will start with. A girl who played a lot last week starts a little tired, so you can see this when you pick the team. It appears once the week’s training has been run, because training decides it.',
     ],
     see: ['quarter-break', 'condition'],
   },
@@ -540,11 +542,12 @@ export const HELP_ENTRIES = [
     id: 'squad-layouts', term: 'Squad tab layouts', section: 'Squads',
     image: 'squad-layouts', caption: 'The Player layout, with everyone at the club listed on the left.',
     text: [
-      'The Squad tab can be set out in four ways, called layouts. Press the LAYOUT button at the top of the tab to go to the next one, or tap a name beside it to go straight there.',
+      'The Squad tab can be set out in five ways, called layouts. Press the LAYOUT button at the top of the tab to go to the next one, or tap a name beside it to go straight there.',
       'Overview: everything at once. The Squads panel, the squad table and a player’s details.',
       'Squads: the first team, development group and taster session, with a little more about each first-team player.',
       'Players: the squad table across the whole screen. Tap a player to open her in the Player layout.',
       'Player: one player’s details, with everyone at the club listed beside them, including the development group. Tap a name to see her.',
+      'Whole club: one wide table of every player, first team and development group, with every skill, her understanding, habits, mood, condition and this season’s numbers. On a phone, swipe it sideways; the names stay at the left.',
       'Point at or tap the layout names, or anything with a dotted line under it, to see what it means.',
       'The game remembers your choice on this device.',
     ],
@@ -698,7 +701,7 @@ export const HELP_ENTRIES = [
     id: 'squad-table', term: 'Squad table', section: 'Words and numbers',
     image: 'squad-table', caption: 'The squad table. Tap a heading to sort by it.',
     text: [
-      'On the Squad tab. Tap any column heading to sort the squad by it. Tap again to reverse the order. Tap the small ? next to a heading to see what it means. Tap a player to see her details.',
+      'On the Squad tab. Tap any column heading to sort the squad by it. Tap again to reverse the order. Tap the small ? next to a heading to see what it means. Tap a player to open her player page.',
       'Pos: usual position. This is the one she thinks of as hers, also shown as Prefers. It can change over her career. Age. Ht: height, compared with other girls her age: very short, short, medium, tall or very tall. Hand: L for left-handed, R for right-handed.',
       'Sh Shooting · Ld Leading · Fd Feed · Vi Vision · Ac Accuracy · Mk Marking · In Intercepting · Rb Rebounding · Sp Speed · St Stamina.',
       'Mood: how she feels about the club. Cond: condition, how fresh she is this week.',
@@ -726,10 +729,11 @@ export const HELP_ENTRIES = [
     id: 'player-detail', term: 'Player details', section: 'Words and numbers',
     image: 'player-detail', caption: 'A player’s details on the Squad tab.',
     text: [
-      'Tap a player in the squad table to see her details: her usual position, age, height, hand and condition, her mood, her skills, what she understands about the game, and her bad habits.',
+      'Tap a player in any squad list (the squad table, the Squads panel or the Whole club table) to open her player page over the whole screen. Press BACK to close it.',
+      'It shows her usual position, age, height, hand and condition, and this week: her squad, whether she can play, and where she is on the team sheet. Then her personal training, which you can change there, her season so far, her mood, her skills, what she understands about the game, and her bad habits.',
       'Bad habits show in matches. When one costs the ball or a goal, the commentary names the player.',
       'At the top of her details are CHECK IN, the captain and looking-after controls, and TALK ABOUT HER POSITION.',
-      'To see the details of a player in the development group, use the Player layout.',
+      'Development group players have a player page too: tap their name in the Squads panel or the Whole club table.',
     ],
     see: ['squad-table', 'skills', 'understanding', 'mood', 'squad-layouts', 'checking-in', 'captain', 'looking-after', 'position-talk'],
   },

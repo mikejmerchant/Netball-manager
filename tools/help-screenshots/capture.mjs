@@ -215,6 +215,11 @@ try {
     }
   }
   await p.locator('table tbody tr').first().click(); await p.waitForTimeout(300);
+  // A row opens her player page over the screen; close it to picture the
+  // details panel she is now chosen in.
+  if (await p.locator('[data-player-page]').count()) {
+    await p.locator('[data-player-page] button', { hasText: /back/i }).first().click(); await p.waitForTimeout(250);
+  }
   await shot(p.locator('table').first().locator('xpath=ancestor::div[3]').locator(':scope > div').nth(1), 'player-detail');
   await walkSteps(p, 'player-detail');
   // Checking in, and answering her; then the captain and looking-after controls.
