@@ -88,7 +88,7 @@ export const HELP_ENTRIES = [
       '1. Training. Choose this week’s session and press RUN THIS WEEK’S TRAINING.',
       '2. Line-up. Fill the seven positions on the team sheet.',
       '3. Match. Press PLAY MATCH and watch. At each quarter break you pick your seven again.',
-      '4. The week in review. Read how it went, choose your players’ player and press FINISH WEEK.',
+      '4. The week in review. Read how it went, choose your Coach’s Player of the Match and press FINISH WEEK.',
       'In some weeks you can also change the squads. See Registration window.',
     ],
     see: ['training', 'team-sheet', 'playing-match', 'recap', 'registration-window'],
@@ -331,15 +331,7 @@ export const HELP_ENTRIES = [
       'A running story of the match, newest first: goals, interceptions, the umpire’s whistles, the quarter breaks and the final whistle.',
       'The small coloured dot shows which team the moment went to, in that team’s kit colours.',
     ],
-    see: ['match-stats', 'player-of-the-match'],
-  },
-  {
-    id: 'player-of-the-match', term: 'Player of the Match', section: 'Match day',
-    image: 'full-time', caption: 'Full time, with the Player of the Match.',
-    text: [
-      'The best player in the match, named at the final whistle. She can come from either team. Her name also appears in the week in review. Your club’s awards are counted in the record book.',
-    ],
-    see: ['recap', 'club-records'],
+    see: ['match-stats', 'players-player'],
   },
   {
     id: 'recap', term: 'The week in review', section: 'Match day',
@@ -347,18 +339,28 @@ export const HELP_ENTRIES = [
     text: [
       'After the final whistle, press THE WEEK IN REVIEW. It shows the score and what the players and parents said. It shows the match numbers for both teams and the score in each quarter.',
       'It also lists everyone who played, with their goals, assists, intercepts, rebounds, balls won (Won), how the girl they marked did (Mkd), turnovers (TO) and penalties against them (Pen).',
-      'Choose your players’ player by tapping one of the names. Then press FINISH WEEK to move on to next week. You can also finish the week without choosing one.',
+      'Choose your Coach’s Player of the Match by tapping one of the names. Then press FINISH WEEK to move on to next week. You can also finish the week without choosing one.',
       'Earlier weeks stay on the Recap tab. Tap a week in the row along the top to look back at it. The last 30 weeks are kept with your saved game.',
     ],
-    see: ['players-player', 'week'],
+    see: ['coachs-player', 'players-player', 'week'],
   },
   {
-    id: 'players-player', term: 'Players’ player', section: 'Match day',
+    id: 'players-player', term: 'Players’ Player of the Match', section: 'Match day',
+    image: 'full-time', caption: 'Full time, with each team’s Players’ Player of the Match.',
     text: [
-      'Your own award, chosen from the five names shown in the week in review. The other team chooses one of your players too.',
+      'There is no single Player of the Match. Each team has two awards of its own: a Players’ Player of the Match and a Coach’s Player of the Match.',
+      'The Players’ Player of the Match is chosen by the other team’s players: the player on a side they thought was best. The other team chooses one of your players, and your players choose one of theirs. Both are named at the final whistle, in the commentary and on the match screen.',
+      'The week in review shows your Players’ Player of the Match, and the other team’s two awards. Each player’s details count her awards, and the record book shows who has won each award most often.',
+    ],
+    see: ['coachs-player', 'recap', 'club-records'],
+  },
+  {
+    id: 'coachs-player', term: 'Coach’s Player of the Match', section: 'Match day',
+    text: [
+      'Your own award, to the player on your side you thought was best. Choose her from the five names shown in the week in review, or finish the week without awarding it. The other team’s coach chooses one of their own players, shown in the week in review.',
       'Each name shows the numbers for the position she played. Shooters: goals out of shots, and assists. WA: feeds, assists and passes. C: passes, balls won and turnovers. WD: intercepts, balls won, and how many times the WA she marked passed into the circle. GD and GK: intercepts, rebounds, balls won, and the goals and shots of the shooter she marked (“her GS 11/22”).',
     ],
-    see: ['recap', 'won-marked'],
+    see: ['players-player', 'recap', 'won-marked'],
   },
   {
     id: 'won-marked', term: 'Won and Marked', section: 'Words and numbers',
@@ -643,7 +645,7 @@ export const HELP_ENTRIES = [
   {
     id: 'club-records', term: 'Club records and all-time leaders', section: 'Records',
     text: [
-      'Club records: the biggest win, the biggest defeat, the most goals in a match, the longest runs of wins and of games without losing, the best finish, and the most Player of the Match awards.',
+      'Club records: the biggest win, the biggest defeat, the most goals in a match, the longest runs of wins and of games without losing, the best finish, and who has been Players’ Player of the Match and Coach’s Player of the Match most often.',
       'All-time leaders: the players with the most goals, intercepts, goal assists and matches for the club. Players who have left are marked "(left)".',
     ],
     see: ['record'],

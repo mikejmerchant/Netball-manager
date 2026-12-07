@@ -315,6 +315,24 @@ test('match experience credits every bib she wore', () => {
   assert.ok(gained('marking') < gained('feed') / 3, 'little for a bib she did not wear');
 });
 
+test('the news says a girl improved, not where she improved', () => {
+  const L = E.makeLeague(123);
+  const club = L.clubs.find((c) => c.isPlayer);
+  const opp = L.clubs.find((c) => !c.isPlayer);
+  const lineup = E.aiLineup(club.team, club.avail, null);
+  for (const id of Object.values(lineup)) {
+    const p = club.team.players.find((x) => x.id === id);
+    for (const k of Object.keys(p.attr)) { p.hidden.potential.byAttr[k] = 20; club.dev[id].skillProg[k] = 99.9; }
+  }
+  const m = E.createMatch(club.team, opp.team, club.tactics, 5, lineup, {}, opp.avail, { managedAvail: club.avail });
+  E.centrePass(m);
+  while (!m.finished) { if (m.awaitingLineup) E.applyLineup(m, { ...m.homeLineup }, {}); E.tick(m); }
+  const news = E.processMatchEnd(E.makeSeededRng(3), m, club) || [];
+  const texts = (Array.isArray(news) ? news : news.news || []).map((n) => n.text || '');
+  assert.ok(texts.some((t) => / up to \d+\.$/.test(t)), 'some skill went up');
+  for (const t of texts) assert.ok(!/match experience|learned from doing|in the middle of the match/.test(t), t);
+});
+
 /* P2.3: positional fit counts in the live match. */
 test('a girl plays her own bib at full value and a strange one for less', () => {
   for (const c of E.makeLeague(77).clubs) for (const p of c.team.players) {
@@ -835,4 +853,32 @@ test('the papers: headlines, papers and placeholders', () => {
   const a = P.weeklyPress({}, club, week({ us: 30, them: 12 }));
   const b = P.weeklyPress({}, club, week({ us: 30, them: 12 }));
   assert.deepEqual(a, b);
+});
+
+/* No overall Player of the Match: each team has a Players' Player of the
+   Match (chosen by the other team) and a Coach's Player of the Match (chosen
+   by its own coach; the manager's, for her side, in the week review). */
+test('each team gets its own two awards, and there is no overall Player of the Match', async () => {
+  const { recordMatch } = await import('../src/records.js');
+  const L = E.makeLeague(123);
+  const [a, b] = L.clubs;
+  const { m } = playManaged(a, b, 7);
+  assert.equal(m.playerOfMatch, undefined);
+  const ids = (side) => Object.keys(m.participation[side]);
+  assert.ok(ids('home').includes(m.awards.home.ppom.playerId), 'our PPOM is one of ours');
+  assert.equal(m.awards.home.ppom.chosenBy, b.team.name);
+  assert.ok(ids('away').includes(m.awards.away.ppom.playerId), 'their PPOM is one of theirs');
+  assert.equal(m.awards.away.ppom.chosenBy, a.team.name);
+  assert.ok(ids('away').includes(m.awards.away.cpom.playerId), 'their coach picks one of theirs');
+  assert.equal(m.awards.home.cpom, undefined, 'our coach is the manager');
+  const lines = m.events.filter((e) => e.kind === 'potm').map((e) => e.text);
+  assert.equal(lines.length, 2);
+  assert.ok(lines.every((t) => /Players' Player of the Match, chosen by/.test(t)));
+  assert.ok(!m.events.some((e) => /^Player of the Match/.test(e.text)));
+  // The record book counts both awards.
+  const pick = ids('home').find((id) => m.participation.home[id].quarters > 0);
+  recordMatch(L, m, a, b.team.name, pick);
+  const rec = L.clubRecords.players;
+  assert.equal(rec[m.awards.home.ppom.playerId].ppom, 1);
+  assert.equal(rec[pick].cpom, 1);
 });

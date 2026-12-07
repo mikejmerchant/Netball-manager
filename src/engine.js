@@ -323,6 +323,7 @@ export {
   whenRemembered,
   seasonAwards,
   serialiseLeague,
+  sealSave, unsealSave,
   settleClubAvailability,
   simulateAI,
   tacticAptitude,

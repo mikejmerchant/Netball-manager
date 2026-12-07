@@ -1491,7 +1491,8 @@ function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1, p
     if (dev.skillProg[attr] >= SKILL_PROGRESS) {
       dev.skillProg[attr] -= SKILL_PROGRESS;
       earnAttributePoint(player, attr);
-      results.push({ kind: 'skill', text: `${player.name}: ${attr} up to ${player.attr[attr]} through match experience.` });
+      // The news says she improved, not where: finding that out is the manager's job.
+      results.push({ kind: 'skill', from: 'match', text: `${player.name}: ${attr} up to ${player.attr[attr]}.` });
     }
   }
   dev.matchMinutes += quartersPlayed * 12;
@@ -2632,8 +2633,8 @@ function applyInstructionLearning(rng, match, club, conditionBefore = null, side
       const step = addUnderstandingProgress(p, dev, uk, gain);
       if (step.tiered) {
         results.push({
-          kind: 'tier',
-          text: `${p.name} learned from doing it: ${UNDERSTANDING[uk].label.toLowerCase()} is now "${UNDERSTANDING[uk].tiers[step.to]}"`,
+          kind: 'tier', from: 'match',
+          text: `${p.name} now understands ${UNDERSTANDING[uk].label.toLowerCase()}: "${UNDERSTANDING[uk].tiers[step.to]}"`,
         });
       } else {
         results.push({
@@ -2706,8 +2707,8 @@ function processMatchEnd(rng, match, club) {
     const thing = UNDERSTANDING[uk].label.toLowerCase();
     if (step.tiered) {
       news.push({
-        kind: 'tier',
-        text: `It landed for ${p.name} in the middle of the match. ${UNDERSTANDING[uk].label} went from something she was working on to something she does: "${UNDERSTANDING[uk].tiers[step.to]}"`,
+        kind: 'tier', from: 'match',
+        text: `${p.name} now understands ${UNDERSTANDING[uk].label.toLowerCase()}: "${UNDERSTANDING[uk].tiers[step.to]}"`,
       });
     } else {
       const lines = [
@@ -3029,7 +3030,7 @@ function listSaves() {
       const key = window.localStorage.key(i);
       if (!key || !key.startsWith(SAVE_PREFIX)) continue;
       try {
-        const raw = JSON.parse(window.localStorage.getItem(key));
+        const raw = unsealSave(JSON.parse(window.localStorage.getItem(key)));
         const mig = migrateSave(raw);
         if (!mig) continue;
         const you = raw.league.clubs.find((c) => c.isPlayer);
@@ -3053,9 +3054,70 @@ function listSaves() {
 }
 
 
+/* SEALED FIELDS. A save is plain JSON, in the browser and as a downloaded
+   file, so anything stored in it can be read. The fields below would give a
+   girl's hidden personality away (her traits, how they are changing, her
+   trust in the manager, which check-in states she has been in), so they are
+   sealed when a save is written and unsealed when it is read. A sealed value
+   is a string, 'nm1:' and then the value's JSON, scrambled and in base64.
+
+   This keeps the traits out of sight of anyone opening the file. It is not
+   encryption: the game has to read them back, so the key is in the game. */
+const SEALED_KEYS = new Set(['hidden', 'checkIn', 'checkInSeen', 'checkInLog', 'trustRecord', 'formerCaptain', 'posTalk']);
+const SEAL_TAG = 'nm1:';
+
+function sealStream(n) {
+  const out = new Uint8Array(n);
+  let a = 0x5EA1ED;
+  for (let i = 0; i < n; i++) {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    out[i] = ((t ^ (t >>> 14)) >>> 0) & 0xFF;
+  }
+  return out;
+}
+
+function sealValue(v) {
+  const bytes = new TextEncoder().encode(JSON.stringify(v));
+  const key = sealStream(bytes.length);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i] ^ key[i]);
+  return SEAL_TAG + btoa(bin);
+}
+
+function unsealValue(s) {
+  const bin = atob(s.slice(SEAL_TAG.length));
+  const key = sealStream(bin.length);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i) ^ key[i];
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+
+/* A copy of `x` with every sealed field sealed (sealSave) or opened
+   (unsealSave). Saves from before sealing have nothing sealed, and pass
+   through unsealSave unchanged. */
+function walkSave(x, fn) {
+  if (Array.isArray(x)) return x.map((v) => walkSave(v, fn));
+  if (!x || typeof x !== 'object') return x;
+  const out = {};
+  for (const [k, v] of Object.entries(x)) out[k] = SEALED_KEYS.has(k) ? fn(v) : walkSave(v, fn);
+  return out;
+}
+function sealSave(raw) {
+  return walkSave(raw, (v) => (v === undefined || (typeof v === 'string' && v.startsWith(SEAL_TAG)) ? v : sealValue(v)));
+}
+function unsealSave(raw) {
+  return walkSave(raw, (v) => {
+    if (typeof v !== 'string' || !v.startsWith(SEAL_TAG)) return v;
+    const open = unsealValue(v);
+    return open && typeof open === 'object' ? unsealSave(open) : open;
+  });
+}
+
 function writeSave(slot, payload) {
   try {
-    window.localStorage.setItem(SAVE_PREFIX + slot, JSON.stringify(payload));
+    window.localStorage.setItem(SAVE_PREFIX + slot, JSON.stringify(sealSave(payload)));
     return { ok: true };
   } catch (e) {
     // Most likely the browser quota, which a long career can reach
@@ -3068,7 +3130,7 @@ function writeSave(slot, payload) {
 
 function readSave(key) {
   try {
-    const raw = JSON.parse(window.localStorage.getItem(key));
+    const raw = unsealSave(JSON.parse(window.localStorage.getItem(key)));
     return migrateSave(raw);
   } catch (e) { return null; }
 }
@@ -3106,7 +3168,7 @@ function exportSave(key) {
 
 function importSave(text) {
   let raw = null;
-  try { raw = JSON.parse(text); } catch {
+  try { raw = unsealSave(JSON.parse(text)); } catch {
     return { ok: false, error: 'That file is not a Netball Manager save.' };
   }
   const looksRight = raw && typeof raw === 'object' && raw.league && Array.isArray(raw.league.clubs)
@@ -5308,7 +5370,7 @@ function fixtureScore(match) {
 /* Rate a player's contribution from what she actually did on court. */
 /* HOW WELL DID SHE PLAY, FOR HER POSITION?
 
-   Used to shortlist the players' player and to order the changing-room
+   Used to shortlist the Coach's Player of the Match and to order the changing-room
    quotes. A girl is judged against what is typical for the position she
    mostly played, on the numbers that position is about, so a wing defence
    who kept her wing attack quiet can stand beside a shooter who scored
@@ -5432,12 +5494,15 @@ function buildRecap(rng, match, club, opponent) {
     .filter(Boolean)
     .sort((a, b) => b.score - a.score);
 
-  // The opposition pick their players' player from OUR side. They notice
-  // whoever made their afternoon difficult — which is often the defender
-  // who marked their shooter out of it, not our top scorer. Goals are
-  // deliberately weighted DOWN here: everyone can see those anyway.
-  let oppChoice = null;
-  if (played.length) {
+  // The opposition pick the Players' Player of the Match from OUR side, at
+  // the final whistle (awardMatchAwards in emulate-match.js). A match from
+  // before the awards were kept there is scored the same way here: they
+  // notice whoever made their afternoon difficult, which is often the
+  // defender who marked their shooter out of it, not our top scorer. Goals
+  // are deliberately weighted DOWN: everyone can see those anyway.
+  const ppomId = match.awards && match.awards.home && match.awards.home.ppom ? match.awards.home.ppom.playerId : null;
+  let oppChoice = ppomId ? played.find((e) => e.player.id === ppomId) || null : null;
+  if (!oppChoice && played.length) {
     const visible = played
       .map((e) => {
         const q = Math.max(1, e.quarters);
@@ -5512,6 +5577,9 @@ function buildRecap(rng, match, club, opponent) {
     },
     performances: played,
     oppChoice,
+    // The other team's two awards: their Players' Player (chosen by our players)
+    // and their Coach's Player of the Match (chosen by their coach).
+    theirAwards: match.awards ? match.awards.away : null,
     quotes: chosen,
     moraleLine: pickFrom(rng, moraleList),
     parentLine: pickFrom(rng, parentList),
@@ -7199,7 +7267,8 @@ function coachNotes(player, dev, avail) {
   }
 
   // Training response, from how much of her progress came in training
-  const trainingGains = (dev.log || []).filter((l) => l.text && !l.text.includes('match experience')).length;
+  const trainingGains = (dev.log || []).filter((l) => (l.kind === 'skill' || l.kind === 'tier')
+    && l.from !== 'match' && !(l.text || '').includes('match experience')).length;
   if (gains >= 4) {
     const share = trainingGains / gains;
     if (share > 0.75) notes.push({ tone: 'good', text: 'Gets a lot out of training.' });
@@ -7546,6 +7615,7 @@ export {
   whenRemembered,
   seasonAwards,
   serialiseLeague,
+  sealSave, unsealSave,
   settleClubAvailability,
   simulateAI,
   tacticAptitude,
