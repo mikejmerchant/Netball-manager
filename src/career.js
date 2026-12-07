@@ -5488,7 +5488,7 @@ function buildRecap(rng, match, club, opponent) {
       const spread = part ? part.positions : (posPlayed[p.id] || {});
       const mainPos = Object.keys(spread).sort((a, b) => spread[b] - spread[a])[0] || p.pos;
       const st = part ? part.stats : (match.playerStats ? match.playerStats[p.id] : null);
-      return { player: p, quarters: q, pos: mainPos, stats: st || {},
+      return { player: p, quarters: q, pos: mainPos, positions: { ...spread }, stats: st || {},
                score: performanceScore(p, st, q, mainPos) };
     })
     .filter(Boolean)
@@ -5585,7 +5585,10 @@ function buildRecap(rng, match, club, opponent) {
     parentLine: pickFrom(rng, parentList),
     avgMorale,
     // The manager's own award is a decision, made on this screen
-    candidates: played.slice(0, 5),
+    // Everyone who played can be the Coach's Player of the Match, listed by
+    // position (GS to GK) so the order says nothing about who did best.
+    candidates: [...played].sort((x, y) => POS_ORDER.indexOf(x.pos) - POS_ORDER.indexOf(y.pos)
+      || x.player.name.localeCompare(y.player.name)),
   };
 }
 

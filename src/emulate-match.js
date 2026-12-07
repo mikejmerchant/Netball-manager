@@ -1388,14 +1388,16 @@ export function playersPlayerScore(st, quarters) {
     + perQ(st.assists) * 2.6;
 }
 
+/* What she did, in plain English: "scored 6 of 16 shots, set up 2 goals". */
 function awardLine(st) {
+  const pl = (v, one, many) => `${v} ${v === 1 ? one : many}`;
   const bits = [];
-  if (st.shots) bits.push(`${st.goals}/${st.shots} shooting`);
-  if (st.assists) bits.push(`${st.assists} goal assist${st.assists === 1 ? '' : 's'}`);
-  if (st.intercepts) bits.push(`${st.intercepts} intercept${st.intercepts === 1 ? '' : 's'}`);
-  if (st.rebounds) bits.push(`${st.rebounds} rebound${st.rebounds === 1 ? '' : 's'}`);
-  if (!bits.length && st.passes) bits.push(`${st.passes} passes`);
-  return bits.join(', ');
+  if (st.shots) bits.push(`scored ${st.goals} of ${pl(st.shots, 'shot', 'shots')}`);
+  if (st.assists) bits.push(`set up ${pl(st.assists, 'goal', 'goals')}`);
+  if (st.intercepts) bits.push(`intercepted ${pl(st.intercepts, 'pass', 'passes')}`);
+  if (st.rebounds) bits.push(`caught ${pl(st.rebounds, 'rebound', 'rebounds')}`);
+  if (!bits.length && st.passes) bits.push(`made ${pl(st.passes, 'pass', 'passes')}`);
+  return bits.length > 1 ? `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}` : bits.join('');
 }
 
 function awardMatchAwards(m) {
@@ -1432,7 +1434,7 @@ function awardMatchAwards(m) {
     const a = m.awards[side].ppom;
     if (!a) continue;
     ritual(m, `${a.team} Players' Player of the Match, chosen by ${a.chosenBy}: ${a.name} (${a.pos})`
-      + (a.line ? ` — ${a.line}` : ''), 'potm', side);
+      + (a.line ? `. She ${a.line}.` : ''), 'potm', side);
   }
 }
 
