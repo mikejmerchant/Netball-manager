@@ -188,7 +188,7 @@ export const HELP_ENTRIES = [
       'Under each plan is a one-line description of how it attacks and defends, and the other plans it is strong and weak against.',
       'Playing a plan in matches teaches it too, and every instruction you give the girls on the team sheet adds to that. The week in review says how much the match settled the plan in. Matches take a plan only so far; training makes it second nature.',
     ],
-    see: ['team-plan', 'training-areas', 'changing-plan', 'instructions'],
+    see: ['team-plan', 'plan-matchups', 'training-areas', 'changing-plan', 'instructions'],
   },
   {
     id: 'conditioning-rest', term: 'Fitness and rest', section: 'Training',
@@ -359,7 +359,17 @@ export const HELP_ENTRIES = [
       'The number at the top shows how well your team knows the plan you have chosen.',
       'Some plans work better against some teams than others. You only know another team’s plan once you have played them. The scouting report says what they played last time.',
     ],
-    see: ['team-plan-drill', 'changing-plan', 'scouting', 'playbook'],
+    see: ['team-plan-drill', 'plan-matchups', 'changing-plan', 'scouting', 'playbook'],
+  },
+  {
+    id: 'plan-matchups', term: 'Team plan matchups', section: 'Match day',
+    card: 'plan-matchups',
+    text: [
+      'Every team plan has other plans it does well against, and plans it struggles against. No plan is best against everything.',
+      'The card shows each plan against each other one. Find your plan down the side and the other team’s plan along the top.',
+      'You only know another team’s plan once you have played them. The scouting report on the Line-up tab says what they played last time.',
+    ],
+    see: ['team-plan', 'scouting', 'team-plan-drill', 'changing-plan'],
   },
   {
     id: 'changing-plan', term: 'Changing the plan in a match', section: 'Match day',
