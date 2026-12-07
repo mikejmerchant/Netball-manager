@@ -160,11 +160,15 @@ const POSITION_INFO = {
 };
 
 
+/* Shooting is the skill that wins matches, so it has a group of its own,
+   shown first, instead of sitting at the end of Physical. Rebounding stays in
+   Defending: it matters at both ends, but most to the defenders. */
 const SKILL_GROUPS = [
+  { label: 'Scoring', keys: ['shooting'] },
   { label: 'Attacking', keys: ['leading', 'holding', 'driving'] },
   { label: 'Passing', keys: ['accuracy', 'vision', 'feed'] },
   { label: 'Defending', keys: ['marking', 'intercepting', 'rebounding'] },
-  { label: 'Physical', keys: ['speed', 'stamina', 'shooting'] },
+  { label: 'Physical', keys: ['speed', 'stamina'] },
 ];
 
 

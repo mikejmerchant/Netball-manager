@@ -6,6 +6,10 @@
      - It never explains how the game works underneath — what makes a player
        improve, what decides a match, how anybody's mood is worked out.
      - It never says what a good manager would do. Choosing is the game.
+   One exception, asked for: the Coach's handbook says which training session
+   works on each skill, as a coaching manual would. It names the session and
+   what the girls do in it, and stops there: no numbers, nothing about how a
+   match is decided, and nothing about mood, personality or how a girl feels.
    Rules of the competition (when the squads can change, how many may play up)
    are rules, and are stated plainly, because a player needs them to play.
 
@@ -26,7 +30,7 @@
    ============================================================================ */
 
 export const HELP_SECTIONS = [
-  'Getting started', 'The week', 'Training', 'Match day', 'Squads', 'League and seasons', 'Records', 'Your club', 'Words and numbers',
+  'Getting started', 'The week', 'Training', 'Coach’s handbook', 'Match day', 'Squads', 'League and seasons', 'Records', 'Your club', 'Words and numbers',
 ];
 
 export const HELP_ENTRIES = [
@@ -203,6 +207,126 @@ export const HELP_ENTRIES = [
     see: ['taster', 'training'],
   },
 
+  /* ---- Coach's handbook ---------------------------------------------- */
+  {
+    id: 'handbook', term: 'Coach’s handbook', section: 'Coach’s handbook',
+    text: [
+      'A short guide to coaching each skill: what it is, what helps a girl get better at it, and which session to choose.',
+      'Every session is on the Training tab. Choose one as the squad session and the whole squad does it. Or set it as one girl’s extra work, on the Individual focus page or on her player page.',
+      'Height and which hand she favours cannot be coached. She grows in her own time.',
+    ],
+    see: ['training', 'individual-focus', 'skills', 'player-detail'],
+  },
+  {
+    id: 'coach-shooting', term: 'Coaching shooting', section: 'Coach’s handbook',
+    text: [
+      'Shooting is getting the ball through the ring. Only the Goal Shooter and Goal Attack may shoot.',
+      'Session: Shooting practice. Lots of shots close to the post, then from further out. The same calm action, again and again.',
+      'It pays off most for girls who play GS or GA. A girl who never plays there gets little from it.',
+    ],
+    see: ['handbook', 'coach-holding', 'coach-rebounding'],
+  },
+  {
+    id: 'coach-holding', term: 'Coaching holding', section: 'Coach’s handbook',
+    text: [
+      'Holding is keeping her place when someone pushes for it: a shooter holding her spot under the post, or anyone holding a space to receive the ball.',
+      'There is no session for holding alone. It comes with the work around the post: Rebounding and boxing out, and Shooting practice, both build it a little.',
+      'Circle craft, a team session, teaches the whole squad how to keep space and get free near the post.',
+    ],
+    see: ['handbook', 'coach-shooting', 'coach-rebounding'],
+  },
+  {
+    id: 'coach-leading', term: 'Coaching leading', section: 'Coach’s handbook',
+    text: [
+      'Leading is getting free to catch a pass: the run away from her defender, at the right moment.',
+      'Session: Footwork and leading. Landing, turning on one foot, getting away fast, and timing the run.',
+    ],
+    see: ['handbook', 'coach-driving', 'coach-speed'],
+  },
+  {
+    id: 'coach-driving', term: 'Coaching driving', section: 'Coach’s handbook',
+    text: [
+      'Driving is the fast burst over the first few steps, to get away from a defender.',
+      'Session: Footwork and leading. It works on getting away fast, as well as the lead itself.',
+    ],
+    see: ['handbook', 'coach-leading', 'coach-speed'],
+  },
+  {
+    id: 'coach-accuracy', term: 'Coaching accuracy', section: 'Coach’s handbook',
+    text: [
+      'Accuracy is putting the pass exactly where the catcher wants it.',
+      'Session: Passing and decisions. Small games against the three-second count: which pass to make, and when to wait.',
+    ],
+    see: ['handbook', 'coach-vision', 'coach-feed'],
+  },
+  {
+    id: 'coach-vision', term: 'Coaching vision', section: 'Coach’s handbook',
+    text: [
+      'Vision is seeing the best pass to make, not just the nearest one.',
+      'Session: Passing and decisions. The small games make her look up and choose.',
+    ],
+    see: ['handbook', 'coach-accuracy', 'coach-feed'],
+  },
+  {
+    id: 'coach-feed', term: 'Coaching feeding', section: 'Coach’s handbook',
+    text: [
+      'Feeding is passing into the goal circle, to the shooters. It matters most for the Wing Attack, Centre and Goal Attack.',
+      'Session: Passing and decisions works on it, though less than on accuracy and vision.',
+    ],
+    see: ['handbook', 'coach-accuracy', 'coach-vision'],
+  },
+  {
+    id: 'coach-marking', term: 'Coaching marking', section: 'Coach’s handbook',
+    text: [
+      'Marking is staying close to the player she is guarding, and watching her rather than the ball.',
+      'Session: Marking and fronting. Staying close, getting in front, arms up, and timing the interception.',
+      'Defensive cover, a team session, teaches the squad to help a team-mate who has been beaten.',
+    ],
+    see: ['handbook', 'coach-intercepting'],
+  },
+  {
+    id: 'coach-intercepting', term: 'Coaching intercepting', section: 'Coach’s handbook',
+    text: [
+      'Intercepting is reading a pass and catching it, or knocking it away, before it reaches the player it was meant for.',
+      'Session: Marking and fronting. It works on the timing of the jump as much as on staying close.',
+    ],
+    see: ['handbook', 'coach-marking'],
+  },
+  {
+    id: 'coach-rebounding', term: 'Coaching rebounding', section: 'Coach’s handbook',
+    text: [
+      'Rebounding is catching the ball after a missed shot. It matters at both ends: for the Goal Keeper and Goal Defence, and for the shooters too.',
+      'Session: Rebounding and boxing out. Get between the attacker and the post, then jump for the ball as high as she can.',
+    ],
+    see: ['handbook', 'coach-holding', 'coach-shooting'],
+  },
+  {
+    id: 'coach-speed', term: 'Coaching speed', section: 'Coach’s handbook',
+    text: [
+      'Speed is how fast she runs.',
+      'Sessions: Footwork and leading works on it most. Conditioning adds a little too.',
+    ],
+    see: ['handbook', 'coach-stamina', 'coach-driving'],
+  },
+  {
+    id: 'coach-stamina', term: 'Coaching stamina', section: 'Coach’s handbook',
+    text: [
+      'Stamina is lasting all four quarters. The Centre needs it most, because she covers the most court.',
+      'Session: Conditioning. Short sprints and running drills. It is hard work, so the girls are more tired that week.',
+      'Rest matters too. See the Fitness page of the Training tab.',
+    ],
+    see: ['handbook', 'coach-speed', 'conditioning-rest'],
+  },
+  {
+    id: 'coach-understanding', term: 'Coaching understanding of the game', section: 'Coach’s handbook',
+    text: [
+      'Understanding is knowing where to be and when. Each area is taught by a session:',
+      'Court spacing: the Court spacing session. Timing the lead: Footwork and leading. Working the circle: Circle craft. Fronting the attacker: Marking and fronting.',
+      'Team defensive shape: Defensive cover. Choosing the pass: Passing and decisions. The turnover moment: Work rate and the turnover moment. Boxing out: Rebounding and boxing out.',
+      'Girls also learn from the match instructions you give them on the Line-up tab. Switching marks has no session of its own: it is learned there.',
+    ],
+    see: ['handbook', 'understanding', 'instructions'],
+  },
   /* ---- Match day --------------------------------------------------------- */
   {
     id: 'team-sheet', term: 'Team sheet', section: 'Match day',
@@ -711,12 +835,14 @@ export const HELP_ENTRIES = [
   {
     id: 'skills', term: 'Skills', section: 'Words and numbers',
     text: [
-      'Leading: getting free to catch a pass. Holding: keeping her place when someone pushes for it. Driving: a fast burst over the first few steps.',
-      'Accuracy: putting the pass in the right place. Vision: seeing the best pass to make. Feed: passing into the goal circle.',
-      'Marking: staying close to the player she is guarding. Intercepting: seeing a pass coming and catching it. Rebounding: catching the ball after a missed shot.',
-      'Speed: how fast she runs. Stamina: lasting all four quarters. Shooting: getting the ball through the ring.',
+      'Skills are grouped in five: Scoring, Attacking, Passing, Defending and Physical.',
+      'Scoring. Shooting: getting the ball through the ring. It has a group of its own because it wins matches.',
+      'Attacking. Leading: getting free to catch a pass. Holding: keeping her place when someone pushes for it. Driving: a fast burst over the first few steps.',
+      'Passing. Accuracy: putting the pass in the right place. Vision: seeing the best pass to make. Feed: passing into the goal circle.',
+      'Defending. Marking: staying close to the player she is guarding. Intercepting: seeing a pass coming and catching it. Rebounding: catching the ball after a missed shot. It is listed with defending, but it matters at both ends: shooters rebound their own misses too.',
+      'Physical. Speed: how fast she runs. Stamina: lasting all four quarters.',
     ],
-    see: ['squad-table', 'understanding'],
+    see: ['squad-table', 'understanding', 'handbook'],
   },
   {
     id: 'understanding', term: 'Understanding', section: 'Words and numbers',

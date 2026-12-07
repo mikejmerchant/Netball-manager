@@ -1197,7 +1197,8 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
         cell: (p) => Math.round(you.avail[p.id].condition),
         style: (p) => { const c = you.avail[p.id].condition; return { color: ac(c > 70 ? '#7FA98A' : c > 45 ? '#C9A34E' : '#D08A7A') }; } },
     ] },
-    { id: 'attacking', set: 'Other views', label: 'Attacking', cols: ['shooting', 'holding', 'leading', 'driving', 'feed'].map(skill) },
+    { id: 'scoring', set: 'Other views', label: 'Scoring', cols: ['shooting', 'rebounding'].map(skill) },
+    { id: 'attacking', set: 'Other views', label: 'Attacking', cols: ['holding', 'leading', 'driving', 'feed'].map(skill) },
     { id: 'passing', set: 'Other views', label: 'Passing', cols: ['vision', 'accuracy'].map(skill) },
     { id: 'defending', set: 'Other views', label: 'Defending', cols: ['marking', 'intercepting', 'rebounding'].map(skill) },
     { id: 'physical', set: 'Other views', label: 'Physical', cols: ['speed', 'stamina'].map(skill) },
@@ -1510,13 +1511,13 @@ const LINEUP_LAYOUTS = [
     tip: 'The team plan, playbook, scouting report, match instructions and the players not picked, across the whole screen.' },
 ];
 
-// Every skill, grouped as in a player's details: attacking, passing,
-// defending, physical.
-const BOARD_SKILLS = ['leading', 'holding', 'driving', 'accuracy', 'vision', 'feed',
-                      'marking', 'intercepting', 'rebounding', 'speed', 'stamina', 'shooting'];
+// Every skill, grouped as in a player's details: scoring, attacking,
+// passing, defending, physical.
+const BOARD_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'feed',
+                      'marking', 'intercepting', 'rebounding', 'speed', 'stamina'];
 const BOARD_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac', vision: 'Vi', feed: 'Fd',
                      marking: 'Mk', intercepting: 'In', rebounding: 'Rb', speed: 'Sp', stamina: 'St', shooting: 'Sh' };
-const BOARD_GROUP_START = new Set(['leading', 'accuracy', 'marking', 'speed']);
+const BOARD_GROUP_START = new Set(['shooting', 'leading', 'accuracy', 'marking', 'speed']);
 const BOARD_SEASON = [
   ['matches', 'P', 'Played', 'League matches she has played in this season.'],
   ['goals', 'G', 'Goals', 'Goals she has scored this season.'],
@@ -1590,7 +1591,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, trai
     <div style={{ ...S.panel, overflowX: 'auto' }}>
       <h2 style={S.h}>
         <Info title="Player statistics" width={250}
-              body="Every first-team player in one table. The skills go in this order: attacking, passing, defending, physical. The last five columns are this season’s numbers."
+              body="Every first-team player in one table. The skills go in this order: scoring, attacking, passing, defending, physical. The last five columns are this season’s numbers."
               note="Point at or tap a heading to see what it means. Tapping a heading also sorts the table by it.">
           <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Player statistics</span>
         </Info>
@@ -1599,7 +1600,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, trai
         {pickingFor
           ? `Choosing ${pickingFor}, ${POSITIONS[pickingFor].name}. Tap a player to put her there. Lit columns: ${keyCols.join(', ')}.`
           : 'Tap a position on the team sheet, then tap a player here to put her there. Tap a heading to sort by it. Point at a heading to see what it means.'}
-        {' '}The skills go in this order: attacking, passing, defending, physical. The last five columns are this season’s numbers.
+        {' '}The skills go in this order: scoring, attacking, passing, defending, physical. The last five columns are this season’s numbers.
       </p>
       <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11.5) }}>
         <thead>
@@ -1813,8 +1814,8 @@ function markedCell(pos, st = {}) {
 }
 const MARKED_TIP = 'How the girl she marked got on. For a GK or GD: the goals and shots of the shooter she marked. For a WD: how many times her Wing Attack passed into the circle.';
 
-const FOCUS_SKILLS = ['leading', 'holding', 'driving', 'accuracy', 'vision', 'feed',
-                      'marking', 'intercepting', 'rebounding', 'speed', 'stamina', 'shooting'];
+const FOCUS_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision',
+                      'feed', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'];
 const FOCUS_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac', vision: 'Vi', feed: 'Fd',
                      marking: 'Mk', intercepting: 'In', rebounding: 'Rb', speed: 'Sp', stamina: 'St', shooting: 'Sh' };
 
