@@ -711,10 +711,12 @@ export const HELP_ENTRIES = [
   {
     id: 'skills', term: 'Skills', section: 'Words and numbers',
     text: [
-      'Leading: getting free to catch a pass. Holding: keeping her place when someone pushes for it. Driving: a fast burst over the first few steps.',
-      'Accuracy: putting the pass in the right place. Vision: seeing the best pass to make. Feed: passing into the goal circle.',
-      'Marking: staying close to the player she is guarding. Intercepting: seeing a pass coming and catching it. Rebounding: catching the ball after a missed shot.',
-      'Speed: how fast she runs. Stamina: lasting all four quarters. Shooting: getting the ball through the ring.',
+      'Skills are grouped in five: Scoring, Attacking, Passing, Defending and Physical.',
+      'Scoring. Shooting: getting the ball through the ring. It has a group of its own because it wins matches.',
+      'Attacking. Leading: getting free to catch a pass. Holding: keeping her place when someone pushes for it. Driving: a fast burst over the first few steps.',
+      'Passing. Accuracy: putting the pass in the right place. Vision: seeing the best pass to make. Feed: passing into the goal circle.',
+      'Defending. Marking: staying close to the player she is guarding. Intercepting: seeing a pass coming and catching it. Rebounding: catching the ball after a missed shot. It is listed with defending, but it matters at both ends: shooters rebound their own misses too.',
+      'Physical. Speed: how fast she runs. Stamina: lasting all four quarters.',
     ],
     see: ['squad-table', 'understanding'],
   },
