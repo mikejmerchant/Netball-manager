@@ -2892,6 +2892,9 @@ export default function NetballManager() {
   const [trainingDone, setTrainingDone] = useState(false);
 
   const [running, setRunning] = useState(false);
+  /* Set if a match could not start or stopped with an error: shown on the
+     match screen, instead of a court that silently never moves. */
+  const [matchError, setMatchError] = useState(null);
   /* Dyslexia mode starts at the slowest speed, so there is time to read each line. */
   const [speed, setSpeed] = useState(() => (loadReading().on ? 1 : 2));
   const [matchView, setMatchView] = useState('commentary'); // dyslexia mode: commentary or stats
@@ -3061,6 +3064,25 @@ export default function NetballManager() {
         kits: fixtureKits,
       },
     ];
+    setMatchError(null);
+    /* The match on this page, if the worker cannot run it. If that fails too,
+       say so on screen. */
+    const startHere = (why) => {
+      if (why) console.error('Match worker failed, running the match on the page instead:', why);
+      workerModeRef.current = false;
+      try {
+        matchRef.current = createMatch(...args);
+        centrePass(matchRef.current);
+        matchRef.current.lastCentre = 'away';
+        return true;
+      } catch (e) {
+        console.error('The match could not start:', e);
+        matchRef.current = null;
+        setMatchError(String((e && e.message) || e));
+        setRunning(false);
+        return false;
+      }
+    };
     if (typeof Worker !== 'undefined') {
       workerRef.current?.terminate();
       const worker = new Worker(new URL('./match-worker.js', import.meta.url), { type: 'module' });
@@ -3074,23 +3096,29 @@ export default function NetballManager() {
         }
         if (data.type === 'finished' || data.type === 'paused') setRunning(false);
         if (data.type === 'tactics-result') setTacticNews(data.result);
+        if (data.type === 'error') {
+          console.error('Match error:', data.message, data.stack);
+          worker.terminate();
+          workerRef.current = null;
+          workerModeRef.current = false;
+          matchRef.current = null;          // so PLAY MATCH appears again
+          setRunning(false);
+          setMatchError(data.message);
+          force((n) => n + 1);
+        }
       };
-      worker.onerror = () => {
-        workerModeRef.current = false;
+      worker.onerror = (ev) => {
+        if (ev && ev.preventDefault) ev.preventDefault();
         worker.terminate();
         workerRef.current = null;
-        matchRef.current = createMatch(...args);
-        centrePass(matchRef.current);
-        matchRef.current.lastCentre = 'away';
-        setRunning(true);
+        if (startHere((ev && ev.message) || 'the worker did not load')) setRunning(true);
         force((n) => n + 1);
       };
       worker.postMessage({ type: 'init', args, speed, slowCircle });
-    } else {
-      workerModeRef.current = false;
-      matchRef.current = createMatch(...args);
-      centrePass(matchRef.current);
-      matchRef.current.lastCentre = 'away';
+    } else if (!startHere(null)) {
+      setTab('match');
+      force((n) => n + 1);
+      return;
     }
     setTab('match');
     setRunning(true);
@@ -3419,11 +3447,20 @@ export default function NetballManager() {
       else if (slowCircle && cm) rate = Math.min(speed, cm.kind === 'shot' ? 0.55 : 1.1);
       accRef.current += dt * rate;
       let guard = 0;
-      while (accRef.current >= TICK && guard < 400) {
-        tick(matchRef.current);
-        accRef.current -= TICK;
-        guard++;
-        if (matchRef.current.finished || matchRef.current.awaitingLineup) { setRunning(false); break; }
+      try {
+        while (accRef.current >= TICK && guard < 400) {
+          tick(matchRef.current);
+          accRef.current -= TICK;
+          guard++;
+          if (matchRef.current.finished || matchRef.current.awaitingLineup) { setRunning(false); break; }
+        }
+      } catch (e) {
+        console.error('Match error:', e);
+        matchRef.current = null;          // so PLAY MATCH appears again
+        setMatchError(String((e && e.message) || e));
+        setRunning(false);
+        force((n) => n + 1);
+        return;
       }
       if (!lastRef.currentUi || now - lastRef.currentUi >= 250 || matchRef.current?.finished || matchRef.current?.awaitingLineup) {
         force((n) => n + 1);
@@ -5700,6 +5737,12 @@ export default function NetballManager() {
         })()}
 
         {/* ============ MATCH ============ */}
+        {tab === 'match' && matchError && (
+          <div role="alert" style={{ ...S.panel, marginBottom: 12, border: `1px solid ${bd('#8A3E2E')}`, color: fg('#E5A99B'), fontSize: fs(12), lineHeight: lh(1.5) }}>
+            <strong>The match stopped because of a problem in the game.</strong> The message was: “{matchError}”.
+            {' '}Press PLAY MATCH on the Line-up tab to try again. If it keeps happening, please send this message and a downloaded save.
+          </div>
+        )}
         {tab === 'match' && (
           /* On a phone: the score and controls first, then the court, sized so
              both fit on the screen together, then the numbers and commentary. */

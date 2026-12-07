@@ -27,7 +27,18 @@ function stopLoop() {
   accumulator = 0;
 }
 
+/* Anything that goes wrong in here is reported to the page, which shows it,
+   rather than leaving the court standing still with no word of why. */
+function report(e) {
+  stopLoop();
+  postMessage({ type: 'error', message: String((e && e.message) || e), stack: (e && e.stack) || '' });
+}
+
 function loop() {
+  try { step(); } catch (e) { report(e); }
+}
+
+function step() {
   if (!match || match.finished || match.awaitingLineup) {
     stopLoop();
     emitState(match?.finished ? 'finished' : 'paused');
@@ -66,6 +77,10 @@ function startLoop() {
 }
 
 self.onmessage = ({ data }) => {
+  try { handle(data); } catch (e) { report(e); }
+};
+
+function handle(data) {
   switch (data.type) {
     case 'init':
       match = createMatch(...data.args);
@@ -108,4 +123,4 @@ self.onmessage = ({ data }) => {
       close();
       break;
   }
-};
+}
