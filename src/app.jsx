@@ -66,6 +66,7 @@ import {
   emptyLineup,
   familiarityOf,
   planHabit,
+  planFit,
   tacticsKey,
   currentSession,
   sessionBuilds,
@@ -1945,6 +1946,22 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
       })}
     </div>
   );
+}
+
+/* WHAT A PLAN IS GOOD AND BAD AGAINST. Each side attacks into the other's
+   defence, so a plan's edge over another is how its attack fares against
+   their defence, less how their attack fares against its own (planFit). Shown
+   on the plan training page as the opposing plans it beats and loses to. */
+const PLAN_SHORT_ATTACK = { patient: 'Patient', fast: 'Fast' };
+const PLAN_SHORT_DEFENCE = { oneOnOne: 'one on one', zone: 'zone', pressureFeed: 'feed pressure' };
+const planShort = (p) => `${PLAN_SHORT_ATTACK[p.attackStyle]} · ${PLAN_SHORT_DEFENCE[p.defenceStyle]}`;
+function planMatchups(p) {
+  const edge = (q) => planFit(p, q) - planFit(q, p);
+  const others = ALL_PLANS.filter((q) => tacticsKey(q) !== tacticsKey(p));
+  return {
+    strong: others.filter((q) => edge(q) >= 1).sort((a, b) => edge(b) - edge(a)),
+    weak: others.filter((q) => edge(q) <= -1).sort((a, b) => edge(a) - edge(b)),
+  };
 }
 
 /* The six team plans. */
@@ -5390,12 +5407,26 @@ export default function NetballManager() {
                     const onSheet = tacticsKey(tactics) === k;
                     return (
                       <div key={k} onClick={() => { if (!trainingDone) setPlanToDrill(onSheet ? null : p); }}
-                           style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', marginBottom: 3, borderRadius: 4,
+                           style={{ display: 'flex', alignItems: 'flex-start', gap: 8, padding: '7px 8px', marginBottom: 3, borderRadius: 4,
                                     cursor: trainingDone ? 'default' : 'pointer',
                                     background: chosen ? bg('#33291A') : 'transparent', border: `1px solid ${chosen ? bd('#C08A3E') : bd('#2C251C')}` }}>
                         <span style={{ flex: 1, fontSize: fs(11.5), color: chosen ? fg('#F5E9D4') : fg('#C4B49A') }}>
                           {tacticsLabel(p)}
                           {onSheet && <span style={{ fontSize: fs(9.5), color: fg('#7A6849'), marginLeft: 6 }}>on the team sheet</span>}
+                          {(() => {
+                            const mu = planMatchups(p);
+                            return (
+                              <span style={{ display: 'block', fontSize: fs(10.5), lineHeight: lh(1.45), marginTop: 2, color: fg('#8A7758') }}>
+                                {ATTACK_STYLES[p.attackStyle].text} {DEFENCE_STYLES[p.defenceStyle].text}
+                                <span style={{ display: 'block', color: fg('#9FBF9F') }}>
+                                  Strong against: {mu.strong.length ? mu.strong.map(planShort).join(', ') : 'nothing in particular'}
+                                </span>
+                                <span style={{ display: 'block', color: fg('#D8A898') }}>
+                                  Weak against: {mu.weak.length ? mu.weak.map(planShort).join(', ') : 'nothing in particular'}
+                                </span>
+                              </span>
+                            );
+                          })()}
                         </span>
                         <div style={{ width: 90, height: 4, background: bg('#2A241E'), borderRadius: 2 }}>
                           <div style={{ width: `${f}%`, height: '100%', background: ac(col), borderRadius: 2 }} />
@@ -5405,7 +5436,8 @@ export default function NetballManager() {
                     );
                   })}
                   <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '8px 0 0', lineHeight: lh(1.5) }}>
-                    The plan for the match itself is chosen on the Line-up tab, under Team plan.{' '}
+                    Playing a plan in matches also teaches it, and every instruction you give the girls from the sideline adds to that. Only training makes it second nature.
+                    {' '}The plan for the match itself is chosen on the Line-up tab, under Team plan.{' '}
                     <span onClick={() => setTab('lineup')} style={{ color: fg('#C9A34E'), cursor: 'pointer', borderBottom: `1px dotted ${bd('#6B5325')}` }}>Line-up ▸</span>
                   </p>
                 </div>

@@ -2143,15 +2143,29 @@ function newFamiliarity() {
 }
 
 
-/* What a week's drilling of the plan adds (plus up to 4), and what each
-   quarter played in a plan adds after the match. A whole match in a plan is
-   worth about a third of a week's drilling of it, and playing alone takes a
-   plan no further than PLAN_MATCH_CAP: matches keep a plan going, training is
-   what makes it second nature. (The free weekly tickbox this replaced added
-   9-13 every week.) */
+/* What a week's drilling of the plan adds (plus up to 4), and what playing
+   it adds after the match. Playing a plan is how a side really learns it:
+   each quarter in it adds PLAN_MATCH_PER_QUARTER, and every girl on court
+   carrying an instruction from the sideline adds PLAN_MATCH_PER_BRIEF for the
+   quarter, because each one is the coach working the plan through her. A
+   whole match with no instructions is worth about two-thirds of a week's
+   drilling; with all seven girls instructed, more than a week's drilling.
+   The gain tapers as the plan gets close to PLAN_MATCH_CAP, and only training
+   takes it past that to second nature. (It was 1.25 a quarter, capped at 80,
+   so a side playing one plan every week stopped improving at it after a
+   few matches.) */
 const PLAN_DRILL_AMOUNT = 14;
-const PLAN_MATCH_PER_QUARTER = 1.25;
-const PLAN_MATCH_CAP = 80;
+const PLAN_MATCH_PER_QUARTER = 2.5;
+const PLAN_MATCH_PER_BRIEF = 0.35;
+const PLAN_MATCH_CAP = 92;
+
+/* What one match adds to a plan the side played, before the cap. */
+function planMatchGain(now, quarters, briefs = 0) {
+  const raw = PLAN_MATCH_PER_QUARTER * quarters + PLAN_MATCH_PER_BRIEF * briefs;
+  const room = Math.max(0, PLAN_MATCH_CAP - now);
+  // Full value well short of the cap, tapering over the last 25 points.
+  return Math.min(room, raw * Math.min(1, Math.max(0.25, room / 25)));
+}
 
 function drillTactic(fam, t, amount) {
   /* Fold any saved three-part keys (with the retired attacking channel) into
@@ -7194,10 +7208,21 @@ function completeWeeklyLifecycle(rng, league, managedMatch) {
      the match shares it out by quarter. */
   if (managedMatch.planQuarters) {
     if (!you.familiarity) you.familiarity = newFamiliarity();
-    for (const { plan, quarters } of Object.values(managedMatch.planQuarters)) {
+    for (const { plan, quarters, briefs = 0 } of Object.values(managedMatch.planQuarters)) {
       const now = familiarityOf(you.familiarity, plan);
-      const gain = Math.min(PLAN_MATCH_PER_QUARTER * quarters, Math.max(0, PLAN_MATCH_CAP - now));
-      if (gain > 0) drillTactic(you.familiarity, plan, gain);
+      const gain = planMatchGain(now, quarters, briefs);
+      if (gain <= 0) continue;
+      drillTactic(you.familiarity, plan, gain);
+      const before = Math.round(now);
+      const after = Math.round(familiarityOf(you.familiarity, plan));
+      if (after > before) {
+        matchNews.push({
+          kind: 'tactics',
+          text: `Playing ${tacticsLabel(plan).toLowerCase()} for ${quarters} quarter${quarters === 1 ? '' : 's'}`
+            + (briefs ? `, with your instructions from the sideline,` : '')
+            + ` settled the plan in (${before} → ${after}).`,
+        });
+      }
     }
   }
   // The same consequences for every AI girl who played this week, including
@@ -7551,6 +7576,8 @@ export {
   divisionLeader,
   divisionName,
   drillTactic,
+  planMatchGain,
+  PLAN_MATCH_CAP,
   drillTacticSession,
   emptyLineup,
   epiphanyOf,

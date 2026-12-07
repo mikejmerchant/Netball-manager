@@ -250,6 +250,8 @@ export {
   divisionName,
   drillTactic,
   drillTacticSession,
+  planMatchGain,
+  PLAN_MATCH_CAP,
   emptyLineup,
   epiphanyOf,
   estimateAISeasonStats,

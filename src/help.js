@@ -181,8 +181,10 @@ export const HELP_ENTRIES = [
     text: [
       'This is on THE PLAN page of the Training tab. To work on a team plan, choose Practise the team plan as the week’s squad session.',
       'Next to it is every team plan, and how well your team knows each one. The team practises the plan on the Line-up tab, unless you tap another one. So you can get ready for a later match without changing the plan on the team sheet. If you have played this week’s opponents before, it says which plan they used last time.',
+      'Under each plan is a one-line description of how it attacks and defends, and the other plans it is strong and weak against.',
+      'Playing a plan in matches teaches it too, and every instruction you give the girls on the team sheet adds to that. The week in review says how much the match settled the plan in. Matches take a plan only so far; training makes it second nature.',
     ],
-    see: ['team-plan', 'training-areas', 'changing-plan'],
+    see: ['team-plan', 'training-areas', 'changing-plan', 'instructions'],
   },
   {
     id: 'conditioning-rest', term: 'Fitness and rest', section: 'Training',

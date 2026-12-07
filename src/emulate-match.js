@@ -347,6 +347,10 @@ function creditQuarter(m, isHome, lineup) {
   if (isHome) {
     const prev = m.quarterLineups || [];
     m.quarterLineups = [...prev, { q: prev.length + 1, lineup: { ...lineup } }];
+    /* How many girls on court carry an instruction from the sideline this
+       quarter: each one is the coach working the plan through her, and adds
+       to what the match teaches the side about it (endQuarter). */
+    m.quarterBriefs = POS_ORDER.filter((pos) => lineup[pos] && (m.instructions || {})[pos]).length;
   }
   for (const pos of POS_ORDER) {
     const id = lineup[pos];
@@ -1327,8 +1331,10 @@ function endQuarter(m) {
      side's familiarity afterwards. */
   if (m.planQuarters && m.tactics) {
     const k = tacticsKey(m.tactics);
+    const was = m.planQuarters[k] || {};
     m.planQuarters[k] = { plan: { attackStyle: m.tactics.attackStyle, defenceStyle: m.tactics.defenceStyle },
-                          quarters: ((m.planQuarters[k] && m.planQuarters[k].quarters) || 0) + 1 };
+                          quarters: (was.quarters || 0) + 1,
+                          briefs: (was.briefs || 0) + (m.quarterBriefs || 0) };
   }
   /* Credit anything left in this quarter that was never drawn. */
   for (const p of m.possessions) if (p.quarter === m.quarter) creditPossession(m, p);
