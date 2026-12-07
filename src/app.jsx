@@ -1465,7 +1465,6 @@ function archiveRecap(recap, mm, league, playersPlayerId) {
     feeds: st.feeds || 0, forced: st.forced || 0, shotsFaced: st.shotsFaced || 0,
     goalsAgainst: st.goalsAgainst || 0, feedsAgainst: st.feedsAgainst || 0,
   });
-  const pom = mm && mm.playerOfMatch;
   const pp = playersPlayerId ? recap.performances.find((c) => c.player.id === playersPlayerId) : null;
   return {
     seasonNo: league.seasonNo, week: league.week,
@@ -1477,8 +1476,10 @@ function archiveRecap(recap, mm, league, playersPlayerId) {
     // How both sides set up, as the manager saw it on the day.
     oppPlan: mm && mm.awayTactics ? { attackStyle: mm.awayTactics.attackStyle, defenceStyle: mm.awayTactics.defenceStyle } : null,
     ourPlan: mm && mm.tactics ? { attackStyle: mm.tactics.attackStyle, defenceStyle: mm.tactics.defenceStyle } : null,
-    pom: pom ? { name: pom.name, pos: pom.pos, team: pom.team, line: pom.line || null,
-                 colour: sideColour(mm, pom.side), ours: pom.side === 'home', id: pom.id || null } : null,
+    // The other team's awards. (Weeks from before carry `pom`, the old overall
+    // Player of the Match, which is no longer shown.)
+    theirAwards: recap.theirAwards ? Object.fromEntries(['ppom', 'cpom'].filter((k) => recap.theirAwards[k])
+      .map((k) => { const a = recap.theirAwards[k]; return [k, { name: a.name, pos: a.pos, line: a.line || null }]; })) : null,
     oppChoice: recap.oppChoice ? { player: { id: recap.oppChoice.player.id, name: recap.oppChoice.player.name },
                                    pos: recap.oppChoice.pos, stats: pick(recap.oppChoice.stats) } : null,
     quotes: recap.quotes.map((q) => ({ quote: q.quote })),
@@ -1530,10 +1531,9 @@ function recentForm(league, player) {
   const recentWhere = {};
   for (const { e } of recent) for (const [pos, q] of Object.entries(e.positions || {})) recentWhere[pos] = (recentWhere[pos] || 0) + q;
   const formPos = Object.keys(recentWhere).sort((a, b) => recentWhere[b] - recentWhere[a])[0] || player.pos;
-  const pom = all.filter(({ r }) => r.pom && r.pom.ours && r.pom.name === player.name).length;
   const theirs = all.filter(({ r }) => r.playersPlayer && r.playersPlayer.id === player.id).length;
   const ppom = all.filter(({ r }) => r.oppChoice && r.oppChoice.player && r.oppChoice.player.id === player.id).length;
-  return { matches: all.length, seasonMatches: thisSeason.length, mostPlayed, recent, tot, best, pom, theirs, ppom,
+  return { matches: all.length, seasonMatches: thisSeason.length, mostPlayed, recent, tot, best, theirs, ppom,
            spreadSeason: thisSeason.length > 0, formPos };
 }
 
@@ -1675,10 +1675,9 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
                         f.tot.penalties ? `${f.tot.penalties} penalt${f.tot.penalties === 1 ? 'y' : 'ies'} against` : null].filter(Boolean).join(', ')}.
                     </div>
                   )}
-                  {(f.pom > 0 || f.ppom > 0 || f.theirs > 0) && (
+                  {(f.ppom > 0 || f.theirs > 0) && (
                     <div style={{ color: fg('#E3C98A'), fontSize: fs(10.5) }}>
-                      {[f.pom ? `🏅 Player of the Match ×${f.pom}` : null,
-                        f.ppom ? `Players' Player of the Match ×${f.ppom}` : null,
+                      {[f.ppom ? `Players' Player of the Match ×${f.ppom}` : null,
                         f.theirs ? `Coach's Player of the Match ×${f.theirs}` : null].filter(Boolean).join(' · ')}
                     </div>
                   )}
@@ -3131,8 +3130,8 @@ export default function NetballManager() {
     const divLabelBefore = divisionName(league.tier, league.division);
     const tierBefore = league.tier, divisionBefore = league.division;
     const completed = completeWeeklyLifecycle(rng, next, mm);
-    // The club's long memory: career totals, Player of the Match, records.
-    recordMatch(next, mm, you, opponent ? (opponent.name || opponent.team.name) : 'the opposition');
+    // The club's long memory: career totals, the two awards, records.
+    recordMatch(next, mm, you, opponent ? (opponent.name || opponent.team.name) : 'the opposition', playersPlayer);
     const news = [...completed.news];
     const fixtureAvailability = completed.availabilityAtFixture[you.id] || {};
 
@@ -3166,7 +3165,8 @@ export default function NetballManager() {
         history: mm.quarterLineups || mm.lineupHistory || [],
         scores: mm.quarterScores || [],
         available: !!fixtureAvailability[p.id],
-        potm: !!(mm.playerOfMatch && mm.playerOfMatch.side === 'home' && mm.playerOfMatch.playerId === p.id),
+        // Her Players' Player of the Match, chosen by the other team.
+        potm: !!(mm.awards && mm.awards.home && mm.awards.home.ppom && mm.awards.home.ppom.playerId === p.id),
         clubQuarters: clubPlayers[p.id] ? clubPlayers[p.id].quarters || 0 : 0,
       });
     }
@@ -5766,12 +5766,13 @@ export default function NetballManager() {
                         <div style={{ fontSize: fs(12), color: fg('#9FD8A8'), marginBottom: 7, lineHeight: lh(1.45) }}>
                           Full time. {matchSummary.margin > 0 ? 'A win.' : matchSummary.margin < 0 ? 'Beaten this time.' : 'A draw.'}
                         </div>
-                        {m.playerOfMatch && (
-                          <div style={{ fontSize: fs(11), color: fg('#E3C98A'), marginBottom: 8, lineHeight: lh(1.45) }}>
-                            🏅 Player of the Match: <strong>{m.playerOfMatch.name}</strong> ({m.playerOfMatch.pos}, {m.playerOfMatch.team})
-                            {m.playerOfMatch.line ? <span style={{ color: fg('#A8977A') }}> — {m.playerOfMatch.line}</span> : null}
+                        {/* Each team's Players' Player of the Match, chosen by the other team. */}
+                        {m.awards && ['home', 'away'].map((side) => m.awards[side] && m.awards[side].ppom && (
+                          <div key={side} style={{ fontSize: fs(11), color: fg('#E3C98A'), marginBottom: 6, lineHeight: lh(1.45) }}>
+                            🏅 {m.awards[side].ppom.team} Players’ Player of the Match: <strong>{m.awards[side].ppom.name}</strong> ({m.awards[side].ppom.pos})
+                            <span style={{ color: fg('#A8977A') }}>, chosen by {m.awards[side].ppom.chosenBy}{m.awards[side].ppom.line ? ` — ${m.awards[side].ppom.line}` : ''}</span>
                           </div>
-                        )}
+                        ))}
                         <button onClick={openRecap} style={{ ...S.btn(true), padding: '9px 12px', fontSize: fs(12) }}>
                           {up("THE WEEK IN REVIEW →")}
                         </button>
@@ -5986,24 +5987,24 @@ export default function NetballManager() {
                   </div>
                 </div>
 );
-            const pomPart = view.pom && (
-                  <div style={{ ...S.panel, border: `1px solid ${bd('#8A6B2E')}`, background: bg('#2A2114') }}>
-                    <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#F0D78C'),
+            /* The other team's two awards: their Players' Player of the Match,
+               chosen by your players, and their Coach's Player of the Match,
+               chosen by their coach. */
+            const ta = view.theirAwards;
+            const theirPart = ta && (ta.ppom || ta.cpom) && (
+                  <div style={{ ...S.panel, border: `1px solid ${bd('#4A3D2A')}` }}>
+                    <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#C4B49A'),
                                   textTransform: tt('uppercase'), marginBottom: 5 }}>
-                      🏅 Player of the Match
+                      Awards for {view.opponent}
                     </div>
-                    <div style={{ fontSize: fs(15), color: fg('#F5E9D4') }}>
-                      {view.pom.name}
-                      <span style={{ fontSize: fs(11), color: ac(POSITIONS[view.pom.pos]?.colour || fg('#C4B49A')), marginLeft: 7 }}>
-                        {view.pom.pos}
-                      </span>
-                      <span style={{ fontSize: fs(11), color: ac(view.pom.colour), marginLeft: 7 }}>
-                        {view.pom.team}
-                      </span>
-                    </div>
-                    {view.pom.line && (
-                      <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginTop: 3 }}>{view.pom.line}</div>
-                    )}
+                    {[['ppom', 'Players’ Player of the Match', 'chosen by your players'],
+                      ['cpom', 'Coach’s Player of the Match', 'chosen by their coach']].map(([k, label, by]) => ta[k] && (
+                      <div key={k} style={{ fontSize: fs(11), color: fg('#8A7758'), marginTop: 4, lineHeight: lh(1.45) }}>
+                        {label}, {by}: <strong style={{ color: fg('#E8DCC6') }}>{ta[k].name}</strong>
+                        <span style={{ color: ac(POSITIONS[ta[k].pos]?.colour || fg('#C4B49A')), marginLeft: 6 }}>{ta[k].pos}</span>
+                        {ta[k].line ? ` · ${ta[k].line}` : ''}
+                      </div>
+                    ))}
                   </div>
                 );
             const oppPart = view.oppChoice && (
@@ -6212,8 +6213,8 @@ export default function NetballManager() {
             <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(280px, 1fr) minmax(260px, 1fr)'), gap: 12 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {resultPart}
-                {pomPart}
                 {oppPart}
+                {theirPart}
                 {roomPart}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -6255,7 +6256,7 @@ export default function NetballManager() {
             return (
               <Steps key={`${view.seasonNo}:${view.week}:${view.live ? 'live' : ''}`} S={S} steps={[
                 { id: 'result', title: 'The result', body: resultPart },
-                (pomPart || oppPart) && { id: 'awards', title: 'Awards', body: <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{pomPart}{oppPart}</div> },
+                (oppPart || theirPart) && { id: 'awards', title: 'Awards', body: <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{oppPart}{theirPart}</div> },
                 { id: 'room', title: 'Changing room', body: dxRoom },
                 { id: 'mood', title: 'Morale and parents', body: dxMood },
                 numbersPart && { id: 'numbers', title: 'Match numbers', body: numbersPart },
@@ -6874,7 +6875,8 @@ export default function NetballManager() {
                       No matches played yet.
                     </div>
                   ) : (() => {
-                    const potm = leaders(rec, 'potm', 1)[0];
+                    const ppom = leaders(rec, 'ppom', 1)[0];
+                    const cpom = leaders(rec, 'cpom', 1)[0];
                     const when = (r) => (dyslexic() ? `Season ${r.seasonNo}, week ${r.week}` : `S${r.seasonNo} wk ${r.week}`);
                     const items = [
                       rec.biggestWin && ['Biggest win', `${rec.biggestWin.us}–${rec.biggestWin.them} v ${rec.biggestWin.opponent}`, when(rec.biggestWin)],
@@ -6883,7 +6885,8 @@ export default function NetballManager() {
                       rec.bestWinRun && ['Longest winning run', `${rec.bestWinRun.n} ${rec.bestWinRun.n === 1 ? 'match' : 'matches'}`, rec.winRun >= rec.bestWinRun.n ? 'still going' : `ended S${rec.bestWinRun.seasonNo}`],
                       rec.bestUnbeatenRun && ['Longest unbeaten run', `${rec.bestUnbeatenRun.n} ${rec.bestUnbeatenRun.n === 1 ? 'match' : 'matches'}`, rec.unbeatenRun >= rec.bestUnbeatenRun.n ? 'still going' : `ended S${rec.bestUnbeatenRun.seasonNo}`],
                       bestFinish && ['Best finish', `${ordinal(bestFinish.position)} in ${bestFinish.division}`, `S${bestFinish.seasonNo}`],
-                      potm && ['Most Player of the Match', `${potm.name} × ${potm.potm}`, inSquad.has(potm.id) ? '' : 'left the club'],
+                      ppom && ['Most Players’ Player of the Match', `${ppom.name} × ${ppom.ppom}`, inSquad.has(ppom.id) ? '' : 'left the club'],
+                      cpom && ['Most Coach’s Player of the Match', `${cpom.name} × ${cpom.cpom}`, inSquad.has(cpom.id) ? '' : 'left the club'],
                     ].filter(Boolean);
                     return items.map(([label, value, note]) => (
                       <div key={label} style={{ display: 'flex', alignItems: 'baseline', gap: 8, padding: '5px 0', borderBottom: `1px solid ${bd('#2C251C')}`, fontSize: fs(11) }}>

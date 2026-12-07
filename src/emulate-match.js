@@ -682,7 +682,7 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     },
     /* The current scoring run, for "four in a row" in the commentary. */
     run: { side: null, n: 0 },
-    playerOfMatch: null,
+    awards: null,
     participation: { home: {}, away: {} },
     /* Penalties against individual girls. Repeat offenders risk suspension,
        which the weekly lifecycle reads, so a turnover that is an INFRINGEMENT
@@ -1340,7 +1340,7 @@ function endQuarter(m) {
     m.finished = true;
     const d = m.score.home - m.score.away;
     ritual(m, `Final whistle! ${scoreLine(m)}${d === 0 ? ' — honours even' : ''}`, 'hooter');
-    awardPlayerOfMatch(m);
+    awardMatchAwards(m);
     return;
   }
   ritual(m, m.quarter === 2
@@ -1351,25 +1351,44 @@ function endQuarter(m) {
   m.awaitingLineup = true;
 }
 
-/* PLAYER OF THE MATCH, from either side.
+/* THE AWARDS. There is no overall Player of the Match: each team has two
+   awards of its own, as in junior netball.
 
-   Scored on each girl's SHARE of her own side's goals, goal assists,
-   intercepts, rebounds and passes, not on raw counts. Raw counts handed it to
-   the goal keeper twelve matches in fourteen: in this model she takes most
-   intercepts and nearly every missed shot comes down to her. Shares put every
-   area of the court on the same footing. Refitted after the possession recalibration, over 140 generated matches (ten leagues), to
-   go to shooters about 40% of the time, defenders about 35%, midcourt 25%. */
+   PLAYERS' PLAYER OF THE MATCH: chosen by the OTHER team's players, from
+   this side. They notice whoever made their afternoon difficult, which is
+   often the defender who marked their shooter out of it rather than the top
+   scorer. Goals are deliberately weighted DOWN: everyone can see those.
+
+   COACH'S PLAYER OF THE MATCH: chosen by the team's own coach, who sees the
+   whole court. Scored on each girl's SHARE of her side's goals, assists,
+   intercepts, rebounds and passes, so every area of the court is on the same
+   footing. For the managed side (always `home`) this is the manager's own
+   choice in the week review; the engine only picks for the other coach.
+
+   m.awards = { home: { ppom }, away: { ppom, cpom } }, each { side,
+   playerId, name, pos, team, chosenBy, line, stats }. Uses no random numbers,
+   so the match itself is unchanged. */
 const POM_KEYS = ['goals', 'assists', 'intercepts', 'rebounds', 'passes'];
 const POM_WEIGHT = { goals: 0.5, assists: 1.0, intercepts: 1.0, rebounds: 0.4, passes: 0.5 };
 
-function pomScore(st, totals) {
+function coachScore(st, totals) {
   let sc = 0;
   for (const k of POM_KEYS) if (totals[k]) sc += POM_WEIGHT[k] * (st[k] || 0) / totals[k];
   if (st.shots >= 5) sc += 0.3 * (st.goals / st.shots);
   return sc;
 }
 
-function pomLine(st) {
+/* What the other team saw of her (the Players' Player). */
+export function playersPlayerScore(st, quarters) {
+  const q = Math.max(1, quarters || 0);
+  const perQ = (v) => (v || 0) / q;
+  return perQ(st.intercepts) * 9.0          // a defender who kept taking the ball off them stings
+    + perQ(st.rebounds) * 3.0
+    + Math.sqrt(st.goals || 0) * 2.4        // diminishing returns: 20 goals is not twice 10
+    + perQ(st.assists) * 2.6;
+}
+
+function awardLine(st) {
   const bits = [];
   if (st.shots) bits.push(`${st.goals}/${st.shots} shooting`);
   if (st.assists) bits.push(`${st.assists} goal assist${st.assists === 1 ? '' : 's'}`);
@@ -1379,26 +1398,42 @@ function pomLine(st) {
   return bits.join(', ');
 }
 
-function awardPlayerOfMatch(m) {
-  let best = null;
+function awardMatchAwards(m) {
+  const teamOf = (side) => (side === 'home' ? m.homeTeam : m.awayTeam);
+  const award = (side, e, chosenBy) => {
+    const team = teamOf(side);
+    const player = team.players.find((x) => x.id === e.playerId);
+    const pos = Object.keys(e.positions).sort((a, b) => e.positions[b] - e.positions[a])[0];
+    return { side, playerId: e.playerId, name: player ? player.name : '—', pos, team: team.name,
+      chosenBy, line: awardLine(e.stats), stats: { ...e.stats } };
+  };
+  m.awards = { home: {}, away: {} };
   for (const side of ['home', 'away']) {
-    const team = side === 'home' ? m.homeTeam : m.awayTeam;
-    const entries = Object.values(m.participation[side]);
-    const totals = Object.fromEntries(POM_KEYS.map((k) => [k, entries.reduce((t, e) => t + (e.stats[k] || 0), 0)]));
+    const other = side === 'home' ? 'away' : 'home';
+    const entries = Object.values(m.participation[side]).filter((e) => e.quarters > 0);
+    if (!entries.length) continue;
+    let pp = null;
     for (const e of entries) {
-      const sc = pomScore(e.stats, totals);
-      if (!best || sc > best.sc) best = { side, e, team, sc };
+      const sc = playersPlayerScore(e.stats, e.quarters);
+      if (!pp || sc > pp.sc) pp = { e, sc };
+    }
+    m.awards[side].ppom = award(side, pp.e, teamOf(other).name);
+    if (side === 'away') {
+      const totals = Object.fromEntries(POM_KEYS.map((k) => [k, entries.reduce((t, e) => t + (e.stats[k] || 0), 0)]));
+      let cp = null;
+      for (const e of entries) {
+        const sc = coachScore(e.stats, totals);
+        if (!cp || sc > cp.sc) cp = { e, sc };
+      }
+      m.awards.away.cpom = award('away', cp.e, `${teamOf('away').name}'s coach`);
     }
   }
-  if (!best) return;
-  const player = best.team.players.find((x) => x.id === best.e.playerId);
-  const pos = Object.keys(best.e.positions).sort((a, b) => best.e.positions[b] - best.e.positions[a])[0];
-  m.playerOfMatch = {
-    side: best.side, playerId: best.e.playerId, name: player ? player.name : '—', pos,
-    team: best.team.name, line: pomLine(best.e.stats), stats: { ...best.e.stats },
-  };
-  ritual(m, `Player of the Match: ${m.playerOfMatch.name} (${pos}), ${best.team.name}`
-    + (m.playerOfMatch.line ? ` — ${m.playerOfMatch.line}` : ''), 'potm', best.side);
+  for (const side of ['home', 'away']) {
+    const a = m.awards[side].ppom;
+    if (!a) continue;
+    ritual(m, `${a.team} Players' Player of the Match, chosen by ${a.chosenBy}: ${a.name} (${a.pos})`
+      + (a.line ? ` — ${a.line}` : ''), 'potm', side);
+  }
 }
 
 /* The frame the worker posts to the UI. Same shape the simulation used. */

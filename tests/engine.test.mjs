@@ -854,3 +854,31 @@ test('the papers: headlines, papers and placeholders', () => {
   const b = P.weeklyPress({}, club, week({ us: 30, them: 12 }));
   assert.deepEqual(a, b);
 });
+
+/* No overall Player of the Match: each team has a Players' Player of the
+   Match (chosen by the other team) and a Coach's Player of the Match (chosen
+   by its own coach; the manager's, for her side, in the week review). */
+test('each team gets its own two awards, and there is no overall Player of the Match', async () => {
+  const { recordMatch } = await import('../src/records.js');
+  const L = E.makeLeague(123);
+  const [a, b] = L.clubs;
+  const { m } = playManaged(a, b, 7);
+  assert.equal(m.playerOfMatch, undefined);
+  const ids = (side) => Object.keys(m.participation[side]);
+  assert.ok(ids('home').includes(m.awards.home.ppom.playerId), 'our PPOM is one of ours');
+  assert.equal(m.awards.home.ppom.chosenBy, b.team.name);
+  assert.ok(ids('away').includes(m.awards.away.ppom.playerId), 'their PPOM is one of theirs');
+  assert.equal(m.awards.away.ppom.chosenBy, a.team.name);
+  assert.ok(ids('away').includes(m.awards.away.cpom.playerId), 'their coach picks one of theirs');
+  assert.equal(m.awards.home.cpom, undefined, 'our coach is the manager');
+  const lines = m.events.filter((e) => e.kind === 'potm').map((e) => e.text);
+  assert.equal(lines.length, 2);
+  assert.ok(lines.every((t) => /Players' Player of the Match, chosen by/.test(t)));
+  assert.ok(!m.events.some((e) => /^Player of the Match/.test(e.text)));
+  // The record book counts both awards.
+  const pick = ids('home').find((id) => m.participation.home[id].quarters > 0);
+  recordMatch(L, m, a, b.team.name, pick);
+  const rec = L.clubRecords.players;
+  assert.equal(rec[m.awards.home.ppom.playerId].ppom, 1);
+  assert.equal(rec[pick].cpom, 1);
+});

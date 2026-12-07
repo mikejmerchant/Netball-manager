@@ -2,7 +2,7 @@
 
    `league.history` already keeps one line per finished season. This keeps
    what a season line cannot: every girl's career totals for the club, her
-   Player of the Match awards, the biggest wins and worst days, and the
+   Players' Player and Coach's Player of the Match awards, the biggest wins and worst days, and the
    honours individual players took home. It lives on the league as
    `league.clubRecords`, so it is saved with everything else and survives a
    reload. Saves from before it existed simply start with an empty book.
@@ -32,8 +32,12 @@ function ensure(league) {
 }
 
 /* Fold one finished managed match into the book. The manager is always the
-   `home` side of the match object, whatever the venue. */
-export function recordMatch(league, match, club, opponentName) {
+   `home` side of the match object, whatever the venue. `coachPickId` is the
+   manager's Coach's Player of the Match, if she chose one.
+
+   `potm` counted the old overall Player of the Match, which no longer
+   exists; saves keep it, but nothing shows it. */
+export function recordMatch(league, match, club, opponentName, coachPickId = null) {
   const r = ensure(league);
   /* From the match, not the league: the week has moved on by the time this
      is called. */
@@ -48,7 +52,7 @@ export function recordMatch(league, match, club, opponentName) {
     const p = byId.get(e.playerId);
     const rec = r.players[e.playerId] || (r.players[e.playerId] = {
       id: e.playerId, name: p ? p.name : '—', pos: p ? p.pos : null,
-      matches: 0, quarters: 0, potm: 0, seasons: [],
+      matches: 0, quarters: 0, ppom: 0, cpom: 0, seasons: [],
       ...Object.fromEntries(STAT_KEYS.map((k) => [k, 0])),
     });
     if (p) { rec.name = p.name; rec.pos = p.pos; }
@@ -58,8 +62,9 @@ export function recordMatch(league, match, club, opponentName) {
     if (!rec.seasons.includes(seasonNo)) rec.seasons.push(seasonNo);
   }
 
-  const pom = match.playerOfMatch;
-  if (pom && pom.side === 'home' && r.players[pom.playerId]) r.players[pom.playerId].potm += 1;
+  const ppom = match.awards && match.awards.home && match.awards.home.ppom;
+  if (ppom && r.players[ppom.playerId]) r.players[ppom.playerId].ppom = (r.players[ppom.playerId].ppom || 0) + 1;
+  if (coachPickId && r.players[coachPickId]) r.players[coachPickId].cpom = (r.players[coachPickId].cpom || 0) + 1;
 
   const us = match.score.home;
   const them = match.score.away;

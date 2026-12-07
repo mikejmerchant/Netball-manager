@@ -11,7 +11,7 @@
        played out of position, fed up of losing, not improving, stood down,
        waiting for a chance);
      - her SITUATION may come up: playing up, back in the first team, new to
-       the club, from another club, a big festival, Player of the Match;
+       the club, from another club, a big festival, Players' Player of the Match;
      - her DEVELOPMENT shows through: getting better, stuck, or simply
        growing (she is a teenager);
      - her hidden OUTLOOK leaks out sideways: the girl with three clubs and an
@@ -162,7 +162,8 @@ function signals(league, club, p) {
     fromAnotherClub: !!o.movedClubs,
     busy: o.busy >= 0.6,
     keen: o.drive === 'ambitious' && mor.value >= 50,
-    playerOfMatch: !!(rec && rec.potm > 0),
+    // She has been Players' Player of the Match (chosen by the other team).
+    playerOfMatch: !!(rec && rec.ppom > 0),
     festivalStar: !!(fest && ((fest.goals || 0) >= 10 || (fest.intercepts || 0) >= 5)),
     growing: (p.age || 12) >= 13 && (p.age || 12) <= 15,
     attitude: attitudeToBibs(p),

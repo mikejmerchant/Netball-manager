@@ -5494,12 +5494,15 @@ function buildRecap(rng, match, club, opponent) {
     .filter(Boolean)
     .sort((a, b) => b.score - a.score);
 
-  // The opposition pick the Players' Player of the Match from OUR side. They notice
-  // whoever made their afternoon difficult — which is often the defender
-  // who marked their shooter out of it, not our top scorer. Goals are
-  // deliberately weighted DOWN here: everyone can see those anyway.
-  let oppChoice = null;
-  if (played.length) {
+  // The opposition pick the Players' Player of the Match from OUR side, at
+  // the final whistle (awardMatchAwards in emulate-match.js). A match from
+  // before the awards were kept there is scored the same way here: they
+  // notice whoever made their afternoon difficult, which is often the
+  // defender who marked their shooter out of it, not our top scorer. Goals
+  // are deliberately weighted DOWN: everyone can see those anyway.
+  const ppomId = match.awards && match.awards.home && match.awards.home.ppom ? match.awards.home.ppom.playerId : null;
+  let oppChoice = ppomId ? played.find((e) => e.player.id === ppomId) || null : null;
+  if (!oppChoice && played.length) {
     const visible = played
       .map((e) => {
         const q = Math.max(1, e.quarters);
@@ -5574,6 +5577,9 @@ function buildRecap(rng, match, club, opponent) {
     },
     performances: played,
     oppChoice,
+    // The other team's two awards: their Players' Player (chosen by our players)
+    // and their Coach's Player of the Match (chosen by their coach).
+    theirAwards: match.awards ? match.awards.away : null,
     quotes: chosen,
     moraleLine: pickFrom(rng, moraleList),
     parentLine: pickFrom(rng, parentList),

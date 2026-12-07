@@ -533,16 +533,16 @@ export const CHECKIN_DB = {
     ],
   },
   'situation:playerOfMatch': {
-    group: 'situation', when: 'Has been Player of the Match.',
+    group: 'situation', when: 'Has been Players’ Player of the Match (chosen by the other team).',
     reveals: 'She is proud of it, and it has given her confidence.',
     manage: 'Recognition lands well with her.',
     lines: [
-      '{n} still has her Player of the Match certificate on her bedroom wall, next to a poster of herself, which she made.',
+      '{n} still has her Players’ Player certificate on her bedroom wall, next to a poster of herself, which she made.',
       // added
-      '{n} mentions her Player of the Match award once a week. She mentions it in case you have forgotten. You have not.',
+      '{n} mentions her Players’ Player award once a week. She mentions it in case you have forgotten. You have not.',
       '{n} has kept the newspaper with her name in it. It is in a frame.',
-      '{n} says she would like to be Player of the Match again, because the first one was lonely.',
-      '{n} says that after Player of the Match, everything feels possible. Even long division.',
+      '{n} says she would like to be Players’ Player again, because the first one was lonely.',
+      '{n} says that after Players’ Player, everything feels possible. Even long division.',
       '{n} still does the little bow she did when she got her award. Mostly at home.',
     ],
   },
@@ -1137,18 +1137,18 @@ export const CHECKIN_DB = {
      {intercepts} her interceptions, {q} the quarter (first, second, third),
      {from} and {to} the bibs she started and finished in. */
   'event:potm': {
-    group: 'event', when: 'She was Player of the Match last week.',
+    group: 'event', when: 'She was Players’ Player of the Match last week (chosen by the other team).',
     reveals: 'She knows she played well, and it meant a lot.',
     manage: 'A confident girl this week. Recognition lands well; it is a good moment to ask more of her.',
     lines: [
-      '{n} has not taken off the Player of the Match grin since the {opp} game.',
-      '{n} has told everyone she has ever met that she was Player of the Match against {opp}. Including a lollipop lady.',
-      '{n} says being Player of the Match against {opp} was the best thing that has happened to her this year, and she has had a good year.',
-      '{n} has asked whether there is a trophy for Player of the Match, or whether she should make one. She has started making one.',
+      '{n} has not taken off the Players’ Player grin since the {opp} game.',
+      '{n} has told everyone she has ever met that she was Players’ Player against {opp}. Including a lollipop lady.',
+      '{n} says being Players’ Player against {opp} was the best thing that has happened to her this year, and she has had a good year.',
+      '{n} has asked whether there is a trophy for Players’ Player, or whether she should make one. She has started making one.',
       '{n} has read the match report from {opp} so many times she can recite it.',
-      '{n} keeps saying "Player of the Match" in different accents to see which one sounds best.',
+      '{n} keeps saying "Players’ Player" in different accents to see which one sounds best.',
       '{n} says she is trying to be humble about the {opp} game. It is not going well.',
-      '{n} says she wants to be Player of the Match again, but against somebody even better than {opp}.',
+      '{n} says she wants to be Players’ Player again, but against somebody even better than {opp}.',
     ],
   },
   'event:shooting': {
