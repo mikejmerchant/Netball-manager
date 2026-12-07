@@ -1540,32 +1540,47 @@ function recentForm(league, player) {
 /* The numbers that say whether she played well, for the position she played.
    Shooters by goals, feeders by feeds, centres by passing, defenders by what
    they won and how quiet they kept the girl they marked. */
+/* What she did, for the position she played, in plain English: short
+   phrases that each start with a verb ("scored 6 of 16 shots", "set up 7
+   goals"), for joining into a sentence with andList. Used for the Coach's
+   Player of the Match and a player's recent matches. */
 function positionBits(pos, st = {}, quarters = 0) {
   const n = (v) => v || 0;
+  const times = (v) => (v === 1 ? 'once' : v === 2 ? 'twice' : `${v} times`);
   const pl = (v, one, many) => `${v} ${v === 1 ? one : many}`;
-  const won = n(st.forced) ? pl(st.forced, 'ball won', 'balls won') : null;
+  const won = n(st.forced) ? `won the ball back ${times(st.forced)}` : null;
+  const marked = { GK: 'Goal Shooter', GD: 'Goal Attack', WD: 'Wing Attack' }[pos];
   switch (pos) {
     case 'GS': case 'GA':
-      return [st.shots ? `${n(st.goals)}/${st.shots} shooting` : 'no shots',
-        n(st.assists) ? pl(st.assists, 'assist', 'assists') : null,
-        pos === 'GA' && n(st.feeds) ? pl(st.feeds, 'feed', 'feeds') : null].filter(Boolean);
+      return [st.shots ? `scored ${n(st.goals)} of ${pl(st.shots, 'shot', 'shots')}` : 'took no shots',
+        n(st.assists) ? `set up ${pl(st.assists, 'goal', 'goals')}` : null,
+        pos === 'GA' && n(st.feeds) ? `passed into the circle ${times(st.feeds)}` : null].filter(Boolean);
     case 'WA':
-      return [pl(n(st.feeds), 'feed', 'feeds'), n(st.assists) ? pl(st.assists, 'assist', 'assists') : null,
-        n(st.passes) ? pl(st.passes, 'pass', 'passes') : null].filter(Boolean);
+      return [n(st.feeds) ? `passed into the circle ${times(st.feeds)}` : 'never passed into the circle',
+        n(st.assists) ? `set up ${pl(st.assists, 'goal', 'goals')}` : null,
+        n(st.passes) ? `made ${pl(st.passes, 'pass', 'passes')}` : null].filter(Boolean);
     case 'C':
-      return [pl(n(st.passes), 'pass', 'passes'), won,
-        n(st.turnovers) ? pl(st.turnovers, 'turnover', 'turnovers') : (quarters >= 2 ? 'no turnovers' : null)].filter(Boolean);
+      return [`made ${pl(n(st.passes), 'pass', 'passes')}`, won,
+        n(st.turnovers) ? `lost the ball ${times(st.turnovers)}` : (quarters >= 2 ? 'never lost the ball' : null)].filter(Boolean);
     case 'WD':
-      return [n(st.intercepts) ? pl(st.intercepts, 'intercept', 'intercepts') : null, won,
-        `her WA fed ${pl(n(st.feedsAgainst), 'time', 'times')}`].filter(Boolean);
+      return [n(st.intercepts) ? `intercepted ${pl(st.intercepts, 'pass', 'passes')}` : null, won,
+        n(st.feedsAgainst) ? `the ${marked} she marked passed into the circle ${times(st.feedsAgainst)}`
+          : `the ${marked} she marked never passed into the circle`].filter(Boolean);
     case 'GD': case 'GK':
-      return [n(st.intercepts) ? pl(st.intercepts, 'intercept', 'intercepts') : null,
-        n(st.rebounds) ? pl(st.rebounds, 'rebound', 'rebounds') : null, won,
-        st.shotsFaced ? `her ${pos === 'GK' ? 'GS' : 'GA'} ${n(st.goalsAgainst)}/${st.shotsFaced}` : null].filter(Boolean);
+      return [n(st.intercepts) ? `intercepted ${pl(st.intercepts, 'pass', 'passes')}` : null,
+        n(st.rebounds) ? `caught ${pl(st.rebounds, 'rebound', 'rebounds')}` : null, won,
+        st.shotsFaced ? `the ${marked} she marked scored ${n(st.goalsAgainst)} of ${pl(st.shotsFaced, 'shot', 'shots')}` : null].filter(Boolean);
     default:
       return [];
   }
 }
+
+/* "a, b and c". */
+function andList(bits) {
+  if (bits.length <= 1) return bits.join('');
+  return `${bits.slice(0, -1).join(', ')} and ${bits[bits.length - 1]}`;
+}
+const capFirst = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 /* How quiet she kept the girl she marked, in a few characters, for tables. */
 function markedCell(pos, st = {}) {
@@ -1661,12 +1676,12 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
               {f.recent.length ? (
                 <>
                   <div style={{ color: fg('#C4B49A') }}>
-                    {f.recent.length} match{f.recent.length === 1 ? '' : 'es'}, {f.tot.quarters} quarter{f.tot.quarters === 1 ? '' : 's'}, mostly {f.formPos}
-                    {positionBits(f.formPos, f.tot, f.tot.quarters).length ? `: ${positionBits(f.formPos, f.tot, f.tot.quarters).join(', ')}` : ''}.
+                    {f.recent.length} match{f.recent.length === 1 ? '' : 'es'}, {f.tot.quarters} quarter{f.tot.quarters === 1 ? '' : 's'}, mostly at {f.formPos}.
+                    {positionBits(f.formPos, f.tot, f.tot.quarters).length ? ` She ${andList(positionBits(f.formPos, f.tot, f.tot.quarters))}.` : ''}
                   </div>
                   {f.best && f.recent.length > 1 && positionBits(f.best.e.pos, f.best.e.stats, f.best.e.quarters).length > 0 && (
                     <div style={{ color: fg('#9FBF9F') }}>
-                      Best: {positionBits(f.best.e.pos, f.best.e.stats, f.best.e.quarters).join(', ')} at {f.best.e.pos} v {f.best.r.opponent} (week {f.best.r.week}).
+                      Best match: at {f.best.e.pos} against {f.best.r.opponent} in week {f.best.r.week}, she {andList(positionBits(f.best.e.pos, f.best.e.stats, f.best.e.quarters))}.
                     </div>
                   )}
                   {(f.tot.turnovers > 0 || f.tot.penalties > 0) && (
@@ -5770,7 +5785,7 @@ export default function NetballManager() {
                         {m.awards && ['home', 'away'].map((side) => m.awards[side] && m.awards[side].ppom && (
                           <div key={side} style={{ fontSize: fs(11), color: fg('#E3C98A'), marginBottom: 6, lineHeight: lh(1.45) }}>
                             🏅 {m.awards[side].ppom.team} Players’ Player of the Match: <strong>{m.awards[side].ppom.name}</strong> ({m.awards[side].ppom.pos})
-                            <span style={{ color: fg('#A8977A') }}>, chosen by {m.awards[side].ppom.chosenBy}{m.awards[side].ppom.line ? ` — ${m.awards[side].ppom.line}` : ''}</span>
+                            <span style={{ color: fg('#A8977A') }}>, chosen by {m.awards[side].ppom.chosenBy}{m.awards[side].ppom.line ? `. She ${m.awards[side].ppom.line}.` : ''}</span>
                           </div>
                         ))}
                         <button onClick={openRecap} style={{ ...S.btn(true), padding: '9px 12px', fontSize: fs(12) }}>
@@ -6002,7 +6017,7 @@ export default function NetballManager() {
                       <div key={k} style={{ fontSize: fs(11), color: fg('#8A7758'), marginTop: 4, lineHeight: lh(1.45) }}>
                         {label}, {by}: <strong style={{ color: fg('#E8DCC6') }}>{ta[k].name}</strong>
                         <span style={{ color: ac(POSITIONS[ta[k].pos]?.colour || fg('#C4B49A')), marginLeft: 6 }}>{ta[k].pos}</span>
-                        {ta[k].line ? ` · ${ta[k].line}` : ''}
+                        {ta[k].line ? `. She ${ta[k].line}.` : ''}
                       </div>
                     ))}
                   </div>
@@ -6011,7 +6026,7 @@ export default function NetballManager() {
                   <div style={{ ...S.panel, border: `1px solid ${bd('#6B5325')}` }}>
                     <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#E3C98A'),
                                   textTransform: tt('uppercase'), marginBottom: 5 }}>
-                      Players' Player of the Match
+                      Players’ Player of the Match, chosen by {view.opponent}
                     </div>
                     <div style={{ fontSize: fs(15), color: fg('#F5E9D4') }}>
                       {view.oppChoice.player.name}
@@ -6020,10 +6035,9 @@ export default function NetballManager() {
                       </span>
                     </div>
                     <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginTop: 3, lineHeight: lh(1.45) }}>
-                      Chosen by the {view.opponent} players as the best player on your side.
-                      {view.oppChoice.stats.goals ? ` ${view.oppChoice.stats.goals} goals.` : ''}
-                      {view.oppChoice.stats.intercepts ? ` ${view.oppChoice.stats.intercepts} interceptions.` : ''}
-                      {view.oppChoice.stats.assists ? ` ${view.oppChoice.stats.assists} assists.` : ''}
+                      The {view.opponent} players chose her as the best player on your side.
+                      {positionBits(view.oppChoice.pos, view.oppChoice.stats, 4).length
+                        ? ` She ${andList(positionBits(view.oppChoice.pos, view.oppChoice.stats, 4))}.` : ''}
                     </div>
                   </div>
                 );
@@ -6058,11 +6072,16 @@ export default function NetballManager() {
                 <div style={S.panel}>
                   <h2 style={S.h}>Coach's Player of the Match</h2>
                   <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 9px', lineHeight: lh(1.5) }}>
-                    Your award, to the player you thought was best. Pick one. She will be pleased with herself for a week, which is worth
+                    Your award, to the player you thought was best. Everyone who played is listed. Pick one. She will be pleased with herself for a week, which is worth
                     more than it sounds.
                   </p>
                   {recap.candidates.map((c) => {
                     const chosen = playersPlayer === c.player.id;
+                    const theirPick = view.oppChoice && view.oppChoice.player.id === c.player.id;
+                    const where = Object.entries(c.positions || { [c.pos]: c.quarters }).filter(([, q]) => q > 0)
+                      .sort((x, y) => y[1] - x[1])
+                      .map(([pos, q], i) => `${i ? '' : 'Played '}${q} quarter${q === 1 ? '' : 's'} at ${POSITIONS[pos].name}`);
+                    const did = positionBits(c.pos, c.stats, c.quarters);
                     return (
                       <div key={c.player.id} onClick={() => setPlayersPlayer(c.player.id)}
                            style={{
@@ -6075,9 +6094,12 @@ export default function NetballManager() {
                           {c.pos}
                         </span>
                         <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: fs(12.5), color: fg('#E8DCC6') }}>{c.player.name}</div>
-                          <div style={{ fontSize: fs(10), color: fg('#8A7758') }}>
-                            {[...positionBits(c.pos, c.stats, c.quarters), `${c.quarters}q`].join(' · ')}
+                          <div style={{ fontSize: fs(12.5), color: fg('#E8DCC6') }}>
+                            {c.player.name}
+                            {theirPick && <span style={{ fontSize: fs(10), color: fg('#E3C98A'), marginLeft: 8 }}>🏅 Chosen by {view.opponent}</span>}
+                          </div>
+                          <div style={{ fontSize: fs(10.5), color: fg('#A8977A'), lineHeight: lh(1.45) }}>
+                            {andList(where)}.{did.length ? ` ${capFirst(andList(did))}.` : ''}
                           </div>
                         </div>
                         {chosen && <span style={{ fontSize: fs(10), color: fg('#E3C98A') }}>✓</span>}
@@ -6213,11 +6235,11 @@ export default function NetballManager() {
             <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(280px, 1fr) minmax(260px, 1fr)'), gap: 12 }}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 {resultPart}
-                {oppPart}
                 {theirPart}
                 {roomPart}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {oppPart}
                 {votePart}
                 {pastPart}
                 {numbersPart}
