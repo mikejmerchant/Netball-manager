@@ -536,6 +536,9 @@ export function placeTooltip(rect, vw, vh, width, gap = 8) {
   };
 }
 
+/* How long a card opened by tapping a sortable heading stays up by itself. */
+const TAP_TIP_MS = 4000;
+
 function Info({ children, title, body, note, width: classicWidth = 260, block = false, passThrough = false }) {
   // Dyslexia mode: a wider card at reading size, so the text wraps less.
   const width = dyslexic() ? Math.max(classicWidth, 400) : classicWidth;
@@ -560,28 +563,52 @@ function Info({ children, title, body, note, width: classicWidth = 260, block = 
   }, [width]);
 
   const show = useCallback(() => { place(); setOpen(true); }, [place]);
+  /* How the card was opened: by a mouse pointing at it, or by a tap. A tapped
+     card has no "mouse leaves" to close it, so it closes on the next tap
+     anywhere else, on scrolling, or by itself after a while. Without this, on
+     a phone a tapped heading's card stayed open for good, covering the
+     headings beside it. */
+  const byTouch = useRef(false);
 
   // Scrolling or resizing while it is open would strand the card, since it no
-  // longer travels with its anchor.
+  // longer travels with its anchor. A card opened by a tap just closes.
   useEffect(() => {
     if (!open) return undefined;
-    const reposition = () => place();
+    const reposition = () => { if (byTouch.current) setOpen(false); else place(); };
+    const outside = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
     window.addEventListener('scroll', reposition, true);
     window.addEventListener('resize', reposition);
+    document.addEventListener('pointerdown', outside, true);
+    /* A tap on a sortable heading is mostly about sorting: let that card go
+       on its own. Dyslexia mode keeps its Close button and its time to read. */
+    const timer = byTouch.current && passThrough && !dyslexic()
+      ? setTimeout(() => setOpen(false), TAP_TIP_MS) : null;
     return () => {
       window.removeEventListener('scroll', reposition, true);
       window.removeEventListener('resize', reposition);
+      document.removeEventListener('pointerdown', outside, true);
+      if (timer) clearTimeout(timer);
     };
-  }, [open, place]);
+  }, [open, place, passThrough]);
 
   return (
     <span
       ref={ref}
-      onMouseEnter={show}
-      onMouseLeave={() => setOpen(false)}
+      /* Hover only for a real mouse. A touch screen fakes mouseenter on a
+         tap, which opened the card with nothing to close it again. */
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') { byTouch.current = false; show(); } }}
+      onPointerLeave={(e) => { if (e.pointerType === 'mouse') setOpen(false); }}
+      onPointerDown={(e) => { byTouch.current = e.pointerType !== 'mouse'; }}
       /* passThrough: the tap still reaches whatever the label sits in (a
-         sortable heading, a layout button) and simply shows the card too. */
-      onClick={(e) => { if (passThrough) { show(); return; } e.stopPropagation(); open ? setOpen(false) : show(); }}
+         sortable heading, a layout button) and shows the card too. A second
+         tap on the same label hides it again. */
+      onClick={(e) => {
+        if (!passThrough) e.stopPropagation();
+        if (byTouch.current || !passThrough) { open ? setOpen(false) : show(); return; }
+        show();
+      }}
       className={dyslexic() ? 'dx-info' : undefined}
       style={{ position: 'relative', display: block ? 'block' : dyslexic() ? 'inline-flex' : 'inline-block', alignItems: 'center', cursor: 'help' }}
     >
@@ -934,6 +961,8 @@ const SQUAD_LAYOUTS = [
     tip: 'The squad table across the whole screen, so every column fits. Tap a player to open her in the Player layout.' },
   { id: 'player', label: 'Player', note: 'One player in detail',
     tip: 'One player’s details, shown large. Everyone at the club is listed beside them, including the development group. Tap a name to see her.' },
+  { id: 'club', label: 'Whole club', note: 'Every characteristic, first team and development group',
+    tip: 'One wide table of every player at the club, first team and development group: all twelve skills, understanding, habits, mood, condition and this season’s numbers. On a small screen it scrolls sideways.' },
 ];
 
 /* The tabs' names and icons in dyslexia mode. */
@@ -1194,6 +1223,196 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
   );
 }
 
+/* THE WHOLE CLUB, every characteristic. The first team and the development
+   group in one table: who she is, all twelve skills, her understanding of the
+   game (tier 0 to 3 in each area), her habits, mood, condition and what she
+   has played. Far wider than a phone, so it scrolls sideways with the names
+   held at the left. Tap a heading to sort (within each group); tap a player
+   to open her page. */
+const CLUB_UND_ABBR = {
+  spacing: 'Spc', leadTiming: 'Lead', circleWork: 'Circ', denyFront: 'Frnt', helpCover: 'Shape',
+  ballChoice: 'Pass', transition: 'Turn', reboundBox: 'Box', switching: 'Swch',
+};
+function ClubTable({ you, onOpen, S }) {
+  const [sort, setSort] = useState({ key: 'pos', dir: 1 });
+  const [show, setShow] = useState('all');   // 'all' | 'first' | 'dev'
+  const first = you.team.players;
+  const dev = you.development || [];
+  const fest = you.festivalStats || {};
+  const stats = you.seasonStats || {};
+  const isDev = (p) => dev.some((d) => d.id === p.id);
+  const cond = (p) => (you.avail[p.id] ? you.avail[p.id].condition : 100);
+  const mood = (p) => (you.morale && you.morale[p.id] ? you.morale[p.id].value : MORALE_START);
+  const playedOf = (p) => (isDev(p) ? (fest[p.id] && fest[p.id].matches) || 0 : (stats[p.id] && stats[p.id].matches) || 0);
+  const valueOf = (p, key) => {
+    if (key === 'name') return p.name;
+    if (key === 'pos') return POS_ORDER.indexOf(preferredPos(p));
+    if (key === 'age') return p.age ?? 12;
+    if (key === 'height') return heightBand(p).z;
+    if (key === 'hand') return handOf(p) === 'L' ? 0 : 1;
+    if (key === 'suits') return posKeyAvg(p, preferredPos(p));
+    if (SKILL_INFO[key]) return p.attr[key] || 0;
+    if (UNDERSTANDING[key]) return (p.understanding && p.understanding[key]) || 0;
+    if (key === 'lapses') return (p.lapses || []).length;
+    if (key === 'morale') return mood(p);
+    if (key === 'condition') return cond(p);
+    if (key === 'played') return playedOf(p);
+    if (key === 'goals') return isDev(p) ? (fest[p.id] && fest[p.id].goals) || 0 : (stats[p.id] && stats[p.id].goals) || 0;
+    if (key === 'intercepts') return isDev(p) ? (fest[p.id] && fest[p.id].intercepts) || 0 : (stats[p.id] && stats[p.id].intercepts) || 0;
+    return 0;
+  };
+  const sorted = (list) => [...list].sort((a, b) => {
+    const va = valueOf(a, sort.key), vb = valueOf(b, sort.key);
+    const d = typeof va === 'string' ? va.localeCompare(vb) : va - vb;
+    return (d || a.name.localeCompare(b.name)) * (d ? sort.dir : 1);
+  });
+  const toggle = (key) => setSort((s) => ({ key, dir: s.key === key ? -s.dir : (key === 'name' || key === 'pos' ? 1 : -1) }));
+  const groups = [
+    show !== 'dev' && { id: 'first', label: `First team · ${first.length}`, rows: sorted(first) },
+    show !== 'first' && { id: 'dev', label: `Development group · ${dev.length}`, rows: sorted(dev) },
+  ].filter(Boolean);
+  const skills = SKILL_GROUPS.flatMap((g) => g.keys);
+  const groupStart = new Set(SKILL_GROUPS.map((g) => g.keys[0]));
+  const nameW = isMobile() ? 118 : 170;
+  const stick = (extra = {}) => ({ position: 'sticky', left: 0, zIndex: 1, background: bg('#221C15'), ...extra });
+  const head = (key, label, title, body, extra = {}) => (
+    <th key={key} onClick={() => toggle(key)}
+        style={{ ...S.th(sort.key === key), padding: '6px 5px', whiteSpace: 'nowrap', ...extra }}>
+      {body ? (
+        <Info passThrough title={title} body={body} width={260}>
+          <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{label}</span>
+        </Info>
+      ) : label}
+    </th>
+  );
+  const sep = { borderLeft: `1px solid ${bd('#3A3125')}` };
+  const td = { padding: '6px 5px', textAlign: 'right', whiteSpace: 'nowrap' };
+  const nCols = 7 + skills.length + UNDERSTANDING_KEYS.length + 6;
+  return (
+    <div style={S.panel}>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
+        <h2 style={{ ...S.h, margin: 0, flex: 1 }}>Whole club · {first.length + dev.length} players</h2>
+        <div role="group" aria-label="Show" style={{ display: 'flex', gap: 6 }}>
+          {[['all', 'Everyone'], ['first', 'First team'], ['dev', 'Development']].map(([id, l]) => (
+            <button key={id} onClick={() => setShow(id)} aria-pressed={show === id}
+                    style={{ ...S.btn(show === id), padding: '5px 10px', fontSize: fs(10.5) }}>{up(l.toUpperCase())}</button>
+          ))}
+        </div>
+      </div>
+      <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 8px', lineHeight: lh(1.5) }}>
+        Every characteristic of every player at the club. {isCompact() ? 'Swipe the table sideways to see the rest. ' : ''}
+        Tap a heading to sort; tap a player to open her page. Understanding goes from 0 to 3.
+      </p>
+      <div className="nm-scroll-x" style={{ maxHeight: isMobile() ? 'none' : '70vh', overflowY: isMobile() ? 'visible' : 'auto' }}>
+        <table style={{ borderCollapse: 'separate', borderSpacing: 0, fontSize: fs(11), minWidth: '100%' }}>
+          <thead>
+            <tr style={{ fontSize: fs(9), color: fg('#7A6849'), textTransform: tt('uppercase'), letterSpacing: ls('0.8px') }}>
+              <th style={stick({ minWidth: nameW })} />
+              <th colSpan={6} style={{ textAlign: 'left', padding: '4px 5px', fontWeight: 600 }}>About her</th>
+              {SKILL_GROUPS.map((g) => (
+                <th key={g.label} colSpan={g.keys.length} style={{ textAlign: 'left', padding: '4px 5px', fontWeight: 600, ...sep }}>{g.label}</th>
+              ))}
+              <th colSpan={UNDERSTANDING_KEYS.length + 1} style={{ textAlign: 'left', padding: '4px 5px', fontWeight: 600, color: fg('#7FA98A'), ...sep }}>Understanding and habits</th>
+              <th colSpan={5} style={{ textAlign: 'left', padding: '4px 5px', fontWeight: 600, ...sep }}>This season</th>
+            </tr>
+            <tr>
+              {head('name', 'Player', null, null, stick({ textAlign: 'left', minWidth: nameW }))}
+              {head('pos', 'Pos', 'Position', 'The position she usually plays.')}
+              {head('suits', 'Suits', 'Suits her position', 'The average of the skills her usual position uses most.')}
+              {head('age', 'Age', 'Age', 'How old she is.')}
+              {head('height', 'Ht', 'Height', HEIGHT_TIP)}
+              {head('hand', 'H', 'Hand', 'L for left-handed, R for right-handed.')}
+              <th style={{ width: 0, padding: 0 }} />
+              {skills.map((k) => head(k, BOARD_ABBR[k], `${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`, SKILL_INFO[k].text,
+                groupStart.has(k) ? sep : {}))}
+              {UNDERSTANDING_KEYS.map((k, i) => head(k, CLUB_UND_ABBR[k] || UNDERSTANDING[k].label.slice(0, 4), UNDERSTANDING[k].label,
+                `${UNDERSTANDING[k].why || ''} Tier 0: ${UNDERSTANDING[k].tiers[0]} Tier 3: ${UNDERSTANDING[k].tiers[3]}`, i === 0 ? sep : {}))}
+              {head('lapses', 'Habits', 'Lapses', 'How many bad habits she still has. Training can get rid of them.')}
+              {head('morale', 'Mood', 'Mood', 'How happy she is at the club, out of 100.', sep)}
+              {head('condition', 'Cond', 'Condition', 'How fresh she is, out of 100. Below about 45 she needs a rest.')}
+              {head('played', 'P', 'Played', 'League matches this season. For the development group, festival matches.')}
+              {head('goals', 'G', 'Goals', 'Goals this season (festival goals for the development group).')}
+              {head('intercepts', 'Int', 'Intercepts', 'Intercepts this season (at festivals for the development group).')}
+            </tr>
+          </thead>
+          {groups.map((g) => (
+            <tbody key={g.id}>
+              <tr>
+                <td colSpan={nCols} style={{ padding: '10px 5px 4px', fontSize: fs(10), color: fg('#B39B78'), letterSpacing: ls('1px'),
+                                            textTransform: tt('uppercase'), borderBottom: `1px solid ${bd('#3A3125')}` }}>
+                  <span style={{ position: 'sticky', left: 5 }}>{g.label}</span>
+                </td>
+              </tr>
+              {g.rows.length === 0 && (
+                <tr><td colSpan={nCols} style={{ padding: '6px 5px', color: fg('#7A6849'), fontStyle: fst('italic') }}><span style={{ position: 'sticky', left: 5 }}>Nobody here yet.</span></td></tr>
+              )}
+              {g.rows.map((p) => {
+                const av = you.avail[p.id];
+                const out = av && !isAvailable(av);
+                const pos = preferredPos(p);
+                const v = Math.round(mood(p));
+                const c = cond(p);
+                const fit = posKeyAvg(p, pos);
+                const und = p.understanding || {};
+                return (
+                  <tr key={p.id} onClick={() => onOpen(p)} style={{ cursor: 'pointer', opacity: out ? 0.6 : 1 }}>
+                    <td style={stick({ padding: '6px 5px', color: fg('#E8DCC6'), borderTop: `1px solid ${bd('#2C251C')}`,
+                                       maxWidth: nameW, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
+                      <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{p.name}</span>
+                      {you.captainId === p.id && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>(C)</span>}
+                      {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>up</span>}
+                      {out && (
+                        <span style={{ display: 'block', fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
+                          {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                        </span>
+                      )}
+                    </td>
+                    {[
+                      [pos, { color: ac(POSITIONS[pos].colour), fontWeight: 700 }],
+                      [fit, { color: ac(attrColour(fit)), fontWeight: 800 }],
+                      [p.age ?? 12, { color: fg('#8A7758') }],
+                      [heightWord(p), { color: fg('#8A7758') }],
+                      [handOf(p), { color: handOf(p) === 'L' ? fg('#C9A34E') : fg('#6B5B42'), fontWeight: handOf(p) === 'L' ? 700 : 400 }],
+                    ].map(([val, st], i) => (
+                      <td key={i} style={{ ...td, borderTop: `1px solid ${bd('#2C251C')}`, ...st }}>{val}</td>
+                    ))}
+                    <td style={{ borderTop: `1px solid ${bd('#2C251C')}`, padding: 0 }} />
+                    {skills.map((k) => (
+                      <td key={k} style={{ ...td, borderTop: `1px solid ${bd('#2C251C')}`, color: ac(attrColour(p.attr[k])),
+                                           fontWeight: (POS_KEY_ATTRS[pos] || []).includes(k) ? 800 : 600, ...(groupStart.has(k) ? sep : {}) }}>
+                        {p.attr[k]}
+                      </td>
+                    ))}
+                    {UNDERSTANDING_KEYS.map((k, i) => {
+                      const t = und[k] ?? 0;
+                      return (
+                        <td key={k} style={{ ...td, borderTop: `1px solid ${bd('#2C251C')}`, ...(i === 0 ? sep : {}),
+                                             color: ac(t >= 3 ? '#4E9B6A' : t >= 2 ? '#8FA84E' : t >= 1 ? '#B99A3E' : '#6B5B42'), fontWeight: 700 }}>
+                          {t}
+                        </td>
+                      );
+                    })}
+                    <td style={{ ...td, borderTop: `1px solid ${bd('#2C251C')}`, color: (p.lapses || []).length ? fg('#E5A99B') : fg('#4A3F30') }}>
+                      {(p.lapses || []).length}
+                    </td>
+                    <td style={{ ...td, borderTop: `1px solid ${bd('#2C251C')}`, ...sep,
+                                 color: ac(v < 25 ? '#E5645A' : v < 40 ? '#E09A5A' : v < 60 ? '#C9A34E' : '#7FA98A'), fontWeight: v < 40 ? 700 : 400 }}>{v}</td>
+                    <td style={{ ...td, borderTop: `1px solid ${bd('#2C251C')}`, color: ac(c > 70 ? '#7FA98A' : c > 45 ? '#C9A34E' : '#D08A7A') }}>{Math.round(c)}</td>
+                    {['played', 'goals', 'intercepts'].map((k) => {
+                      const n = valueOf(p, k);
+                      return <td key={k} style={{ ...td, borderTop: `1px solid ${bd('#2C251C')}`, color: n ? fg('#C4B49A') : fg('#4A3F30') }}>{n}</td>;
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </div>
+  );
+}
+
 /* "Everyone who played" in the week review, for dyslexia mode: the ten
    columns in three groups, named in full. */
 function PlayedTable({ view, S }) {
@@ -1326,7 +1545,10 @@ const HEIGHT_TIP = 'How tall she is compared with other girls her age: very shor
    energy during a match, and this season's numbers. Tap a position on the
    team sheet, then a row here, to put her there. The columns the chosen
    position leans on most are lit, the same ones the picker shows. */
-function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S }) {
+function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, trainingDone, S }) {
+  /* Energy before the match comes out of the week's training, so there is
+     nothing to show until training has been run. */
+  const showEnergy = !!m || trainingDone;
   const [sort, setSort] = useState({ key: null, dir: -1 });
   const stats = you.seasonStats || {};
   const keyCols = pickingFor ? POS_KEY_ATTRS[pickingFor] : [];
@@ -1389,7 +1611,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
             {BOARD_SKILLS.map((k) => head(k, BOARD_ABBR[k], { title: `${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`, body: SKILL_INFO[k].text }))}
             {fixed('morale', 'Mood')}
             {fixed('condition', 'Cond')}
-            {fixed('energy', 'Energy')}
+            {showEnergy && fixed('energy', 'Energy')}
             {m && head('qtrs', 'Qtrs', { title: BOARD_TIPS.qtrs[0], body: BOARD_TIPS.qtrs[1] }, false)}
             {BOARD_SEASON.map(([k, l, t, b]) => head(k, l, { title: t, body: b }))}
           </tr>
@@ -1431,7 +1653,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, S })
                 ))}
                 <td style={{ ...td, color: ac(mor < 25 ? fg('#E5645A') : mor < 40 ? fg('#E09A5A') : mor < 60 ? fg('#C9A34E') : fg('#7FA98A')) }}>{mor}</td>
                 <td style={{ ...td, color: ac(av.condition > 70 ? fg('#7FA98A') : av.condition > 45 ? fg('#C9A34E') : fg('#D08A7A')) }}>{Math.round(av.condition)}</td>
-                <td style={td}>{out ? '' : <EnergyPip fatigue={lineupFatigue(m, you.avail, p.id)} />}</td>
+                {showEnergy && <td style={td}>{out ? '' : <EnergyPip fatigue={lineupFatigue(m, you.avail, p.id)} />}</td>}
                 {m && <td style={{ ...td, color: fg('#6B5B42') }}>{(played[p.id] || 0)}/4</td>}
                 {BOARD_SEASON.map(([k]) => (
                   <td key={k} style={{ ...td, color: st[k] ? fg('#C4B49A') : fg('#4A3F30') }}>{st[k] || 0}</td>
@@ -1599,7 +1821,7 @@ const FOCUS_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac'
    player with what the coach needs to choose her extra work: the position she
    usually plays, where she has actually been playing, every skill, and how
    her recent matches went. */
-function IndividualFocusPage({ league, you, squad, individual, setIndividual, trainingDone, squadSession, S }) {
+function IndividualFocusPage({ league, you, squad, individual, setIndividual, trainingDone, squadSession, onOpen, S }) {
   const setCount = squad.filter((p) => individual[p.id]).length;
   const tip = (label, title, body, w = 240) => (
     <Info title={title} body={body} width={w}>
@@ -1636,7 +1858,11 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
             {/* Who she is, and where she has been playing */}
             <div>
               <div style={{ fontSize: fs(12.5), color: fg('#E8DCC6') }}>
-                {p.name}
+                {onOpen ? (
+                  <button onClick={() => onOpen(p)} title={`Open ${p.name}’s page`}
+                          style={{ background: 'transparent', border: 'none', padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer',
+                                   textAlign: 'left', borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{p.name}</button>
+                ) : p.name}
                 {mor && <span style={{ fontSize: fs(9.5), color: ac(moodWord(mor.value).c), marginLeft: 6 }}>{moodWord(mor.value).t}</span>}
               </div>
               <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginTop: 2 }}>
@@ -2379,7 +2605,15 @@ function moodWord(v) {
   return { t: 'Unhappy', c: fg('#E5A99B') };
 }
 
-function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelper, onCheckIn, chat, detailed, S }) {
+function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelper, onCheckIn, onOpen, chat, detailed, S }) {
+  /* Her name opens her player page. */
+  const nameBtn = (p) => (
+    <button onClick={() => onOpen(p)} title={`Open ${p.name}’s page`}
+            style={{ background: 'transparent', border: 'none', padding: 0, margin: 0, font: 'inherit', color: 'inherit',
+                     cursor: 'pointer', textAlign: 'left', borderBottom: `1px dotted ${bd('#4A3F30')}` }}>
+      {p.name}
+    </button>
+  );
   const win = registrationWindow(league);
   const dev = you.development || [];
   const places = devPlacesOf(you);
@@ -2435,7 +2669,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
               <div key={p.id} style={row}>
                 {posTag(p)}
                 <span style={{ flex: 1, color: fg('#E8DCC6') }}>
-                  {p.name}
+                  {nameBtn(p)}
                   {you.captainId === p.id && <span title="Captain" style={{ color: fg('#E3C98A'), fontSize: fs(10), marginLeft: 6 }}>(captain)</span>}
                   {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(10), marginLeft: 6 }}>playing up</span>}
                   {/* In the Squads layout there is room to say more about everyone. */}
@@ -2497,7 +2731,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
               <div key={p.id} style={row}>
                 {posTag(p)}
                 <span style={{ flex: 1, color: fg('#E8DCC6') }}>
-                  {p.name}
+                  {nameBtn(p)}
                   <span style={{ color: fg('#6B5B42'), marginLeft: 6, fontSize: fs(10) }}>
                     {heightWord(p).toLowerCase()} · {preferredPos(p)} {keyAvg(p)}
                     {fest[p.id] && fest[p.id].matches > 0 && (
@@ -2850,6 +3084,18 @@ export default function NetballManager() {
     strip.scrollTo({ left: Math.max(0, left), behavior: 'smooth' });
   }, [tab, deviceKind]);
   const [selected, setSelected] = useState(null);
+  /* The player page: one player's everything, over the whole screen. Opened
+     by tapping a player in any of the squad lists. */
+  const [profileId, setProfileId] = useState(null);
+  const openPlayer = useCallback((p) => { setSelected(p); setProfileId(p.id); }, []);
+  useEffect(() => {
+    if (!profileId) return undefined;
+    const esc = (e) => { if (e.key === 'Escape') setProfileId(null); };
+    window.addEventListener('keydown', esc);
+    const was = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', esc); document.body.style.overflow = was; };
+  }, [profileId]);
   /* On a phone the player's details sit below the list, out of sight: bring
      them into view when a player is chosen. */
   const detailRef = useRef(null);
@@ -4172,319 +4418,12 @@ export default function NetballManager() {
     );
   }
 
-  return (
-    <div style={S.page} className={dyslexic() ? 'dx-root' : undefined}>
-      <div style={{ maxWidth: 1220, margin: '0 auto' }}>
-
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: pick({ desktop: 12, mobile: 8 }), marginBottom: pick({ desktop: 12, mobile: 8 }), flexWrap: 'wrap' }}>
-          <h1 style={{ font: ft(isMobile() ? '800 18px ui-sans-serif' : '800 22px ui-sans-serif'), letterSpacing: ls('-0.5px'), margin: 0, color: fg('#F5E9D4'),
-                       ...(isMobile() ? { order: 0, flex: 1 } : {}) }}>
-            {dyslexic() ? 'Netball Manager' : 'NETBALL MANAGER'}
-          </h1>
-          <span style={{ fontSize: fs(11), color: fg('#8A7758'), letterSpacing: ls('1px'),
-                         ...(isMobile() ? { order: 2, flexBasis: '100%', letterSpacing: ls('0.3px') } : {}) }}>
-            {manager.name ? `${manager.name} · ` : ''}{you.name} · {divisionName(league.tier, league.division)} ·
-            {seasonOver ? ' Season complete' : ` Week ${league.week} of ${league.fixtures.length}`}
-          </span>
-          {!isMobile() && <span style={{ flex: 1 }} />}
-          {saveMsg && (
-            <span style={{ fontSize: fs(11), color: saveMsg.tone === 'bad' ? fg('#E5A99B') : fg('#9FD8A8'),
-                           ...(isMobile() ? { order: 3, flexBasis: '100%' } : {}) }}>
-              {dyslexic() ? (saveMsg.tone === 'bad' ? '✗ ' : '✓ ') : ''}{saveMsg.text}
-            </span>
-          )}
-          <button onClick={() => setReadingOpen((o) => !o)} aria-expanded={readingOpen}
-                  aria-label="Reading settings" title="Reading settings: dyslexia-friendly mode"
-                  style={{ ...S.btn(readingOpen), padding: '5px 10px', fontSize: fs(11), fontFamily: 'Verdana, Tahoma, sans-serif' }}>
-            Aa
-          </button>
-          <button onClick={saveGame} disabled={!!(m && !m.finished)}
-                  title={m && !m.finished ? 'Finish the match first' : 'Save your game'}
-                  style={{ ...S.btn(false), padding: '5px 10px', fontSize: fs(11),
-                           opacity: m && !m.finished ? 0.4 : 1 }}>
-            {up("SAVE")}
-          </button>
-          <button onClick={() => setConfirmQuit(true)} style={{ ...S.btn(false), padding: '5px 10px', fontSize: fs(11) }}>
-            {up("QUIT")}
-          </button>
-        </div>
-
-        {paper && (
-          <PaperPopup cutting={paper} kit={kitDesignOf(you)} onClose={() => setPaper(null)}
-                      closeLabel={dyslexic() ? 'Read all about it! Close' : 'READ ALL ABOUT IT!'} />
-        )}
-
-        {confirmQuit && (
-          <div onClick={() => setConfirmQuit(false)}
-               style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000,
-                        display: 'grid', placeItems: 'center', padding: 16 }}>
-            <div role="alertdialog" aria-modal="true" aria-labelledby="quit-title" onClick={(e) => e.stopPropagation()}
-                 style={{ ...S.panel, maxWidth: 380, width: '100%' }}>
-              <h2 id="quit-title" style={S.h}>Quit to the title screen?</h2>
-              <p style={{ fontSize: fs(12.5), color: fg('#C4B49A'), lineHeight: lh(1.5), margin: '0 0 14px' }}>
-                {m && !m.finished
-                  ? 'A match is being played. If you quit now, this match will be lost and you will start the week again from the line-up.'
-                  : m
-                    ? 'Your game is saved, but this match has not been reviewed yet. If you quit now, you will play the match again next time.'
-                    : 'Your game is saved. You can carry on from here next time.'}
-              </p>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                <button autoFocus onClick={() => setConfirmQuit(false)} style={{ ...S.btn(true), padding: '7px 14px' }}>
-                  {up("KEEP PLAYING")}
-                </button>
-                <button onClick={quitToTitle} style={{ ...S.btn(false), padding: '7px 14px' }}>
-                  {up("QUIT")}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {readingOpen && (
-          <div style={{ ...S.panel, marginBottom: 12, maxWidth: 560, marginLeft: 'auto' }}>
-            <div style={{ display: 'flex', alignItems: 'baseline', marginBottom: 10 }}>
-              <h2 style={{ ...S.h, margin: 0, flex: 1 }}>Reading settings</h2>
-              <button onClick={() => setReadingOpen(false)} style={{ ...S.btn(false), padding: '4px 10px', fontSize: fs(11) }}>{up('CLOSE')}</button>
-            </div>
-            <ReadingSettings reading={reading} onChange={changeReading} S={S} compact />
-          </div>
-        )}
-
-        {dyslexic() && (() => {
-          /* Dyslexia mode: the tabs in two labelled rows, each with an icon and
-             a plain name, and the word "New" where classic shows a dot. */
-          const isNew = (t) => (t === 'lineup' && m && m.awaitingLineup) || (t === 'season' && seasonReport) || (t === 'recap' && recap);
-          const row = (label, ids) => (
-            <div role="group" aria-label={label} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
-              <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), width: 92, ...(isMobile() ? { flexBasis: '100%' } : {}) }}>{label}</span>
-              {ids.map((t) => (
-                <button key={t} onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
-                        style={{ ...S.btn(tab === t), padding: '8px 12px', ...(isNew(t) && tab !== t ? { borderColor: bd('#C08A3E'), borderWidth: 2 } : {}) }}>
-                  <span aria-hidden="true" style={{ marginRight: 6 }}>{TAB_ICON[t]}</span>
-                  {TAB_NAME[t]}
-                  {isNew(t) && <span style={{ marginLeft: 6, fontSize: fs(10), fontWeight: 800 }}>· New</span>}
-                </button>
-              ))}
-            </div>
-          );
-          return (
-            <div style={{ marginBottom: 12 }}>
-              {row('This week', ['squad', 'training', 'lineup', 'match', 'recap'])}
-              {row('Club', ['league', 'season', 'record', 'replays', 'club', 'help'])}
-            </div>
-          );
-        })()}
-        {!dyslexic() && (
-        /* On a phone the tabs are one row that scrolls sideways and stays at
-           the top of the screen; elsewhere they wrap. */
-        <div ref={tabStrip} className="nm-tabstrip" style={isMobile()
-          ? { display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'nowrap', overflowX: 'auto', position: 'sticky', top: 0, zIndex: 20,
-              background: bg('#191510'), margin: '0 -8px 10px', padding: '6px 8px', borderBottom: `1px solid ${bd('#2C251C')}` }
-          : { display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
-          {['squad', 'training', 'lineup', 'match', 'recap', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
-            <button key={t} onClick={() => setTab(t)} data-tab={t} style={{
-              ...(isMobile() ? { flex: '0 0 auto', whiteSpace: 'nowrap' } : {}),
-              ...S.btn(tab === t),
-              ...(t === 'lineup' && m && m.awaitingLineup ? { borderColor: bd('#C08A3E') } : {}),
-              ...(t === 'season' && seasonReport ? { borderColor: bd('#C08A3E') } : {}),
-              ...(t === 'recap' && recap ? { borderColor: bd('#C08A3E') } : {}),
-            }}>
-              {up(t.toUpperCase())}{t === 'lineup' && m && m.awaitingLineup ? ' •' : ''}
-              {t === 'season' && seasonReport ? ' •' : ''}
-              {t === 'recap' && recap ? ' •' : ''}
-            </button>
-          ))}
-        </div>
-        )}
-
-        {/* ============ SQUAD DASHBOARD ============ */}
-        {tab === 'help' && <HelpTab S={S} />}
-
-        {tab === 'club' && (
-          <ClubEditor you={you} opponent={opponent} atHome={atHome}
-                      locked={!!(m && !m.finished)} onSave={saveClub} S={S} />
-        )}
-        {tab === 'club' && (
-          <div style={{ ...S.panel, marginTop: 12, maxWidth: 560 }}>
-            <h2 style={S.h}>Reading settings</h2>
-            <ReadingSettings reading={reading} onChange={changeReading} S={S} />
-          </div>
-        )}
-
-        {tab === 'squad' && (
-          <LayoutBar layout={sqLayout} onCycle={cycleSquadLayout} onPick={setSquadLayout} S={S} />
-        )}
-
-        {tab === 'squad' && (sqLayout === 'overview' || sqLayout === 'squads') && (
-          <>
-            <SquadsPanel league={league} you={you} S={S}
-                         onStandDown={onStandDown} onPromote={onPromote} onInvite={onInvite}
-                         onAskHelper={onAskHelper} onCheckIn={onCheckIn} chat={chat}
-                         detailed={sqLayout === 'squads'} />
-            {chat && !(selected && chat.id === selected.id) && <ChatBubble chat={chat} onReply={onReply} S={S} />}
-            {squadMsg && (
-              <div style={{
-                fontSize: fs(11.5), margin: '-4px 0 12px', padding: '8px 11px', borderRadius: 5,
-                color: squadMsg.bad ? fg('#E5A99B') : fg('#E8DCC6'),
-                background: squadMsg.bad ? bg('#241A16') : bg('#1E1811'),
-                border: `1px solid ${squadMsg.bad ? bd('#3E2A22') : bd('#3A3125')}`,
-              }}>{squadMsg.text}</div>
-            )}
-          </>
-        )}
-
-        {tab === 'squad' && sqLayout !== 'squads' && (
-          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: cols(
-            sqLayout === 'players' ? 'minmax(300px, 1fr)'
-              : sqLayout === 'player' ? (dyslexic() ? 'minmax(260px, 340px) minmax(300px, 1fr)' : 'minmax(200px, 270px) minmax(300px, 1fr)')
-                : 'minmax(300px, 1.4fr) minmax(260px, 1fr)') }}>
-            {sqLayout === 'player' && (
-              <PlayerPicker you={you} selected={selected} onSelect={setSelected} S={S} />
-            )}
-            {sqLayout !== 'player' && dyslexic() && (
-              <div style={S.panel}>
-                <h2 style={S.h}>Squad · {squad.length} players</h2>
-                <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5), maxWidth: '65ch' }}>
-                  Choose which columns to show. Tap a heading to sort. Tap a player to see her in detail.
-                </p>
-                <SquadTable rows={sortedSquad} you={you} selected={selected} S={S}
-                            sort={{ key: sortKey, toggle: toggleSort }}
-                            onPick={(p) => { setSelected(p); setSquadLayout('player'); }} />
-              </div>
-            )}
-            {sqLayout !== 'player' && !dyslexic() && (
-            <div style={{ ...S.panel, overflowX: 'auto' }}>
-              <h2 style={S.h}>Squad · {squad.length} players</h2>
-              <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) }}>
-                Tap a column heading to sort. Point at or tap the short headings to see what each one means.
-              </p>
-              <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
-                <thead>
-                  <tr>
-                    <th style={{ ...S.th(sortKey === 'name'), textAlign: 'left' }} onClick={() => toggleSort('name')}>Player</th>
-                    <th style={S.th(sortKey === 'pos')} onClick={() => toggleSort('pos')}>
-                      Pos
-                      <Info title="Usual position"
-                            body="The position she usually plays. It is only a starting point. She may turn out to suit somewhere else."
-                            note="Try her elsewhere and watch what happens.">
-                        <span style={S.q}>?</span>
-                      </Info>
-                    </th>
-                    <th style={S.th(sortKey === 'age')} onClick={() => toggleSort('age')}>
-                      Age
-                      <Info title="Age"
-                            body="The squad grows up together. Every few seasons the team moves up an age group, and the girls get older with it."
-                            note="Growing up changes them. They get taller and stronger, and they can improve more than they could at twelve.">
-                        <span style={S.q}>?</span>
-                      </Info>
-                    </th>
-                    <th style={S.th(sortKey === 'height')} onClick={() => toggleSort('height')}>
-                      Ht
-                      <Info title="Height"
-                            body={HEIGHT_TIP}
-                            note="It changes as she grows, and not evenly. Some girls shoot up early and others catch up later. So the tallest girl at twelve may not be the tallest at fourteen.">
-                        <span style={S.q}>?</span>
-                      </Info>
-                    </th>
-                    <th style={S.th(sortKey === 'hand')} onClick={() => toggleSort('hand')}>
-                      Hand
-                      <Info title="Dominant hand"
-                            body="The hand she uses most. She catches on that side, runs that way, stands on that side of the post, and reaches further that way for an interception."
-                            note="About one girl in eight is left-handed. It makes very little difference at this age, because their technique is still rough. It matters more every year they play.">
-                        <span style={S.q}>?</span>
-                      </Info>
-                    </th>
-                    {['shooting', 'leading', 'feed', 'vision', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => {
-                      const info = SKILL_INFO[k];
-                      const abbr = { shooting: 'Sh', leading: 'Ld', feed: 'Fd', vision: 'Vi', accuracy: 'Ac',
-                                     marking: 'Mk', intercepting: 'In', rebounding: 'Rb', speed: 'Sp', stamina: 'St' }[k];
-                      return (
-                        <th key={k} style={S.th(sortKey === k)} onClick={() => toggleSort(k)}>
-                          {abbr}
-                          <Info title={`${info.label} — ${info.short}`}
-                                body={info.text}
-                                note={`${info.matters} Matters most for: ${info.key.join(', ')}.`}>
-                            <span style={S.q}>?</span>
-                          </Info>
-                        </th>
-                      );
-                    })}
-                    <th style={S.th(sortKey === 'morale')} onClick={() => toggleSort('morale')}>
-                      Mood
-                      <Info title="Morale"
-                            body="How happy she is at the club. It drops if she hardly plays, if she plays somewhere that does not suit her, or if she stops improving."
-                            note="Below about 35, you get a warning in the news. If she is still unhappy at the end of the season, she may not come back.">
-                        <span style={S.q}>?</span>
-                      </Info>
-                    </th>
-                    <th style={S.th(sortKey === 'condition')} onClick={() => toggleSort('condition')}>
-                      Cond
-                      <Info title="Condition"
-                            body="How fresh she is. Playing four quarters tires a player out. A week off brings her back."
-                            note="Tired players learn less in training and get worse in the last quarter. Below about 45, she needs a rest.">
-                        <span style={S.q}>?</span>
-                      </Info>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sortedSquad.map((p) => {
-                    const av = you.avail[p.id];
-                    const out = !isAvailable(av);
-                    return (
-                      <tr key={p.id} onClick={() => { setSelected(p); if (sqLayout === 'players') setSquadLayout('player'); }}
-                          style={{
-                            borderTop: `1px solid ${bd('#2C251C')}`, cursor: 'pointer',
-                            background: selected?.id === p.id ? bg('#2E2519') : 'transparent',
-                            opacity: out ? 0.5 : 1,
-                          }}>
-                        <td style={{ padding: '6px 4px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
-                          {p.name}
-                          {out && (
-                            <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
-                              {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
-                            </span>
-                          )}
-                        </td>
-                        <td style={{ padding: '6px 4px', textAlign: 'right', color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }}>{preferredPos(p)}</td>
-                        <td style={{ padding: '6px 4px', textAlign: 'right', color: fg('#8A7758') }}>{p.age ?? 12}</td>
-                        <td style={{ padding: '6px 4px', textAlign: 'right', color: fg('#8A7758'), whiteSpace: 'nowrap' }}>{heightWord(p)}</td>
-                        <td style={{
-                          padding: '6px 4px', textAlign: 'right',
-                          // The unusual one is worth spotting at a glance; the
-                          // common one should not shout.
-                          color: handOf(p) === 'L' ? fg('#C9A34E') : fg('#6B5B42'),
-                          fontWeight: handOf(p) === 'L' ? 700 : 400,
-                        }}>{handOf(p)}</td>
-                        {['shooting', 'leading', 'feed', 'vision', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => (
-                          <td key={k} style={{ padding: '6px 4px', textAlign: 'right', color: ac(attrColour(p.attr[k])), fontWeight: 600 }}>
-                            {p.attr[k]}
-                          </td>
-                        ))}
-                        <td style={{ padding: '6px 4px', textAlign: 'right' }}>
-                          {(() => {
-                            const mor = you.morale && you.morale[p.id];
-                            const v = mor ? Math.round(mor.value) : MORALE_START;
-                            const col = v < 25 ? ac('#E5645A') : v < 40 ? ac('#E09A5A') : v < 60 ? ac('#C9A34E') : ac('#7FA98A');
-                            return <span style={{ color: ac(col), fontWeight: v < 40 ? 700 : 400 }}>{v}</span>;
-                          })()}
-                        </td>
-                        <td style={{ padding: '6px 4px', textAlign: 'right', color: ac(av.condition > 70 ? fg('#7FA98A') : av.condition > 45 ? fg('#C9A34E') : fg('#D08A7A')) }}>
-                          {Math.round(av.condition)}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table></div>
-            </div>
-
-            )}
-
-            {sqLayout !== 'players' && (
-            <div ref={detailRef} style={{ ...S.panel, scrollMarginTop: isMobile() && !dyslexic() ? 64 : 8,
-                                          ...(sqLayout === 'player' ? { fontSize: fs(13) } : isMobile() ? {} : { maxHeight: 640, overflowY: 'auto' }) }}>
-              {selected ? (() => {
+  /* ONE PLAYER, IN DETAIL: who she is, her mood, skills, understanding,
+     habits, notes and progress, and (playerWeekPart) where she stands this
+     week: her squad, availability, team sheet, extra training and season.
+     Shared by the Squad tab's details panel, the Player layout and the
+     player page that opens from any squad list. */
+  const playerDetail = (selected) => {
                 /* Her details, in sections. Classic mode shows them in one long
                    column; dyslexia mode as three steps. */
                 const headerPart = (
@@ -4672,10 +4611,12 @@ export default function NetballManager() {
                       ))}
                     </div>
                   );
+                const weekPart = playerWeekPart(selected);
                 if (!dyslexic()) {
                   return (
                 <>
                   {headerPart}
+                  {weekPart}
                   {moralePart}
                   {skillsPart}
                   {understandingPart}
@@ -4689,13 +4630,455 @@ export default function NetballManager() {
                   <>
                     {headerPart}
                     <Steps key={selected.id} S={S} steps={[
+                      { id: 'week', title: 'This week', body: weekPart },
                       { id: 'skills', title: 'Skills', body: <>{moralePart}{skillsPart}</> },
                       { id: 'understanding', title: 'Understanding', body: <>{understandingPart}{lapsesPart}</> },
                       (notesPart || progressPart) && { id: 'notes', title: 'Notes', body: <>{notesPart}{progressPart}</> },
                     ]} />
                   </>
                 );
-              })() : (
+  };
+
+  /* Her week: which group she is in, whether she can play, where she is on
+     the team sheet, her own extra work in training, and her season so far. */
+  const playerWeekPart = (p) => {
+    const isFirst = you.team.players.some((x) => x.id === p.id);
+    const isReg = isFirst && !p.playingUp;
+    const av = you.avail[p.id];
+    const out = av && !isAvailable(av);
+    const onAt = POS_ORDER.find((pos) => lineup[pos] === p.id);
+    const st = (you.seasonStats || {})[p.id] || {};
+    const fe = (you.festivalStats || {})[p.id] || {};
+    const f = isFirst ? recentForm(league, p) : null;
+    const squadSession = teamSession && TRAINING[teamSession] ? teamSession : null;
+    const own = isFirst ? ownFocusFor(p, squadSession) : null;
+    const chosen = individual[p.id] || null;
+    const label = { fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 5 };
+    const line = { fontSize: fs(11), color: fg('#C4B49A'), lineHeight: lh(1.5), marginBottom: 3 };
+    return (
+      <div style={{ marginBottom: 12, padding: '9px 11px', borderRadius: 5, background: bg('#1E1811'), border: `1px solid ${bd('#2C251C')}` }}>
+        <div style={label}>This week</div>
+        <div style={line}>
+          {isReg ? 'First team' : isFirst ? 'Development group, playing up for the first team this week' : 'Development group'}
+          {you.captainId === p.id ? ' · captain' : ''}
+          {' · '}
+          {out
+            ? <span style={{ color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>{av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}</span>
+            : <span style={{ color: fg('#9FD8A8') }}>available</span>}
+          {isFirst && (onAt
+            ? <> · on the team sheet at <strong style={{ color: ac(POSITIONS[onAt].colour) }}>{onAt}</strong></>
+            : ' · not on the team sheet')}
+        </div>
+
+        <div style={{ ...label, marginTop: 10 }}>Personal training</div>
+        {isFirst ? (
+          <>
+            <div style={line}>
+              {chosen
+                ? <>You have set her extra work: <strong style={{ color: fg('#E8DCC6') }}>{TRAINING[chosen].label}</strong>.</>
+                : own
+                  ? <>Her own choice: <strong style={{ color: fg('#E8DCC6') }}>{TRAINING[own].label}</strong>, for a skill her usual position needs.</>
+                  : 'No extra work set.'}
+              {trainingDone ? ' This week’s training is done; a change now applies from next week.' : ''}
+            </div>
+            <select value={chosen || ''} aria-label={`Extra work for ${p.name}`}
+                    onChange={(e) => setIndividual((prev) => ({ ...prev, [p.id]: e.target.value || null }))}
+                    style={{ width: '100%', maxWidth: 360, fontSize: fs(11), background: bg('#2A2319'), color: chosen ? fg('#E8DCC6') : fg('#8A7758'),
+                             border: `1px solid ${chosen ? bd('#6B5325') : bd('#3E342A')}`, borderRadius: 4, padding: '5px 6px' }}>
+              <option value="">{own ? `Her choice: ${TRAINING[own].label}` : '— none —'}</option>
+              {TRAINING_KEYS.map((k) => <option key={k} value={k}>{TRAINING[k].label}</option>)}
+            </select>
+            {chosen && TRAINING[chosen].blurb && (
+              <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), lineHeight: lh(1.45), marginTop: 5 }}>{TRAINING[chosen].blurb}</div>
+            )}
+            {squadSession && (
+              <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginTop: 5 }}>
+                Squad session this week: {TRAINING[squadSession].label}.
+              </div>
+            )}
+          </>
+        ) : (
+          <div style={line}>She trains with the development group in its own weekly session, which finishes with a game.</div>
+        )}
+
+        <div style={{ ...label, marginTop: 10 }}>This season</div>
+        {isFirst ? (
+          <>
+            <div style={line}>
+              {st.matches
+                ? `${st.matches} league match${st.matches === 1 ? '' : 'es'} · ${st.goals || 0} goal${st.goals === 1 ? '' : 's'} · ${st.assists || 0} assist${st.assists === 1 ? '' : 's'} · ${st.intercepts || 0} intercept${st.intercepts === 1 ? '' : 's'} · ${st.rebounds || 0} rebound${st.rebounds === 1 ? '' : 's'}`
+                : 'No league matches yet this season.'}
+            </div>
+            {f && f.recent.length > 0 && (
+              <div style={line}>
+                Last {f.recent.length} match{f.recent.length === 1 ? '' : 'es'}: {f.tot.quarters} quarter{f.tot.quarters === 1 ? '' : 's'}, mostly at {f.formPos}.
+                {positionBits(f.formPos, f.tot, f.tot.quarters).length ? ` She ${andList(positionBits(f.formPos, f.tot, f.tot.quarters))}.` : ''}
+              </div>
+            )}
+            {f && f.mostPlayed.length > 0 && (
+              <div style={line}>
+                Played at: {f.mostPlayed.slice(0, 4).map(([pos, q], i) => (
+                  <span key={pos}>{i > 0 && ', '}<strong style={{ color: ac(POSITIONS[pos].colour) }}>{pos}</strong> {q}q</span>
+                ))}
+              </div>
+            )}
+            {f && (f.ppom > 0 || f.theirs > 0) && (
+              <div style={{ ...line, color: fg('#E3C98A') }}>
+                {[f.ppom ? `Players' Player of the Match ×${f.ppom}` : null,
+                  f.theirs ? `Coach's Player of the Match ×${f.theirs}` : null].filter(Boolean).join(' · ')}
+              </div>
+            )}
+          </>
+        ) : (
+          <div style={line}>
+            {fe.matches
+              ? `${fe.matches} festival match${fe.matches === 1 ? '' : 'es'}${fe.shots ? ` · ${fe.goals}/${fe.shots} shooting` : ''}${fe.intercepts ? ` · ${fe.intercepts} intercepts` : ''}`
+              : 'No festival matches yet this season.'}
+          </div>
+        )}
+      </div>
+    );
+  };
+
+  const profilePlayer = profileId && screen === 'playing'
+    ? [...you.team.players, ...(you.development || [])].find((x) => x.id === profileId) : null;
+
+  return (
+    <div style={S.page} className={dyslexic() ? 'dx-root' : undefined}>
+      {profilePlayer && (
+        <div role="dialog" aria-modal="true" aria-label={`${profilePlayer.name}: player page`} data-player-page
+             style={{ position: 'fixed', inset: 0, zIndex: 50, overflowY: 'auto', background: S.page.background || bg('#17130E'),
+                      padding: pick({ desktop: '18px 20px 40px', mobile: '10px 8px 40px' }) }}>
+          <div style={{ maxWidth: 820, margin: '0 auto' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10, position: 'sticky', top: 0, zIndex: 2,
+                          background: S.page.background || bg('#17130E'), padding: '6px 0' }}>
+              <button onClick={() => setProfileId(null)} autoFocus
+                      style={{ ...S.btn(true), padding: '8px 14px', fontSize: fs(12) }}>
+                {up('◂ BACK')}
+              </button>
+              <span style={{ fontSize: fs(11), color: fg('#8A7758') }}>Player page</span>
+            </div>
+            <div style={{ ...S.panel, fontSize: fs(13) }}>
+              {playerDetail(profilePlayer)}
+            </div>
+          </div>
+        </div>
+      )}
+      <div style={{ maxWidth: 1220, margin: '0 auto' }}>
+
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: pick({ desktop: 12, mobile: 8 }), marginBottom: pick({ desktop: 12, mobile: 8 }), flexWrap: 'wrap' }}>
+          <h1 style={{ font: ft(isMobile() ? '800 18px ui-sans-serif' : '800 22px ui-sans-serif'), letterSpacing: ls('-0.5px'), margin: 0, color: fg('#F5E9D4'),
+                       ...(isMobile() ? { order: 0, flex: 1 } : {}) }}>
+            {dyslexic() ? 'Netball Manager' : 'NETBALL MANAGER'}
+          </h1>
+          <span style={{ fontSize: fs(11), color: fg('#8A7758'), letterSpacing: ls('1px'),
+                         ...(isMobile() ? { order: 2, flexBasis: '100%', letterSpacing: ls('0.3px') } : {}) }}>
+            {manager.name ? `${manager.name} · ` : ''}{you.name} · {divisionName(league.tier, league.division)} ·
+            {seasonOver ? ' Season complete' : ` Week ${league.week} of ${league.fixtures.length}`}
+          </span>
+          {!isMobile() && <span style={{ flex: 1 }} />}
+          {saveMsg && (
+            <span style={{ fontSize: fs(11), color: saveMsg.tone === 'bad' ? fg('#E5A99B') : fg('#9FD8A8'),
+                           ...(isMobile() ? { order: 3, flexBasis: '100%' } : {}) }}>
+              {dyslexic() ? (saveMsg.tone === 'bad' ? '✗ ' : '✓ ') : ''}{saveMsg.text}
+            </span>
+          )}
+          <button onClick={() => setReadingOpen((o) => !o)} aria-expanded={readingOpen}
+                  aria-label="Reading settings" title="Reading settings: dyslexia-friendly mode"
+                  style={{ ...S.btn(readingOpen), padding: '5px 10px', fontSize: fs(11), fontFamily: 'Verdana, Tahoma, sans-serif' }}>
+            Aa
+          </button>
+          <button onClick={saveGame} disabled={!!(m && !m.finished)}
+                  title={m && !m.finished ? 'Finish the match first' : 'Save your game'}
+                  style={{ ...S.btn(false), padding: '5px 10px', fontSize: fs(11),
+                           opacity: m && !m.finished ? 0.4 : 1 }}>
+            {up("SAVE")}
+          </button>
+          <button onClick={() => setConfirmQuit(true)} style={{ ...S.btn(false), padding: '5px 10px', fontSize: fs(11) }}>
+            {up("QUIT")}
+          </button>
+        </div>
+
+        {paper && (
+          <PaperPopup cutting={paper} kit={kitDesignOf(you)} onClose={() => setPaper(null)}
+                      closeLabel={dyslexic() ? 'Read all about it! Close' : 'READ ALL ABOUT IT!'} />
+        )}
+
+        {confirmQuit && (
+          <div onClick={() => setConfirmQuit(false)}
+               style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', zIndex: 1000,
+                        display: 'grid', placeItems: 'center', padding: 16 }}>
+            <div role="alertdialog" aria-modal="true" aria-labelledby="quit-title" onClick={(e) => e.stopPropagation()}
+                 style={{ ...S.panel, maxWidth: 380, width: '100%' }}>
+              <h2 id="quit-title" style={S.h}>Quit to the title screen?</h2>
+              <p style={{ fontSize: fs(12.5), color: fg('#C4B49A'), lineHeight: lh(1.5), margin: '0 0 14px' }}>
+                {m && !m.finished
+                  ? 'A match is being played. If you quit now, this match will be lost and you will start the week again from the line-up.'
+                  : m
+                    ? 'Your game is saved, but this match has not been reviewed yet. If you quit now, you will play the match again next time.'
+                    : 'Your game is saved. You can carry on from here next time.'}
+              </p>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+                <button autoFocus onClick={() => setConfirmQuit(false)} style={{ ...S.btn(true), padding: '7px 14px' }}>
+                  {up("KEEP PLAYING")}
+                </button>
+                <button onClick={quitToTitle} style={{ ...S.btn(false), padding: '7px 14px' }}>
+                  {up("QUIT")}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {readingOpen && (
+          <div style={{ ...S.panel, marginBottom: 12, maxWidth: 560, marginLeft: 'auto' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', marginBottom: 10 }}>
+              <h2 style={{ ...S.h, margin: 0, flex: 1 }}>Reading settings</h2>
+              <button onClick={() => setReadingOpen(false)} style={{ ...S.btn(false), padding: '4px 10px', fontSize: fs(11) }}>{up('CLOSE')}</button>
+            </div>
+            <ReadingSettings reading={reading} onChange={changeReading} S={S} compact />
+          </div>
+        )}
+
+        {dyslexic() && (() => {
+          /* Dyslexia mode: the tabs in two labelled rows, each with an icon and
+             a plain name, and the word "New" where classic shows a dot. */
+          const isNew = (t) => (t === 'lineup' && m && m.awaitingLineup) || (t === 'season' && seasonReport) || (t === 'recap' && recap);
+          const row = (label, ids) => (
+            <div role="group" aria-label={label} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
+              <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), width: 92, ...(isMobile() ? { flexBasis: '100%' } : {}) }}>{label}</span>
+              {ids.map((t) => (
+                <button key={t} onClick={() => setTab(t)} aria-current={tab === t ? 'page' : undefined}
+                        style={{ ...S.btn(tab === t), padding: '8px 12px', ...(isNew(t) && tab !== t ? { borderColor: bd('#C08A3E'), borderWidth: 2 } : {}) }}>
+                  <span aria-hidden="true" style={{ marginRight: 6 }}>{TAB_ICON[t]}</span>
+                  {TAB_NAME[t]}
+                  {isNew(t) && <span style={{ marginLeft: 6, fontSize: fs(10), fontWeight: 800 }}>· New</span>}
+                </button>
+              ))}
+            </div>
+          );
+          return (
+            <div style={{ marginBottom: 12 }}>
+              {row('This week', ['squad', 'training', 'lineup', 'match', 'recap'])}
+              {row('Club', ['league', 'season', 'record', 'replays', 'club', 'help'])}
+            </div>
+          );
+        })()}
+        {!dyslexic() && (
+        /* On a phone the tabs are one row that scrolls sideways and stays at
+           the top of the screen; elsewhere they wrap. */
+        <div ref={tabStrip} className="nm-tabstrip" style={isMobile()
+          ? { display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'nowrap', overflowX: 'auto', position: 'sticky', top: 0, zIndex: 20,
+              background: bg('#191510'), margin: '0 -8px 10px', padding: '6px 8px', borderBottom: `1px solid ${bd('#2C251C')}` }
+          : { display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
+          {['squad', 'training', 'lineup', 'match', 'recap', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
+            <button key={t} onClick={() => setTab(t)} data-tab={t} style={{
+              ...(isMobile() ? { flex: '0 0 auto', whiteSpace: 'nowrap' } : {}),
+              ...S.btn(tab === t),
+              ...(t === 'lineup' && m && m.awaitingLineup ? { borderColor: bd('#C08A3E') } : {}),
+              ...(t === 'season' && seasonReport ? { borderColor: bd('#C08A3E') } : {}),
+              ...(t === 'recap' && recap ? { borderColor: bd('#C08A3E') } : {}),
+            }}>
+              {up(t.toUpperCase())}{t === 'lineup' && m && m.awaitingLineup ? ' •' : ''}
+              {t === 'season' && seasonReport ? ' •' : ''}
+              {t === 'recap' && recap ? ' •' : ''}
+            </button>
+          ))}
+        </div>
+        )}
+
+        {/* ============ SQUAD DASHBOARD ============ */}
+        {tab === 'help' && <HelpTab S={S} />}
+
+        {tab === 'club' && (
+          <ClubEditor you={you} opponent={opponent} atHome={atHome}
+                      locked={!!(m && !m.finished)} onSave={saveClub} S={S} />
+        )}
+        {tab === 'club' && (
+          <div style={{ ...S.panel, marginTop: 12, maxWidth: 560 }}>
+            <h2 style={S.h}>Reading settings</h2>
+            <ReadingSettings reading={reading} onChange={changeReading} S={S} />
+          </div>
+        )}
+
+        {tab === 'squad' && (
+          <LayoutBar layout={sqLayout} onCycle={cycleSquadLayout} onPick={setSquadLayout} S={S} />
+        )}
+
+        {tab === 'squad' && (sqLayout === 'overview' || sqLayout === 'squads') && (
+          <>
+            <SquadsPanel league={league} you={you} S={S} onOpen={openPlayer}
+                         onStandDown={onStandDown} onPromote={onPromote} onInvite={onInvite}
+                         onAskHelper={onAskHelper} onCheckIn={onCheckIn} chat={chat}
+                         detailed={sqLayout === 'squads'} />
+            {chat && !(selected && chat.id === selected.id) && <ChatBubble chat={chat} onReply={onReply} S={S} />}
+            {squadMsg && (
+              <div style={{
+                fontSize: fs(11.5), margin: '-4px 0 12px', padding: '8px 11px', borderRadius: 5,
+                color: squadMsg.bad ? fg('#E5A99B') : fg('#E8DCC6'),
+                background: squadMsg.bad ? bg('#241A16') : bg('#1E1811'),
+                border: `1px solid ${squadMsg.bad ? bd('#3E2A22') : bd('#3A3125')}`,
+              }}>{squadMsg.text}</div>
+            )}
+          </>
+        )}
+
+        {tab === 'squad' && sqLayout === 'club' && (
+          <ClubTable you={you} onOpen={openPlayer} S={S} />
+        )}
+
+        {tab === 'squad' && sqLayout !== 'squads' && sqLayout !== 'club' && (
+          <div style={{ display: 'grid', gap: 12, gridTemplateColumns: cols(
+            sqLayout === 'players' ? 'minmax(300px, 1fr)'
+              : sqLayout === 'player' ? (dyslexic() ? 'minmax(260px, 340px) minmax(300px, 1fr)' : 'minmax(200px, 270px) minmax(300px, 1fr)')
+                : 'minmax(300px, 1.4fr) minmax(260px, 1fr)') }}>
+            {sqLayout === 'player' && (
+              <PlayerPicker you={you} selected={selected} onSelect={setSelected} S={S} />
+            )}
+            {sqLayout !== 'player' && dyslexic() && (
+              <div style={S.panel}>
+                <h2 style={S.h}>Squad · {squad.length} players</h2>
+                <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5), maxWidth: '65ch' }}>
+                  Choose which columns to show. Tap a heading to sort. Tap a player to see her in detail.
+                </p>
+                <SquadTable rows={sortedSquad} you={you} selected={selected} S={S}
+                            sort={{ key: sortKey, toggle: toggleSort }}
+                            onPick={(p) => { openPlayer(p); setSquadLayout('player'); }} />
+              </div>
+            )}
+            {sqLayout !== 'player' && !dyslexic() && (
+            <div style={{ ...S.panel, overflowX: 'auto' }}>
+              <h2 style={S.h}>Squad · {squad.length} players</h2>
+              <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) }}>
+                Tap a column heading to sort. Point at or tap the short headings to see what each one means.
+              </p>
+              <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+                <thead>
+                  <tr>
+                    <th style={{ ...S.th(sortKey === 'name'), textAlign: 'left' }} onClick={() => toggleSort('name')}>Player</th>
+                    <th style={S.th(sortKey === 'pos')} onClick={() => toggleSort('pos')}>
+                      Pos
+                      <Info title="Usual position"
+                            body="The position she usually plays. It is only a starting point. She may turn out to suit somewhere else."
+                            note="Try her elsewhere and watch what happens.">
+                        <span style={S.q}>?</span>
+                      </Info>
+                    </th>
+                    <th style={S.th(sortKey === 'age')} onClick={() => toggleSort('age')}>
+                      Age
+                      <Info title="Age"
+                            body="The squad grows up together. Every few seasons the team moves up an age group, and the girls get older with it."
+                            note="Growing up changes them. They get taller and stronger, and they can improve more than they could at twelve.">
+                        <span style={S.q}>?</span>
+                      </Info>
+                    </th>
+                    <th style={S.th(sortKey === 'height')} onClick={() => toggleSort('height')}>
+                      Ht
+                      <Info title="Height"
+                            body={HEIGHT_TIP}
+                            note="It changes as she grows, and not evenly. Some girls shoot up early and others catch up later. So the tallest girl at twelve may not be the tallest at fourteen.">
+                        <span style={S.q}>?</span>
+                      </Info>
+                    </th>
+                    <th style={S.th(sortKey === 'hand')} onClick={() => toggleSort('hand')}>
+                      Hand
+                      <Info title="Dominant hand"
+                            body="The hand she uses most. She catches on that side, runs that way, stands on that side of the post, and reaches further that way for an interception."
+                            note="About one girl in eight is left-handed. It makes very little difference at this age, because their technique is still rough. It matters more every year they play.">
+                        <span style={S.q}>?</span>
+                      </Info>
+                    </th>
+                    {['shooting', 'leading', 'feed', 'vision', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => {
+                      const info = SKILL_INFO[k];
+                      const abbr = { shooting: 'Sh', leading: 'Ld', feed: 'Fd', vision: 'Vi', accuracy: 'Ac',
+                                     marking: 'Mk', intercepting: 'In', rebounding: 'Rb', speed: 'Sp', stamina: 'St' }[k];
+                      return (
+                        <th key={k} style={S.th(sortKey === k)} onClick={() => toggleSort(k)}>
+                          {abbr}
+                          <Info title={`${info.label} — ${info.short}`}
+                                body={info.text}
+                                note={`${info.matters} Matters most for: ${info.key.join(', ')}.`}>
+                            <span style={S.q}>?</span>
+                          </Info>
+                        </th>
+                      );
+                    })}
+                    <th style={S.th(sortKey === 'morale')} onClick={() => toggleSort('morale')}>
+                      Mood
+                      <Info title="Morale"
+                            body="How happy she is at the club. It drops if she hardly plays, if she plays somewhere that does not suit her, or if she stops improving."
+                            note="Below about 35, you get a warning in the news. If she is still unhappy at the end of the season, she may not come back.">
+                        <span style={S.q}>?</span>
+                      </Info>
+                    </th>
+                    <th style={S.th(sortKey === 'condition')} onClick={() => toggleSort('condition')}>
+                      Cond
+                      <Info title="Condition"
+                            body="How fresh she is. Playing four quarters tires a player out. A week off brings her back."
+                            note="Tired players learn less in training and get worse in the last quarter. Below about 45, she needs a rest.">
+                        <span style={S.q}>?</span>
+                      </Info>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedSquad.map((p) => {
+                    const av = you.avail[p.id];
+                    const out = !isAvailable(av);
+                    return (
+                      <tr key={p.id} onClick={() => { openPlayer(p); if (sqLayout === 'players') setSquadLayout('player'); }}
+                          style={{
+                            borderTop: `1px solid ${bd('#2C251C')}`, cursor: 'pointer',
+                            background: selected?.id === p.id ? bg('#2E2519') : 'transparent',
+                            opacity: out ? 0.5 : 1,
+                          }}>
+                        <td style={{ padding: '6px 4px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
+                          {p.name}
+                          {out && (
+                            <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
+                              {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ padding: '6px 4px', textAlign: 'right', color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }}>{preferredPos(p)}</td>
+                        <td style={{ padding: '6px 4px', textAlign: 'right', color: fg('#8A7758') }}>{p.age ?? 12}</td>
+                        <td style={{ padding: '6px 4px', textAlign: 'right', color: fg('#8A7758'), whiteSpace: 'nowrap' }}>{heightWord(p)}</td>
+                        <td style={{
+                          padding: '6px 4px', textAlign: 'right',
+                          // The unusual one is worth spotting at a glance; the
+                          // common one should not shout.
+                          color: handOf(p) === 'L' ? fg('#C9A34E') : fg('#6B5B42'),
+                          fontWeight: handOf(p) === 'L' ? 700 : 400,
+                        }}>{handOf(p)}</td>
+                        {['shooting', 'leading', 'feed', 'vision', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => (
+                          <td key={k} style={{ padding: '6px 4px', textAlign: 'right', color: ac(attrColour(p.attr[k])), fontWeight: 600 }}>
+                            {p.attr[k]}
+                          </td>
+                        ))}
+                        <td style={{ padding: '6px 4px', textAlign: 'right' }}>
+                          {(() => {
+                            const mor = you.morale && you.morale[p.id];
+                            const v = mor ? Math.round(mor.value) : MORALE_START;
+                            const col = v < 25 ? ac('#E5645A') : v < 40 ? ac('#E09A5A') : v < 60 ? ac('#C9A34E') : ac('#7FA98A');
+                            return <span style={{ color: ac(col), fontWeight: v < 40 ? 700 : 400 }}>{v}</span>;
+                          })()}
+                        </td>
+                        <td style={{ padding: '6px 4px', textAlign: 'right', color: ac(av.condition > 70 ? fg('#7FA98A') : av.condition > 45 ? fg('#C9A34E') : fg('#D08A7A')) }}>
+                          {Math.round(av.condition)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table></div>
+            </div>
+
+            )}
+
+            {sqLayout !== 'players' && (
+            <div ref={detailRef} style={{ ...S.panel, scrollMarginTop: isMobile() && !dyslexic() ? 64 : 8,
+                                          ...(sqLayout === 'player' ? { fontSize: fs(13) } : isMobile() ? {} : { maxHeight: 640, overflowY: 'auto' }) }}>
+              {selected ? playerDetail(selected) : (
                 <p style={{ fontSize: fs(12), color: fg('#8A7758'), lineHeight: lh(1.5) }}>
                   Choose a player to see her skills, what she understands about the game, and the bad habits she still has.
                 </p>
@@ -4888,7 +5271,7 @@ export default function NetballManager() {
                 {cards(TRAINING_KEYS.filter((k) => TRAINING[k].area === 'player'))}
               </div>
               <IndividualFocusPage league={league} you={you} squad={squad} individual={individual}
-                                   setIndividual={setIndividual} trainingDone={trainingDone}
+                                   setIndividual={setIndividual} trainingDone={trainingDone} onOpen={openPlayer}
                                    squadSession={teamSession && TRAINING[teamSession] ? teamSession : null} S={S} />
             </>)}
 
@@ -5076,6 +5459,9 @@ export default function NetballManager() {
         {tab === 'lineup' && (() => {
             /* The line-up's panels, each built once. Classic mode lays them out
                by the chosen layout; dyslexia mode's default is step by step. */
+            /* Her energy before the match is what the week's training leaves
+               her with, so it is not shown until training has been run. */
+            const showEnergy = !!m || trainingDone;
             const playPart = lineupValid(lineup, you.avail) && (
                 m && m.awaitingLineup ? (
                   <button onClick={confirmLineup} style={{ ...S.btn(true), padding: '11px 14px', fontSize: fs(13), marginTop: 8, width: '100%' }}>
@@ -5171,7 +5557,7 @@ export default function NetballManager() {
                               {handOf(p) === 'L' && (
                                 <span style={{ color: fg('#C9A34E'), fontWeight: 700 }}>left</span>
                               )}
-                              <EnergyPip fatigue={lineupFatigue(m, you.avail, p.id)} />
+                              {showEnergy && <EnergyPip fatigue={lineupFatigue(m, you.avail, p.id)} />}
                             </div>
                           </>
                         ) : (
@@ -5199,14 +5585,14 @@ export default function NetballManager() {
                               </Info>
                             </span>
                           ))}
-                          <>
+                          {showEnergy && <>
                             {' · '}
                             <Info title="Energy — how much she has left"
                                   body={'How much energy she has left: 100% is fresh, 0% is worn out. Tired legs go first: her speed, her marking, and how sharp her runs are. Her shooting goes next. What she knows lasts longest.'}
                                   note={m ? 'A player who sits out a quarter gets most of it back. One who stays on gets a short breather at the break, and not much else.' : 'Before the match, this is what she will start on. A girl who played a lot this week starts a little tired, and sitting on the bench does not fix all of it.'}>
                               <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}`, color: fg('#9A8B6E') }}>energy</span>
                             </Info>
-                          </>
+                          </>}
                         </div>
                         {squad.map((cand) => {
                           const av = you.avail[cand.id];
@@ -5236,7 +5622,7 @@ export default function NetballManager() {
                                   {cand.attr[k]}
                                 </span>
                               ))}
-                              {!out && <EnergyPip fatigue={lineupFatigue(m, you.avail, cand.id)} showPct={false} />}
+                              {!out && showEnergy && <EnergyPip fatigue={lineupFatigue(m, you.avail, cand.id)} showPct={false} />}
                               {m && <span style={{ fontSize: fs(9), color: fg('#6B5B42'), width: wd(20), textAlign: 'right' }}>{q}/4</span>}
                               {out && <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>out</span>}
                               {onCourt && onCourt !== pos && <span style={{ fontSize: fs(9), color: fg('#8A7758') }}>swap</span>}
@@ -5281,7 +5667,7 @@ export default function NetballManager() {
             );
             const boardPart = luLayout === 'sheet' && (
               <LineupBoard squad={squad} you={you} lineup={lineup} pickingFor={pickingFor}
-                           onAssign={assign} m={m} played={played} S={S} />
+                           onAssign={assign} m={m} played={played} trainingDone={trainingDone} S={S} />
             );
             const planPart = (() => {
                 const fam = Math.round(familiarityOf(you.familiarity, tactics));
