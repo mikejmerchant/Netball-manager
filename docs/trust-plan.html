@@ -112,7 +112,7 @@ td .vis { color: var(--decide); font-size: 0.86rem; display: block; margin-top: 
   <ul>
     <li><strong>Expectations are never shown.</strong> Not when they are made, not while they are open. The manager learns about them through how the girl talks afterwards.</li>
     <li><strong>A manager's notebook.</strong> A memory aid: what she said, what you said, and when, plus a free-text area. It never shows game mechanics.</li>
-    <li><strong>The position talk stays as it is.</strong> Its rules, its 8-quarter trial and its effect on trust are unchanged. It is already a kept-or-broken expectation, and it stays separate.</li>
+    <li><strong>The position talk joins the system</strong> (changed 8 Dec). When she agrees to try a new bib, she expects to be played there: a TRIAL expectation, with trust and morale riding on it. Whether she listens now reads her trust level, not mostly her mood. Its existing 8-quarter judgement of whether you were right stays.</li>
     <li><strong>A fifth reply: "Be straight with her".</strong> It promises nothing, so it can never be broken. It may sting in the moment. It never costs trust unless she hears it again and again (see below).</li>
     <li><strong>Trust fades slowly.</strong> 2% a week back towards her starting point (decided 8 Dec).</li>
     <li><strong>Being made captain is a big boost to trust</strong>, and the captain passes on good news and bad to the whole squad (decided 8 Dec).</li>
@@ -122,6 +122,7 @@ td .vis { color: var(--decide); font-size: 0.86rem; display: block; margin-top: 
     <li><strong>No reply wins every time.</strong> "Be straight with her" has real costs, and a harness checks that replying to suit her beats every blanket habit (decided 8 Dec).</li>
     <li><strong>Kindness nobody asked for counts.</strong> Good things she didn't expect earn a little trust (decided 8 Dec).</li>
     <li><strong>Her own form can excuse a drop</strong> (decided 8 Dec).</li>
+    <li><strong>Trust shows in words.</strong> Quarter-break notes, the match report and the position talk let the manager see trust working, without numbers (decided 8 Dec).</li>
     <li><strong>There are only seven bibs.</strong> Promises weaken when many girls are waiting for the same thing, windows pause between seasons, and trust is tuned to rise slowly under a sensible manager (decided 8 Dec).</li>
   </ul>
 </section>
@@ -145,13 +146,14 @@ flowchart TD
   WATCH --> RES{"Met, partly met,<br/>missed, broken?"}:::fix
   RES --> TRUST[("Trust record<br/>drifts back slowly P1")]:::fix
   SURP["Something good she didn't expect P3"]:::fix --> TRUST
-  PT["Position talk (unchanged)"] --> TRUST
+  PT["Position talk: she agrees to a new bib"]:::fix --> EXP
   CAP["Made captain: a big boost<br/>armband taken away: a drop P1"]:::fix --> TRUST
   RES --> SAYS["She talks about it at the next check-in P3"]:::fix
   RES -- "big ones only" --> SPREAD["Her best friend, mentor or captain hears;<br/>the captain tells everyone P6"]:::fix
   SPREAD --> TRUST
   TRUST --> EFF["Listens to instructions · settles faster after changes<br/>steadier on court · takes defeats better P5<br/>at most ±2% on court"]:::fix
-  TRUST --> PTALK["Position talk: more likely to listen (today)"]
+  TRUST --> PTALK["Position talk: more likely to listen<br/>now reads τ P1"]:::fix
+  TRUST --> WORDS["Seen in words: quarter-break notes,<br/>match report P5"]:::fix
   TRUST --> LEAVE["Less likely to leave<br/>at season end P5"]:::fix
   NB["Manager's notebook: what was said, and free text P4"]:::fix
   REP -. "logged" .-> NB
@@ -166,10 +168,10 @@ flowchart TD
   <h2>Morale and trust are different things</h2>
   <p><strong>Morale</strong> is how she feels about her situation this week: picked or not, winning or losing, improving or stuck. It moves quickly. Today it changes how much she takes from training (P5.2), how her work ethic drifts (P5.3), and whether she leaves.</p>
   <p><strong>Trust</strong> is whether she believes her coach's words. It moves slowly, and only when the manager's words meet what actually happens.</p>
-  <p>Today trust is mostly morale. <code>managerTrust()</code> (<code>career.js:4256</code>) is about 70% her mood plus the hidden <code>trustRecord</code>, and only the position talk reads it. That is fine for the position talk, which stays as it is. But anything new that trust does must read <strong>trust alone</strong>, or a happy girl gets her mood counted twice.</p>
+  <p>Today trust is mostly morale. <code>managerTrust()</code> (<code>career.js:4256</code>) is about 70% her mood plus the hidden <code>trustRecord</code>, and only the position talk reads it. Anything trust does must read <strong>trust itself</strong>, or a happy girl gets her mood counted twice.</p>
   <p>So the plan defines her <strong>trust level τ</strong> (0 to 1) as her personality's starting point plus <code>trustRecord</code>, with no morale in it:</p>
   <p><code>τ = clamp(0.5 + temperament (nervy +0.05, leader −0.05) + ambitious +0.04 + trustRecord, 0, 1)</code></p>
-  <p>The position talk keeps reading <code>managerTrust()</code> exactly as now. Everything new reads τ. Expectations, replies and spread all write to <code>trustRecord</code>, the record the position talk already uses. A coach who keeps her word is therefore listened to in a position talk too, which is true today for check-in replies.</p>
+  <p>Everything reads τ, the position talk included. Its acceptance becomes <code>τ + 0.3 × (mood − 70) / 100</code>, keeping its existing adjustments for being stood down and being in the development group: trust leads, and mood only tilts it. A happy girl is a little more open to an idea, but a girl who has been let down isn't won back by a good week. Expectations, replies, the position talk and spread all write to <code>trustRecord</code>. Before and after, the harness compares how often girls agree across a squad. The overall rate should stay within 5 points of today, so the talk isn't made easier or harder, only fairer.</p>
 </section>
 
 <section>
@@ -184,7 +186,7 @@ flowchart TD
     <p>Expectations are only about things the manager controls: <strong>selection, minutes, bib, squad, roles</strong>. Results and her own improvement are never promised, so losing a match never counts as a broken promise.</p>
   </div>
 
-  <h3 style="margin:18px 0 8px">The six kinds</h3>
+  <h3 style="margin:18px 0 8px">The seven kinds</h3>
   <div class="tablewrap">
   <table>
     <thead><tr><th>Kind</th><th>She expects</th><th>Measured by</th><th>Met</th><th>Broken at once if</th></tr></thead>
@@ -194,6 +196,7 @@ flowchart TD
       <tr><td class="id">CHANCE</td><td>A fair chance: a start, or a return to the first team.</td><td>Matches in the window where she played 2+ quarters.</td><td>At least one.</td><td>—</td></tr>
       <tr><td class="id">PLACE</td><td>She is safe in the first team this season.</td><td>Still registered in the first team.</td><td>Reaches the season's end still there.</td><td>Stood down to the development group.</td></tr>
       <tr><td class="id">TOGETHER <span class="pill gap">half</span></td><td>She and her best friend end up in the same squad (both first team, or both in the development group).</td><td>Weeks in the window when they were together (<code>mateStatus</code>).</td><td>Together for half the window, or together at its end.</td><td>—</td></tr>
+      <tr><td class="id">TRIAL</td><td>Having agreed to try a new bib in a position talk, she expects to be played in it.</td><td>Quarters in the new bib during the window (from <code>bibQuartersOf</code>).</td><td>8 quarters: the trial the position talk already uses. Then its judgement of whether you were right runs as today.</td><td>—</td></tr>
       <tr><td class="id">NOTICED</td><td>Her effort will be seen.</td><td>Picked for 2+ quarters (full), given a role such as captain or mentor (full), a later check-in reply that lands well (half).</td><td>Progress reaches 1.</td><td>—</td></tr>
     </tbody>
   </table>
@@ -229,12 +232,31 @@ flowchart TD
       <tr><td class="id">situation:comeback<br/>situation:playingUp</td><td>PLACE</td><td>—</td><td>She has just got her place and wants to keep it.</td></tr>
       <tr><td class="id">reason:outOfPos<br/>event:movedBib</td><td>BIB</td><td>—</td><td>"You'll be back in your bib."</td></tr>
       <tr><td class="id">friend:apart</td><td>TOGETHER, for her <strong>and her friend</strong>, each at half strength</td><td>—</td><td>Moving squads is the manager's call, but it is a smaller promise than her own place. The girls talk, so the friend expects it too, even without a check-in of her own.</td></tr>
+      <tr><td class="id">Position talk: <em>agreed</em></td><td colspan="2">TRIAL</td><td>"If you think I'm a GD, play me at GD."</td></tr>
+      <tr><td class="id">Position talk: <em>unsure</em></td><td colspan="2">TRIAL at half strength</td><td>"I'd want to play a few matches there first." She's open to it, but the promise is smaller.</td></tr>
+      <tr><td class="id">Position talk: <em>refused</em></td><td colspan="2">—</td><td>Nothing to hold you to. The refusal already costs mood, as today.</td></tr>
       <tr><td class="id">reason:stalled<br/>variety:bored<br/>situation:keen<br/>dev:improving</td><td>—</td><td>NOTICED</td><td>Set her a target and she wants it to count.</td></tr>
       <tr><td class="id">reason:losing, streak:*, event:*Loss</td><td>—</td><td>—</td><td>Results are not the manager's to promise.</td></tr>
     </tbody>
   </table>
   </div>
-  <p class="prose" style="margin-top:12px">Your three examples: <em>reassured about her position, then dropped within the season</em> is PLACE, broken at once. <em>Suggested a new position</em> is the position talk, unchanged. <em>Challenged, she responds, then played or recognised</em> is NOTICED.</p>
+  <p class="prose" style="margin-top:12px">Your three examples: <em>reassured about her position, then dropped within the season</em> is PLACE, broken at once. <em>Suggested a new position, she agreed, then played there or not</em> is TRIAL. <em>Challenged, she responds, then played or recognised</em> is NOTICED.</p>
+
+  <h3 style="margin:22px 0 8px">The position talk</h3>
+  <div class="prose">
+    <p>Today the talk changes her Prefers and, once she has played 8 quarters in the new bib, judges whether you were right. If she is never played there, nothing ever happens: the judgement waits for ever. That misses the point of your example. The talk now has two parts:</p>
+    <ol>
+      <li><strong>Did you play her there?</strong> TRIAL, a new expectation. Its window is her patience window plus 2 weeks, because it needs matches. Crowding counts: if another girl holds a TRIAL or BIB for the same bib, it's weaker.
+        <ul>
+          <li><strong>Met</strong> (8 quarters): trust as any met expectation, mood +3.</li>
+          <li><strong>Partly met</strong> (3–7 quarters): as any partly met one, by personality.</li>
+          <li><strong>Missed</strong> (under 3 quarters): trust as a miss, mood −4, and she goes back to her old Prefers. <em>"{n} says she thought she was going to be a GD now. She's back to thinking of herself as a WD."</em></li>
+        </ul>
+      </li>
+      <li><strong>Were you right?</strong> The existing judgement after 8 quarters, the same sizes as today (+0.12 trust and +4 mood if right, −0.18 and −5 if wrong, and back to her old bib), now with the personality factor and the prior-trust rule, like every other result.</li>
+    </ol>
+    <p>So the best outcome is to suggest the right bib and then play her in it. Suggesting the right bib and never using it now costs trust, and suggesting the wrong one costs twice: once for the trial, once for being wrong. The talk's existing words ("{n} agreed to give GD a proper go") are the coach's words for it, and the notebook logs them.</p>
+  </div>
 
   <h3 style="margin:22px 0 8px">Patience, partial credit and limits</h3>
   <div class="rules">
@@ -356,11 +378,23 @@ flowchart TD
       <tr><td class="id">E2</td><td>Follows the plan better.</td><td>The settling disruption after a mid-match change (<code>execOf</code>, <code>match.js:2367</code>), from her own trust.</td><td>Disruption × (1.15 − 0.3τ).</td><td>The team's familiarity with the plan and drilling (the week's work).</td></tr>
       <tr><td class="id">E3</td><td>Greater confidence on the court.</td><td>One factor in <code>eff()</code>, beside temperament and leadership (<code>match.js:2447</code>, and <code>emulate.js:152</code>).</td><td>1 + 0.03 × (τ − 0.5): 0.985 to 1.015.</td><td>Ability, fit and fatigue.</td></tr>
       <tr><td class="id">E4</td><td>More resilient to losses.</td><td>The morale drop from a losing run (<code>career.js:3793</code>).</td><td>× (1.2 − 0.4τ): 1.2 to 0.8.</td><td>The match itself: this only reaches the court through training (P5.2).</td></tr>
-      <tr><td class="id">E5</td><td>Takes suggestions more seriously.</td><td>The position talk, as today, through <code>managerTrust</code>.</td><td>Unchanged.</td><td>Training uptake. Trust doesn't touch training, so it doesn't stack with mood (P5.2).</td></tr>
+      <tr><td class="id">E5</td><td>Takes suggestions more seriously.</td><td>The position talk: acceptance reads τ, with mood only tilting it.</td><td>Overall agreement rate within 5 points of today.</td><td>Training uptake. Trust doesn't touch training, so it doesn't stack with mood (P5.2).</td></tr>
       <tr><td class="id">E6</td><td>Trust lowers the chance she leaves.</td><td><code>departureRisk</code> (<code>career.js:3844</code>).</td><td>× (1.3 − 0.6τ): 1.3 at τ = 0 to 0.7 at τ = 1.</td><td>The rule that only a girl with mood under 30 can leave. Trust never makes a happy girl walk.</td></tr>
     </tbody>
   </table>
   </div>
+</section>
+
+<section class="prose">
+  <h2>Trust in words</h2>
+  <p>±2% on court is right for balance, but nobody will notice it. So trust's payoff is shown in words where the manager is already looking. As everywhere else, these are things a person could see: never a number, never the word "trust" used as a stat.</p>
+  <ul>
+    <li><strong>Quarter-break notes</strong> (<code>observations.js</code>). The match agents carry her τ (<code>a.trust</code>, which E1–E3 need anyway). When a girl with an instruction is carrying it out and her τ is 0.65 or more: <em>"Ella did exactly what you asked on the circle edge."</em> When her τ is under 0.3 and she is stretched or floundering: <em>"Mia seems to be doing her own thing out there."</em> At most one such note a break, inside the existing limit of 4.</li>
+    <li><strong>The match report</strong>, in the morale lines (<code>RECAP_MORALE</code>, <code>career.js:5331</code>). After a defeat, a girl with high τ: <em>"Ella asked what she should work on this week."</em> One with low τ: <em>"Mia went straight to the car without a word."</em> At most one a report, chosen by the same hash rule as the rest, and only when one girl stands out.</li>
+    <li><strong>After a position talk</strong>, the phrase it already shows ("She trusts your judgement", "She will hear you out") now reads τ. It's still the only place the manager sees trust named, and only as a phrase.</li>
+    <li><strong>Check-ins</strong> already carry the rest: <code>promise:</code>, <code>surprise:</code> and <code>heard:</code> lines.</li>
+  </ul>
+  <p>These are written with the same rules as every other line: plain words, age tags (K/A) where needed, nothing in italics on screen in dyslexia-friendly mode.</p>
 </section>
 
 <section class="prose">
@@ -433,7 +467,7 @@ flowchart TD
       <tr><td class="id">A3 <span class="pill bug">limit</span></td><td>An early draft gave trust ±3% on court. With mood, the worst case (miserable and distrustful against delighted and trusting) was 0.48 + 0.62 = 1.1 points: 29% of a squad's spread.</td><td><strong>Cap trust at ±2% on court, all effects together.</strong> Worst case 0.48 + 0.41 = 0.89 points, 24%.</td></tr>
       <tr><td class="id">A4 <span class="pill gap">rule</span></td><td>The feelings budget.</td><td><strong>How she feels (mood and trust together) can move a girl by at most a quarter of a squad's spread over three years, and by at most 2% in any moment of a match.</strong> The harness checks it, and it's a test.</td></tr>
       <tr><td class="id">A5 <span class="pill dec">open</span></td><td>Feedback loops. Mood → work ethic → training already compounds, and the development plan's "spiral check across careers" (P5.2) isn't done. Trust adds one loop: low trust → instructions land less well → worse results → lower mood. It goes through the manager's choices, not automatically, and E4 softens it.</td><td>Run the 12-season spiral check before E1–E4 ship, with trust in it. A girl should be able to recover from τ = 0.1 within two seasons of kept promises.</td></tr>
-      <tr><td class="id">A6 <span class="pill keep">ok</span></td><td><code>managerTrust</code> is 70% mood, but only the position talk reads it.</td><td>Leave it, by decision. Never use it for anything new.</td></tr>
+      <tr><td class="id">A6 <span class="pill keep">ok</span></td><td><code>managerTrust</code> is 70% mood, and the position talk reads it.</td><td>Changed 8 Dec: the talk reads τ with mood as a tilt (0.3 weight). The agreement rate is held within 5 points of today by the harness.</td></tr>
       <tr><td class="id">A7 <span class="pill keep">ok</span></td><td>Temperament's swing (±1.86 points) is nine times trust's. That suits the game: who she is matters more than what she thinks of you.</td><td>None.</td></tr>
       <tr><td class="id">A8 <span class="pill keep">decided</span></td><td>Trust lowers the chance she leaves (E6). This changes who stays, not how well anyone plays, so it sits outside the feelings budget. Ability is untouched.</td><td>Measure in the P7 spiral check: departures a season against today.</td></tr>
       <tr><td class="id">A9 <span class="pill keep">ok</span></td><td>Captaincy's +0.15 is the largest single trust change. On court it is worth 0.15 × 0.03 = 0.45% (E3) plus a small E1/E2 share, which stays inside the ±2% cap. Most of the captain's value lies off court: she spreads trust and is less likely to leave.</td><td>None. With the +0.3 ceiling, a captain who also keeps her promises reaches the top quickly. That is intended.</td></tr>
@@ -467,13 +501,13 @@ flowchart LR
   </figure>
   <div class="phases" style="margin-top:16px">
     <div class="phase"><h3><span class="tag">P0</span>Baseline</h3><p>Done: <code>tools/dev-harness/morale-audit.mjs</code> records the numbers above. Extend it to report τ across a simulated squad once P1 exists.</p></div>
-    <div class="phase"><h3><span class="tag">P1</span>Trust level</h3><p>Add <code>trustLevel(club, p)</code> (τ). Add the weekly drift. Make check-in trust depend on how recently you checked in. Add the captaincy changes in <code>setCaptain</code>. No effect on matches. Test: <code>managerTrust</code> and the position talk give the same results as before for the same save.</p></div>
+    <div class="phase"><h3><span class="tag">P1</span>Trust level</h3><p>Add <code>trustLevel(club, p)</code> (τ). Add the weekly drift. Make check-in trust depend on how recently you checked in. Add the captaincy changes in <code>setCaptain</code>. Move the position talk's acceptance onto τ, and its trust phrase too. No effect on matches. Test: across a harness squad, the share of talks that end in "agreed" is within 5 points of today.</p></div>
     <div class="phase"><h3><span class="tag">P2</span>Be straight with her</h3><p>Add the fifth reply, its <code>replyFit</code> branch, its 24 lines, the stood-down cushion and the cost of repeating it. Test: the first two answers in a row never lower <code>trustRecord</code>; the third does.</p></div>
-    <div class="phase"><h3><span class="tag">P3</span>Expectations</h3><p>Add <code>mor.expectations</code> (sealed; add it to <code>SEALED_KEYS</code>), creation from the table, weekly settling, results, and the <code>promise:</code> check-in states with about 8 lines each. Deterministic, like everything else in the check-in: no random draws. The coach's words (<code>COACH_DB</code>) for every reply and state group. Crowding, paused windows, the form excuse, and the unexpected-kindness gains with their <code>surprise:</code> lines. The policy harness and its gate (A11, A12). Save v13 with a migration that starts with none. Tests: a dropped girl in poor form costs a miss, not a break; a promise made in the last week of a season survives the break; your three examples as scenarios; reassuring a girl about her friend gives both girls TOGETHER at half strength; injury extends a window; a fourth expectation replaces the oldest.</p></div>
+    <div class="phase"><h3><span class="tag">P3</span>Expectations</h3><p>Add <code>mor.expectations</code> (sealed; add it to <code>SEALED_KEYS</code>), creation from the table, weekly settling, results, and the <code>promise:</code> check-in states with about 8 lines each. Deterministic, like everything else in the check-in: no random draws. The coach's words (<code>COACH_DB</code>) for every reply and state group. Crowding, paused windows, the form excuse, and the unexpected-kindness gains with their <code>surprise:</code> lines. The policy harness and its gate (A11, A12). Save v13 with a migration that starts with none. TRIAL from the position talk, with the return to her old Prefers when it's missed. Tests: a girl who agreed to GD and is never played there goes back to her old bib and trusts you less; a dropped girl in poor form costs a miss, not a break; a promise made in the last week of a season survives the break; your three examples as scenarios; reassuring a girl about her friend gives both girls TOGETHER at half strength; injury extends a window; a fourth expectation replaces the oldest.</p></div>
     <div class="phase"><h3><span class="tag">P4</span>Manager's notebook</h3><p>The automatic log, free text, pins, the one-line pin in the check-in panel. In the same v13 save. Test: nothing in the notebook's data comes from a sealed key.</p></div>
-    <div class="phase"><h3><span class="tag">P5</span>Trust on court</h3><p>E1–E4 and E6 (leaving), centred on τ = 0.5. Update the fingerprint in <code>tests/engine.test.mjs</code> and say why. AI goals stay at an average of 42, with 80% of matches between 34 and 50–52. Add a feelings-budget test (A4).</p></div>
+    <div class="phase"><h3><span class="tag">P5</span>Trust on court</h3><p>E1–E4 and E6 (leaving), centred on τ = 0.5. Update the fingerprint in <code>tests/engine.test.mjs</code> and say why. AI goals stay at an average of 42, with 80% of matches between 34 and 50–52. Add a feelings-budget test (A4). Trust in words: <code>a.trust</code> on match agents, the quarter-break notes, the match report lines.</p></div>
     <div class="phase"><h3><span class="tag">P6</span>Spread</h3><p>Events along friend, mentor, captain. One step, except the captain, who passes everything on to the whole squad. At most one a week per girl. <code>heard:</code> states.</p></div>
-    <div class="phase"><h3><span class="tag">P7</span>Check and finish</h3><p>The 12-season spiral check (A5, A8, A10). Help entries for the notebook, the new reply and the coach's words, with screenshots. The dyslexia-friendly audit of the new screens.</p></div>
+    <div class="phase"><h3><span class="tag">P7</span>Check and finish</h3><p>The 12-season spiral check (A5, A8, A10). Help entries for the notebook, the new reply and the coach's words, with screenshots. The position talk's Help entry (<code>help.js:693</code>) changes: it should say she'll expect to be given a go there, without saying what that does. The dyslexia-friendly audit of the new screens.</p></div>
   </div>
 </section>
 
@@ -487,7 +521,7 @@ flowchart LR
       <tr><td class="id">P5.2 spiral check (not done)</td><td>Made a gate before trust reaches the court (A5).</td><td><span class="pill dec">depends</span></td></tr>
       <tr><td class="id">P5.3 work ethic moves</td><td>Unchanged. Trust doesn't nudge work ethic.</td><td><span class="pill keep">aligned</span></td></tr>
       <tr><td class="id">P5.4 temperament on court</td><td>E3 goes in the same <code>eff()</code> product. It is at most a ninth of temperament's swing, so they are retuned together once, and goals per match are held.</td><td><span class="pill keep">aligned</span></td></tr>
-      <tr><td class="id">P2.1 / P2.3 Prefers and fit</td><td>BIB expectations read Prefers, the honest bib. Promising a girl her bib back makes it harder to try her elsewhere, which is a real dilemma. The position talk remains the honest route to a new bib.</td><td><span class="pill keep">aligned</span></td></tr>
+      <tr><td class="id">P2.1 / P2.3 Prefers and fit</td><td>BIB expectations read Prefers, the honest bib. Promising a girl her bib back makes it harder to try her elsewhere, which is a real dilemma. The position talk remains the honest route to a new bib, and TRIAL now rewards actually playing her there, which builds her quarters in it (P2.2).</td><td><span class="pill keep">aligned</span></td></tr>
       <tr><td class="id">G16 AI parity</td><td>AI girls sit at τ = 0.5, which is neutral, so AI clubs and league scoring don't move.</td><td><span class="pill keep">aligned</span></td></tr>
       <tr><td class="id">Rules for every phase</td><td>The fingerprint moves on purpose (P5 only). Measure before and after (P0 harness). Saves keep working (v13). Help says what, never how (the notebook and the reply, never the expectations).</td><td><span class="pill keep">aligned</span></td></tr>
       <tr><td class="id">Coach notes in words</td><td><code>promise:</code> and <code>heard:</code> lines hint in words, never numbers.</td><td><span class="pill keep">aligned</span></td></tr>
@@ -507,6 +541,8 @@ flowchart LR
     <li><strong>No reply wins every time</strong>: being straight costs trust from the third time in a row; the policy harness is a gate before P5.</li>
     <li><strong>Unexpected kindness</strong> earns a little trust, at most once in four weeks.</li>
     <li><strong>Form excuses</strong>: poor form turns a broken PLACE into a miss; adults and quick readers of the game excuse it entirely.</li>
+    <li><strong>Trust in words</strong>: quarter-break notes, match report lines and the position talk's phrase show trust working.</li>
+    <li><strong>The position talk</strong> creates a TRIAL expectation, with trust and morale on it, and its acceptance reads τ. Changed from "as it is".</li>
     <li><strong>Seven bibs</strong>: crowded promises are weaker, windows pause between seasons, and the squad's trust should rise 0.03–0.08 a season under a good manager.</li>
   </ol>
   <p>Nothing is open.</p>
