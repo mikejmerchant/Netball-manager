@@ -120,7 +120,7 @@ test('an inseparable girl has a best friend, and knows when they are split up', 
 
 test('every reply reaction uses her first name and nothing else', () => {
   for (const r of REPLIES) {
-    for (const f of ['comforted', 'patronised', 'polite', 'fired', 'crushed', 'unbothered', 'thinks', 'laughs', 'notNow', 'politeLaugh', 'relieved', 'unheard', 'shrug']) {
+    for (const f of ['comforted', 'patronised', 'polite', 'fired', 'crushed', 'unbothered', 'thinks', 'laughs', 'notNow', 'politeLaugh', 'relieved', 'unheard', 'shrug', 'respected', 'accepted', 'stung', 'unrated']) {
       const e = REPLY_DB[`reply:${r.id}:${f}`];
       if (!e) continue;
       for (const { t } of linesOf(e)) {

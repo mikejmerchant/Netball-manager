@@ -10,7 +10,7 @@
    events here.
 
    Run: node tools/dev-harness/trust-story.mjs [--seed 5] [--weeks 14]
-          [--policy suit|reassure|leave|challenge] [--every 1] [--out file.jsonl]
+          [--policy suit|reassure|leave|challenge|joke|straight] [--every 1] [--out file.jsonl]
    --every 2 checks in with each girl every other week. */
 import { writeFileSync } from 'node:fs';
 import * as E from '../../src/engine.js';

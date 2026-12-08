@@ -4190,6 +4190,9 @@ function standDown(league, playerId) {
   }
   mor.value = clamp(mor.value + delta, 0, 100);
   mor.stoodDown = (mor.stoodDown || 0) + 1;
+  /* Told straight this season where she stood: it stings her trust half as
+     much (trust plan, "Be straight with her"). */
+  if (mor.toldStraight && mor.toldStraight.seasonNo === league.seasonNo) mor.stoodDownSoft = (mor.stoodDownSoft || 0) + 1;
   mor.devWeeks = 0;
   mor.reasons = delta < 0 ? ['stoodDown'] : [];
   return { ok: true, news: [{ kind: 'squad', text }] };
@@ -4426,7 +4429,8 @@ function weeksBetween(league, from) {
 function managerTrust(club, p) {
   const mor = (club.morale && club.morale[p.id]) || { value: MORALE_START };
   let t = trustLevel(club, p) + TALK_MOOD_TILT * (mor.value - MORALE_START) / 100 + TALK_OFFSET;
-  t -= Math.min(0.24, (mor.stoodDown || 0) * 0.12);       // being stood down stings
+  // Being stood down stings; half as much each time she had been told straight.
+  t -= Math.min(0.24, ((mor.stoodDown || 0) - 0.5 * (mor.stoodDownSoft || 0)) * 0.12);
   if ((club.development || []).some((x) => x.id === p.id)) t -= 0.05;
   return clamp(t, 0, 1);
 }

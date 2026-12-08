@@ -1964,6 +1964,64 @@ export const REPLY_DB = {
       '{first} wanders off, humming.',
     ],
   },
+  /* BEING STRAIGHT WITH HER (trust plan, phase 2). Telling her where she
+     stands: no promise, so nothing to break. */
+  'reply:straight:respected': {
+    when: 'Told straight, and she wanted it that way.',
+    reveals: 'She would rather know where she stands. Honesty works with her.',
+    lines: [
+      '{first} nods slowly and says thanks for telling her properly.',
+      '{first} says right, and asks what she needs to do about it.',
+      '{first} looks you in the eye and says that is fair.',
+      '{first} says she would rather hear it from you than work it out herself.',
+      '{first} shakes your hand, which is a very grown-up thing to do.',
+      '{first} says okay. Then she says it again, more to herself, and goes to warm up.',
+      '{first} says at least now she knows, and she looks almost pleased about it.',
+      '{first} asks if she can come and talk to you again in a few weeks. You say yes.',
+    ],
+  },
+  'reply:straight:accepted': {
+    when: 'Told straight; she took it.',
+    reveals: 'She can hear it, though she would not have minded something softer.',
+    lines: [
+      '{first} says okay, and goes a little quiet.',
+      '{first} nods. She does not say much, but she does not argue.',
+      '{first} says fair enough, and picks up her bag.',
+      '{first} thinks about it, then says she understands.',
+      '{first} says she sort of knew already.',
+      '{first} puffs out her cheeks and says "right then".',
+      '{first} says thanks, a bit flatly, and goes back to the others.',
+      '{first} shrugs, and says it is good to know.',
+    ],
+  },
+  'reply:straight:stung': {
+    when: 'Told straight, when she needed comfort.',
+    reveals: 'She was hurting and wanted someone on her side, not the plain facts.',
+    lines: [
+      '{first} goes very quiet and looks at her shoes.',
+      '{first} says "okay" in a small voice.',
+      '{first} nods too quickly, and goes before you can say anything else.',
+      '{first} blinks a lot and says she is fine. She is not quite fine.',
+      '{first} says she knows, she knows, and walks off fast.',
+      '{first} pulls her hoodie sleeves down over her hands and says nothing.',
+      '{first} says thanks for being honest, but she does not sound thankful.',
+      '{first} sits on the bench for a while before she joins the warm-up.',
+    ],
+  },
+  'reply:straight:unrated': {
+    when: 'Told straight again, three check-ins running.',
+    reveals: 'Heard every time, the plain truth starts to sound like you do not rate her.',
+    lines: [
+      '{first} says she gets it. You have told her before. Several times.',
+      '{first} asks if there is anything she does that you actually like.',
+      '{first} says "yeah, I know where I stand", and it does not sound like a good place.',
+      '{first} folds her arms and says she was only saying how her week went.',
+      '{first} says every time she talks to you it is the same thing.',
+      '{first} says okay, and does not look at you on the way out.',
+      '{first} asks, quite quietly, whether you think she is any good.',
+      '{first} says she will stop telling you things if this is what happens.',
+    ],
+  },
 };
 
 

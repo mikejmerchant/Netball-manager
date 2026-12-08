@@ -418,7 +418,15 @@ export function checkInStates(league, club, player) {
      - a joke suits a girl who is happy or relaxed, and falls flat with one
        who is hurting;
      - leaving it suits a steady girl who wants no fuss, and lets down a girl
-       who came with something to say.
+       who came with something to say;
+     - being straight with her (trust plan, phase 2) tells her where she
+       stands. It promises nothing, so it can never be broken, and it does not
+       cost trust: a battler, a leader, a fierce, ambitious or dedicated girl
+       and a grown-up respect it; most others accept it; a nervy girl, or one
+       who is hurting, is stung (it costs mood, which feeds training). Heard
+       at three check-ins in a row it reads as "you don't rate me", and from
+       then on it does cost trust. For the rest of the season it also halves
+       the sting of being stood down: she was told.
 
    Her reaction says how it landed (REPLY_DB in checkin-lines.js). A good
    answer lifts her mood a little and her trust in the coach (half as much
@@ -432,6 +440,7 @@ export const REPLIES = [
   { id: 'challenge', label: 'Challenge her' },
   { id: 'joke', label: 'Have a laugh' },
   { id: 'leave', label: 'Leave it there' },
+  { id: 'straight', label: 'Be straight with her' },
 ];
 
 /* What a reply does: mood, and trust (the same record the position talk
@@ -441,6 +450,18 @@ const REPLY_EFFECT = {
   ok: { mood: 0.5, trust: 0 },
   bad: { mood: -3, trust: -0.05 },
 };
+
+/* Being straight has its own effects: it never lowers trust, until she
+   has heard it at three check-ins in a row. */
+const STRAIGHT_EFFECT = {
+  respected: { mood: 0, trust: 0.03 },
+  accepted: { mood: -1, trust: 0.01 },
+  stung: { mood: -4, trust: 0 },
+  unrated: { mood: -2, trust: -0.02 },
+};
+/* The check-in in a row, answered straight, from which she hears "you don't
+   rate me". */
+const STRAIGHT_UNRATED_FROM = 3;
 
 /* States in which she is hurting, and states in which she is flying. */
 const HURTING = /^(mood:low|mood:unhappy|reason:|streak:losing|friend:apart|dev:improvingLow|event:dropped|event:takenOff:minds|event:heavyLoss|event:narrowLoss|rival:behind|captain:burden|captain:stripped|mentee:poor|mentor:minds|squad:bickering|arc:toward:(scar|neglect)|arc:changed:(scar|neglect))/;
@@ -487,6 +508,17 @@ export function replyFit(s, tag, reply) {
     if (s.band === 'unhappy') score -= 1;
     if (t === 'nervy' && /^event:(narrow|heavy)/.test(tag)) score -= 1;
     flavour = score >= 1 ? 'laughs' : score <= -1 ? 'notNow' : 'politeLaugh';
+  } else if (reply === 'straight') {
+    /* Who wants it straight, and who wanted comfort. */
+    const wantsIt = t === 'battler' || t === 'leader' || s.compete === 'fierce'
+      || s.drive === 'ambitious' || s.ethic === 'dedicated' || (s.age ?? 12) >= 18;
+    if (t === 'nervy' || (hurting && !wantsIt)) { score = -1; flavour = 'stung'; }
+    else if (wantsIt) { score = 1; flavour = 'respected'; }
+    else { score = 0; flavour = 'accepted'; }
+    /* Again and again, it stops sounding honest and starts sounding like
+       she is not rated. `s.straightRun` is how many check-ins in a row
+       before this one were answered straight. */
+    if ((s.straightRun || 0) + 1 >= STRAIGHT_UNRATED_FROM) { score = -1; flavour = 'unrated'; }
   } else {
     score = 0;
     if (hurting && /^(reason:|event:dropped|event:takenOff:minds|friend:apart|variety:bored|rival:behind|captain:burden|captain:stripped)/.test(tag)) score -= 2;
@@ -508,7 +540,7 @@ export function replyToCheckIn(league, club, player, replyId) {
   if (mor.checkIn.reply) return { ok: true, ...mor.checkIn.reply, repeat: true };
   if (!REPLIES.some((r) => r.id === replyId)) return { ok: false, error: 'Unknown reply.' };
 
-  const s = signals(league, club, player);
+  const s = { ...signals(league, club, player), straightRun: mor.straightRun || 0 };
   const fit = replyFit(s, mor.checkIn.tag || `mood:${s.band}`, replyId);
   const tag = `reply:${replyId}:${fit.flavour}`;
   const lines = linesOf(REPLY_DB[tag]).map((l, i) => ({ ...l, i }));
@@ -520,9 +552,18 @@ export function replyToCheckIn(league, club, player, replyId) {
   ledger.seen.push(`${tag}:${line.i}`);
   const text = line.t.replace(/\{first\}/g, player.name.split(' ')[0]);
 
-  const eff = REPLY_EFFECT[fit.outcome];
+  const eff = replyId === 'straight' ? STRAIGHT_EFFECT[fit.flavour] : REPLY_EFFECT[fit.outcome];
   mor.value = clamp(mor.value + eff.mood, 0, 100);
   if (eff.trust) replyTrust(league, club, player, eff.trust, replyId);
+  /* Check-ins in a row answered straight; any other answer starts again. And
+     for the rest of the season, being stood down stings her trust half as
+     much (career.js, standDown): she was told where she stood. */
+  if (replyId === 'straight') {
+    mor.straightRun = (mor.straightRun || 0) + 1;
+    mor.toldStraight = { seasonNo: league.seasonNo, week: league.week };
+  } else {
+    mor.straightRun = 0;
+  }
   mor.checkIn.reply = { id: replyId, text, outcome: fit.outcome };
   /* Answers that suit her, over time, shape who she becomes; ones that do
      not can too (career.js, PERSONALITIES THAT CHANGE). */

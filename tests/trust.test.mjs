@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
-import { checkIn, replyToCheckIn, REPLIES } from '../src/checkin.js';
+import { checkIn, replyToCheckIn, replyFit, REPLIES } from '../src/checkin.js';
 
 function squad(seed = 5) {
   const L = E.makeLeague(seed);
@@ -196,4 +196,74 @@ test('the story log is sealed in a save, like the trust record', () => {
   assert.equal(typeof sealed.league.trustLog, 'string');
   assert.ok(!JSON.stringify(sealed).includes('"trustAfter"'));
   assert.deepEqual(E.unsealSave(sealed).league.trustLog, L.trustLog);
+});
+
+
+/* ---- phase 2: "Be straight with her" ------------------------------------ */
+
+test('being straight: respected, accepted or stung by who she is; unrated the third time running', () => {
+  const plain = { band: 'settled', temperament: 'steady', drive: 'steady', compete: 'ordinary', ethic: 'ordinary', age: 13 };
+  assert.ok(REPLIES.some((r) => r.id === 'straight' && r.label === 'Be straight with her'));
+  assert.equal(replyFit(plain, 'mood:settled', 'straight').flavour, 'accepted');
+  assert.equal(replyFit({ ...plain, temperament: 'battler' }, 'mood:settled', 'straight').flavour, 'respected');
+  assert.equal(replyFit({ ...plain, age: 24 }, 'reason:benched', 'straight').flavour, 'respected');
+  assert.equal(replyFit({ ...plain, temperament: 'nervy' }, 'mood:happy', 'straight').flavour, 'stung');
+  assert.equal(replyFit(plain, 'reason:benched', 'straight').flavour, 'stung');
+  assert.equal(replyFit({ ...plain, straightRun: 1 }, 'mood:settled', 'straight').flavour, 'accepted');
+  assert.equal(replyFit({ ...plain, temperament: 'leader', straightRun: 2 }, 'mood:settled', 'straight').flavour, 'unrated');
+});
+
+test('the first two straight answers in a row never lower trust, for any girl; the third does', () => {
+  let girls = 0;
+  for (const seed of [3, 11, 29, 47]) {
+    const { L, you } = squad(seed);
+    for (const p of [...you.team.players]) {
+      you.morale[p.id] = { value: 25 + (girls * 13) % 70, reasons: girls % 3 ? [] : ['benched'] };
+      const recs = [];
+      for (let w = 1; w <= 3; w++) {
+        L.week = w;
+        checkIn(L, you, p);
+        const before = you.morale[p.id].trustRecord || 0;
+        const r = replyToCheckIn(L, you, p, 'straight');
+        assert.ok(r.ok, r.error);
+        recs.push((you.morale[p.id].trustRecord || 0) - before);
+      }
+      assert.ok(recs[0] >= 0 && recs[1] >= 0, `${p.name}: ${recs}`);
+      assert.ok(recs[2] < 0, `${p.name}: third ${recs[2]}`);
+      assert.equal(you.morale[p.id].straightRun, 3);
+      girls++;
+    }
+  }
+  assert.ok(girls >= 40);
+});
+
+test('any other answer starts the run again', () => {
+  const { L, you } = squad();
+  const p = you.team.players[4];
+  for (const [w, reply] of [[1, 'straight'], [2, 'straight'], [3, 'joke'], [4, 'straight']]) {
+    L.week = w;
+    checkIn(L, you, p);
+    replyToCheckIn(L, you, p, reply);
+  }
+  assert.equal(you.morale[p.id].straightRun, 1);
+});
+
+test('told straight this season, being stood down stings her trust half as much', () => {
+  const make = (told) => {
+    const { L, you } = squad();
+    const p = you.team.players[0];
+    L.week = 1;                               // a registration window
+    if (told) { checkIn(L, you, p); replyToCheckIn(L, you, p, 'straight'); }
+    const r = E.standDown(L, p.id);
+    assert.ok(r.ok, r.error);
+    return { you, p };
+  };
+  const plain = make(false);
+  const told = make(true);
+  assert.equal(told.you.morale[told.p.id].stoodDownSoft, 1);
+  assert.equal(plain.you.morale[plain.p.id].stoodDownSoft, undefined);
+  /* The sting itself, with mood and record held equal. */
+  for (const c of [plain, told]) Object.assign(c.you.morale[c.p.id], { value: 60, trustRecord: 0 });
+  const gap = E.managerTrust(told.you, told.p) - E.managerTrust(plain.you, plain.p);
+  assert.ok(Math.abs(gap - 0.06) < 1e-9, String(gap));
 });
