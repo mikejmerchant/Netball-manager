@@ -60,7 +60,7 @@ import {
   hiddenGemOf, bibQuartersOf, mateStatus, insightOf, epiphanyOf,
   birthTermOf, seasonOfYear, clamp,
   rivalStatus, captainOf, captainFit, mentorOf, menteeOf, mentoringFeel, isJoker, squadMix,
-  arcProgress, recentArcChange, nudgeArc,
+  arcProgress, recentArcChange, nudgeArc, replyTrust,
 } from './engine.js';
 import { CHECKIN_DB, REPLY_DB, ROLE_DB, linesOf } from './checkin-lines.js';
 
@@ -384,6 +384,9 @@ export function checkIn(league, club, player) {
     .replace(/\{to\}/g, m.bibs[m.bibs.length - 1] || player.pos)
     .replace(/\{count\}/g, String(m.milestone || 0));
   const said = `${pool.tag}:${line.i}`;
+  /* The week she was last checked in with, before this one: a reply this
+     soon after earns less trust (career.js, replyTrust). */
+  if (mor.checkIn && mor.checkIn.key !== key) mor.checkInPrev = mor.checkIn.key;
   mor.checkIn = { key, text: filled, tag: pool.tag };
   mor.checkInSeen = [...(mor.checkInSeen || []), said].slice(-OWN_MEMORY);
   ledger.seen.push(said);
@@ -418,7 +421,8 @@ export function checkInStates(league, club, player) {
        who came with something to say.
 
    Her reaction says how it landed (REPLY_DB in checkin-lines.js). A good
-   answer lifts her mood a little and her trust in the coach; a bad one costs
+   answer lifts her mood a little and her trust in the coach (half as much
+   if you checked in with her in the two weeks before); a bad one costs
    both, a little more. This is the only part of the check-in that changes
    anything. Deterministic, like the check-in: no random numbers drawn.
    ============================================================ */
@@ -518,7 +522,7 @@ export function replyToCheckIn(league, club, player, replyId) {
 
   const eff = REPLY_EFFECT[fit.outcome];
   mor.value = clamp(mor.value + eff.mood, 0, 100);
-  if (eff.trust) mor.trustRecord = clamp((mor.trustRecord || 0) + eff.trust, -0.4, 0.3);
+  if (eff.trust) replyTrust(league, club, player, eff.trust, replyId);
   mor.checkIn.reply = { id: replyId, text, outcome: fit.outcome };
   /* Answers that suit her, over time, shape who she becomes; ones that do
      not can too (career.js, PERSONALITIES THAT CHANGE). */

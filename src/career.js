@@ -3099,7 +3099,7 @@ function listSaves() {
 
    This keeps the traits out of sight of anyone opening the file. It is not
    encryption: the game has to read them back, so the key is in the game. */
-const SEALED_KEYS = new Set(['hidden', 'checkIn', 'checkInSeen', 'checkInLog', 'trustRecord', 'formerCaptain', 'posTalk']);
+const SEALED_KEYS = new Set(['hidden', 'checkIn', 'checkInSeen', 'checkInLog', 'trustRecord', 'formerCaptain', 'posTalk', 'trustLog']);
 const SEAL_TAG = 'nm1:';
 
 function sealStream(n) {
@@ -3363,6 +3363,12 @@ function setCaptain(league, playerId) {
     const relieved = captainFit(before) < 0;
     mor.value = clamp(mor.value + (relieved ? 4 : -6), 0, 100);
     mor.formerCaptain = { seasonNo: league.seasonNo, week: league.week, relieved };
+    /* Taking the armband from a girl who wanted it is a broken promise: the
+       more she trusted you, the more it hurts (trust plan). */
+    if (!relieved) {
+      const tau = trustLevel(club, before);
+      shiftTrust(league, club, before, CAPTAIN_STRIPPED * (0.75 + 0.5 * tau), 'captain', { change: 'stripped' });
+    }
   }
   club.captainId = playerId || null;
   if (!playerId) return { ok: true, text: before ? `${before.name} is no longer captain.` : '', fit: null };
@@ -3370,9 +3376,15 @@ function setCaptain(league, playerId) {
   const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
   const fit = captainFit(p);
   mor.value = clamp(mor.value + (fit < 0 ? -2 : 6), 0, 100);
+  const took = fit >= 0.4 ? 'proud' : fit >= 0 ? 'pleased' : 'daunted';
+  /* The biggest show of faith a manager can make, and she takes it that way.
+     Given back in the same season after it was taken away: half, because
+     she remembers. */
+  const again = mor.formerCaptain && mor.formerCaptain.seasonNo === league.seasonNo;
+  shiftTrust(league, club, p, CAPTAIN_TRUST[took] * (again ? 0.5 : 1), 'captain', { change: again ? 'restored' : 'made', took });
   mor.captainSince = { seasonNo: league.seasonNo, week: league.week };
   delete mor.formerCaptain;
-  return { ok: true, fit, mood: fit >= 0.4 ? 'proud' : fit >= 0 ? 'pleased' : 'daunted' };
+  return { ok: true, fit, mood: took };
 }
 
 /* How good a mentor she would be, 0 to 1.3. */
@@ -3954,6 +3966,7 @@ function processDepartures(rng, club, seasonNo, usedExcuses, opts = {}) {
       club.avail[np.id] = newAvailability();
       club.dev[np.id] = newDevelopment(np);
       if (club.morale) club.morale[np.id] = newMorale();
+      if (club.morale) seedNewcomerTrust(null, club, np);
       arrivals.push(np);
     }
   }
@@ -4217,6 +4230,159 @@ function promote(league, playerId) {
 }
 
 /* ============================================================
+   TRUST (docs/trust-plan.html)
+
+   How far she believes her coach's words. Not her mood: mood is how she
+   feels about her situation this week and moves quickly; trust moves slowly,
+   and only when what the manager says meets what actually happens.
+
+   Her TRUST LEVEL (tau, 0..1) is where her personality starts her, plus
+   `trustRecord`, the hidden running record that check-in replies, position
+   talks and captaincy write to. Nothing in it reads her mood, so nothing
+   built on it counts a happy girl's mood twice.
+
+   Phase 1: the level, the record fading slowly back to nothing (2% a week,
+   a half-life of about two and a half seasons), check-ins that count for
+   less when they come every week, the armband, newcomers who hear what the
+   manager is like, and a developer's view of all of it (trustSnapshot and
+   the story log). Nothing here touches a match.
+   ============================================================ */
+
+const TRUST_RECORD_MIN = -0.4;
+const TRUST_RECORD_MAX = 0.3;
+const TRUST_DRIFT = 0.02;                // of the record, back towards 0, each week
+const REPLY_PACING_WEEKS = 2;            // a check-in this soon after the last earns half
+const TALK_MOOD_TILT = 0.3;              // how far mood tilts the position talk
+const TALK_OFFSET = 0;                   // tuned so the talk agrees as often as before
+const CAPTAIN_TRUST = { proud: 0.15, pleased: 0.15, daunted: 0.08 };
+const CAPTAIN_STRIPPED = -0.10;
+const NEWCOMER_SHARE = 0.5;              // of the squad's average record
+const NEWCOMER_BURNED = -0.05;           // left her last club over not being picked
+const TRUST_LOG_MAX = 4000;
+
+/* Where her personality starts her, before anything the manager has done. */
+function trustBaseline(p) {
+  const temper = p.hidden ? p.hidden.temperament : 'steady';
+  let t = 0.5;
+  if (temper === 'nervy') t += 0.05;                      // looks to the coach
+  else if (temper === 'leader') t -= 0.05;                // has her own ideas
+  if (outlookOf(p).drive === 'ambitious') t += 0.04;      // listens to anything that helps
+  return t;
+}
+
+/* Her trust level, tau, 0..1. Read-only. */
+function trustLevel(club, p) {
+  const mor = club.morale && club.morale[p.id];
+  return clamp(trustBaseline(p) + ((mor && mor.trustRecord) || 0), 0, 1);
+}
+
+const r3 = (x) => Math.round(x * 1000) / 1000;
+
+/* The story log: every change to trust, as plain records, when a developer
+   or a harness has turned it on (league.trustLogOn). Off, it costs nothing
+   and the save does not grow. */
+function logTrust(league, entry) {
+  if (!league || !league.trustLogOn) return;
+  const log = league.trustLog || (league.trustLog = []);
+  log.push({ season: league.seasonNo, week: league.week, ...entry });
+  if (log.length > TRUST_LOG_MAX) log.splice(0, log.length - TRUST_LOG_MAX);
+}
+
+/* Move her trust record by `delta`, within its bounds, and log it. Returns
+   the change actually made. */
+function shiftTrust(league, club, p, delta, event, extra = {}) {
+  if (!delta) return 0;
+  if (!club.morale) club.morale = {};
+  const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
+  const tauBefore = trustLevel(club, p);
+  const before = mor.trustRecord || 0;
+  mor.trustRecord = clamp(before + delta, TRUST_RECORD_MIN, TRUST_RECORD_MAX);
+  logTrust(league, {
+    id: p.id, name: p.name, event, ...extra,
+    delta: r3(mor.trustRecord - before), record: r3(mor.trustRecord),
+    trustBefore: r3(tauBefore), trustAfter: r3(trustLevel(club, p)),
+  });
+  return mor.trustRecord - before;
+}
+
+/* Weeks from a check-in key ('season:week') to now. */
+function weeksSinceKey(league, key) {
+  if (!key) return Infinity;
+  const [seasonNo, week] = String(key).split(':').map(Number);
+  return weeksBetween(league, { seasonNo, week });
+}
+
+/* What a check-in reply does to trust (checkin.js). A good answer earns its
+   full amount only if you had not checked in with her in the two weeks
+   before; checking in with everyone every week is not free trust. A bad one
+   always costs in full. */
+function replyTrust(league, club, p, amount, replyId) {
+  if (!amount) return 0;
+  const mor = club.morale && club.morale[p.id];
+  const recent = amount > 0 && mor && weeksSinceKey(league, mor.checkInPrev) <= REPLY_PACING_WEEKS;
+  return shiftTrust(league, club, p, recent ? amount / 2 : amount, 'reply', { reply: replyId, paced: !!recent });
+}
+
+/* Once a week for the managed club: every girl's record fades a little back
+   towards nothing. Mistakes heal; good work has to be kept up. */
+function trustWeek(league, club) {
+  let n = 0;
+  let total = 0;
+  for (const p of [...club.team.players, ...developmentOf(club)]) {
+    const mor = club.morale && club.morale[p.id];
+    if (!mor || !mor.trustRecord) continue;
+    const before = mor.trustRecord;
+    mor.trustRecord = Math.abs(before) < 0.0005 ? 0 : before * (1 - TRUST_DRIFT);
+    n++;
+    total += mor.trustRecord - before;
+  }
+  if (n) logTrust(league, { event: 'drift', count: n, delta: r3(total) });
+}
+
+/* A girl joining the managed club hears what the manager is like: she starts
+   part of the way towards the squad's average record. One who left her last
+   club over not being picked starts a little warier. Call after she has a
+   morale record and before she is counted in the squad. */
+function seedNewcomerTrust(league, club, p) {
+  if (!club || !club.isPlayer) return;
+  if (!club.morale) club.morale = {};
+  const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
+  if (mor.trustRecord !== undefined) return;
+  const others = [...club.team.players, ...developmentOf(club)].filter((x) => x.id !== p.id);
+  const recs = others.map((x) => (club.morale[x.id] && club.morale[x.id].trustRecord) || 0);
+  const avg = recs.length ? recs.reduce((a, b) => a + b, 0) / recs.length : 0;
+  const burned = outlookOf(p).movedClubs ? NEWCOMER_BURNED : 0;
+  mor.trustRecord = 0;
+  shiftTrust(league, club, p, NEWCOMER_SHARE * avg + burned, 'newcomer', { squadAverage: r3(avg) });
+}
+
+/* For developers and harnesses only: every girl at the managed club, as
+   plain JSON. Read-only. `expectations` and `straightRun` arrive with later
+   phases of the trust plan and are empty until then. */
+function trustSnapshot(league) {
+  const club = playerClub(league);
+  if (!club) return [];
+  return [...club.team.players, ...developmentOf(club)].map((p) => {
+    const mor = (club.morale && club.morale[p.id]) || {};
+    return {
+      id: p.id,
+      name: p.name,
+      squad: club.team.players.some((x) => x.id === p.id) ? 'first' : 'development',
+      tau: r3(trustLevel(club, p)),
+      baseline: r3(trustBaseline(p)),
+      trustRecord: r3(mor.trustRecord || 0),
+      talkReadiness: r3(managerTrust(club, p)),
+      mood: mor.value === undefined ? null : Math.round(mor.value),
+      form: mor.form === undefined ? null : r3(mor.form),
+      captain: club.captainId === p.id,
+      expectations: (mor.expectations || []).map((e) => ({ ...e })),
+      straightRun: mor.straightRun || 0,
+      lastSurprise: mor.lastSurprise || null,
+    };
+  });
+}
+
+/* ============================================================
    TALKING ABOUT HER POSITION
 
    Prefers, on the squad screen, is the bib she thinks of as hers: by default
@@ -4252,17 +4418,16 @@ function weeksBetween(league, from) {
   return (league.seasonNo - from.seasonNo) * perSeason + (league.week - from.week);
 }
 
-/* How much she trusts the manager, 0..1. Read-only. */
+/* How ready she is to listen to a position talk, 0..1. Read-only.
+   Trust leads, mood only tilts it (trust plan, phase 1): a happy girl is a
+   little more open to an idea, but a girl who has been let down is not won
+   back by one good week. Being stood down and being in the development
+   group still count against it, as they always have. */
 function managerTrust(club, p) {
   const mor = (club.morale && club.morale[p.id]) || { value: MORALE_START };
-  let t = 0.25 + (mor.value - 40) / 100 * 0.7;           // morale 40 is neutral
+  let t = trustLevel(club, p) + TALK_MOOD_TILT * (mor.value - MORALE_START) / 100 + TALK_OFFSET;
   t -= Math.min(0.24, (mor.stoodDown || 0) * 0.12);       // being stood down stings
   if ((club.development || []).some((x) => x.id === p.id)) t -= 0.05;
-  const temper = p.hidden ? p.hidden.temperament : 'steady';
-  if (temper === 'nervy') t += 0.05;                      // looks to the coach
-  else if (temper === 'leader') t -= 0.05;                // has her own ideas
-  if (outlookOf(p).drive === 'ambitious') t += 0.04;      // listens to anything that helps
-  t += mor.trustRecord || 0;                              // how earlier advice turned out
   return clamp(t, 0, 1);
 }
 
@@ -4295,7 +4460,7 @@ function positionTalkStatus(league, playerId) {
   return {
     prefers: preferredPos(p),
     allRounder: isAllRounder(p),
-    trust, trustText: trustWord(trust),
+    trust, trustText: trustWord(trustLevel(club, p)),
     canTalk: since >= POSITION_TALK_GAP,
     nextWeek: since >= POSITION_TALK_GAP ? null : league.week + (POSITION_TALK_GAP - since),
     last: last || null,
@@ -4342,7 +4507,7 @@ function positionTalk(league, playerId, pos) {
     talk.quartersAt = bibQuartersOf(p, pos);
     talk.fitFrom = naturalFit(p, from);
     delta = 3;
-    text = trust >= 0.6
+    text = trustLevel(club, p) >= 0.6
       ? `${p.name} thought about it and nodded. If you think she is a ${pos}, she is a ${pos}.`
       : tried >= POSITION_TALK_TRIAL
         ? `${p.name} agreed. She had felt at home at ${pos} herself, and now thinks of it as her position.`
@@ -4367,7 +4532,7 @@ function positionTalk(league, playerId, pos) {
    into, she knows whether you were right. Called weekly for the managed club;
    returns news. Right: she trusts you more. Wrong: she trusts you less, and
    goes back to thinking of her old bib as hers. */
-function reviewPositionTalks(club) {
+function reviewPositionTalks(club, league = null) {
   const news = [];
   for (const p of [...club.team.players, ...developmentOf(club)]) {
     const mor = club.morale && club.morale[p.id];
@@ -4378,13 +4543,13 @@ function reviewPositionTalks(club) {
     t.reviewed = true;
     const right = naturalFit(p, t.pos) >= (t.fitFrom ?? naturalFit(p, t.from)) - 0.03;
     if (right) {
-      mor.trustRecord = clamp((mor.trustRecord || 0) + 0.12, -0.4, 0.3);
+      shiftTrust(league, club, p, 0.12, 'positionTalk', { right: true, pos: t.pos });
       mor.value = clamp(mor.value + 4, 0, 100);
       news.push({ kind: 'squad', text: `${p.name} is glad she listened. She feels at home at ${t.pos} now.` });
       /* Being shown a new bib that suits her opens her mind to others. */
       arcOf(p).open += 3;
     } else {
-      mor.trustRecord = clamp((mor.trustRecord || 0) - 0.18, -0.4, 0.3);
+      shiftTrust(league, club, p, -0.18, 'positionTalk', { right: false, pos: t.pos });
       mor.value = clamp(mor.value - 5, 0, 100);
       delete p.prefPos;
       news.push({ kind: 'squad', text: `${p.name} has given ${t.pos} a fair go and does not think it is her. She sees herself as a ${preferredPos(p)} again, and will think twice next time.` });
@@ -4686,13 +4851,15 @@ function tasterSession(league) {
 }
 
 /* Bring a girl into a club's development group with everything she needs. */
-function joinDevelopment(club, a) {
+function joinDevelopment(club, a, league = null) {
   const p = a.player;
   club.development = [...developmentOf(club), p];
   club.avail[p.id] = newAvailability();
   club.dev[p.id] = a.dev || newDevelopment(p);
   if (!club.morale) club.morale = {};
   club.morale[p.id] = { ...newMorale(), value: a.returning ? 70 : 64, devWeeks: 0 };
+  // She has heard what the manager is like (TRUST). Your club only.
+  seedNewcomerTrust(league, club, p);
 }
 
 function inviteFromTaster(league, playerId) {
@@ -4703,7 +4870,7 @@ function inviteFromTaster(league, playerId) {
   if (!a || a.invited) return { ok: false, error: 'She has already been invited.' };
   if (developmentOf(club).length >= devPlacesOf(club)) return { ok: false, error: `The development group is full (${devPlacesOf(club)}).` };
   a.invited = true;
-  joinDevelopment(club, a);
+  joinDevelopment(club, a, league);
   const p = a.player;
   if (a.experienced) club.morale[p.id].value = 66;
   return { ok: true, news: [{ kind: 'squad', text: a.returning
@@ -7771,6 +7938,7 @@ export {
   rivalStatus, captainOf, setCaptain, captainFit, mentorOf, menteeOf, setMentor, mentorQuality,
   mentoringFeel, isJoker, squadMix, relationsFor, relationsTraining,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
+  trustLevel, trustBaseline, trustSnapshot, trustWeek, replyTrust, seedNewcomerTrust, shiftTrust,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,
   validatePlaybookSelection,

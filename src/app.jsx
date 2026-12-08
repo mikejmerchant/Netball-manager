@@ -112,6 +112,7 @@ import {
   updateMorale, mateStatus, noteMatchForCheckIn,
   relationsFor, captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
+  trustWeek, trustSnapshot,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
   TACTICS,
@@ -2541,6 +2542,66 @@ function PlayerPicker({ you, selected, onSelect, S }) {
 }
 
 /* What she said when the coach checked in, and the coach's answer. */
+/* DEVELOPERS ONLY: the hidden trust state (docs/trust-plan.html, "Seeing
+   the hidden state"). Shown on the squad screen only when
+   localStorage['nm:dev'] is 'trust'; never reachable from the menus and not
+   in Help. Turning it on also starts the story log (league.trustLog), which
+   "Copy JSON" hands over with the snapshot for a bug report. */
+const DEV_FLAG_KEY = 'nm:dev';
+function trustDevOn() {
+  try { return localStorage.getItem(DEV_FLAG_KEY) === 'trust'; } catch { return false; }
+}
+
+function TrustInspector({ league, S }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { league.trustLogOn = true; }, [league]);
+  const snap = trustSnapshot(league);
+  const log = league.trustLog || [];
+  const copy = () => {
+    const text = JSON.stringify({ season: league.seasonNo, week: league.week, snapshot: snap, log }, null, 2);
+    const done = () => { setCopied(true); setTimeout(() => setCopied(false), 1500); };
+    try { navigator.clipboard.writeText(text).then(done, () => {}); } catch { /* no clipboard: fine */ }
+  };
+  const cell = { padding: '3px 8px', fontSize: fs(11), fontFamily: 'monospace', textAlign: 'right', whiteSpace: 'nowrap' };
+  const head = { ...cell, color: fg('#8A7758'), textAlign: 'right' };
+  return (
+    <div style={{ ...S.panel, marginTop: 12 }} data-dev="trust">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
+        <h2 style={S.h}>Developer: trust</h2>
+        <button onClick={copy} style={S.btn(true)}>{copied ? 'Copied' : 'Copy JSON'}</button>
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+          <thead><tr>
+            {['Name', 'Squad', 'τ', 'Record', 'Base', 'Talk', 'Mood', 'Form', 'Capt', 'Exp'].map((h, i) => (
+              <th key={h} style={{ ...head, textAlign: i < 2 ? 'left' : 'right' }}>{h}</th>
+            ))}
+          </tr></thead>
+          <tbody>
+            {snap.map((r) => (
+              <tr key={r.id}>
+                <td style={{ ...cell, textAlign: 'left', fontFamily: 'inherit' }}>{r.name}</td>
+                <td style={{ ...cell, textAlign: 'left', fontFamily: 'inherit' }}>{r.squad}</td>
+                <td style={cell}>{r.tau.toFixed(3)}</td>
+                <td style={cell}>{r.trustRecord.toFixed(3)}</td>
+                <td style={cell}>{r.baseline.toFixed(2)}</td>
+                <td style={cell}>{r.talkReadiness.toFixed(2)}</td>
+                <td style={cell}>{r.mood ?? '—'}</td>
+                <td style={cell}>{r.form === null ? '—' : r.form.toFixed(2)}</td>
+                <td style={cell}>{r.captain ? 'C' : ''}</td>
+                <td style={cell}>{r.expectations.length}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <pre style={{ fontSize: fs(10.5), maxHeight: 180, overflow: 'auto', margin: '10px 0 0', color: fg('#B9A88A') }}>
+        {log.slice(-20).map((e) => JSON.stringify(e)).join('\n') || 'Story log: nothing yet this session.'}
+      </pre>
+    </div>
+  );
+}
+
 function ChatBubble({ chat, onReply, S }) {
   const reply = chat.reply;
   const said = reply ? REPLIES.find((r) => r.id === reply.id) : null;
@@ -3652,7 +3713,9 @@ export default function NetballManager() {
       }
     }
     // Anyone talked into a new bib who has now played there knows whether you were right.
-    news.push(...reviewPositionTalks(you));
+    news.push(...reviewPositionTalks(you, next));
+    // Trust fades slowly back towards nothing (career.js, TRUST).
+    trustWeek(next, you);
     /* How the week has shaped who they are (career.js, PERSONALITIES THAT
        CHANGE). Never announced: they say so when checked in with. */
     for (const p of [...you.team.players, ...(you.development || [])]) {
@@ -5068,6 +5131,7 @@ export default function NetballManager() {
                          onAskHelper={onAskHelper} onCheckIn={onCheckIn} chat={chat}
                          detailed={sqLayout === 'squads'} />
             {chat && !(selected && chat.id === selected.id) && <ChatBubble chat={chat} onReply={onReply} S={S} />}
+            {trustDevOn() && <TrustInspector league={league} S={S} />}
             {squadMsg && (
               <div style={{
                 fontSize: fs(11.5), margin: '-4px 0 12px', padding: '8px 11px', borderRadius: 5,
