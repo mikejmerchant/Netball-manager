@@ -32,6 +32,7 @@ import {
   POS_KEY_ATTRS,
   POS_ORDER,
   fatigueOf,
+  isAllRounder,
   FATIGUE_CLIFF,
   SAVE_PREFIX,
   SKILL_GROUPS,
@@ -1177,7 +1178,7 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
       intro: POS_TABLE_NOTE[pos],
       cols: [
         { key: 'pos', label: 'Plays', tip: 'The position she usually plays.',
-          cell: (p) => preferredPos(p), style: (p) => ({ color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }) },
+          cell: (p) => prefLabel(p), style: (p) => ({ color: ac(prefColour(p)), fontWeight: 700 }) },
         { key: `fit:${pos}`, label: 'Suits', tip: `The average of the skills a ${pos} uses most: ${POS_KEY_ATTRS[pos].join(', ')}. Sort by it to find your best ${pos}.`,
           cell: (p) => posKeyAvg(p, pos), style: (p) => ({ color: ac(attrColour(posKeyAvg(p, pos))), fontWeight: 800 }) },
         ...POS_KEY_ATTRS[pos].map(skill),
@@ -1187,7 +1188,7 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
     })),
     { id: 'about', set: 'Other views', label: 'About her', first: true, cols: [
       { key: 'pos', label: 'Position', tip: 'The position she usually plays. It is only a starting point. She may turn out to suit somewhere else.',
-        cell: (p) => preferredPos(p), style: (p) => ({ color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }) },
+        cell: (p) => prefLabel(p), style: (p) => ({ color: ac(prefColour(p)), fontWeight: 700 }) },
       { key: 'age', label: 'Age', cell: (p) => p.age ?? 12, style: () => ({ color: fg('#8A7758') }) },
       heightCol,
       { key: 'hand', label: 'Hand', tip: 'Which hand she favours: L for left, R for right.',
@@ -1373,7 +1374,7 @@ function ClubTable({ you, onOpen, S }) {
                       )}
                     </td>
                     {[
-                      [pos, { color: ac(POSITIONS[pos].colour), fontWeight: 700 }],
+                      [prefLabel(p), { color: ac(prefColour(p)), fontWeight: 700 }],
                       [fit, { color: ac(attrColour(fit)), fontWeight: 800 }],
                       [p.age ?? 12, { color: fg('#8A7758') }],
                       [heightWord(p), { color: fg('#8A7758') }],
@@ -1645,7 +1646,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, trai
                     </span>
                   )}
                 </td>
-                <td style={{ ...td, color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }}>{preferredPos(p)}</td>
+                <td style={{ ...td, color: ac(prefColour(p)), fontWeight: 700 }}>{prefLabel(p)}</td>
                 <td style={{ ...td, color: ac(onAt ? POSITIONS[onAt].colour : fg('#4A3F30')), fontWeight: 700 }}>{onAt || '—'}</td>
                 <td style={{ ...td, color: fg('#8A7758'), whiteSpace: 'nowrap' }}>{heightWord(p)}</td>
                 <td style={{ ...td, color: handOf(p) === 'L' ? fg('#C9A34E') : fg('#6B5B42'), fontWeight: handOf(p) === 'L' ? 700 : 400 }}>{handOf(p)}</td>
@@ -1871,7 +1872,9 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
                 {mor && <span style={{ fontSize: fs(9.5), color: ac(moodWord(mor.value).c), marginLeft: 6 }}>{moodWord(mor.value).t}</span>}
               </div>
               <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginTop: 2 }}>
-                Prefers <strong style={{ color: ac(POSITIONS[preferredPos(p)].colour) }}>{preferredPos(p)}</strong>
+                {isAllRounder(p)
+                  ? <>Happy anywhere: <strong style={{ color: ac(ALL_ROUNDER_COLOUR) }}>an all-rounder</strong></>
+                  : <>Prefers <strong style={{ color: ac(prefColour(p)) }}>{prefLabel(p)}</strong></>}
               </div>
               <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginTop: 1 }}>
                 {f.mostPlayed.length ? (
@@ -2176,6 +2179,12 @@ function SessionReport({ report, S }) {
    for the next quarter: the score, the score quarter by quarter, the team
    numbers so far, and what each of your players has done. Facts only; what to
    make of them is the coach's job. */
+/* How a girl's own position is shown in the lists: her bib, or "All" for an
+   all-rounder, who is happy anywhere. */
+const ALL_ROUNDER_COLOUR = '#D9B45A';
+const prefLabel = (p) => (isAllRounder(p) ? 'All' : preferredPos(p));
+const prefColour = (p) => (isAllRounder(p) ? ALL_ROUNDER_COLOUR : POSITIONS[preferredPos(p)]?.colour || '#C4B49A');
+
 /* The sideline's priority for the rest of a match. Not part of the plan, so
    changing it causes no confusion and is not drilled. */
 const EMPHASIS_CHOICES = [
@@ -2514,7 +2523,7 @@ function PlayerPicker({ you, selected, onSelect, S }) {
                         background: on ? bg('#33291A') : 'transparent', border: `1px solid ${on ? bd('#C08A3E') : 'transparent'}`,
                         color: on ? fg('#F5E9D4') : fg('#C4B49A'),
                       }}>
-                <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(POSITIONS[preferredPos(p)]?.colour) }}>{preferredPos(p)}</span>
+                <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
                 <span style={{ flex: 1 }}>{p.name}</span>
                 {mo && (
                   <Info passThrough title={`Mood: ${moodWord(mo.value).t}`} width={220}
@@ -2697,10 +2706,12 @@ function PositionTalk({ league, player, onTalk, reply, S }) {
     <div style={{ margin: '0 0 12px', padding: '7px 10px', borderRadius: 5, background: bg('#1E1811'), border: `1px solid ${bd('#2C251C')}` }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: fs(11) }}>
         <span style={{ color: fg('#8A7758') }}>
-          Prefers <strong style={{ color: ac(POSITIONS[status.prefers].colour) }}>{status.prefers}</strong>
+          {status.allRounder
+            ? <>Happy anywhere: <strong style={{ color: ac(ALL_ROUNDER_COLOUR) }}>an all-rounder</strong>. {first} will play wherever the team needs her.</>
+            : <>Prefers <strong style={{ color: ac(POSITIONS[status.prefers].colour) }}>{status.prefers}</strong></>}
         </span>
         <span style={{ flex: 1 }} />
-        {!open && (
+        {!open && !status.allRounder && (
           <button onClick={() => setOpen(true)} disabled={!status.canTalk}
                   title={status.canTalk ? `Suggest to ${first} that a different position is hers`
                     : `You talked to ${first} about her position recently. Wait until week ${status.nextWeek}.`}
@@ -2776,7 +2787,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
   const row = { display: 'flex', alignItems: 'center', gap: 7, padding: '5px 0', borderBottom: `1px solid ${bd('#2A241C')}`, fontSize: fs(11) };
   const small = (on) => ({ ...S.btn(false), padding: '3px 8px', fontSize: fs(10), opacity: on ? 1 : 0.35 });
   const posTag = (p) => (
-    <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(POSITIONS[preferredPos(p)]?.colour || fg('#C4B49A')) }}>{preferredPos(p)}</span>
+    <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
   );
   const talk = (p) => (
     <button onClick={() => onCheckIn(p.id)} title={`Check in with ${p.name.split(' ')[0]}`}
@@ -3069,7 +3080,7 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
           {you.team.players.map((p) => (
             <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ width: wd(24), fontSize: fs(10), fontWeight: 700, color: ac(POSITIONS[preferredPos(p)]?.colour || fg('#C4B49A')) }}>{preferredPos(p)}</span>
+              <span style={{ width: wd(24), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
               <input value={d.players[p.id] ?? ''} maxLength={NAME_MAX} disabled={locked}
                      onChange={(e) => setPlayer(p.id, e.target.value)} style={input} aria-label={`Name for ${p.name}`} />
             </div>
@@ -5185,7 +5196,7 @@ export default function NetballManager() {
                             </span>
                           )}
                         </td>
-                        <td style={{ padding: '6px 4px', textAlign: 'right', color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700 }}>{preferredPos(p)}</td>
+                        <td style={{ padding: '6px 4px', textAlign: 'right', color: ac(prefColour(p)), fontWeight: 700 }}>{prefLabel(p)}</td>
                         <td style={{ padding: '6px 4px', textAlign: 'right', color: fg('#8A7758') }}>{p.age ?? 12}</td>
                         <td style={{ padding: '6px 4px', textAlign: 'right', color: fg('#8A7758'), whiteSpace: 'nowrap' }}>{heightWord(p)}</td>
                         <td style={{
@@ -5589,7 +5600,7 @@ export default function NetballManager() {
                     const col = c > 70 ? ac('#7FA98A') : c > 45 ? ac('#C9A34E') : ac('#D08A7A');
                     return (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 0', borderBottom: `1px solid ${bd('#2C251C')}`, fontSize: fs(11.5) }}>
-                        <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(POSITIONS[preferredPos(p)]?.colour) }}>{preferredPos(p)}</span>
+                        <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
                         <span style={{ flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
                         <div style={{ width: 90, height: 4, background: bg('#2A241E'), borderRadius: 2 }}>
                           <div style={{ width: `${c}%`, height: '100%', background: ac(col), borderRadius: 2 }} />
@@ -5652,14 +5663,14 @@ export default function NetballManager() {
                     </div>
                     {pu.called.map((p) => (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: fs(11), padding: '3px 0' }}>
-                        <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(POSITIONS[preferredPos(p)]?.colour) }}>{preferredPos(p)}</span>
+                        <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
                         <span style={{ flex: 1, color: fg('#E8DCC6') }}>{p.name} <span style={{ color: fg('#E3C98A'), fontSize: fs(10) }}>playing up</span></span>
                         <button onClick={() => onCancelCallUp(p.id)} style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10) }}>{up("CANCEL")}</button>
                       </div>
                     ))}
                     {pu.slots > 0 && pu.eligible.map((p) => (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: fs(11), padding: '3px 0' }}>
-                        <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(POSITIONS[preferredPos(p)]?.colour) }}>{preferredPos(p)}</span>
+                        <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
                         <span style={{ flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
                         <button onClick={() => onCallUp(p.id)} style={{ ...S.btn(true), padding: '3px 8px', fontSize: fs(10) }}>{up("PLAY UP")}</button>
                       </div>
@@ -6092,8 +6103,8 @@ export default function NetballManager() {
                             display: 'flex', alignItems: 'baseline', gap: 8, padding: '4px 0',
                             borderBottom: `1px solid ${bd('#2C251C')}`, fontSize: fs(11),
                           }}>
-                            <span style={{ color: ac(POSITIONS[preferredPos(t.player)].colour), fontWeight: 700, width: wd(26) }}>
-                              {preferredPos(t.player)}
+                            <span style={{ color: ac(prefColour(t.player)), fontWeight: 700, width: wd(26) }}>
+                              {prefLabel(t.player)}
                             </span>
                             <span style={{ color: fg('#E8DCC6') }}>{t.player.name}</span>
                             <span style={{ flex: 1 }} />
@@ -6250,7 +6261,7 @@ export default function NetballManager() {
                       display: 'flex', alignItems: 'center', gap: 7, padding: '5px 0',
                       borderBottom: `1px solid ${bd('#2C251C')}`, opacity: out && !dyslexic() ? 0.55 : 1,
                     }}>
-                      <span style={{ fontSize: fs(10), color: fg('#6B5B42'), width: wd(24) }}>{preferredPos(p)}</span>
+                      <span style={{ fontSize: fs(10), color: fg('#6B5B42'), width: wd(24) }}>{prefLabel(p)}</span>
                       <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
                       {out ? (
                         <span style={{ fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
@@ -7023,7 +7034,7 @@ export default function NetballManager() {
                               display: 'flex', alignItems: 'baseline', gap: 8, padding: '5px 0',
                               borderBottom: `1px solid ${bd('#2C251C')}`, fontSize: fs(11),
                             }}>
-                              <span style={{ color: ac(POSITIONS[preferredPos(p)].colour), fontWeight: 700, width: wd(26) }}>{preferredPos(p)}</span>
+                              <span style={{ color: ac(prefColour(p)), fontWeight: 700, width: wd(26) }}>{prefLabel(p)}</span>
                               <span style={{ flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
                               <span style={{ color: fg('#6B5B42') }}>age {p.age}</span>
                               <span style={{ color: fg('#6B5B42') }}>{heightWord(p).toLowerCase()}</span>

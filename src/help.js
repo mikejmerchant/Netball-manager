@@ -694,7 +694,17 @@ export const HELP_ENTRIES = [
       'You can raise it with each player once every four weeks.',
       'Not every girl takes a new position the same way. Some put everything into wherever you play them, and are only a little happier in their own bib. Others, the specialists, play and train with less effort and learn less outside their own bib. They mind being moved more. Nobody tells you which girl is which: listen to how they answer when you check in.',
     ],
-    see: ['checking-in', 'mood'],
+    see: ['checking-in', 'mood', 'all-rounder'],
+  },
+  {
+    id: 'all-rounder', term: 'All-rounder', section: 'Squads',
+    text: [
+      'Once in a while a girl comes along who is happy to play anywhere. She is an all-rounder, and she will tell you so.',
+      'In the squad lists her position shows as All, in gold. Her details say "Happy anywhere: an all-rounder".',
+      'She does not mind being moved, whichever bib you give her, so there is no position to talk her into.',
+      'They are rare. You may go a season or two without seeing one, at your club or anyone else’s.',
+    ],
+    see: ['position-talk', 'positions', 'squad-table'],
   },
   {
     id: 'squad-layouts', term: 'Squad tab layouts', section: 'Squads',
@@ -862,7 +872,7 @@ export const HELP_ENTRIES = [
     image: 'squad-table', caption: 'The squad table. Tap a heading to sort by it.',
     text: [
       'On the Squad tab. Tap any column heading to sort the squad by it. Tap again to reverse the order. Tap the small ? next to a heading to see what it means. Tap a player to open her player page.',
-      'Pos: usual position. This is the one she thinks of as hers, also shown as Prefers. It can change over her career. Age. Ht: height, compared with other girls her age: very short, short, medium, tall or very tall. Hand: L for left-handed, R for right-handed.',
+      'Pos: usual position. This is the one she thinks of as hers, also shown as Prefers. It can change over her career. All means she is an all-rounder, happy to play anywhere. Age. Ht: height, compared with other girls her age: very short, short, medium, tall or very tall. Hand: L for left-handed, R for right-handed.',
       'Sh Shooting · Ld Leading · Fd Feed · Vi Vision · Ac Accuracy · Mk Marking · In Intercepting · Rb Rebounding · Sp Speed · St Stamina.',
       'Mood: how she feels about the club. Cond: condition, how fresh she is this week.',
     ],

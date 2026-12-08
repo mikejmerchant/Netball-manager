@@ -15,7 +15,7 @@ import {
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
   tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
   suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf, bibEffort,
-  workloadAcross, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf, attitudeToBibs,
+  workloadAcross, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf, attitudeToBibs, isAllRounder,
 } from './content.js';
 
 import {
@@ -1348,6 +1348,7 @@ const DRILL_OFF_BIB = 0.35;
 const DRILL_PLAYED_QUARTERS = 12;     // quarters in a bib before drills for it count
 function drillAim(player, t) {
   if (!t.appliesTo) return 1;
+  if (isAllRounder(player)) return 1;    // every position's drill is hers
   const pref = preferredPos(player);
   if (t.appliesTo.includes(pref)) return 1;
   const plays = t.appliesTo.some((pos) => bibQuartersOf(player, pos) >= DRILL_PLAYED_QUARTERS);
@@ -3523,7 +3524,7 @@ function noteMatchForCheckIn(mor, p, info) {
       return {
         behindQuarters: behindQs.length,
         cameBack: behindQs.length > 0 && info.us >= info.them,
-        offBib: byQuarter.filter((b) => b && b !== pref).length,
+        offBib: isAllRounder(p) ? 0 : byQuarter.filter((b) => b && b !== pref).length,
       };
     })(),
   };
@@ -3587,7 +3588,7 @@ function arcProgress(p) {
   if (ethic === 'distracted') out.focus = a.focus / ARC_NEED.focus;
   else if (ethic === 'ordinary') out.focus = a.focus / ARC_NEED.focusUp;
   if (ethic === 'dedicated' || ethic === 'ordinary') out.neglect = a.neglect / (ethic === 'dedicated' ? ARC_NEED.neglect : ARC_NEED.neglectDown);
-  if (bibs !== 'adaptable') out.open = a.open / ARC_NEED.open;
+  if (bibs !== 'adaptable' && bibs !== 'allrounder') out.open = a.open / ARC_NEED.open;
   return out;
 }
 
@@ -3643,7 +3644,7 @@ function settleArc(league, p) {
     }
   }
   const bibs = attitudeToBibs(p);
-  if (bibs !== 'adaptable' && a.open >= ARC_NEED.open) {
+  if (bibs !== 'adaptable' && bibs !== 'allrounder' && a.open >= ARC_NEED.open) {
     a.open = 0;
     const to = bibs === 'specialist' ? 'willing' : 'adaptable';
     h.bibAttitude = to;
@@ -3691,7 +3692,7 @@ function personalityWeek(league, club, p, lm) {
   if (ethic === 'dedicated' || ethic === 'ordinary') {
     a.neglect += ((mor.unusedWeeks || 0) >= 4 ? 1 : 0) + (mor.value < 35 ? 1 : 0);
   }
-  if (attitudeToBibs(p) !== 'adaptable' && lm && mor.value >= 55) a.open += 0.25 * (lm.offBib || 0);
+  if (!['adaptable', 'allrounder'].includes(attitudeToBibs(p)) && lm && mor.value >= 55) a.open += 0.25 * (lm.offBib || 0);
   return settleArc(league, p);
 }
 
@@ -3738,7 +3739,8 @@ function updateMorale(player, mor, dev, ctx) {
   if (ctx.playedPos) {
     mor.lastPlayedPos = ctx.playedPos;
     const pref = preferredPos(player);
-    if (ctx.playedPos === pref) drift += 1.2;
+    // An all-rounder is at home in every bib.
+    if (ctx.playedPos === pref || isAllRounder(player)) drift += 1.2;
     else if (ctx.playedPos === player.pos) drift += 0.4;
     else {
       /* How much she minds depends on her attitude to other bibs: a girl who
@@ -4292,6 +4294,7 @@ function positionTalkStatus(league, playerId) {
   const trust = managerTrust(club, p);
   return {
     prefers: preferredPos(p),
+    allRounder: isAllRounder(p),
     trust, trustText: trustWord(trust),
     canTalk: since >= POSITION_TALK_GAP,
     nextWeek: since >= POSITION_TALK_GAP ? null : league.week + (POSITION_TALK_GAP - since),
@@ -4308,6 +4311,7 @@ function positionTalk(league, playerId, pos) {
   if (!POS_ORDER.includes(pos)) return { ok: false, error: 'That is not a position.' };
   const from = preferredPos(p);
   const first = p.name.split(' ')[0];
+  if (isAllRounder(p)) return { ok: false, error: `${first} is happy to play anywhere. There is nothing to talk her into.` };
   if (pos === from) return { ok: false, error: `${first} already thinks of ${pos} as her position.` };
   if (!club.morale) club.morale = {};
   const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());

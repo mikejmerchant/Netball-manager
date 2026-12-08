@@ -36,6 +36,7 @@ export {
   bibFamiliarity,
   preferredPos,
   attitudeToBibs,
+  isAllRounder,
   bibEffort,
   bibEnthusiasm,
   BIB_EFFORT_BANDS,

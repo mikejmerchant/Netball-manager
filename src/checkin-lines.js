@@ -384,6 +384,20 @@ export const CHECKIN_DB = {
       '{n} says she misses {pref} a little, but {pos} is growing on her, like a fringe.',
     ],
   },
+  'attitude:allrounder': {
+    group: 'attitude', when: 'An all-rounder, any week.',
+    reveals: 'She is happy to play anywhere, and means it.',
+    manage: 'Put her wherever the team needs her. She gives everything in every bib.',
+    lines: [
+      '{n} says she does not mind which bib she gets, as long as she gets one.',
+      '{n} asks which position nobody wants this week. She would like that one, please.',
+      '{n} says she likes the shooting bit, and the defending bit, and the bit in the middle.',
+      K('{n} has a favourite bib. It changes every week. This week it is all of them.'),
+      '{n} says if you ever need a GS, a GK, or anything in between, she is right here.',
+      '{n} says she has played every position now except coach, and she has some ideas about that too.',
+      '{n} says moving around keeps it interesting. She means it.',
+    ],
+  },
   'attitude:willing': {
     group: 'attitude', when: 'Willing, playing away from her own bib.',
     reveals: 'She will play elsewhere, but holds a little back.',

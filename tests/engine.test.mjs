@@ -165,9 +165,13 @@ test('engine fingerprint', () => {
    Updated 5 Dec 2026 for attitude to other bibs: a girl who is not in her
    preferred bib brings less of herself to it if she is a specialist.
    Updated 6 Dec 2026: fatigue depends on the bib (POSITION_WORKLOAD): the C
-   tires fastest, GS and GK slowest. Goals per AI match 40.6 -> 41.1. */
+   tires fastest, GS and GK slowest. Goals per AI match 40.6 -> 41.1.
+   Updated 8 Dec 2026: the all-rounder (about 1 girl in 40), who suits every
+   bib nearly as well as her best and gives full effort in all of them. One
+   of these clubs has one, and the AI coach now plays her where she is
+   needed. */
 const FINGERPRINT = {
-  ab42: { home: 17, away: 15 },
+  ab42: { home: 16, away: 21 },
   bc7: { home: 14, away: 19 },
   managed7: { home: 19, away: 23 },
 };
@@ -702,7 +706,7 @@ test('position talk: trust, agreement, cooldown and review', () => {
    own bib. It shows in match play, match experience, drills and mood. */
 test('attitude to bibs: hidden, deterministic, spread, and full effort at home', () => {
   const L = E.makeLeague(5);
-  const n = { adaptable: 0, willing: 0, specialist: 0 };
+  const n = { adaptable: 0, willing: 0, specialist: 0, allrounder: 0 };
   for (const c of L.clubs) for (const p of c.team.players) {
     const a = E.attitudeToBibs(p);
     n[a]++;
@@ -713,7 +717,7 @@ test('attitude to bibs: hidden, deterministic, spread, and full effort at home',
     const away = E.POS_ORDER.find((x) => x !== home);
     assert.equal(E.bibEffort(p, away), E.BIB_EFFORT_BANDS[a]);
   }
-  for (const k of Object.keys(n)) assert.ok(n[k] > 10, `some ${k} girls (${n[k]})`);
+  for (const k of ['adaptable', 'willing', 'specialist']) assert.ok(n[k] > 10, `some ${k} girls (${n[k]})`);
 });
 
 test('attitude to bibs: experience, drills and morale follow it', () => {

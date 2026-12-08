@@ -56,7 +56,7 @@
    (see checkin-lines.js). */
 
 import {
-  outlookOf, attitudeToBibs, preferredPos, competitivenessOf, varietyOf, sessionAppetite,
+  outlookOf, attitudeToBibs, isAllRounder, preferredPos, competitivenessOf, varietyOf, sessionAppetite,
   hiddenGemOf, bibQuartersOf, mateStatus, insightOf, epiphanyOf,
   birthTermOf, seasonOfYear, clamp,
   rivalStatus, captainOf, captainFit, mentorOf, menteeOf, mentoringFeel, isJoker, squadMix,
@@ -167,7 +167,7 @@ function signals(league, club, p) {
     festivalStar: !!(fest && ((fest.goals || 0) >= 10 || (fest.intercepts || 0) >= 5)),
     growing: (p.age || 12) >= 13 && (p.age || 12) <= 15,
     attitude: attitudeToBibs(p),
-    awayFromHome: !!(mor.lastPlayedPos && mor.lastPlayedPos !== preferredPos(p)),
+    awayFromHome: !isAllRounder(p) && !!(mor.lastPlayedPos && mor.lastPlayedPos !== preferredPos(p)),
     /* Personality, and how it meets this week. */
     temperament: h.temperament || null,
     ethic: h.application ? h.application.ethic : null,
@@ -246,6 +246,8 @@ function statesFor(s) {
   if (s.growing) add('dev:growing', WEIGHT.growing);
   /* She only says it while she is playing away from her own bib. */
   if (s.awayFromHome) add(`attitude:${s.attitude}`, WEIGHT.attitude);
+  /* An all-rounder says so whenever she likes: it is no secret. */
+  if (s.attitude === 'allrounder') add('attitude:allrounder', WEIGHT.attitude);
 
   if (s.losingRun) add(`streak:losing:${s.compete}`, WEIGHT.streak);
   if (s.winningRun) add('streak:winning', WEIGHT.winning);
