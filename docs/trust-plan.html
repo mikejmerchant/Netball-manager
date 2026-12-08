@@ -104,7 +104,7 @@ td .vis { color: var(--decide); font-size: 0.86rem; display: block; margin-top: 
   <div class="eyebrow">Netball Manager · trust plan</div>
   <h1>Trust and Expectations Plan</h1>
   <p class="lede prose">What the manager says in a check-in can leave a girl expecting something. Whether the manager lives up to it, without ever being told what it was, moves how far she trusts her coach. Trust makes her listen better and take defeats better, a little. This plan sets out how that works, the manager's notebook that helps them remember what they said, a new reply ("Be straight with her"), and an audit so that how a girl feels never outweighs how good she is.</p>
-  <p class="meta">8 December 2026 · checked against <code>src/</code> at commit <code>566ac9c</code> and against the <a href="player-development-plan.html">Player Development Plan</a></p>
+  <p class="meta">8 December 2026, decisions added the same day · checked against <code>src/</code> at commit <code>566ac9c</code> and against the <a href="player-development-plan.html">Player Development Plan</a></p>
 </header>
 
 <section class="prose">
@@ -114,6 +114,10 @@ td .vis { color: var(--decide); font-size: 0.86rem; display: block; margin-top: 
     <li><strong>A manager's notebook.</strong> A memory aid: what she said, what you said, and when, plus a free-text area. It never shows game mechanics.</li>
     <li><strong>The position talk stays as it is.</strong> Its rules, its 8-quarter trial and its effect on trust are unchanged. It is already a kept-or-broken expectation, and it stays separate.</li>
     <li><strong>A fifth reply: "Be straight with her".</strong> It promises nothing, so it can never be broken. It may sting in the moment, but it never costs trust.</li>
+    <li><strong>Trust fades slowly.</strong> 2% a week back towards her starting point (decided 8 Dec).</li>
+    <li><strong>Being made captain is a big boost to trust</strong>, and the captain passes on good news and bad to the whole squad (decided 8 Dec).</li>
+    <li><strong>Trust makes her less likely to leave</strong> at the end of a season (decided 8 Dec).</li>
+    <li><strong>Missing her best friend.</strong> Reassuring her creates an expectation, at half strength. The girls talk, so her friend gets the same expectation, also at half strength (decided 8 Dec).</li>
   </ul>
 </section>
 
@@ -128,17 +132,21 @@ td .vis { color: var(--decide); font-size: 0.86rem; display: block; margin-top: 
 flowchart TD
   CI["Check-in: she says something"] --> REP["Manager replies: reassure, challenge,<br/>have a laugh, leave it, be straight P2"]:::fix
   REP -- "landed, and about something<br/>the manager controls" --> EXP["Expectation, hidden<br/>kind + patience window P3"]:::fix
+  REP -- "about her best friend" --> FEXP["Her friend expects it too<br/>both at half strength P3"]:::fix
+  FEXP --> WATCH
   REP -- "joke, leave, straight,<br/>or it landed badly" --> NONE["No expectation"]
   REP --> MOOD["Mood: a small change now (today)"]
   EXP --> WATCH["Watched each week:<br/>her quarters, her bib, her squad, roles"]:::fix
   WATCH --> RES{"Met, partly met,<br/>missed, broken?"}:::fix
   RES --> TRUST[("Trust record<br/>drifts back slowly P1")]:::fix
   PT["Position talk (unchanged)"] --> TRUST
+  CAP["Made captain: a big boost<br/>armband taken away: a drop P1"]:::fix --> TRUST
   RES --> SAYS["She talks about it at the next check-in P3"]:::fix
-  RES -- "big ones only" --> SPREAD["Her best friend, mentor or captain hears P6"]:::fix
+  RES -- "big ones only" --> SPREAD["Her best friend, mentor or captain hears;<br/>the captain tells everyone P6"]:::fix
   SPREAD --> TRUST
   TRUST --> EFF["Listens to instructions · settles faster after changes<br/>steadier on court · takes defeats better P5<br/>at most ±2% on court"]:::fix
   TRUST --> PTALK["Position talk: more likely to listen (today)"]
+  TRUST --> LEAVE["Less likely to leave<br/>at season end P5"]:::fix
   NB["Manager's notebook: what was said, and free text P4"]:::fix
   REP -. "logged" .-> NB
   classDef fix fill:#e0f2e7,stroke:#1f7a4a,stroke-width:2px,color:#0f3d24
@@ -170,7 +178,7 @@ flowchart TD
     <p>Expectations are only about things the manager controls: <strong>selection, minutes, bib, squad, roles</strong>. Results and her own improvement are never promised, so losing a match never counts as a broken promise.</p>
   </div>
 
-  <h3 style="margin:18px 0 8px">The five kinds</h3>
+  <h3 style="margin:18px 0 8px">The six kinds</h3>
   <div class="tablewrap">
   <table>
     <thead><tr><th>Kind</th><th>She expects</th><th>Measured by</th><th>Met</th><th>Broken at once if</th></tr></thead>
@@ -179,6 +187,7 @@ flowchart TD
       <tr><td class="id">BIB</td><td>Her own bib back (her Prefers).</td><td>Share of her quarters in the window spent in her Prefers bib.</td><td>60% or more.</td><td>—</td></tr>
       <tr><td class="id">CHANCE</td><td>A fair chance: a start, or a return to the first team.</td><td>Matches in the window where she played 2+ quarters.</td><td>At least one.</td><td>—</td></tr>
       <tr><td class="id">PLACE</td><td>She is safe in the first team this season.</td><td>Still registered in the first team.</td><td>Reaches the season's end still there.</td><td>Stood down to the development group.</td></tr>
+      <tr><td class="id">TOGETHER <span class="pill gap">half</span></td><td>She and her best friend end up in the same squad (both first team, or both in the development group).</td><td>Weeks in the window when they were together (<code>mateStatus</code>).</td><td>Together for half the window, or together at its end.</td><td>—</td></tr>
       <tr><td class="id">NOTICED</td><td>Her effort will be seen.</td><td>Picked for 2+ quarters (full), given a role such as captain or mentor (full), a later check-in reply that lands well (half).</td><td>Progress reaches 1.</td><td>—</td></tr>
     </tbody>
   </table>
@@ -199,6 +208,7 @@ flowchart TD
       <tr><td class="id">situation:newcomer<br/>situation:fromAnotherClub</td><td>CHANCE</td><td>—</td><td>"You'll get a fair go here."</td></tr>
       <tr><td class="id">situation:comeback<br/>situation:playingUp</td><td>PLACE</td><td>—</td><td>She has just got her place and wants to keep it.</td></tr>
       <tr><td class="id">reason:outOfPos<br/>event:movedBib</td><td>BIB</td><td>—</td><td>"You'll be back in your bib."</td></tr>
+      <tr><td class="id">friend:apart</td><td>TOGETHER, for her <strong>and her friend</strong>, each at half strength</td><td>—</td><td>Moving squads is the manager's call, but it is a smaller promise than her own place. The girls talk, so the friend expects it too, even without a check-in of her own.</td></tr>
       <tr><td class="id">reason:stalled<br/>variety:bored<br/>situation:keen<br/>dev:improving</td><td>—</td><td>NOTICED</td><td>Set her a target and she wants it to count.</td></tr>
       <tr><td class="id">reason:losing, streak:*, event:*Loss</td><td>—</td><td>—</td><td>Results are not the manager's to promise.</td></tr>
     </tbody>
@@ -211,7 +221,7 @@ flowchart TD
     <div class="rule"><h3>A patience window, set by who she is</h3><p>4 weeks to start with. Nervy, ambitious or fierce: −1 each. Steady or social: +2. An adult: +1. Kept between 2 and 8. PLACE lasts to the end of the season, and CHANCE from the development group does too. Matches she misses through injury or unavailability don't count against the manager, and they add to the window.</p></div>
     <div class="rule"><h3>Settled early or at the end</h3><p>Checked weekly. It is <strong>met</strong> as soon as it reaches its target. When the window ends, a progress of 0.6 or more counts as met, 0.25–0.6 as <strong>partly met</strong>, and under 0.25 as <strong>missed</strong>. PLACE can be <strong>broken</strong> at any moment.</p></div>
     <div class="rule"><h3>Partly met depends on who she is</h3><p>An easygoing, social or steady girl takes it as half a success. A fierce or ambitious one takes it as half a failure. Everyone else takes it as nothing either way.</p></div>
-    <div class="rule"><h3>Three at most</h3><p>A second expectation of the same kind renews the window and doesn't stack. A fourth replaces the oldest. They all end, unsettled, if she leaves the club or retires, or when the squad moves up a band.</p></div>
+    <div class="rule"><h3>Three at most</h3><p>A second expectation of the same kind renews the window and doesn't stack. A fourth replaces the oldest. A friend's TOGETHER counts towards her own three. They all end, unsettled, if she leaves the club or retires, or when the squad moves up a band.</p></div>
   </div>
 
   <h3 style="margin:22px 0 8px">What a result is worth</h3>
@@ -227,8 +237,23 @@ flowchart TD
     </tbody>
   </table>
   </div>
-  <p class="prose" style="margin-top:12px">Then a personality factor applies to all of these: nervy ×1.2, steady ×0.8, social ×0.8, fierce ×1.2 on losses only. That is the "depends on personality" requirement in one number.</p>
-  <p class="prose"><strong>Drift.</strong> Each week <code>trustRecord</code> moves 2% of the way back to 0, which is a half-life of about two and a half seasons. Mistakes heal, and good work has to be kept up. Because the position talk reads the same record, it is touched too, but very slowly. <span class="pill dec">decide</span> Is 2% right, or should trust last longer?</p>
+  <p class="prose" style="margin-top:12px">TOGETHER counts at half of every figure here, for both girls. Then a personality factor applies to all of these: nervy ×1.2, steady ×0.8, social ×0.8, fierce ×1.2 on losses only. That is the "depends on personality" requirement in one number.</p>
+  <p class="prose"><strong>Drift.</strong> Each week <code>trustRecord</code> moves 2% of the way back to 0, which is a half-life of about two and a half seasons. Mistakes heal, and good work has to be kept up. Because the position talk reads the same record, it is touched too, but very slowly. <span class="pill keep">decided 8 Dec</span></p>
+  <h3 style="margin:18px 0 8px" class="prose">Being made captain</h3>
+  <p class="prose">Giving her the armband is the biggest show of faith a manager can make, and she takes it that way. It writes to <code>trustRecord</code> at once:</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>What happens</th><th>Change to trustRecord</th><th>Reading</th></tr></thead>
+    <tbody>
+      <tr><td>Made captain, proud or pleased (<code>setCaptain</code>)</td><td><strong>+0.15</strong></td><td>More than a position talk that turned out right (+0.12). Enough on its own to move a girl from "not sure about you" to "trusts your judgement".</td></tr>
+      <tr><td>Made captain, daunted</td><td>+0.08</td><td>Still an honour, but a heavy one.</td></tr>
+      <tr><td>Made captain again in the same season after losing it</td><td>Half of the above</td><td>Nice, but she remembers.</td></tr>
+      <tr><td>Armband taken away when she wanted it (<code>captain:stripped</code>)</td><td>−0.10</td><td>Counts as a broken promise, with the same rule for prior trust.</td></tr>
+      <tr><td>Armband taken away and she is relieved (<code>captain:relieved</code>)</td><td>0</td><td>She wanted to give it up.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="prose" style="margin-top:12px">The new captain's own trust then matters more than anyone else's, because she passes on what she hears (see Trust spreads). A captain who trusts you is a manager's best ally, and one who has been let down is a problem in the changing room.</p>
   <p class="prose"><strong>Regular check-ins.</strong> A well-landed reply earns +0.03 today. It now earns the full amount only if you haven't checked in with her in the last two weeks, and half otherwise. Checking in with everyone every week is no longer free trust. Leaving a steady girl alone still costs nothing.</p>
 </section>
 
@@ -294,6 +319,7 @@ flowchart TD
       <tr><td class="id">E3</td><td>Greater confidence on the court.</td><td>One factor in <code>eff()</code>, beside temperament and leadership (<code>match.js:2447</code>, and <code>emulate.js:152</code>).</td><td>1 + 0.03 × (τ − 0.5): 0.985 to 1.015.</td><td>Ability, fit and fatigue.</td></tr>
       <tr><td class="id">E4</td><td>More resilient to losses.</td><td>The morale drop from a losing run (<code>career.js:3793</code>).</td><td>× (1.2 − 0.4τ): 1.2 to 0.8.</td><td>The match itself: this only reaches the court through training (P5.2).</td></tr>
       <tr><td class="id">E5</td><td>Takes suggestions more seriously.</td><td>The position talk, as today, through <code>managerTrust</code>.</td><td>Unchanged.</td><td>Training uptake. Trust doesn't touch training, so it doesn't stack with mood (P5.2).</td></tr>
+      <tr><td class="id">E6</td><td>Trust lowers the chance she leaves.</td><td><code>departureRisk</code> (<code>career.js:3844</code>).</td><td>× (1.3 − 0.6τ): 1.3 at τ = 0 to 0.7 at τ = 1.</td><td>The rule that only a girl with mood under 30 can leave. Trust never makes a happy girl walk.</td></tr>
     </tbody>
   </table>
   </div>
@@ -305,10 +331,10 @@ flowchart TD
   <ul>
     <li>her best friend (<code>mateStatus</code>): half strength;</li>
     <li>her mentor or mentee: 40%;</li>
-    <li>the captain: 30%. If the captain herself is the one, the whole squad hears at 20%. The captain is the loudspeaker.</li>
+    <li>the captain: 30%. <strong>The captain passes on good news and bad to the whole squad at 20%</strong>: what happened to her, and what she has heard from others. She is the loudspeaker.</li>
     <li>a rival: nothing. She isn't sorry.</li>
   </ul>
-  <p>A girl takes in at most one heard event a week, and its personality factor is hers. She mentions it at her next check-in (<code>heard:</code>), so the manager can see why the squad's mood has turned. <span class="pill dec">decide</span> Should the captain also pass on good news at 20%, or only bad news?</p>
+  <p>A girl takes in at most one heard event a week, and its personality factor is hers. She mentions it at her next check-in (<code>heard:</code>), so the manager can see why the squad's mood has turned. <span class="pill keep">decided 8 Dec</span></p>
 </section>
 
 <section>
@@ -371,7 +397,9 @@ flowchart TD
       <tr><td class="id">A5 <span class="pill dec">open</span></td><td>Feedback loops. Mood → work ethic → training already compounds, and the development plan's "spiral check across careers" (P5.2) isn't done. Trust adds one loop: low trust → instructions land less well → worse results → lower mood. It goes through the manager's choices, not automatically, and E4 softens it.</td><td>Run the 12-season spiral check before E1–E4 ship, with trust in it. A girl should be able to recover from τ = 0.1 within two seasons of kept promises.</td></tr>
       <tr><td class="id">A6 <span class="pill keep">ok</span></td><td><code>managerTrust</code> is 70% mood, but only the position talk reads it.</td><td>Leave it, by decision. Never use it for anything new.</td></tr>
       <tr><td class="id">A7 <span class="pill keep">ok</span></td><td>Temperament's swing (±1.86 points) is nine times trust's. That suits the game: who she is matters more than what she thinks of you.</td><td>None.</td></tr>
-      <tr><td class="id">A8 <span class="pill dec">open</span></td><td>Should trust lower the chance she leaves at season end? It's realistic, but it's a second road from trust into the squad.</td><td>Not in this plan. Revisit after P5.</td></tr>
+      <tr><td class="id">A8 <span class="pill keep">decided</span></td><td>Trust lowers the chance she leaves (E6). This changes who stays, not how well anyone plays, so it sits outside the feelings budget. Ability is untouched.</td><td>Measure in the P7 spiral check: departures a season against today.</td></tr>
+      <tr><td class="id">A9 <span class="pill keep">ok</span></td><td>Captaincy's +0.15 is the largest single trust change. On court it is worth 0.15 × 0.03 = 0.45% (E3) plus a small E1/E2 share, which stays inside the ±2% cap. Most of the captain's value lies off court: she spreads trust and is less likely to leave.</td><td>None. With the +0.3 ceiling, a captain who also keeps her promises reaches the top quickly. That is intended.</td></tr>
+      <tr><td class="id">A10 <span class="pill gap">watch</span></td><td>The captain passes on everything at 20%, so one broken promise reaches the whole squad. With the limit of one heard event per girl a week, the worst is −0.024 each (−0.12 × 20%) in a week.</td><td>Check in the spiral run that a broken promise to one girl can't by itself turn the squad.</td></tr>
     </tbody>
   </table>
   </div>
@@ -398,13 +426,13 @@ flowchart LR
   </figure>
   <div class="phases" style="margin-top:16px">
     <div class="phase"><h3><span class="tag">P0</span>Baseline</h3><p>Done: <code>tools/dev-harness/morale-audit.mjs</code> records the numbers above. Extend it to report τ across a simulated squad once P1 exists.</p></div>
-    <div class="phase"><h3><span class="tag">P1</span>Trust level</h3><p>Add <code>trustLevel(club, p)</code> (τ). Add the weekly drift. Make check-in trust depend on how recently you checked in. No effect on matches. Test: <code>managerTrust</code> and the position talk give the same results as before for the same save.</p></div>
+    <div class="phase"><h3><span class="tag">P1</span>Trust level</h3><p>Add <code>trustLevel(club, p)</code> (τ). Add the weekly drift. Make check-in trust depend on how recently you checked in. Add the captaincy changes in <code>setCaptain</code>. No effect on matches. Test: <code>managerTrust</code> and the position talk give the same results as before for the same save.</p></div>
     <div class="phase"><h3><span class="tag">P2</span>Be straight with her</h3><p>Add the fifth reply, its <code>replyFit</code> branch, its 24 lines, and the stood-down cushion. Test: it never lowers <code>trustRecord</code>, for any girl in any state.</p></div>
-    <div class="phase"><h3><span class="tag">P3</span>Expectations</h3><p>Add <code>mor.expectations</code> (sealed; add it to <code>SEALED_KEYS</code>), creation from the table, weekly settling, results, and the <code>promise:</code> check-in states with about 8 lines each. Deterministic, like everything else in the check-in: no random draws. Save v13 with a migration that starts with none. Tests: your three examples as scenarios; injury extends a window; a fourth expectation replaces the oldest.</p></div>
+    <div class="phase"><h3><span class="tag">P3</span>Expectations</h3><p>Add <code>mor.expectations</code> (sealed; add it to <code>SEALED_KEYS</code>), creation from the table, weekly settling, results, and the <code>promise:</code> check-in states with about 8 lines each. Deterministic, like everything else in the check-in: no random draws. Save v13 with a migration that starts with none. Tests: your three examples as scenarios; reassuring a girl about her friend gives both girls TOGETHER at half strength; injury extends a window; a fourth expectation replaces the oldest.</p></div>
     <div class="phase"><h3><span class="tag">P4</span>Manager's notebook</h3><p>The automatic log, free text, pins, the one-line pin in the check-in panel. In the same v13 save. Test: nothing in the notebook's data comes from a sealed key.</p></div>
-    <div class="phase"><h3><span class="tag">P5</span>Trust on court</h3><p>E1–E4, centred on τ = 0.5. Update the fingerprint in <code>tests/engine.test.mjs</code> and say why. AI goals stay at an average of 42, with 80% of matches between 34 and 50–52. Add a feelings-budget test (A4).</p></div>
-    <div class="phase"><h3><span class="tag">P6</span>Spread</h3><p>Events along friend, mentor, captain. One step. At most one a week per girl. <code>heard:</code> states.</p></div>
-    <div class="phase"><h3><span class="tag">P7</span>Check and finish</h3><p>The 12-season spiral check (A5). Help entries for the notebook and the new reply, with screenshots. The dyslexia-friendly audit of the new screens.</p></div>
+    <div class="phase"><h3><span class="tag">P5</span>Trust on court</h3><p>E1–E4 and E6 (leaving), centred on τ = 0.5. Update the fingerprint in <code>tests/engine.test.mjs</code> and say why. AI goals stay at an average of 42, with 80% of matches between 34 and 50–52. Add a feelings-budget test (A4).</p></div>
+    <div class="phase"><h3><span class="tag">P6</span>Spread</h3><p>Events along friend, mentor, captain. One step, except the captain, who passes everything on to the whole squad. At most one a week per girl. <code>heard:</code> states.</p></div>
+    <div class="phase"><h3><span class="tag">P7</span>Check and finish</h3><p>The 12-season spiral check (A5, A8, A10). Help entries for the notebook and the new reply, with screenshots. The dyslexia-friendly audit of the new screens.</p></div>
   </div>
 </section>
 
@@ -428,13 +456,14 @@ flowchart LR
 </section>
 
 <section class="prose">
-  <h2>Still to decide</h2>
+  <h2>Decided 8 December</h2>
   <ol>
-    <li><strong>Drift</strong>: 2% a week back to 0 (a half-life of about 2½ seasons), or slower?</li>
-    <li><strong>The captain passing on good news</strong> as well as bad?</li>
-    <li><strong>Trust and leaving</strong> (A8): later, or never?</li>
-    <li><strong>Squad and friends</strong>: should <code>friend:apart</code> + reassure create a sixth kind ("you'll be in the same squad")? It's controllable, but it adds a kind.</li>
+    <li><strong>Drift</strong>: 2% a week back to 0, a half-life of about 2½ seasons.</li>
+    <li><strong>The captain</strong> passes on good news and bad. Being made captain is a big boost to trust (+0.15).</li>
+    <li><strong>Trust and leaving</strong>: trust lowers the chance she leaves (E6).</li>
+    <li><strong>Best friends</strong>: reassuring a girl who misses her friend creates TOGETHER at half strength, and her friend gets it too.</li>
   </ol>
+  <p>Nothing is open.</p>
 </section>
 
 </div>
