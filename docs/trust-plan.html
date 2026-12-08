@@ -1,0 +1,456 @@
+<meta charset="utf-8">
+<title>Trust and Expectations Plan</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Source+Sans+3:wght@400;600;700&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: one reading column; diagrams and the plan table break wider inside their own scrollers. */
+:root {
+  --bg: #f6f8fa;
+  --surface: #ffffff;
+  --fg: #16202b;
+  --muted: #566475;
+  --line: #d9e0e7;
+  --court: #1d5c8c;      /* accent: court blue */
+  --gap: #b4361f;        /* a gap or bug */
+  --gap-soft: #fbe6e1;
+  --fix: #1f7a4a;        /* a planned change */
+  --fix-soft: #e0f2e7;
+  --decide: #9a6400;     /* needs a decision */
+  --decide-soft: #fbf0d9;
+  --display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: "Source Sans 3", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f151c; --surface: #17202a; --fg: #e5ebf1; --muted: #9aa8b6; --line: #2a3644;
+    --court: #6fb0e3; --gap: #f08a73; --gap-soft: #3a1f19; --fix: #6fcf97; --fix-soft: #16301f;
+    --decide: #e3b45a; --decide-soft: #33280f; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f151c; --surface: #17202a; --fg: #e5ebf1; --muted: #9aa8b6; --line: #2a3644;
+  --court: #6fb0e3; --gap: #f08a73; --gap-soft: #3a1f19; --fix: #6fcf97; --fix-soft: #16301f;
+  --decide: #e3b45a; --decide-soft: #33280f; color-scheme: dark;
+}
+body { background: var(--bg); color: var(--fg); font: 17px/1.55 var(--body); }
+.wrap {
+  max-width: 980px; margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 40px 72px;
+  display: grid; gap: 44px;
+}
+.prose { max-width: 68ch; }
+h1, h2, h3 { font-family: var(--display); line-height: 1.1; text-wrap: balance; margin: 0; }
+h1 { font-size: clamp(2.2rem, 6vw, 3.2rem); letter-spacing: 0.01em; }
+h2 { font-size: 1.85rem; margin-bottom: 10px; }
+h3 { font-size: 1.3rem; }
+p { margin: 0 0 12px; }
+a { color: var(--court); }
+code { font-family: var(--mono); font-size: 0.84em; }
+.eyebrow { font: 600 0.78rem/1 var(--body); letter-spacing: 0.12em; text-transform: uppercase; color: var(--court); margin-bottom: 10px; }
+.lede { font-size: 1.12rem; color: var(--muted); }
+header { display: grid; gap: 14px; }
+.meta { font-size: 0.92rem; color: var(--muted); }
+
+.key { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 0.9rem; color: var(--muted); margin: 6px 0 14px; }
+.key span { display: inline-flex; align-items: center; gap: 7px; }
+.sw { width: 14px; height: 14px; border-radius: 3px; border: 2px solid; display: inline-block; }
+.sw.gap { background: var(--gap-soft); border-color: var(--gap); }
+.sw.fix { background: var(--fix-soft); border-color: var(--fix); }
+.sw.dec { background: var(--decide-soft); border-color: var(--decide); }
+
+.figure { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; overflow-x: auto; }
+.figure pre.mermaid { margin: 0; min-width: 640px; background: transparent; text-align: center; }
+.figure figcaption { font-size: 0.9rem; color: var(--muted); margin-top: 10px; }
+
+.pair { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.pair > * { min-width: 0; }
+
+.phases { display: grid; gap: 14px; }
+.phase { border-top: 3px solid var(--court); padding-top: 12px; display: grid; gap: 8px; }
+.phase h3 { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.phase h3 .tag { font: 700 0.8rem/1 var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--court); }
+.phase p { color: var(--muted); margin: 0; max-width: 72ch; }
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 860px; font-size: 0.93rem; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+th { font: 600 0.75rem/1.2 var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); background: var(--bg); position: sticky; top: 0; }
+tr:last-child td { border-bottom: 0; }
+td.id { font-family: var(--mono); white-space: nowrap; font-size: 0.85rem; }
+.pill { display: inline-block; font: 700 0.72rem/1 var(--body); letter-spacing: 0.06em; text-transform: uppercase; padding: 4px 7px; border-radius: 99px; white-space: nowrap; }
+.pill.bug { color: var(--gap); background: var(--gap-soft); }
+.pill.gap { color: var(--court); background: color-mix(in srgb, var(--court) 14%, transparent); }
+.pill.dec { color: var(--decide); background: var(--decide-soft); }
+.pill.keep { color: var(--muted); background: var(--bg); border: 1px solid var(--line); }
+td .src { color: var(--muted); font-size: 0.86rem; display: block; margin-top: 3px; }
+td .vis { color: var(--decide); font-size: 0.86rem; display: block; margin-top: 3px; }
+
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+.rule { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; }
+.rule h3 { font-size: 1.15rem; margin-bottom: 6px; }
+.rule p { color: var(--muted); font-size: 0.95rem; margin: 0; }
+
+.bibs { display: inline-flex; gap: 4px; flex-wrap: wrap; vertical-align: middle; }
+.bib { font: 700 0.72rem/1 var(--display); letter-spacing: 0.04em; width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--court); color: var(--bg); }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">Netball Manager · trust plan</div>
+  <h1>Trust and Expectations Plan</h1>
+  <p class="lede prose">What the manager says in a check-in can leave a girl expecting something. Whether the manager lives up to it, without ever being told what it was, moves how far she trusts her coach. Trust makes her listen better and take defeats better, a little. This plan sets out how that works, the manager's notebook that helps them remember what they said, a new reply ("Be straight with her"), and an audit so that how a girl feels never outweighs how good she is.</p>
+  <p class="meta">8 December 2026 · checked against <code>src/</code> at commit <code>566ac9c</code> and against the <a href="player-development-plan.html">Player Development Plan</a></p>
+</header>
+
+<section class="prose">
+  <h2>Decided</h2>
+  <ul>
+    <li><strong>Expectations are never shown.</strong> Not when they are made, not while they are open. The manager learns about them through how the girl talks afterwards.</li>
+    <li><strong>A manager's notebook.</strong> A memory aid: what she said, what you said, and when, plus a free-text area. It never shows game mechanics.</li>
+    <li><strong>The position talk stays as it is.</strong> Its rules, its 8-quarter trial and its effect on trust are unchanged. It is already a kept-or-broken expectation, and it stays separate.</li>
+    <li><strong>A fifth reply: "Be straight with her".</strong> It promises nothing, so it can never be broken. It may sting in the moment, but it never costs trust.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>How it fits together</h2>
+  <div class="key">
+    <span><i class="sw fix"></i>New or changed</span>
+    <span><i class="sw dec"></i>Needs your decision</span>
+  </div>
+  <figure class="figure">
+<pre class="mermaid">
+flowchart TD
+  CI["Check-in: she says something"] --> REP["Manager replies: reassure, challenge,<br/>have a laugh, leave it, be straight P2"]:::fix
+  REP -- "landed, and about something<br/>the manager controls" --> EXP["Expectation, hidden<br/>kind + patience window P3"]:::fix
+  REP -- "joke, leave, straight,<br/>or it landed badly" --> NONE["No expectation"]
+  REP --> MOOD["Mood: a small change now (today)"]
+  EXP --> WATCH["Watched each week:<br/>her quarters, her bib, her squad, roles"]:::fix
+  WATCH --> RES{"Met, partly met,<br/>missed, broken?"}:::fix
+  RES --> TRUST[("Trust record<br/>drifts back slowly P1")]:::fix
+  PT["Position talk (unchanged)"] --> TRUST
+  RES --> SAYS["She talks about it at the next check-in P3"]:::fix
+  RES -- "big ones only" --> SPREAD["Her best friend, mentor or captain hears P6"]:::fix
+  SPREAD --> TRUST
+  TRUST --> EFF["Listens to instructions · settles faster after changes<br/>steadier on court · takes defeats better P5<br/>at most ±2% on court"]:::fix
+  TRUST --> PTALK["Position talk: more likely to listen (today)"]
+  NB["Manager's notebook: what was said, and free text P4"]:::fix
+  REP -. "logged" .-> NB
+  classDef fix fill:#e0f2e7,stroke:#1f7a4a,stroke-width:2px,color:#0f3d24
+  classDef dec fill:#fbf0d9,stroke:#9a6400,stroke-width:2px,color:#4a3000
+</pre>
+    <figcaption>Trust only goes in through what the manager says and does, and only comes out as small effects. Morale stays the separate thing it already is.</figcaption>
+  </figure>
+</section>
+
+<section class="prose">
+  <h2>Morale and trust are different things</h2>
+  <p><strong>Morale</strong> is how she feels about her situation this week: picked or not, winning or losing, improving or stuck. It moves quickly. Today it changes how much she takes from training (P5.2), how her work ethic drifts (P5.3), and whether she leaves.</p>
+  <p><strong>Trust</strong> is whether she believes her coach's words. It moves slowly, and only when the manager's words meet what actually happens.</p>
+  <p>Today trust is mostly morale. <code>managerTrust()</code> (<code>career.js:4256</code>) is about 70% her mood plus the hidden <code>trustRecord</code>, and only the position talk reads it. That is fine for the position talk, which stays as it is. But anything new that trust does must read <strong>trust alone</strong>, or a happy girl gets her mood counted twice.</p>
+  <p>So the plan defines her <strong>trust level τ</strong> (0 to 1) as her personality's starting point plus <code>trustRecord</code>, with no morale in it:</p>
+  <p><code>τ = clamp(0.5 + temperament (nervy +0.05, leader −0.05) + ambitious +0.04 + trustRecord, 0, 1)</code></p>
+  <p>The position talk keeps reading <code>managerTrust()</code> exactly as now. Everything new reads τ. Expectations, replies and spread all write to <code>trustRecord</code>, the record the position talk already uses. A coach who keeps her word is therefore listened to in a position talk too, which is true today for check-in replies.</p>
+</section>
+
+<section>
+  <h2>Expectations</h2>
+  <div class="prose">
+    <p>Only some replies create an expectation. Three things decide it:</p>
+    <ol>
+      <li><strong>What she just talked about</strong> (the check-in state, such as <code>reason:benched</code>);</li>
+      <li><strong>Which reply</strong> the manager gave;</li>
+      <li><strong>Whether it landed</strong>: a reply that went badly (patronised, crushed) already costs trust today, and she takes nothing from it to hold you to.</li>
+    </ol>
+    <p>Expectations are only about things the manager controls: <strong>selection, minutes, bib, squad, roles</strong>. Results and her own improvement are never promised, so losing a match never counts as a broken promise.</p>
+  </div>
+
+  <h3 style="margin:18px 0 8px">The five kinds</h3>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Kind</th><th>She expects</th><th>Measured by</th><th>Met</th><th>Broken at once if</th></tr></thead>
+    <tbody>
+      <tr><td class="id">MINUTES</td><td>More court time soon.</td><td>Her quarters played as a share of matches she was available for, in the window, against her share before.</td><td>Share up by 25 points, or 3+ quarters a match.</td><td>—</td></tr>
+      <tr><td class="id">BIB</td><td>Her own bib back (her Prefers).</td><td>Share of her quarters in the window spent in her Prefers bib.</td><td>60% or more.</td><td>—</td></tr>
+      <tr><td class="id">CHANCE</td><td>A fair chance: a start, or a return to the first team.</td><td>Matches in the window where she played 2+ quarters.</td><td>At least one.</td><td>—</td></tr>
+      <tr><td class="id">PLACE</td><td>She is safe in the first team this season.</td><td>Still registered in the first team.</td><td>Reaches the season's end still there.</td><td>Stood down to the development group.</td></tr>
+      <tr><td class="id">NOTICED</td><td>Her effort will be seen.</td><td>Picked for 2+ quarters (full), given a role such as captain or mentor (full), a later check-in reply that lands well (half).</td><td>Progress reaches 1.</td><td>—</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 style="margin:22px 0 8px">What creates which kind</h3>
+  <p class="prose">Any check-in state not listed creates nothing. "Have a laugh", "Leave it there" and "Be straight with her" never create an expectation.</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>She talked about</th><th>Reassure (landed)</th><th>Challenge (landed)</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td class="id">reason:benched</td><td>MINUTES + PLACE</td><td>NOTICED</td><td>"Your time will come" is a promise of minutes. "Earn it" is a promise to notice.</td></tr>
+      <tr><td class="id">event:takenOff:minds</td><td>MINUTES + PLACE</td><td>NOTICED</td><td>The same promise, about one match.</td></tr>
+      <tr><td class="id">reason:overlooked<br/>reason:waiting</td><td>CHANCE + PLACE</td><td>NOTICED</td><td>She wants a look.</td></tr>
+      <tr><td class="id">rival:behind</td><td>CHANCE</td><td>NOTICED</td><td>She has been passed over for someone. No PLACE: she isn't worried about being dropped.</td></tr>
+      <tr><td class="id">event:dropped</td><td>CHANCE</td><td>NOTICED</td><td>"You'll be back."</td></tr>
+      <tr><td class="id">reason:stoodDown</td><td>CHANCE (until season end)</td><td>NOTICED</td><td>She is in the development group and wants a way back.</td></tr>
+      <tr><td class="id">situation:newcomer<br/>situation:fromAnotherClub</td><td>CHANCE</td><td>—</td><td>"You'll get a fair go here."</td></tr>
+      <tr><td class="id">situation:comeback<br/>situation:playingUp</td><td>PLACE</td><td>—</td><td>She has just got her place and wants to keep it.</td></tr>
+      <tr><td class="id">reason:outOfPos<br/>event:movedBib</td><td>BIB</td><td>—</td><td>"You'll be back in your bib."</td></tr>
+      <tr><td class="id">reason:stalled<br/>variety:bored<br/>situation:keen<br/>dev:improving</td><td>—</td><td>NOTICED</td><td>Set her a target and she wants it to count.</td></tr>
+      <tr><td class="id">reason:losing, streak:*, event:*Loss</td><td>—</td><td>—</td><td>Results are not the manager's to promise.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="prose" style="margin-top:12px">Your three examples: <em>reassured about her position, then dropped within the season</em> is PLACE, broken at once. <em>Suggested a new position</em> is the position talk, unchanged. <em>Challenged, she responds, then played or recognised</em> is NOTICED.</p>
+
+  <h3 style="margin:22px 0 8px">Patience, partial credit and limits</h3>
+  <div class="rules">
+    <div class="rule"><h3>A patience window, set by who she is</h3><p>4 weeks to start with. Nervy, ambitious or fierce: −1 each. Steady or social: +2. An adult: +1. Kept between 2 and 8. PLACE lasts to the end of the season, and CHANCE from the development group does too. Matches she misses through injury or unavailability don't count against the manager, and they add to the window.</p></div>
+    <div class="rule"><h3>Settled early or at the end</h3><p>Checked weekly. It is <strong>met</strong> as soon as it reaches its target. When the window ends, a progress of 0.6 or more counts as met, 0.25–0.6 as <strong>partly met</strong>, and under 0.25 as <strong>missed</strong>. PLACE can be <strong>broken</strong> at any moment.</p></div>
+    <div class="rule"><h3>Partly met depends on who she is</h3><p>An easygoing, social or steady girl takes it as half a success. A fierce or ambitious one takes it as half a failure. Everyone else takes it as nothing either way.</p></div>
+    <div class="rule"><h3>Three at most</h3><p>A second expectation of the same kind renews the window and doesn't stack. A fourth replaces the oldest. They all end, unsettled, if she leaves the club or retires, or when the squad moves up a band.</p></div>
+  </div>
+
+  <h3 style="margin:22px 0 8px">What a result is worth</h3>
+  <p class="prose">Every result writes to <code>trustRecord</code> (kept between −0.4 and +0.3, as today). The sizes follow the position talk's, so a broken promise costs about 1.5 times what a kept one earns. Her trust level τ <em>before</em> the result decides how hard it lands. This is one rule, not several:</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Result</th><th>Change to trustRecord</th><th>At τ = 0.2</th><th>At τ = 0.8</th><th>Reading</th></tr></thead>
+    <tbody>
+      <tr><td class="id">met</td><td><code>+0.05 × (1 − 0.5τ)</code></td><td>+0.045</td><td>+0.030</td><td>A girl who already trusts you has less to gain.</td></tr>
+      <tr><td class="id">partly met</td><td>±0.025 by personality, or 0</td><td>±0.025</td><td>±0.025</td><td>See above.</td></tr>
+      <tr><td class="id">missed</td><td><code>−0.075 × (1.25 − 0.5τ)</code></td><td>−0.086</td><td>−0.064</td><td>Trust buys the benefit of the doubt for small things.</td></tr>
+      <tr><td class="id">broken</td><td><code>−0.12 × (0.75 + 0.5τ)</code></td><td>−0.102</td><td>−0.138</td><td>The more she trusted you, the more being dropped hurts.</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="prose" style="margin-top:12px">Then a personality factor applies to all of these: nervy ×1.2, steady ×0.8, social ×0.8, fierce ×1.2 on losses only. That is the "depends on personality" requirement in one number.</p>
+  <p class="prose"><strong>Drift.</strong> Each week <code>trustRecord</code> moves 2% of the way back to 0, which is a half-life of about two and a half seasons. Mistakes heal, and good work has to be kept up. Because the position talk reads the same record, it is touched too, but very slowly. <span class="pill dec">decide</span> Is 2% right, or should trust last longer?</p>
+  <p class="prose"><strong>Regular check-ins.</strong> A well-landed reply earns +0.03 today. It now earns the full amount only if you haven't checked in with her in the last two weeks, and half otherwise. Checking in with everyone every week is no longer free trust. Leaving a steady girl alone still costs nothing.</p>
+</section>
+
+<section class="prose">
+  <h2>"Be straight with her"</h2>
+  <p>The fifth reply tells her where she stands. It never creates an expectation, so it can never be broken, and <strong>it never lowers trust</strong>. It can cost mood in the moment.</p>
+  <ul>
+    <li><strong>It suits</strong> a battler, a leader, a fierce or ambitious girl, a dedicated one, and adults: trust +0.03, mood 0.</li>
+    <li><strong>It's fine</strong> for most others: trust +0.01, mood −1.</li>
+    <li><strong>It hurts</strong> a nervy girl or one who is hurting: trust 0, mood −3. She wanted comfort.</li>
+    <li><strong>It cushions what comes next.</strong> For the rest of the season, the trust cost of being stood down from the first team (<code>managerTrust</code>'s <code>stoodDown</code> sting, and any PLACE broken by an earlier reassurance) is halved. She was told.</li>
+    <li><strong>It cancels an earlier promise.</strong> Being straight on the same topic settles any open expectation of a matching kind as "withdrawn", at a quarter of the cost of a miss. Taking a promise back honestly is cheaper than letting it lapse.</li>
+  </ul>
+  <p>It needs reaction lines in <code>REPLY_DB</code> (<code>reply:straight:respected</code>, <code>:accepted</code>, <code>:stung</code>), about 8 each, in the same voice and age rules (K/A) as the others, and a branch in <code>replyFit</code>.</p>
+</section>
+
+<section class="prose">
+  <h2>How the manager finds out</h2>
+  <p>Expectations stay hidden, but their results must be heard, or the manager can never learn what they did. The check-in already is that channel. New states, weighted high enough (about 3, like <code>event</code>) that the next check-in usually raises them:</p>
+  <ul>
+    <li><code>promise:kept:&lt;kind&gt;</code>: <em>"{n} says you told her she'd get her chance, and she got it. She hasn't forgotten."</em></li>
+    <li><code>promise:broken:&lt;kind&gt;</code>: <em>"{n} mentions, not looking at you, that you said she'd be fine. She's in the development group."</em></li>
+    <li><code>promise:waiting:&lt;kind&gt;</code>, when a window is two-thirds gone: <em>"{n} asks whether you remember what you talked about."</em> A gentle hint, never a countdown.</li>
+    <li><code>heard:kept</code> / <code>heard:broken</code> for spread (P6): <em>"{n} says {mate} told her what happened."</em></li>
+  </ul>
+  <p>When an expectation is made, the reply line can hint at it in some cases: <em>"{first} looks at you as if she is writing it down."</em> Like every coach note, these use words and never numbers (development plan rule).</p>
+</section>
+
+<section class="prose">
+  <h2>The manager's notebook</h2>
+  <p>A memory aid that records what a real coach would remember: what was said, by whom, and when. It never records what she made of it.</p>
+  <h3>What it holds</h3>
+  <ul>
+    <li><strong>A page per girl, filled in automatically</strong>: each check-in (her line, your reply, her reaction, the week), each position talk and its answer, roles given or taken away, being stood down or brought back. These are things the manager has already seen on screen, gathered in one place.</li>
+    <li><strong>Free text on every girl's page</strong>, and a <strong>club page</strong> for general notes (plans, things to try, opposition notes). Up to about 2,000 characters a page.</li>
+    <li><strong>Pinning</strong>: any entry can be pinned to the top of her page ("told her she'd start against Rivington").</li>
+  </ul>
+  <h3>What it never holds</h3>
+  <ul>
+    <li>Trust levels, expectations, whether one is open, met or broken, patience windows, or any number from this plan.</li>
+    <li>Words that interpret a line ("this was a promise"). Her reaction is quoted as she said it, which is no more than the screen showed.</li>
+  </ul>
+  <h3>Where and how</h3>
+  <ul>
+    <li>It opens from the player's card ("Notebook") and from the squad screen (the club page). The latest pinned note shows as one line under her name in the check-in panel, so it's there when it matters.</li>
+    <li>It's stored in the save and belongs to the career: the automatic log for the last three seasons, free text and pins with no time limit. It isn't sealed, because it only holds what the manager can see.</li>
+    <li>Dyslexia-friendly mode: the text area follows the mode's font, size and spacing; no italics; the automatic log uses the same ▲ ▼ symbols as the rest of the game, not colour alone.</li>
+    <li>The Help tab describes what the notebook is, never why it matters (<code>docs/HELP_MAINTENANCE.md</code>).</li>
+  </ul>
+</section>
+
+<section>
+  <h2>What trust does</h2>
+  <div class="prose">
+    <p>Every effect is centred on the starting trust level (τ = 0.5), so a girl with ordinary trust plays exactly as she does today. AI clubs, which have no check-ins, sit at 0.5, so league scoring doesn't move (development plan G16). All effects added together are capped at <strong>±2%</strong> of her effectiveness in any moment (see the audit).</p>
+  </div>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Id</th><th>You asked for</th><th>Hook</th><th>Size</th><th>Leaves alone</th></tr></thead>
+    <tbody>
+      <tr><td class="id">E1</td><td>Listens to instructions with more attention.</td><td><code>insEffect</code> when the outcome is <em>executes</em> or <em>stretched</em> (<code>match.js:2182</code>).</td><td>× (0.92 + 0.16τ): 0.92 to 1.08 of the instruction's bonus.</td><td><em>Flounders</em> stays −0.35. Trust doesn't let her do what she can't.</td></tr>
+      <tr><td class="id">E2</td><td>Follows the plan better.</td><td>The settling disruption after a mid-match change (<code>execOf</code>, <code>match.js:2367</code>), from her own trust.</td><td>Disruption × (1.15 − 0.3τ).</td><td>The team's familiarity with the plan and drilling (the week's work).</td></tr>
+      <tr><td class="id">E3</td><td>Greater confidence on the court.</td><td>One factor in <code>eff()</code>, beside temperament and leadership (<code>match.js:2447</code>, and <code>emulate.js:152</code>).</td><td>1 + 0.03 × (τ − 0.5): 0.985 to 1.015.</td><td>Ability, fit and fatigue.</td></tr>
+      <tr><td class="id">E4</td><td>More resilient to losses.</td><td>The morale drop from a losing run (<code>career.js:3793</code>).</td><td>× (1.2 − 0.4τ): 1.2 to 0.8.</td><td>The match itself: this only reaches the court through training (P5.2).</td></tr>
+      <tr><td class="id">E5</td><td>Takes suggestions more seriously.</td><td>The position talk, as today, through <code>managerTrust</code>.</td><td>Unchanged.</td><td>Training uptake. Trust doesn't touch training, so it doesn't stack with mood (P5.2).</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="prose">
+  <h2>Trust spreads</h2>
+  <p>Only <strong>events</strong> spread, not trust levels. Otherwise every girl drifts to the squad average. Only the big events spread: a broken PLACE, and a fully met CHANCE or MINUTES. Each spreads one step, along relationships the game already has:</p>
+  <ul>
+    <li>her best friend (<code>mateStatus</code>): half strength;</li>
+    <li>her mentor or mentee: 40%;</li>
+    <li>the captain: 30%. If the captain herself is the one, the whole squad hears at 20%. The captain is the loudspeaker.</li>
+    <li>a rival: nothing. She isn't sorry.</li>
+  </ul>
+  <p>A girl takes in at most one heard event a week, and its personality factor is hers. She mentions it at her next check-in (<code>heard:</code>), so the manager can see why the squad's mood has turned. <span class="pill dec">decide</span> Should the captain also pass on good news at 20%, or only bad news?</p>
+</section>
+
+<section>
+  <h2>Audit: does how she feels outweigh how good she is?</h2>
+  <div class="prose">
+    <p>Measured with <code>tools/dev-harness/morale-audit.mjs</code> (new) on 1,200 generated U13 girls from 9 leagues. The question is whether morale and trust, at their extremes, can lift a weaker girl past a clearly better one.</p>
+  </div>
+
+  <h3 style="margin:18px 0 8px">A. How far apart ability is</h3>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Measure</th><th>Key-attribute points</th></tr></thead>
+    <tbody>
+      <tr><td>The average girl's key-attribute level</td><td>10.33</td></tr>
+      <tr><td>Best to worst in one squad of 12</td><td><strong>3.74</strong></td></tr>
+      <tr><td>7th best to 8th best (the selection line)</td><td>0.25</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 style="margin:18px 0 8px">B. Mood, through training and work ethic</h3>
+  <p class="prose">Morale doesn't reach the live match directly anywhere today. Its only path to the court is training uptake (P5.2) and the season-end drift in work ethic (P5.3). The same girls trained with mood held fixed for three years:</p>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Mood held at</th><th>Training uptake</th><th>After 1 year</th><th>2 years</th><th>3 years</th></tr></thead>
+    <tbody>
+      <tr><td>30 (miserable)</td><td>0.84</td><td>−0.17 (4% of squad spread)</td><td>−0.25 (7%)</td><td>−0.29 (8%)</td></tr>
+      <tr><td>50</td><td>0.92</td><td>−0.04</td><td>−0.05</td><td>−0.04</td></tr>
+      <tr><td>70 (where she starts)</td><td>1.00</td><td>0</td><td>0</td><td>0</td></tr>
+      <tr><td>90</td><td>1.08</td><td>+0.09</td><td>+0.15</td><td>+0.17 (5%)</td></tr>
+      <tr><td>100 (delighted)</td><td>1.12</td><td>+0.12</td><td>+0.17</td><td>+0.19 (5%)</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p class="prose" style="margin-top:12px">From miserable to delighted for three years is worth <strong>0.48 points, 13% of a squad's spread</strong>. It's more than the gap at the selection line, so mood can decide between two near-equal girls, which is intended. It can't lift a weak girl past a strong one. This is an upper bound: a girl at 30 for three years would almost certainly have left.</p>
+
+  <h3 style="margin:18px 0 8px">C. Everything else on court that isn't ability</h3>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Multiplier in <code>eff()</code></th><th>Range</th><th>Points at the average girl</th><th>Kind</th></tr></thead>
+    <tbody>
+      <tr><td>Temperament, worst and best moment (P5.4)</td><td>0.82–1.18</td><td>−1.86 to +1.86</td><td>Personality, depends on the moment</td></tr>
+      <tr><td>Positional fit, poor bib to natural bib (P2.3)</td><td>0.85–1.045</td><td>−1.55 to +0.47</td><td>Manager's choice</td></tr>
+      <tr><td>A leader's lift on the others</td><td>1.00–1.045</td><td>0 to +0.47</td><td>Personality</td></tr>
+      <tr><td>Settling after a mid-match change</td><td>0.90–1.00</td><td>−1.03 to 0</td><td>Manager's choice</td></tr>
+      <tr><td><strong>Trust, all effects together (this plan)</strong></td><td>0.98–1.02</td><td><strong>−0.21 to +0.21</strong></td><td>Earned</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 style="margin:18px 0 8px">Findings</h3>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Id</th><th>Finding</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td class="id">A1 <span class="pill keep">ok</span></td><td>Morale never touches the live match directly. Only personality (temperament, leadership) does.</td><td>Keep it that way. Trust's on-court effect reads τ, which has no morale in it.</td></tr>
+      <tr><td class="id">A2 <span class="pill keep">ok</span></td><td>Mood through training is at most 13% of a squad's spread over three years.</td><td>None.</td></tr>
+      <tr><td class="id">A3 <span class="pill bug">limit</span></td><td>An early draft gave trust ±3% on court. With mood, the worst case (miserable and distrustful against delighted and trusting) was 0.48 + 0.62 = 1.1 points: 29% of a squad's spread.</td><td><strong>Cap trust at ±2% on court, all effects together.</strong> Worst case 0.48 + 0.41 = 0.89 points, 24%.</td></tr>
+      <tr><td class="id">A4 <span class="pill gap">rule</span></td><td>The feelings budget.</td><td><strong>How she feels (mood and trust together) can move a girl by at most a quarter of a squad's spread over three years, and by at most 2% in any moment of a match.</strong> The harness checks it, and it's a test.</td></tr>
+      <tr><td class="id">A5 <span class="pill dec">open</span></td><td>Feedback loops. Mood → work ethic → training already compounds, and the development plan's "spiral check across careers" (P5.2) isn't done. Trust adds one loop: low trust → instructions land less well → worse results → lower mood. It goes through the manager's choices, not automatically, and E4 softens it.</td><td>Run the 12-season spiral check before E1–E4 ship, with trust in it. A girl should be able to recover from τ = 0.1 within two seasons of kept promises.</td></tr>
+      <tr><td class="id">A6 <span class="pill keep">ok</span></td><td><code>managerTrust</code> is 70% mood, but only the position talk reads it.</td><td>Leave it, by decision. Never use it for anything new.</td></tr>
+      <tr><td class="id">A7 <span class="pill keep">ok</span></td><td>Temperament's swing (±1.86 points) is nine times trust's. That suits the game: who she is matters more than what she thinks of you.</td><td>None.</td></tr>
+      <tr><td class="id">A8 <span class="pill dec">open</span></td><td>Should trust lower the chance she leaves at season end? It's realistic, but it's a second road from trust into the squad.</td><td>Not in this plan. Revisit after P5.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>Order of work</h2>
+  <figure class="figure">
+<pre class="mermaid">
+flowchart LR
+  P0["P0 Baseline<br/>morale-audit harness (done)"] --> P1["P1 Trust level τ<br/>drift, check-in pacing"]
+  P1 --> P2["P2 Be straight with her"]
+  P1 --> P3["P3 Expectations<br/>+ check-in lines"]
+  P2 --> P3
+  P3 --> P5["P5 Trust on court<br/>within ±2%"]
+  P3 --> P6["P6 Spread"]
+  P4["P4 Notebook<br/>(independent)"]
+  P5 --> P7["P7 Spiral check,<br/>Help, dyslexia audit"]
+  P6 --> P7
+  P4 --> P7
+  classDef default fill:#e3eef7,stroke:#1d5c8c,color:#0c2a40
+</pre>
+    <figcaption>The notebook can be built first: it needs nothing else and helps test everything after it. On-court effects come last, so expectations can be tuned on their own before they change match results.</figcaption>
+  </figure>
+  <div class="phases" style="margin-top:16px">
+    <div class="phase"><h3><span class="tag">P0</span>Baseline</h3><p>Done: <code>tools/dev-harness/morale-audit.mjs</code> records the numbers above. Extend it to report τ across a simulated squad once P1 exists.</p></div>
+    <div class="phase"><h3><span class="tag">P1</span>Trust level</h3><p>Add <code>trustLevel(club, p)</code> (τ). Add the weekly drift. Make check-in trust depend on how recently you checked in. No effect on matches. Test: <code>managerTrust</code> and the position talk give the same results as before for the same save.</p></div>
+    <div class="phase"><h3><span class="tag">P2</span>Be straight with her</h3><p>Add the fifth reply, its <code>replyFit</code> branch, its 24 lines, and the stood-down cushion. Test: it never lowers <code>trustRecord</code>, for any girl in any state.</p></div>
+    <div class="phase"><h3><span class="tag">P3</span>Expectations</h3><p>Add <code>mor.expectations</code> (sealed; add it to <code>SEALED_KEYS</code>), creation from the table, weekly settling, results, and the <code>promise:</code> check-in states with about 8 lines each. Deterministic, like everything else in the check-in: no random draws. Save v13 with a migration that starts with none. Tests: your three examples as scenarios; injury extends a window; a fourth expectation replaces the oldest.</p></div>
+    <div class="phase"><h3><span class="tag">P4</span>Manager's notebook</h3><p>The automatic log, free text, pins, the one-line pin in the check-in panel. In the same v13 save. Test: nothing in the notebook's data comes from a sealed key.</p></div>
+    <div class="phase"><h3><span class="tag">P5</span>Trust on court</h3><p>E1–E4, centred on τ = 0.5. Update the fingerprint in <code>tests/engine.test.mjs</code> and say why. AI goals stay at an average of 42, with 80% of matches between 34 and 50–52. Add a feelings-budget test (A4).</p></div>
+    <div class="phase"><h3><span class="tag">P6</span>Spread</h3><p>Events along friend, mentor, captain. One step. At most one a week per girl. <code>heard:</code> states.</p></div>
+    <div class="phase"><h3><span class="tag">P7</span>Check and finish</h3><p>The 12-season spiral check (A5). Help entries for the notebook and the new reply, with screenshots. The dyslexia-friendly audit of the new screens.</p></div>
+  </div>
+</section>
+
+<section>
+  <h2>Against the development plan</h2>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th>Development plan</th><th>What this plan does</th><th>Fit</th></tr></thead>
+    <tbody>
+      <tr><td class="id">P5.2 mood scales training</td><td>Trust stays out of training entirely, so it doesn't stack with mood. "Takes suggestions seriously" is the position talk and instructions, not uptake.</td><td><span class="pill keep">aligned</span></td></tr>
+      <tr><td class="id">P5.2 spiral check (not done)</td><td>Made a gate before trust reaches the court (A5).</td><td><span class="pill dec">depends</span></td></tr>
+      <tr><td class="id">P5.3 work ethic moves</td><td>Unchanged. Trust doesn't nudge work ethic.</td><td><span class="pill keep">aligned</span></td></tr>
+      <tr><td class="id">P5.4 temperament on court</td><td>E3 goes in the same <code>eff()</code> product. It is at most a ninth of temperament's swing, so they are retuned together once, and goals per match are held.</td><td><span class="pill keep">aligned</span></td></tr>
+      <tr><td class="id">P2.1 / P2.3 Prefers and fit</td><td>BIB expectations read Prefers, the honest bib. Promising a girl her bib back makes it harder to try her elsewhere, which is a real dilemma. The position talk remains the honest route to a new bib.</td><td><span class="pill keep">aligned</span></td></tr>
+      <tr><td class="id">G16 AI parity</td><td>AI girls sit at τ = 0.5, which is neutral, so AI clubs and league scoring don't move.</td><td><span class="pill keep">aligned</span></td></tr>
+      <tr><td class="id">Rules for every phase</td><td>The fingerprint moves on purpose (P5 only). Measure before and after (P0 harness). Saves keep working (v13). Help says what, never how (the notebook and the reply, never the expectations).</td><td><span class="pill keep">aligned</span></td></tr>
+      <tr><td class="id">Coach notes in words</td><td><code>promise:</code> and <code>heard:</code> lines hint in words, never numbers.</td><td><span class="pill keep">aligned</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="prose">
+  <h2>Still to decide</h2>
+  <ol>
+    <li><strong>Drift</strong>: 2% a week back to 0 (a half-life of about 2½ seasons), or slower?</li>
+    <li><strong>The captain passing on good news</strong> as well as bad?</li>
+    <li><strong>Trust and leaving</strong> (A8): later, or never?</li>
+    <li><strong>Squad and friends</strong>: should <code>friend:apart</code> + reassure create a sixth kind ("you'll be in the same squad")? It's controllable, but it adds a kind.</li>
+  </ol>
+</section>
+
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>
+<script>
+(function () {
+  if (!window.mermaid) return;
+  var t = document.documentElement.getAttribute('data-theme');
+  var dark = t ? t === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    theme: dark ? 'dark' : 'default',
+    flowchart: { htmlLabels: true, curve: 'basis' },
+    themeVariables: { fontFamily: '"Source Sans 3", system-ui, sans-serif', fontSize: '15px' }
+  });
+  mermaid.run({ querySelector: 'pre.mermaid:not([data-processed])' }).catch(function (e) { console.error(e); });
+})();
+</script>
