@@ -144,6 +144,16 @@ async function shot(loc, name) {
   }
 }
 
+/* Audit only, no picture: screens Help does not show but the mode must
+   still get right. */
+async function check(loc, name) {
+  if (!AUDIT) return;
+  try {
+    await loc.first().scrollIntoViewIfNeeded({ timeout: 3000 });
+    for (const pr of await audit(loc.page(), loc.first())) problems.push(`${name}: ${pr}`);
+  } catch (e) { problems.push(`${name}: not found (${e.message.split('\n')[0]})`); }
+}
+
 /* Dyslexia mode: walk every step of a Steps screen, checking and picturing
    each one (extra pictures only go to HELP_RAW_DIR, never public/help). */
 async function walkSteps(p, name, endOnLast = false) {
@@ -251,6 +261,25 @@ try {
     await save('squad-layouts', await p.screenshot({ clip: { x: box.x, y: box.y, width: Math.max(bar.width, 900), height: 520 } }));
   } catch (e) { failed.push('squad-layouts'); console.log('FAIL squad-layouts -', e.message.split('\n')[0]); }
   if (!DYSLEXIC) { await button(p, 'Overview').click(); await p.waitForTimeout(200); }
+  // The whole-club table.
+  if (AUDIT && DYSLEXIC) {
+    await view('Whole club'); await check(p.locator('body'), 'whole club');
+    // Her own page, opened from a row of the whole-club table.
+    await p.locator('table tbody tr[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(300);
+    await check(p.locator('[data-player-page]'), 'player page');
+    // Each of its steps, if it is laid out in steps.
+    const nav = p.locator('[data-player-page] nav[aria-label="Steps"]').first();
+    if (await nav.count()) {
+      const n = (await nav.locator('button').count()) - 1;
+      for (let k = 0; k < n; k++) {
+        await nav.locator('button').nth(k).click(); await p.waitForTimeout(150);
+        await check(p.locator('[data-player-page]'), `player page step ${k + 1}`);
+        if (RAW) fs.writeFileSync(path.join(RAW, `player-page-step${k + 1}.png`), await p.screenshot());
+      }
+    }
+    await p.keyboard.press('Escape'); await p.waitForTimeout(250);
+    if (await p.locator('[data-player-page]').count()) problems.push('player page: Escape did not close it');
+  }
 
   // TRAINING: the week bar and the four area pages.
   await button(p, 'TRAINING').click(); await p.waitForTimeout(300);
@@ -335,6 +364,7 @@ try {
       const said = await p.locator('h2', { hasText: /End of Q|Half time/ }).first().locator('xpath=../..').innerText();
       if (!/prioritising attack/.test(said)) throw new Error('Choosing Prioritise attack did not reach the match.');
       console.log('priority: reached the match');
+      await check(panelOf(p, 'Team plan'), 'team plan in a match');
     }
     await fillTeamSheet(p);
     await p.click(`button:has-text("START QUARTER ${q}")`); await p.waitForTimeout(250);
@@ -395,9 +425,19 @@ try {
   } else {
     await shot(gridOf(p, 'Awards'), 'season-review');
   }
+  // Help entries added lately, checked as they read.
+  if (AUDIT) {
+    await button(p, 'Help').click(); await p.waitForTimeout(300);
+    for (const term of ['Team plan matchups', 'From the sideline', 'Priority', 'Coaching shooting']) {
+      await p.fill('input[placeholder="Search…"]', term); await p.waitForTimeout(200);
+      await p.getByRole('button', { name: term, exact: true }).first().click(); await p.waitForTimeout(250);
+      await check(p.locator('body'), `help: ${term}`);
+    }
+  }
   await p.close();
 } catch (e) {
   console.log('STOPPED:', e.message.split('\n')[0]);
+  if (process.env.HELP_DEBUG) for (const pg of ctx.pages()) await pg.screenshot({ path: process.env.HELP_DEBUG, fullPage: true }).catch(() => {});
 } finally {
   await browser.close();
 }

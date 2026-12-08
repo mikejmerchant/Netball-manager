@@ -1209,7 +1209,8 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
     <GroupedTable S={S} groups={groups} rows={rows} rowKey={(p) => p.id} sort={sort} onRowClick={onPick}
                   rowStyle={(p) => ({
                     background: selected?.id === p.id ? bg('#2E2519') : 'transparent',
-                    opacity: isAvailable(you.avail[p.id]) ? 1 : 0.6,
+                    /* No fading in dyslexia-friendly mode: the reason under her name says she is out. */
+                    opacity: 1,
                   })}
                   first={{ label: 'Player', cell: (p) => {
                     const av = you.avail[p.id];
@@ -1359,7 +1360,7 @@ function ClubTable({ you, onOpen, S }) {
                 const fit = posKeyAvg(p, pos);
                 const und = p.understanding || {};
                 return (
-                  <tr key={p.id} onClick={() => onOpen(p)} style={{ cursor: 'pointer', opacity: out ? 0.6 : 1 }}>
+                  <tr key={p.id} onClick={() => onOpen(p)} style={{ cursor: 'pointer', opacity: out && !dyslexic() ? 0.6 : 1 }}>
                     <td style={stick({ padding: '6px 5px', color: fg('#E8DCC6'), borderTop: `1px solid ${bd('#2C251C')}`,
                                        maxWidth: nameW, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
                       <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{p.name}</span>
@@ -1632,7 +1633,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, trai
               <tr key={p.id} onClick={() => canPick && onAssign(pickingFor, p.id)}
                   style={{
                     borderTop: `1px solid ${bd('#2C251C')}`, cursor: canPick ? 'pointer' : 'default',
-                    opacity: out ? 0.45 : 1,
+                    opacity: out && !dyslexic() ? 0.45 : 1,
                     background: pickingFor && lineup[pickingFor] === p.id ? bg('#33291A') : 'transparent',
                   }}>
                 <td style={{ padding: '5px 4px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
@@ -6247,7 +6248,7 @@ export default function NetballManager() {
                   return (
                     <div key={p.id} style={{
                       display: 'flex', alignItems: 'center', gap: 7, padding: '5px 0',
-                      borderBottom: `1px solid ${bd('#2C251C')}`, opacity: out ? 0.55 : 1,
+                      borderBottom: `1px solid ${bd('#2C251C')}`, opacity: out && !dyslexic() ? 0.55 : 1,
                     }}>
                       <span style={{ fontSize: fs(10), color: fg('#6B5B42'), width: wd(24) }}>{preferredPos(p)}</span>
                       <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
