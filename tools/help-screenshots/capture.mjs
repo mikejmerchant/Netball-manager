@@ -314,10 +314,28 @@ try {
   await button(p, '20×').click();
   await p.waitForSelector('button:has-text("START QUARTER 2")', { timeout: 120000 });
   await shot(panelOf(p, 'Pick your seven'), 'quarter-break');
+  // Not every break has notes from the sideline: take the first that does.
+  let sideline = false;
+  const sidelineShot = async () => {
+    if (sideline || !(await p.locator('[data-sideline-notes]').count())) return;
+    await shot(p.locator('[data-sideline-notes]').first(), 'sideline-notes');
+    sideline = true;
+  };
+  await sidelineShot();
   await shot(p.locator('h2', { hasText: 'End of Q' }).first().locator('xpath=../..'), 'quarter-break-panel');
   await walkSteps(p, 'quarter-break');
   for (let q = 2; q <= 4; q++) {
     await p.waitForSelector(`button:has-text("START QUARTER ${q}")`, { timeout: 120000 });
+    await sidelineShot();
+    // The Priority row: choosing one should reach the match (it runs in a
+    // worker) and come back in the line under the score.
+    if (q === 3 && await p.locator('[data-emphasis]').count()) {
+      await p.locator('[data-emphasis] button', { hasText: 'Prioritise attack' }).first().click();
+      await p.waitForTimeout(400);
+      const said = await p.locator('h2', { hasText: /End of Q|Half time/ }).first().locator('xpath=../..').innerText();
+      if (!/prioritising attack/.test(said)) throw new Error('Choosing Prioritise attack did not reach the match.');
+      console.log('priority: reached the match');
+    }
     await fillTeamSheet(p);
     await p.click(`button:has-text("START QUARTER ${q}")`); await p.waitForTimeout(250);
     await button(p, '20×').click();

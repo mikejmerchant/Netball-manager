@@ -377,7 +377,18 @@ export const HELP_ENTRIES = [
     text: [
       'You can change the team plan on the Line-up tab during a match, or at a quarter break.',
     ],
-    see: ['team-plan', 'quarter-break'],
+    see: ['team-plan', 'priority', 'quarter-break'],
+  },
+  {
+    id: 'priority', term: 'Priority', section: 'Match day',
+    text: [
+      'During a match, Team plan on the Line-up tab has a row called Priority. It tells the team where to put the effort for the rest of the match.',
+      'Balanced: everyone does their usual job at both ends.',
+      'Prioritise attack: players push forward so more of your attacks end in a shot. It leaves more space behind them when you lose the ball.',
+      'Prioritise defence: players stay back so every shot against you is harder. Your own attacks have less support.',
+      'You can change it at any time during a match. It is not part of the team plan, so it does not need practising. Every match starts as Balanced.',
+    ],
+    see: ['team-plan', 'changing-plan', 'sideline-notes'],
   },
   {
     id: 'instructions', term: 'Match instructions', section: 'Match day',
@@ -430,13 +441,24 @@ export const HELP_ENTRIES = [
     image: 'quarter-break-panel', caption: 'The match so far, at the end of the first quarter.',
     text: [
       'At each quarter break, the top of the Line-up tab shows the score, the score in each quarter, and the team plan each team is using.',
+      'From the sideline: a few things your assistant noticed about the players on court last quarter. See From the sideline.',
       'So far: the two teams’ numbers side by side. Goals and attempts, shooting, centre pass to goal, gains, turnovers and penalties.',
       'Their players so far: players on the other team who have scored a goal, made an intercept or won a rebound.',
       'Your players: one row for each of your players. Next is her position for the next quarter. Played is the positions she has played so far.',
       'Then come quarters played, energy, goals out of shots (G/Sh), assists (Ast), intercepts (Int), rebounds (Reb), balls won (Won), how the girl she marked did (Mkd), turnovers (TO) and penalties against her (Pen). Players who cannot play are faded.',
       'Press HIDE DETAILS to show only the score. Point at or tap anything with a dotted line under it to see what it means.',
     ],
-    see: ['quarter-break', 'energy', 'match-stats'],
+    see: ['quarter-break', 'sideline-notes', 'energy', 'match-stats'],
+  },
+  {
+    id: 'sideline-notes', term: 'From the sideline', section: 'Match day',
+    image: 'sideline-notes', caption: 'Notes from the sideline at a quarter break.',
+    text: [
+      'At each quarter break, your assistant tells you a few things they noticed in the quarter just played. Each note is about one of your players on court, and often the player she was up against.',
+      'A ! marks something going against you, such as an opponent who is too quick for the girl marking her, a shooter who is missing, or a player the umpire keeps penalising. A + marks something going well.',
+      'Use them to decide who needs a different instruction, a change of position, or a rest. Not every quarter has something worth saying.',
+    ],
+    see: ['match-so-far', 'instructions', 'priority', 'quarter-break'],
   },
   {
     id: 'energy', term: 'Energy', section: 'Match day',

@@ -422,6 +422,26 @@ export const TURNOVER_KINDS = ['intercept', 'bad_pass', 'held_ball', 'footwork',
 
 /* One possession, start to finish. Returns a record; changes nothing about who
    is on court, which is the caller's business. */
+/* PRIORITISING ATTACK OR DEFENCE. A side told to push numbers forward gets
+   more of its own possessions to a shot and leaves more space behind; a side
+   told to sit back gives up some of its own attacking for fewer chances
+   against. The price is always paid in full; the gain is bigger where the
+   unit doing the work is already on top, so it is worth doing when it suits
+   the match and costs when it does not. Positive is good for the attack. */
+export const EMPHASIS_COST = 0.035;
+const EMPHASIS_BASE = 0.03;
+const EMPHASIS_LEVER = 0.12;
+export function emphasisEdge(atkEmphasis, defEmphasis, edge) {
+  const lever = Math.min(0.3, Math.max(0, edge));      // the attack on top
+  const leverD = Math.min(0.3, Math.max(0, -edge));    // the defence on top
+  let e = 0;
+  if (atkEmphasis === 'attack') e += EMPHASIS_BASE + EMPHASIS_LEVER * lever;
+  else if (atkEmphasis === 'defence') e -= EMPHASIS_COST;
+  if (defEmphasis === 'defence') e -= EMPHASIS_BASE + EMPHASIS_LEVER * leverD;
+  else if (defEmphasis === 'attack') e += EMPHASIS_COST;
+  return e;
+}
+
 export function resolvePossession(rng, ctx) {
   const {
     attack, defence, startType, repertoire, familiarity, understanding, sharpness,
@@ -432,6 +452,8 @@ export function resolvePossession(rng, ctx) {
     /* The match situation for the attacking side: its margin, its strength
        against the other side's, and the quarter. Null leaves temperament out. */
     situation = null,
+    /* Each side's emphasis from the sideline: 'attack', 'defence' or null. */
+    atkEmphasis = null, defEmphasis = null,
   } = ctx;
   const du = defUnderstanding || {};
 
@@ -498,6 +520,7 @@ export function resolvePossession(rng, ctx) {
   const transition = startType === 'turnover'
     ? TRANSITION_EDGE * ((understanding.transition || 0) - (du.transition || 0)) : 0;
   let pShot = clamp(BASE_SHOT + 0.55 * edge + tacticEdge + standing + planEdge + fronting + transition
+    + emphasisEdge(atkEmphasis, defEmphasis, edge)
     + (atVenue ? VENUE_EDGE : 0), 0.12, 0.94);
 
   /* A bad habit, if one shows. */
@@ -610,6 +633,8 @@ export function playMatch(cfg) {
        change of plan during the match. */
     homePlan = null, awayPlan = null, homeHabit = 0, awayHabit = 0,
     homeShock = null, awayShock = null,
+    /* 'attack', 'defence' or null for each side. */
+    homeEmphasis = null, awayEmphasis = null,
     onQuarterEnd = null,
     /* 'home' or 'away': which side is playing at its own court. Null for a
        neutral venue. */
@@ -660,6 +685,8 @@ export function playMatch(cfg) {
         defFamiliarity: side === 'home' ? awayFamiliarity : homeFamiliarity,
         atkMuddle: muddle(side), defMuddle: muddle(other),
         defUnderstanding: side === 'home' ? awayUnderstanding : homeUnderstanding,
+        atkEmphasis: side === 'home' ? homeEmphasis : awayEmphasis,
+        defEmphasis: side === 'home' ? awayEmphasis : homeEmphasis,
         situation: {
           margin: score[side] - score[other],
           gap: side === 'home' ? homeGap : -homeGap,

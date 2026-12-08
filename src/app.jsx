@@ -129,6 +129,7 @@ import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
 import { checkIn, replyToCheckIn, REPLIES, roleReaction } from './checkin.js';
+import { quarterObservations } from './observations.js';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, palette, TINTS, FONTS } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
 
@@ -2174,6 +2175,15 @@ function SessionReport({ report, S }) {
    for the next quarter: the score, the score quarter by quarter, the team
    numbers so far, and what each of your players has done. Facts only; what to
    make of them is the coach's job. */
+/* The sideline's priority for the rest of a match. Not part of the plan, so
+   changing it causes no confusion and is not drilled. */
+const EMPHASIS_CHOICES = [
+  ['balanced', 'Balanced', 'Everyone does their usual job at both ends.'],
+  ['attack', 'Prioritise attack', 'Push players forward to get more of your attacks to a shot. It leaves more space behind them when the ball is lost.'],
+  ['defence', 'Prioritise defence', 'Keep players back to make every shot against you harder. Your own attacks have less support.'],
+];
+const EMPHASIS_LABEL = { attack: 'prioritising attack', defence: 'prioritising defence' };
+
 function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
   const [open, setOpen] = useState(true);
   const H = m.stats.home || {}, A = m.stats.away || {};
@@ -2222,6 +2232,29 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
         <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{label}</span>
       </Info>
     </th>
+  );
+
+  /* What the assistant coach saw: a few lines about the match-ups, worth
+     reading before deciding who needs a word. */
+  const notes = quarterObservations(m);
+  const toneCol = { warn: '#D08A7A', good: '#7FA98A', info: '#A8C0D8' };
+  const notesPart = notes.length > 0 && (
+    <div data-sideline-notes style={{ marginTop: 10, padding: '8px 10px', background: bg('#1E1914'),
+                                      border: `1px solid ${bd('#3A3026')}`, borderRadius: 4 }}>
+      <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 5 }}>
+        <Info title="From the sideline" width={250}
+              body="What your assistant noticed about the players on court last quarter. Use it to decide who needs a different instruction, a change of position or a rest.">
+          <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>From the sideline</span>
+        </Info>
+      </div>
+      {notes.map((o, i) => (
+        <div key={i} style={{ display: 'flex', gap: 7, fontSize: fs(11.5), lineHeight: lh(1.45), padding: '3px 0',
+                              color: fg('#D8CBB2') }}>
+          <span style={{ color: ac(toneCol[o.tone]), fontWeight: 800 }}>{o.tone === 'good' ? '+' : o.tone === 'warn' ? '!' : '·'}</span>
+          <span>{o.text}</span>
+        </div>
+      ))}
+    </div>
   );
 
   const scorePart = (
@@ -2421,13 +2454,15 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
       </div>
       {m.awayTactics && (
         <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 5 }}>
-          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}; you are playing {tacticsLabel(m.tactics).toLowerCase()}.
+          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}; you are playing {tacticsLabel(m.tactics).toLowerCase()}{EMPHASIS_LABEL[m.tactics.emphasis] ? `, ${EMPHASIS_LABEL[m.tactics.emphasis]}` : ''}.
         </div>
       )}
 
+      {open && !dyslexic() && notesPart}
       {open && dyslexic() && (
         <div style={{ marginTop: 12 }}>
           <Steps key={m.quarter} S={S} steps={[
+            notesPart && { id: 'notes', title: 'From the sideline', body: notesPart },
             { id: 'score', title: 'Score so far', body: scorePart },
             theirsPart && { id: 'theirs', title: 'Their players', body: theirsPart },
             { id: 'yours', title: 'Your players', body: dxYours },
@@ -3395,8 +3430,11 @@ export default function NetballManager() {
   const startMatch = useCallback(() => {
     // Guard here as well as in the UI: the screens can be visited in any order
     if (!lineupValid(lineup, you.avail) || !opponent) return;
+    /* Every match kicks off balanced: a priority is for the match it was set in. */
+    const { emphasis: _was, ...kickoff } = tactics;
+    if (_was) setTactics(kickoff);
     const args = [
-      you.team, opponent.team, tactics,
+      you.team, opponent.team, kickoff,
       Math.floor(Math.random() * 1e9), lineup, instructions, opponent.avail,
       {
         managedVenue: atHome ? 'home' : 'away',
@@ -5852,6 +5890,28 @@ export default function NetballManager() {
                       </div>
                     ))}
 
+
+                    {inMatch && (
+                      <div style={{ marginBottom: 9 }}>
+                        <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'),
+                                      textTransform: tt('uppercase'), marginBottom: 4 }}>
+                          <Info title="Priority" width={260}
+                                body="Tell the team where to put the effort for the rest of the match. You can change it at any time; it lasts until the final whistle.">
+                            <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Priority</span>
+                          </Info>
+                        </div>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }} data-emphasis>
+                          {EMPHASIS_CHOICES.map(([key, label, body]) => (
+                            <Info key={key} title={label} width={250} body={body}>
+                              <button onClick={() => pick('emphasis', key)}
+                                      style={{ ...S.btn((tactics.emphasis || 'balanced') === key), padding: '6px 10px', fontSize: fs(11) }}>
+                                {label}
+                              </button>
+                            </Info>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {inMatch && m.awayTactics && (
                       <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 6, lineHeight: lh(1.45) }}>
