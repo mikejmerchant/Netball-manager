@@ -495,9 +495,34 @@ function preferredPos(player) {
    outside their own bib (0.62). Hidden: the manager reads it from how she
    talks (checkin.js), never from a number. Derived from her id, so it draws
    nothing from the game's random stream and old saves pick it up on load. */
-const BIB_EFFORT_BANDS = { adaptable: 1, willing: 0.82, specialist: 0.62 };
+const BIB_EFFORT_BANDS = { allrounder: 1, adaptable: 1, willing: 0.82, specialist: 0.62 };
+
+/* THE ALL-ROUNDER. Now and then a girl turns up who is happy to play
+   anywhere: a coach's dream. About one in forty. Unlike the attitudes above
+   this one is no secret: she tells everybody, and the squad screens show
+   her as an all-rounder rather than as any one bib.
+
+   - She gives her all in every bib (bibEffort 1), and is as happy at GK as at
+     GS. Mood, check-ins and position talks all know.
+   - She is decent everywhere: no bib suits her much worse than her best one
+     (ALL_ROUNDER_SPREAD, in suitability()).
+   - Training aimed at any position is aimed at her.
+   - preferredPos() still answers with a bib (the one she has played most), as
+     the rest of the game needs one to read her key skills and colours from.
+     Ask isAllRounder() wherever "her own bib" would otherwise matter.
+
+   From her id, like the other traits, so it draws nothing from the random
+   stream and old saves find their all-rounders on load. */
+const ALL_ROUNDER_SHARE = 0.025;
+const ALL_ROUNDER_SPREAD = 0.1;
+function isAllRounder(player) {
+  if (!player || !player.id) return false;
+  if (player.hidden && typeof player.hidden.allRounder === 'boolean') return player.hidden.allRounder;
+  return traitHash(player.id, 'allround') < ALL_ROUNDER_SHARE;
+}
 
 function attitudeToBibs(player) {
+  if (isAllRounder(player)) return 'allrounder';
   /* It can loosen over a career (career.js, PERSONALITIES THAT CHANGE). */
   if (player.hidden && player.hidden.bibAttitude) return player.hidden.bibAttitude;
   const u = traitHash(player.id, 'bibs');
@@ -609,7 +634,9 @@ function suitability(player, pos) {
   // Hidden aptitude dominates when we have it: the bib she happens to have
   // worn since she was nine is not necessarily the one that suits her.
   if (h && h.aptitude) {
-    const apt = h.aptitude[pos] ?? 0.8;
+    let apt = h.aptitude[pos] ?? 0.8;
+    // An all-rounder is never far off her best anywhere.
+    if (isAllRounder(player)) apt = Math.max(apt, Math.max(...Object.values(h.aptitude)) - ALL_ROUNDER_SPREAD);
     // Experience in the bib counts on top of raw aptitude (it was a fixed
     // +0.10 for the registered bib only). Scaled so a well-suited player sits
     // near 1.0, not above it — the ceiling is competence, and being out of
@@ -624,7 +651,8 @@ function suitability(player, pos) {
   const crossCluster = POS_CLUSTER[player.pos] !== POS_CLUSTER[pos];
   const vers = (player.attr.vision + player.attr.speed) / 40; // 0..1
   const penalty = steps * 0.055 + (crossCluster ? 0.10 : 0);
-  return clamp(1 - penalty * (1.35 - vers * 0.55), 0.5, 1.0);
+  const fit = clamp(1 - penalty * (1.35 - vers * 0.55), 0.5, 1.0);
+  return isAllRounder(player) ? Math.max(fit, 1 - ALL_ROUNDER_SPREAD) : fit;
 }
 
 
@@ -1640,6 +1668,8 @@ export {
   bibFamiliarity,
   preferredPos,
   attitudeToBibs,
+  isAllRounder,
+  ALL_ROUNDER_SHARE,
   bibEffort,
   bibEnthusiasm,
   BIB_EFFORT_BANDS,
