@@ -8,7 +8,7 @@ export const SHOTS = [
   'squads-preseason', 'squad-table', 'player-detail', 'check-in', 'club-roles', 'squads-after-moves', 'squad-layouts',
   'training-week', 'training-session', 'training-plan', 'individual-focus', 'playbook-training', 'news', 'session-report',
   'team-sheet-picker', 'lineup-layouts', 'team-plan', 'instructions', 'scouting',
-  'match', 'match-stats', 'commentary', 'quarter-break', 'quarter-break-panel', 'full-time',
+  'match', 'match-stats', 'commentary', 'quarter-break', 'quarter-break-panel', 'sideline-notes', 'full-time',
   'replays', 'recap', 'league', 'season-review', 'record', 'club',
   'squads-festival', 'squads-arrivals',
 ];

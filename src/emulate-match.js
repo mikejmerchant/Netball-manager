@@ -405,6 +405,12 @@ const DEFENCE_LAPSE_LINE = {
    tactics and lineup are in force right now. Called on creation and again
    whenever the manager changes something, so an instruction affects what
    happens next and never what already happened. */
+/* The sideline's emphasis rides on the plan object but is not part of the
+   plan: changing it is no change of plan, so it costs no confusion. */
+export function emphasisOf(t) {
+  return t && (t.emphasis === 'attack' || t.emphasis === 'defence') ? t.emphasis : null;
+}
+
 function resolveRest(m) {
   const homeU = meanUnderstanding(m.homeTeam, m.homeLineup);
   const awayU = meanUnderstanding(m.awayTeam, m.awayLineup);
@@ -424,6 +430,7 @@ function resolveRest(m) {
     homePlan: m.tactics, awayPlan: m.awayTactics,
     homeHabit: m.homeHabit || 0, awayHabit: m.awayHabit || 0,
     homeShock: m.shock && m.shock.home, awayShock: m.shock && m.shock.away,
+    homeEmphasis: emphasisOf(m.tactics), awayEmphasis: null,
     /* The managed side is always `home` in this object, so the side playing
        on its own court is `away` when she has travelled. */
     venue: m.managedVenue === 'away' ? 'away' : 'home',

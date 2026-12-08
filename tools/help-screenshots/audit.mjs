@@ -52,7 +52,9 @@ export async function audit(page, locator) {
       const text = n.nodeValue.trim();
       if (!/[A-Za-z0-9]/.test(text)) continue;
       const el = n.parentElement;
-      if (!el || el.closest('svg')) continue;
+      // Pictures: SVG, and the newspaper miniatures (their print is part of
+      // the picture; dyslexia mode captions each one in readable text).
+      if (!el || el.closest('svg') || el.closest('.paper.small')) continue;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) continue;
       const cs = getComputedStyle(el);

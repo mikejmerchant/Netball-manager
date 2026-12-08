@@ -75,7 +75,16 @@ export function PressStrip({ cuttings, kit, onOpen }) {
     <div className="press-strip">
       {cuttings.map((c) => (
         <button key={c.id} className="press-thumb" onClick={() => onOpen(c)} aria-label={`Read: ${c.outlet}, ${c.headline}`}>
-          <Newspaper cutting={c} kit={kit} small />
+          {/* The miniature is a picture of the paper: its print is too small
+              to read, so it is hidden from screen readers (the button says
+              what it is) and, in dyslexia-friendly mode, captioned in
+              readable text underneath. */}
+          <span aria-hidden="true" style={{ display: 'block' }}><Newspaper cutting={c} kit={kit} small /></span>
+          {dyslexic() && (
+            <span style={{ display: 'block', maxWidth: 200, marginTop: 6, fontSize: 16, lineHeight: 1.4, textAlign: 'center' }}>
+              {c.outlet}: tap to read
+            </span>
+          )}
         </button>
       ))}
     </div>

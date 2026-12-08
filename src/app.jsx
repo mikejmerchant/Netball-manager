@@ -129,6 +129,7 @@ import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
 import { checkIn, replyToCheckIn, REPLIES, roleReaction } from './checkin.js';
+import { quarterObservations } from './observations.js';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, palette, TINTS, FONTS } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
 
@@ -1208,7 +1209,8 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
     <GroupedTable S={S} groups={groups} rows={rows} rowKey={(p) => p.id} sort={sort} onRowClick={onPick}
                   rowStyle={(p) => ({
                     background: selected?.id === p.id ? bg('#2E2519') : 'transparent',
-                    opacity: isAvailable(you.avail[p.id]) ? 1 : 0.6,
+                    /* No fading in dyslexia-friendly mode: the reason under her name says she is out. */
+                    opacity: 1,
                   })}
                   first={{ label: 'Player', cell: (p) => {
                     const av = you.avail[p.id];
@@ -1358,7 +1360,7 @@ function ClubTable({ you, onOpen, S }) {
                 const fit = posKeyAvg(p, pos);
                 const und = p.understanding || {};
                 return (
-                  <tr key={p.id} onClick={() => onOpen(p)} style={{ cursor: 'pointer', opacity: out ? 0.6 : 1 }}>
+                  <tr key={p.id} onClick={() => onOpen(p)} style={{ cursor: 'pointer', opacity: out && !dyslexic() ? 0.6 : 1 }}>
                     <td style={stick({ padding: '6px 5px', color: fg('#E8DCC6'), borderTop: `1px solid ${bd('#2C251C')}`,
                                        maxWidth: nameW, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
                       <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{p.name}</span>
@@ -1631,7 +1633,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, trai
               <tr key={p.id} onClick={() => canPick && onAssign(pickingFor, p.id)}
                   style={{
                     borderTop: `1px solid ${bd('#2C251C')}`, cursor: canPick ? 'pointer' : 'default',
-                    opacity: out ? 0.45 : 1,
+                    opacity: out && !dyslexic() ? 0.45 : 1,
                     background: pickingFor && lineup[pickingFor] === p.id ? bg('#33291A') : 'transparent',
                   }}>
                 <td style={{ padding: '5px 4px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
@@ -2174,6 +2176,15 @@ function SessionReport({ report, S }) {
    for the next quarter: the score, the score quarter by quarter, the team
    numbers so far, and what each of your players has done. Facts only; what to
    make of them is the coach's job. */
+/* The sideline's priority for the rest of a match. Not part of the plan, so
+   changing it causes no confusion and is not drilled. */
+const EMPHASIS_CHOICES = [
+  ['balanced', 'Balanced', 'Everyone does their usual job at both ends.'],
+  ['attack', 'Prioritise attack', 'Push players forward to get more of your attacks to a shot. It leaves more space behind them when the ball is lost.'],
+  ['defence', 'Prioritise defence', 'Keep players back to make every shot against you harder. Your own attacks have less support.'],
+];
+const EMPHASIS_LABEL = { attack: 'prioritising attack', defence: 'prioritising defence' };
+
 function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
   const [open, setOpen] = useState(true);
   const H = m.stats.home || {}, A = m.stats.away || {};
@@ -2222,6 +2233,29 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
         <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{label}</span>
       </Info>
     </th>
+  );
+
+  /* What the assistant coach saw: a few lines about the match-ups, worth
+     reading before deciding who needs a word. */
+  const notes = quarterObservations(m);
+  const toneCol = { warn: '#D08A7A', good: '#7FA98A', info: '#A8C0D8' };
+  const notesPart = notes.length > 0 && (
+    <div data-sideline-notes style={{ marginTop: 10, padding: '8px 10px', background: bg('#1E1914'),
+                                      border: `1px solid ${bd('#3A3026')}`, borderRadius: 4 }}>
+      <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 5 }}>
+        <Info title="From the sideline" width={250}
+              body="What your assistant noticed about the players on court last quarter. Use it to decide who needs a different instruction, a change of position or a rest.">
+          <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>From the sideline</span>
+        </Info>
+      </div>
+      {notes.map((o, i) => (
+        <div key={i} style={{ display: 'flex', gap: 7, fontSize: fs(11.5), lineHeight: lh(1.45), padding: '3px 0',
+                              color: fg('#D8CBB2') }}>
+          <span style={{ color: ac(toneCol[o.tone]), fontWeight: 800 }}>{o.tone === 'good' ? '+' : o.tone === 'warn' ? '!' : '·'}</span>
+          <span>{o.text}</span>
+        </div>
+      ))}
+    </div>
   );
 
   const scorePart = (
@@ -2421,13 +2455,15 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
       </div>
       {m.awayTactics && (
         <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 5 }}>
-          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}; you are playing {tacticsLabel(m.tactics).toLowerCase()}.
+          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}; you are playing {tacticsLabel(m.tactics).toLowerCase()}{EMPHASIS_LABEL[m.tactics.emphasis] ? `, ${EMPHASIS_LABEL[m.tactics.emphasis]}` : ''}.
         </div>
       )}
 
+      {open && !dyslexic() && notesPart}
       {open && dyslexic() && (
         <div style={{ marginTop: 12 }}>
           <Steps key={m.quarter} S={S} steps={[
+            notesPart && { id: 'notes', title: 'From the sideline', body: notesPart },
             { id: 'score', title: 'Score so far', body: scorePart },
             theirsPart && { id: 'theirs', title: 'Their players', body: theirsPart },
             { id: 'yours', title: 'Your players', body: dxYours },
@@ -3395,8 +3431,11 @@ export default function NetballManager() {
   const startMatch = useCallback(() => {
     // Guard here as well as in the UI: the screens can be visited in any order
     if (!lineupValid(lineup, you.avail) || !opponent) return;
+    /* Every match kicks off balanced: a priority is for the match it was set in. */
+    const { emphasis: _was, ...kickoff } = tactics;
+    if (_was) setTactics(kickoff);
     const args = [
-      you.team, opponent.team, tactics,
+      you.team, opponent.team, kickoff,
       Math.floor(Math.random() * 1e9), lineup, instructions, opponent.avail,
       {
         managedVenue: atHome ? 'home' : 'away',
@@ -5853,6 +5892,28 @@ export default function NetballManager() {
                     ))}
 
 
+                    {inMatch && (
+                      <div style={{ marginBottom: 9 }}>
+                        <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'),
+                                      textTransform: tt('uppercase'), marginBottom: 4 }}>
+                          <Info title="Priority" width={260}
+                                body="Tell the team where to put the effort for the rest of the match. You can change it at any time; it lasts until the final whistle.">
+                            <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Priority</span>
+                          </Info>
+                        </div>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }} data-emphasis>
+                          {EMPHASIS_CHOICES.map(([key, label, body]) => (
+                            <Info key={key} title={label} width={250} body={body}>
+                              <button onClick={() => pick('emphasis', key)}
+                                      style={{ ...S.btn((tactics.emphasis || 'balanced') === key), padding: '6px 10px', fontSize: fs(11) }}>
+                                {label}
+                              </button>
+                            </Info>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
                     {inMatch && m.awayTactics && (
                       <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 6, lineHeight: lh(1.45) }}>
                         On court today, {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}.
@@ -6187,7 +6248,7 @@ export default function NetballManager() {
                   return (
                     <div key={p.id} style={{
                       display: 'flex', alignItems: 'center', gap: 7, padding: '5px 0',
-                      borderBottom: `1px solid ${bd('#2C251C')}`, opacity: out ? 0.55 : 1,
+                      borderBottom: `1px solid ${bd('#2C251C')}`, opacity: out && !dyslexic() ? 0.55 : 1,
                     }}>
                       <span style={{ fontSize: fs(10), color: fg('#6B5B42'), width: wd(24) }}>{preferredPos(p)}</span>
                       <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
@@ -7090,6 +7151,93 @@ export default function NetballManager() {
                     {up("ON TO NEXT SEASON →")}
                   </button>
           );
+          /* THE DEVELOPMENT GROUP'S SEASON: its festivals, and each girl's
+             games, honours and progress. At the end of a season, from the copy
+             kept with the awards; before then, from the season so far. */
+          const devSeason = (seasonReport && seasonReport.awards && seasonReport.awards.development)
+            || (league.squads ? {
+              festivals: (you.festivals || []).filter((f) => f.seasonNo === league.seasonNo).map((f) => {
+                const weHome = f.home === you.name;
+                return { week: f.week, opponent: weHome ? f.away : f.home, us: weHome ? f.score.home : f.score.away, them: weHome ? f.score.away : f.score.home };
+              }),
+              players: (you.development || []).map((p) => {
+                const st = (you.festivalStats || {})[p.id] || {};
+                const h = (you.devHonours || {})[p.id] || {};
+                return { id: p.id, name: p.name, pos: preferredPos(p), age: p.age ?? 12, matches: st.matches || 0, goals: st.goals || 0,
+                         shots: st.shots || 0, intercepts: st.intercepts || 0, rebounds: st.rebounds || 0, picks: h.session || 0,
+                         potf: h.festival || 0, improvements: (you.dev[p.id] && you.dev[p.id].seasonImprovements) || 0 };
+              }),
+            } : null);
+          const devPart = devSeason && (() => {
+            const { festivals, players } = devSeason;
+            const w = festivals.filter((f) => f.us > f.them).length;
+            const l = festivals.filter((f) => f.us < f.them).length;
+            const d = festivals.length - w - l;
+            const top = (k) => [...players].filter((r) => r[k] > 0).sort((a, b) => b[k] - a[k])[0];
+            const scorer = top('goals'), interceptor = top('intercepts'), picked = top('picks'), festStar = top('potf'), improver = top('improvements');
+            const line = { fontSize: fs(11.5), color: fg('#C4B49A'), lineHeight: lh(1.55), margin: '0 0 4px' };
+            const who = (r, what) => <><strong style={{ color: fg('#F5E9D4') }}>{r.name}</strong> {what}</>;
+            const rows = [...players].sort((a, b) => (b.potf * 3 + b.picks) - (a.potf * 3 + a.picks) || b.goals - a.goals);
+            return (
+              <div style={S.panel}>
+                <h2 style={S.h}>Development group</h2>
+                {!players.length ? (
+                  <p style={{ fontSize: fs(11), color: fg('#8A7758') }}>Nobody in the development group this season.</p>
+                ) : (
+                  <>
+                    <p style={line}>
+                      {players.length} girl{players.length === 1 ? '' : 's'} in the group.{' '}
+                      {festivals.length
+                        ? <>Festivals: played {festivals.length}, won {w}, drew {d}, lost {l}.</>
+                        : 'No festivals played.'}
+                    </p>
+                    {festStar && <p style={line}>{who(festStar, `was Player of the festival ${festStar.potf === 1 ? 'once' : `${festStar.potf} times`}.`)}</p>}
+                    {picked && <p style={line}>{who(picked, `was the pick of the weekly game ${picked.picks === 1 ? 'once' : `${picked.picks} times`}, more than anyone.`)}</p>}
+                    {scorer && <p style={line}>{who(scorer, `scored the most festival goals: ${scorer.goals}${scorer.shots ? ` from ${scorer.shots} shots` : ''}.`)}</p>}
+                    {interceptor && <p style={line}>{who(interceptor, `made the most festival interceptions: ${interceptor.intercepts}.`)}</p>}
+                    {improver && <p style={line}>{who(improver, 'came on the most in training this season.')}</p>}
+                    {festivals.length > 0 && (
+                      <div style={{ margin: '8px 0 10px' }}>
+                        {festivals.map((f, i) => (
+                          <div key={i} style={{ fontSize: fs(10.5), color: fg('#C4B49A'), display: 'flex', gap: 6, padding: '2px 0' }}>
+                            <span style={{ color: fg('#6B5B42'), width: wd(40) }}>Wk {f.week}</span>
+                            <span style={{ flex: 1 }}>v {f.opponent}</span>
+                            <span style={{ color: ac(f.us > f.them ? '#9FD8A8' : f.us < f.them ? '#E5A99B' : '#E3C98A') }}>{f.us}–{f.them}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+                      <thead>
+                        <tr style={{ color: fg('#7A6849'), fontSize: fs(9), textTransform: tt('uppercase'), letterSpacing: ls('0.6px') }}>
+                          <th style={{ textAlign: 'left', padding: '4px 3px' }}>Player</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Festival games' : 'Fest'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Goals' : 'Gls'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Intercepts' : 'Int'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Player of the festival' : 'PotF'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Pick of the week' : 'Pick'}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.id} style={{ borderTop: `1px solid ${bd('#2C251C')}` }}>
+                            <td style={{ padding: '5px 3px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
+                              {r.name} <span style={{ color: fg('#6B5B42'), fontSize: fs(9) }}>{r.pos} · {r.age}</span>
+                            </td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: fg('#8A7758') }}>{r.matches}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.goals ? fg('#C9E08A') : fg('#5C4E3A') }}>{r.goals}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.intercepts ? fg('#E8C87A') : fg('#5C4E3A') }}>{r.intercepts}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.potf ? fg('#E3C98A') : fg('#5C4E3A'), fontWeight: r.potf ? 700 : 400 }}>{r.potf}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.picks ? fg('#C4B49A') : fg('#5C4E3A') }}>{r.picks}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table></div>
+                  </>
+                )}
+              </div>
+            );
+          })();
           const statsPart = (
               <div style={{ ...S.panel, maxHeight: 340, overflowY: 'auto' }}>
                 <h2 style={S.h}>Squad statistics</h2>
@@ -7158,6 +7306,7 @@ export default function NetballManager() {
                   </div>
                 ) })),
                 { id: 'stats', title: 'Squad statistics', body: statsPart },
+                devPart && { id: 'development', title: 'Development group', body: devPart },
                 historyPart && { id: 'history', title: 'Your record', body: historyPart },
               ]} />
             );
@@ -7176,6 +7325,8 @@ export default function NetballManager() {
                   {leavingPart}
 
                   {birthdaysPart}
+
+                  {devPart}
                 </>
               ) : (
                 <div style={S.panel}>
@@ -7195,6 +7346,8 @@ export default function NetballManager() {
                   </div>
                 </div>
               )}
+
+              {!seasonReport && devPart}
 
               {historyPart}
             </div>
