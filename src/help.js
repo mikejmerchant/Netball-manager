@@ -102,6 +102,7 @@ export const HELP_ENTRIES = [
     image: 'news', caption: 'News after a training session.',
     text: [
       'News is on the Training tab. It tells you what happened this week: who got better in training, who cannot play, how a player felt about moving squad, and anything else worth knowing.',
+      'Every week there is a line about the development group: the session they did, how many came, and who was the pick of the game at the end. In a festival week, the result and the Player of the festival as well.',
     ],
     see: ['week', 'availability', 'session-report'],
   },
@@ -592,6 +593,7 @@ export const HELP_ENTRIES = [
       'In weeks 3, 7 and 11, your development group plays a festival match. They play the development group of that week’s league opponents.',
       'A festival team needs at least three development players who are free and did not play in the league match. The rest of the seven are the first-team players who played least in the league match.',
       'The result is in the news and in the Squads panel. Each development player’s festival numbers are shown next to her name: matches played, goals out of attempts, and intercepts.',
+      'After each festival one development player is named Player of the festival. The season review counts how many times each girl won it.',
     ],
     see: ['squads', 'news'],
   },
@@ -734,6 +736,8 @@ export const HELP_ENTRIES = [
     image: 'season-review', caption: 'The Season tab at the end of a season.',
     text: [
       'After the last match of the season, the Season tab shows where your club finished and where it goes next. It also shows the awards, who is leaving the club, how the players have grown, and each player’s numbers for the season. When you have read it, press ON TO NEXT SEASON.',
+      'The Development group part shows the group’s festival results, who stood out, and each girl’s festival games, goals, interceptions, Player of the festival awards and picks of the weekly game.',
+      'Between seasons there is a summer break. Everyone starts the new season fresh, and knocks have healed. A suspension still has to be served.',
     ],
     see: ['awards', 'leaving', 'promotion'],
   },
@@ -877,6 +881,7 @@ export const HELP_ENTRIES = [
     id: 'condition', term: 'Condition', section: 'Words and numbers',
     text: [
       'How fresh a player is this week, out of 100. Shown in the squad table, in her details and on the Fitness page of the Training tab.',
+      'Every player starts a new season at 100, after the summer break.',
     ],
     see: ['energy', 'availability', 'conditioning-rest'],
   },

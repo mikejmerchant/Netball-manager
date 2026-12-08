@@ -7090,6 +7090,93 @@ export default function NetballManager() {
                     {up("ON TO NEXT SEASON →")}
                   </button>
           );
+          /* THE DEVELOPMENT GROUP'S SEASON: its festivals, and each girl's
+             games, honours and progress. At the end of a season, from the copy
+             kept with the awards; before then, from the season so far. */
+          const devSeason = (seasonReport && seasonReport.awards && seasonReport.awards.development)
+            || (league.squads ? {
+              festivals: (you.festivals || []).filter((f) => f.seasonNo === league.seasonNo).map((f) => {
+                const weHome = f.home === you.name;
+                return { week: f.week, opponent: weHome ? f.away : f.home, us: weHome ? f.score.home : f.score.away, them: weHome ? f.score.away : f.score.home };
+              }),
+              players: (you.development || []).map((p) => {
+                const st = (you.festivalStats || {})[p.id] || {};
+                const h = (you.devHonours || {})[p.id] || {};
+                return { id: p.id, name: p.name, pos: preferredPos(p), age: p.age ?? 12, matches: st.matches || 0, goals: st.goals || 0,
+                         shots: st.shots || 0, intercepts: st.intercepts || 0, rebounds: st.rebounds || 0, picks: h.session || 0,
+                         potf: h.festival || 0, improvements: (you.dev[p.id] && you.dev[p.id].seasonImprovements) || 0 };
+              }),
+            } : null);
+          const devPart = devSeason && (() => {
+            const { festivals, players } = devSeason;
+            const w = festivals.filter((f) => f.us > f.them).length;
+            const l = festivals.filter((f) => f.us < f.them).length;
+            const d = festivals.length - w - l;
+            const top = (k) => [...players].filter((r) => r[k] > 0).sort((a, b) => b[k] - a[k])[0];
+            const scorer = top('goals'), interceptor = top('intercepts'), picked = top('picks'), festStar = top('potf'), improver = top('improvements');
+            const line = { fontSize: fs(11.5), color: fg('#C4B49A'), lineHeight: lh(1.55), margin: '0 0 4px' };
+            const who = (r, what) => <><strong style={{ color: fg('#F5E9D4') }}>{r.name}</strong> {what}</>;
+            const rows = [...players].sort((a, b) => (b.potf * 3 + b.picks) - (a.potf * 3 + a.picks) || b.goals - a.goals);
+            return (
+              <div style={S.panel}>
+                <h2 style={S.h}>Development group</h2>
+                {!players.length ? (
+                  <p style={{ fontSize: fs(11), color: fg('#8A7758') }}>Nobody in the development group this season.</p>
+                ) : (
+                  <>
+                    <p style={line}>
+                      {players.length} girl{players.length === 1 ? '' : 's'} in the group.{' '}
+                      {festivals.length
+                        ? <>Festivals: played {festivals.length}, won {w}, drew {d}, lost {l}.</>
+                        : 'No festivals played.'}
+                    </p>
+                    {festStar && <p style={line}>{who(festStar, `was Player of the festival ${festStar.potf === 1 ? 'once' : `${festStar.potf} times`}.`)}</p>}
+                    {picked && <p style={line}>{who(picked, `was the pick of the weekly game ${picked.picks === 1 ? 'once' : `${picked.picks} times`}, more than anyone.`)}</p>}
+                    {scorer && <p style={line}>{who(scorer, `scored the most festival goals: ${scorer.goals}${scorer.shots ? ` from ${scorer.shots} shots` : ''}.`)}</p>}
+                    {interceptor && <p style={line}>{who(interceptor, `made the most festival interceptions: ${interceptor.intercepts}.`)}</p>}
+                    {improver && <p style={line}>{who(improver, 'came on the most in training this season.')}</p>}
+                    {festivals.length > 0 && (
+                      <div style={{ margin: '8px 0 10px' }}>
+                        {festivals.map((f, i) => (
+                          <div key={i} style={{ fontSize: fs(10.5), color: fg('#C4B49A'), display: 'flex', gap: 6, padding: '2px 0' }}>
+                            <span style={{ color: fg('#6B5B42'), width: wd(40) }}>Wk {f.week}</span>
+                            <span style={{ flex: 1 }}>v {f.opponent}</span>
+                            <span style={{ color: ac(f.us > f.them ? '#9FD8A8' : f.us < f.them ? '#E5A99B' : '#E3C98A') }}>{f.us}–{f.them}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
+                      <thead>
+                        <tr style={{ color: fg('#7A6849'), fontSize: fs(9), textTransform: tt('uppercase'), letterSpacing: ls('0.6px') }}>
+                          <th style={{ textAlign: 'left', padding: '4px 3px' }}>Player</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Festival games' : 'Fest'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Goals' : 'Gls'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Intercepts' : 'Int'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Player of the festival' : 'PotF'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Pick of the week' : 'Pick'}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.id} style={{ borderTop: `1px solid ${bd('#2C251C')}` }}>
+                            <td style={{ padding: '5px 3px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
+                              {r.name} <span style={{ color: fg('#6B5B42'), fontSize: fs(9) }}>{r.pos} · {r.age}</span>
+                            </td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: fg('#8A7758') }}>{r.matches}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.goals ? fg('#C9E08A') : fg('#5C4E3A') }}>{r.goals}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.intercepts ? fg('#E8C87A') : fg('#5C4E3A') }}>{r.intercepts}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.potf ? fg('#E3C98A') : fg('#5C4E3A'), fontWeight: r.potf ? 700 : 400 }}>{r.potf}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.picks ? fg('#C4B49A') : fg('#5C4E3A') }}>{r.picks}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table></div>
+                  </>
+                )}
+              </div>
+            );
+          })();
           const statsPart = (
               <div style={{ ...S.panel, maxHeight: 340, overflowY: 'auto' }}>
                 <h2 style={S.h}>Squad statistics</h2>
@@ -7158,6 +7245,7 @@ export default function NetballManager() {
                   </div>
                 ) })),
                 { id: 'stats', title: 'Squad statistics', body: statsPart },
+                devPart && { id: 'development', title: 'Development group', body: devPart },
                 historyPart && { id: 'history', title: 'Your record', body: historyPart },
               ]} />
             );
@@ -7176,6 +7264,8 @@ export default function NetballManager() {
                   {leavingPart}
 
                   {birthdaysPart}
+
+                  {devPart}
                 </>
               ) : (
                 <div style={S.panel}>
@@ -7195,6 +7285,8 @@ export default function NetballManager() {
                   </div>
                 </div>
               )}
+
+              {!seasonReport && devPart}
 
               {historyPart}
             </div>

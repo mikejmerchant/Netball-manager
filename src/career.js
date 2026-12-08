@@ -2857,6 +2857,22 @@ function awardSquadStatsSnapshot(rows) {
 }
 
 
+/* The development group's season, copied plain. Older snapshots have none. */
+function awardDevelopmentSnapshot(dev) {
+  if (!dev || typeof dev !== 'object') return null;
+  const n = (v) => (Number.isFinite(v) ? v : 0);
+  return {
+    festivals: (Array.isArray(dev.festivals) ? dev.festivals : []).map((f) => ({
+      week: n(f.week), opponent: f.opponent ?? '—', us: n(f.us), them: n(f.them),
+    })),
+    players: (Array.isArray(dev.players) ? dev.players : []).map((r) => ({
+      id: r.id ?? null, name: r.name ?? '—', pos: r.pos ?? null, age: Number.isFinite(r.age) ? r.age : null,
+      matches: n(r.matches), goals: n(r.goals), shots: n(r.shots), intercepts: n(r.intercepts), rebounds: n(r.rebounds),
+      picks: n(r.picks), potf: n(r.potf), improvements: n(r.improvements),
+    })),
+  };
+}
+
 function awardTableSnapshot(table) {
   if (!Array.isArray(table)) return [];
   return table.map((club, index) => ({
@@ -2926,6 +2942,7 @@ function normaliseAwardsSnapshot(awards, league) {
     queen: awardLeaderSnapshot(awards.queen),
     countyCallUp: awardPlayerSnapshot(awards.countyCallUp),
     squadStats: awardSquadStatsSnapshot(awards.squadStats),
+    development: awardDevelopmentSnapshot(awards.development),
     managerOfSeason: typeof awards.managerOfSeason === 'boolean'
       ? awards.managerOfSeason
       : position === 1,
@@ -4379,12 +4396,21 @@ function reviewPositionTalks(club) {
    survived the filter and the group did it every single week. */
 const DEV_SESSIONS = ['passing_drill', 'footwork_drill', 'shooting_drill', 'defensive_drill', 'spacing_work', 'rebound_drill'];
 const DEV_GAME_QUARTERS = 2;
+/* The development group's honours this season, per girl: how often she was
+   the pick of the weekly game, and Player of the festival. Cleared with the
+   other season numbers. */
+function devHonour(club, id) {
+  if (!club.devHonours) club.devHonours = {};
+  return club.devHonours[id] || (club.devHonours[id] = { session: 0, festival: 0 });
+}
+
 function developmentWeek(rng, club, week) {
   const news = [];
   const dev = club.development || [];
   if (!dev.length) return news;
   const sessions = DEV_SESSIONS.filter((k) => TRAINING[k]);
   const session = sessions.length ? sessions[(week - 1) % sessions.length] : TRAINING_KEYS[0];
+  const trained = [];   // who took part, and whether she came on, for the pick of the week
   for (const p of dev) {
     const av = club.avail[p.id];
     const d = club.dev[p.id];
@@ -4409,6 +4435,7 @@ function developmentWeek(rng, club, week) {
          five-season careers, and being stood down was a dead end. */
       results.push(...applyMatchExperience(rng, p, d, DEV_GAME_QUARTERS, p.pos));
       if (results.length) improved = true;
+      trained.push({ p, improved });
       news.push(...results.map((r) => ({ ...r, text: `Development group: ${r.text}` })));
     }
     if (o.pointToProve > 0) o.pointToProve -= 1;
@@ -4434,6 +4461,32 @@ function developmentWeek(rng, club, week) {
     if (mor.devWeeks <= 4 && (mor.stoodDown || 0) > 0 && o.busy < 0.6 && o.drive !== 'social') reasons.push('stoodDown');
     mor.value = clamp(mor.value + (settle - mor.value) * 0.12 + (improved ? 2 : 0), 0, 100);
     mor.reasons = reasons;
+  }
+  /* THE WEEK IN THE DEVELOPMENT GROUP, for the managed club's news: the
+     session, who stood out in the game at the end, and who could not train.
+     The pick is the coach's eye on one evening: the better girls stand out
+     more often, but anyone can have her night. */
+  if (club.isPlayer) {
+    const missing = dev.length - trained.length;
+    const sessionName = TRAINING[session] ? TRAINING[session].label.toLowerCase() : 'training';
+    if (trained.length === 1) {
+      news.push({ kind: 'squad', dev: true,
+        text: `Development group: only ${trained[0].p.name} made it to ${sessionName} this week, so there was no game at the end.` });
+    } else if (trained.length) {
+      const look = (x) => Object.values(x.p.attr).reduce((a, b) => a + b, 0) / 12;
+      const pick = trained
+        .map((x) => ({ ...x, s: look(x) / 6 + (x.improved ? 0.6 : 0) + rng() * 1.6 }))
+        .sort((a, b) => b.s - a.s)[0];
+      devHonour(club, pick.p.id).session += 1;
+      news.push({
+        kind: 'squad', dev: true,
+        text: `Development group: ${sessionName} this week, ${trained.length} of ${dev.length} there.`
+          + ` Pick of the game at the end: ${pick.p.name}.`
+          + (missing > 0 ? ` ${missing} missed it.` : ''),
+      });
+    } else {
+      news.push({ kind: 'squad', dev: true, text: 'Development group: nobody could make the session this week.' });
+    }
   }
   return news;
 }
@@ -5038,12 +5091,23 @@ function playFestivals(rng, league, weekResults, managedMatch) {
         .sort((a, b) => (b.g + b.i * 3) - (a.g + a.i * 3))[0];
       const anyBest = rows.filter((x) => x.g).sort((a, b) => b.g - a.g)[0];
       const verdict = us > them ? 'won' : us < them ? 'lost' : 'drew';
+      /* Player of the festival: the best of the development girls on the
+         day, judged as the first team's Players' Player is. */
+      const mainPos = (part) => Object.entries(part.positions || {}).sort((a, b) => b[1] - a[1])[0]?.[0];
+      const potf = ourSquad.players
+        .filter((p) => !ourSquad.helpers.has(p.id))
+        .map((p) => ({ p, part: m.participation[sideKey][p.id] }))
+        .filter((x) => x.part && x.part.quarters && mainPos(x.part))
+        .map((x) => ({ p: x.p, score: performanceScore(x.p, x.part.stats || {}, x.part.quarters, mainPos(x.part)) }))
+        .sort((a, b) => b.score - a.score)[0];
+      if (potf) devHonour(you, potf.p.id).festival += 1;
       let star = '';
       if (devBest) star = devBest.g >= devBest.i * 3
         ? ` ${devBest.p.name} scored ${devBest.g}.`
         : ` ${devBest.p.name} made ${devBest.i} interception${devBest.i === 1 ? '' : 's'}.`;
       else if (anyBest) star = ` ${anyBest.p.name}, helping out, scored ${anyBest.g}.`;
-      news.push({ kind: 'squad', text: `Development festival v ${opp.name}: ${verdict} ${us}–${them}.${star}` });
+      news.push({ kind: 'squad', dev: true, text: `Development festival v ${opp.name}: ${verdict} ${us}–${them}.${star}`
+        + (potf ? ` Player of the festival: ${potf.p.name}.` : '') });
     }
   }
   return news;
@@ -5992,7 +6056,22 @@ function advanceSeason(league) {
     c.record = { p: 0, w: 0, d: 0, l: 0, gf: 0, ga: 0, pts: 0 };
     c.seasonStats = {};
     if (c.festivalStats) c.festivalStats = {};
+    if (c.devHonours) c.devHonours = {};
     delete c.pendingMove;
+    /* THE SUMMER BREAK. Weeks off between seasons: everyone comes back
+       fresh, and knocks and holiday absences have cleared up. Tiredness
+       from the last few matches does not follow a girl into the new season.
+       A suspension is a ruling, not an injury, so it still stands. */
+    if (c.avail) {
+      for (const av of Object.values(c.avail)) {
+        if (!av) continue;
+        av.condition = 100;
+        if (av.status !== 'fit' && av.reason !== 'suspended') {
+          av.status = 'fit'; av.reason = null; av.matchesOut = 0;
+          av.excuse = null; av.excuseCat = null; av.knock = null;
+        }
+      }
+    }
     // A new season is a fresh start: everyone drifts back towards neutral,
     // but a badly unhappy player does not forget entirely.
     if (c.morale) {
@@ -6075,7 +6154,32 @@ function seasonAwards(league) {
         goals: s.goals, assists: s.assists, intercepts: s.intercepts, rebounds: s.rebounds, matches: s.matches,
       })),
     managerOfSeason: position === 1,
+    development: developmentSeason(league, you),
   }, league);
+}
+
+/* THE DEVELOPMENT GROUP'S SEASON, for the season review: its festivals, and
+   each girl in the group now, with her festival numbers, her honours and
+   whether she came on. Copied out before advanceSeason() clears them. */
+function developmentSeason(league, you) {
+  if (!league.squads) return null;
+  const fest = you.festivalStats || {};
+  const hon = you.devHonours || {};
+  const festivals = (you.festivals || []).filter((f) => f.seasonNo === league.seasonNo).map((f) => {
+    const weHome = f.home === you.name;
+    return { week: f.week, opponent: weHome ? f.away : f.home, us: weHome ? f.score.home : f.score.away, them: weHome ? f.score.away : f.score.home };
+  });
+  const players = (you.development || []).map((p) => {
+    const st = fest[p.id] || {};
+    const h = hon[p.id] || {};
+    const d = you.dev && you.dev[p.id];
+    return {
+      id: p.id, name: p.name, pos: preferredPos(p), age: p.age ?? 12,
+      matches: st.matches || 0, goals: st.goals || 0, shots: st.shots || 0, intercepts: st.intercepts || 0, rebounds: st.rebounds || 0,
+      picks: h.session || 0, potf: h.festival || 0, improvements: d ? (d.seasonImprovements || 0) : 0,
+    };
+  });
+  return { festivals, players };
 }
 
 
