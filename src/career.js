@@ -3814,7 +3814,7 @@ function updateMorale(player, mor, dev, ctx) {
     mor.lossRun = (mor.lossRun || 0) + 1;
     /* A girl who trusts her coach takes a losing run better (trust plan E4):
        1.2 times the drop at no trust, 0.8 at full trust, as before at 0.5. */
-    if (mor.lossRun >= feel.losingRun) { drift -= 0.7 * feel.loss * (1 - 0.4 * (tauOf(mor, player) - 0.5)); reasons.push('losing'); }
+    if (mor.lossRun >= feel.losingRun) { drift -= 0.7 * feel.loss * (1 - 0.4 * (tauEffect(mor, player) - 0.5)); reasons.push('losing'); }
   }
   if (ctx.result === 'win') mor.lossRun = 0;
   /* The run of wins, for the check-in. */
@@ -3875,7 +3875,7 @@ function departureRisk(mor, player) {
   /* Trust keeps her (trust plan E6): 1.3 times the risk at no trust, 0.7 at
      full trust, as before at 0.5. Only an unhappy girl is at risk at all:
      trust never makes a happy girl walk. */
-  const kept = 1 - 0.6 * (tauOf(mor, player) - 0.5);
+  const kept = 1 - 0.6 * (tauEffect(mor, player) - 0.5);
   return clamp(base * base * 0.85 * loyalty * restless * kept, 0, 0.9);
 }
 
@@ -4304,6 +4304,13 @@ function trustBaseline(p) {
 function tauOf(mor, p) {
   return clamp(trustBaseline(p) + ((mor && mor.trustRecord) || 0), 0, 1);
 }
+
+/* For harnesses only (tools/dev-harness/spiral.mjs): switch off what trust
+   does to a losing run and to leaving (E4, E6), to measure the game without
+   them. The game never calls it. */
+let trustEffectsOn = true;
+function setTrustEffects(on) { trustEffectsOn = !!on; }
+const tauEffect = (mor, p) => (trustEffectsOn ? tauOf(mor, p) : 0.5);
 
 function trustLevel(club, p) {
   const mor = club.morale && club.morale[p.id];
@@ -8584,7 +8591,7 @@ export {
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   trustLevel, trustBaseline, trustSnapshot, trustWeek, replyTrust, seedNewcomerTrust, shiftTrust,
   createExpectation, expectationsOf, settleExpectations, withdrawExpectations, noticeFromReply,
-  cushionHardMoment, leftOut, isRegularStarter, trustOnCourt, seasonTrustLines, defeatTrustLine, spreadReach,
+  cushionHardMoment, leftOut, isRegularStarter, trustOnCourt, seasonTrustLines, defeatTrustLine, spreadReach, setTrustEffects,
   managedSquadWeek, patienceOf, surprise,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,

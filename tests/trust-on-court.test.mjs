@@ -169,3 +169,24 @@ test('a long losing run gets to a trusting girl less (E4)', () => {
   const trusting = after(0.95);
   assert.ok(trusting > middling && middling > wary, `${wary} < ${middling} < ${trusting}`);
 });
+
+test('A5: a girl at 0.1 comes back within two seasons of kept promises', () => {
+  const { L, you } = squad();
+  const p = you.team.players[0];
+  p.hidden = p.hidden || {};
+  p.hidden.temperament = 'battler';
+  E.outlookOf(p).drive = 'steady';
+  setTau(you, p, 0.1);
+  L.trustLogOn = false;
+  const weeks = 28;                                   // two seasons
+  for (let w = 1; w <= weeks; w++) {
+    L.week = ((w - 1) % 14) + 1;
+    // Three promises a season, each kept within a few weeks.
+    if ([2, 6, 10].includes(L.week)) E.createExpectation(L, you, p, 'MINUTES', { strength: 1 });
+    E.settleExpectations(L, you, p, { available: true, quarters: 4, positions: { [p.pos]: 4 }, inFirst: true,
+      together: false, lastWeek: L.week === 14, seasonNo: L.seasonNo });
+    E.trustWeek(L, you);
+  }
+  const tau = E.trustLevel(you, p);
+  assert.ok(tau >= 0.4, `back to ${tau.toFixed(2)}`);
+});
