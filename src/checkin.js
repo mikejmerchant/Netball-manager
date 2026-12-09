@@ -385,9 +385,12 @@ export function checkIn(league, club, player) {
     .filter((pl) => pl.lines.length);
 
   /* Something you told her, and how it turned out, comes first three times
-     in four: it is the only way the manager hears of it. Otherwise pick a
-     state by weight. */
-  const onMind = pools.filter((pl) => /^(promise:|heard:|surprise$)/.test(pl.tag));
+     in four: it is the only way the manager hears of it. Failing that, what
+     she heard happened to another girl. Otherwise pick a state by weight. */
+  /* Her own news comes before what she heard about somebody else: only she
+     can tell you how a promise to her turned out. */
+  const own = pools.filter((pl) => /^(promise:|surprise$)/.test(pl.tag));
+  const onMind = own.length ? own : pools.filter((pl) => /^heard:/.test(pl.tag));
   const among = onMind.length && hash(`${player.id}:${key}:promise`) < PROMISE_FIRST ? onMind : pools;
   const r1 = hash(`${player.id}:${key}:pool`);
   const total = among.reduce((a, b) => a + b.w, 0);

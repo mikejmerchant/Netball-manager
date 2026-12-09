@@ -118,7 +118,7 @@ each girl remembers her last 40.
 `;
 
 const GROUP_TITLE = {
-  mood: 'Mood', reason: 'Reasons she is unhappy', attitude: 'Attitude to other bibs',
+  promise: 'What you told her, and what she heard', mood: 'Mood', reason: 'Reasons she is unhappy', attitude: 'Attitude to other bibs',
   situation: 'Situation', development: 'Development', streak: 'Results run',
   temperament: 'Temperament', ethic: 'Work ethic', drive: 'Drive', compete: 'Competitiveness',
   variety: 'Appetite for variety', friend: 'Best friend', potential: 'Potential',

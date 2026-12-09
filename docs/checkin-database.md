@@ -9,7 +9,7 @@ at something the manager can do. This page is for people working on the game.
 The game itself never says any of this out loud (see
 `docs/HELP_MAINTENANCE.md`).
 
-**97 states, 941 lines, plus 92 reactions to the manager's answers.** In the worst case, a manager who
+**118 states, 1068 lines, plus 124 reactions to the manager's answers.** In the worst case, a manager who
 checks in with all twenty girls every week (280 check-ins a season) hears a line
 already heard that season about one time in twenty
 (`node tools/dev-harness/checkins.mjs`). A manager who asks a few girls a
@@ -132,6 +132,7 @@ each girl remembers her last 40.
 | State | When | What it tells the manager | What the manager might do | Lines | For example |
 |---|---|---|---|---|---|
 | `attitude:adaptable` | Adaptable, playing away from her own bib. | She puts everything into wherever you play her. | A good girl to move around: she loses little out of her own bib and does not sulk about it. | 10 | {n} says she misses {pref} a little, but {pos} is growing on her, like a fringe. |
+| `attitude:allrounder` | An all-rounder, any week. | She is happy to play anywhere, and means it. | Put her wherever the team needs her. She gives everything in every bib. | 7 | {n} says moving around keeps it interesting. She means it. |
 | `attitude:willing` | Willing, playing away from her own bib. | She will play elsewhere, but holds a little back. | Fine for a spell. Over a long run she would rather be back in her own bib. | 10 | {n} says she is happy to help out at {pos}, and the word "help" is doing a lot of work. |
 | `attitude:specialist` | A specialist, playing away from her own bib. | She is wedded to one bib and plays and trains with much less effort anywhere else. | Keep her in her own bib. Moving her costs effort on court, training and her mood. | 12 | {n} wears her {pos} bib like a raincoat she was made to put on. |
 
@@ -145,7 +146,7 @@ each girl remembers her last 40.
 | `situation:fromAnotherClub` | She has played for another club before. | She has moved clubs before, so moving again is not a big step for her. | She will leave more easily if unhappy. Watch her mood more closely than most. | 8 | {n} says the people here are nicer. She is still deciding about the netball. |
 | `situation:busy` | A busy season outside netball. | Netball is fighting for space in a busy life. She will miss some sessions and matches. | Expect absences and do not rely on her every week. She is not unhappy, just busy; it will pass. | 13 | {n} says she is not ignoring netball, she is just doing six other things at the same time. |
 | `situation:keen` | Ambitious and reasonably happy. | She is hungry to get better and to play at the highest level. | She will thrive on responsibility and hard training, and hates being left in the development group. | 12 | {n} has a poster of a famous netballer above her bed. She says hello to it every morning. |
-| `situation:playerOfMatch` | Has been Player of the Match. | She is proud of it, and it has given her confidence. | Recognition lands well with her. | 6 | {n} still does the little bow she did when she got her award. Mostly at home. |
+| `situation:playerOfMatch` | Has been Players’ Player of the Match (chosen by the other team). | She is proud of it, and it has given her confidence. | Recognition lands well with her. | 6 | {n} still does the little bow she did when she got her award. Mostly at home. |
 | `situation:festivalStar` | Starred at a festival. | She loved the festival and did well at it. | She enjoys the big occasions. | 6 | {n} has been telling everyone she was "basically famous" at the festival. |
 
 ### Development
@@ -237,7 +238,7 @@ each girl remembers her last 40.
 
 | State | When | What it tells the manager | What the manager might do | Lines | For example |
 |---|---|---|---|---|---|
-| `event:potm` | She was Player of the Match last week. | She knows she played well, and it meant a lot. | A confident girl this week. Recognition lands well; it is a good moment to ask more of her. | 8 | {n} says she wants to be Player of the Match again, but against somebody even better than {opp}. |
+| `event:potm` | She was Players’ Player of the Match last week (chosen by the other team). | She knows she played well, and it meant a lot. | A confident girl this week. Recognition lands well; it is a good moment to ask more of her. | 8 | {n} says she wants to be Players’ Player again, but against somebody even better than {opp}. |
 | `event:shooting` | She scored 10 goals or more last week. | She is flying in front of goal. | Keep her in the circle while it is going in. | 8 | {n} has told her family she scored {goals}. By Sunday, in her nan’s version, it was forty. |
 | `event:defending` | She made 4 interceptions or more last week. | Her defending is coming off. | She is reading the game well: worth keeping her where she is. | 6 | {n} has been practising her "sorry, that is mine" face since the {opp} game. |
 | `event:bigWin` | Won by 10 or more last week. | She enjoyed the big win. | A happy week. Front-runners in particular will be flying. | 6 | {n} says the singing on the bus after {opp} could be heard from space. |
@@ -328,6 +329,31 @@ each girl remembers her last 40.
 | `arc:toward:open` | A specialist or willing girl, halfway or more to loosening up about other bibs. | Playing other bibs while happy is opening her up to them. | Keep it up: she is learning to enjoy other bibs. | 6 | {n} says she is less fussy about her bib than she used to be. A bit less. |
 | `arc:changed:open` | Has loosened up about other bibs. | She is more willing to play and train away from her own bib now. | You can move her about more freely than before. | 6 | {n} says every bib has something to teach you. She did not use to think that. |
 
+### What you told her, and what she heard
+
+| State | When | What it tells the manager | What the manager might do | Lines | For example |
+|---|---|---|---|---|---|
+| `promise:kept:MINUTES` | You told her more court time was coming, and it came. | She remembered what you said, and she noticed you did it. | Keep doing what you said you would. | 6 | {n} is first out for the warm-up. She says she might as well be: she will be playing. |
+| `promise:broken:MINUTES` | You told her more court time was coming, and it did not come. | She remembered what you said, and she noticed it did not happen. | Say less, or do more. She is counting. | 6 | {n} sits at the far end of the bench during the team talk. |
+| `promise:kept:BIB` | You told her she would be back in her own bib, and she was. | She remembered what you said, and she noticed you did it. | Keep her there, or tell her honestly when you cannot. | 6 | {n} has already set out the cones for the {pref} drills. Nobody asked her to. |
+| `promise:broken:BIB` | You told her she would be back in her own bib, and she was not. | She remembered what you said, and she noticed it did not happen. | Play her at her own bib, or be straight with her about why not. | 6 | {n} says she is still waiting to be a {pref} again. She does not say it to your face. |
+| `promise:kept:CHANCE` | You told her she would get her chance, and she got it. | She remembered what you said, and she noticed you did it. | She will remember this. Use it. | 6 | {n} says you said she would get a fair go here. She says she got one. |
+| `promise:broken:CHANCE` | You told her she would get her chance, and she did not. | She remembered what you said, and she noticed it did not happen. | Give her the chance, or be straight with her about where she stands. | 6 | {n} ties her laces very slowly and does not look up. |
+| `promise:kept:PLACE` | You told her she was safe in the first team, and she was, all season. | She remembered what you said, and she noticed you did it. | She knows your word is good. | 6 | {n} has kept every team sheet from this season in a folder. |
+| `promise:broken:PLACE` | You told her she was safe in the first team, and then she was stood down. | She remembered what you said, and she noticed it did not happen. | It is done. Being straight with her next time costs less than this. | 6 | {n} nods when you say hello. Just a nod. |
+| `promise:kept:NOTICED` | You challenged her, she put the work in, and you showed you had seen it. | She remembered what you said, and she noticed you did it. | Set her the next target. | 6 | {n} asks for another target. A harder one. |
+| `promise:broken:NOTICED` | You challenged her, and nothing showed you had seen her work. | She remembered what you said, and she noticed it did not happen. | Pick her, or give her something that shows you saw it. | 6 | {n} says she did what you asked. She says it to her water bottle. |
+| `promise:kept:TOGETHER` | You told her she and her best friend would be together, and they were. | She remembered what you said, and she noticed you did it. | Both girls heard it. Both will remember. | 6 | {n} and {mate} carry the bag of balls in together without being asked. |
+| `promise:broken:TOGETHER` | You told her she and her best friend would be together, and they were not. | She remembered what you said, and she noticed it did not happen. | The friend heard it too. Put them together, or tell them both why not. | 6 | {n} mentions that {mate} remembers what you said too. |
+| `promise:kept:TRIAL` | She agreed to try a new bib, and you played her in it. | She remembered your talk, and she noticed you followed it through. | Whether the bib suits her is a separate question. It will show. | 6 | {n} has written {pref} on her water bottle, under the old letters, crossed out. |
+| `promise:broken:TRIAL` | She agreed to try a new bib, and you hardly played her in it. | She remembered your talk, and she noticed nothing came of it. | If you suggest a bib, play her in it. | 6 | {n} mentions the bib you talked about. Then she says never mind. |
+| `promise:waiting` | Something you said has not happened yet, and she has been waiting a while. | She is holding you to something. | Think back to what you told her. | 6 | {n} is at training early. She checks the team sheet twice. |
+| `surprise` | You did something good for her she was not expecting. | She did not see it coming, and she noticed. | An unexpected kindness goes a long way, once in a while. | 6 | {n} says that was a nice surprise. She says it twice. |
+| `heard:kept` | You kept a promise to another girl, and her friend, mentor or the captain heard about it. | Word gets round. What you do for one girl, her friends hear about. | Keeping your word to one girl is keeping it to the squad. | 6 | {n} says {source} told her you do what you say. She says it like she is checking. |
+| `heard:broken` | You promised another girl her place and then stood her down, and her friend, mentor or the captain heard about it. | Word gets round. What you do to one girl, her friends hear about. | It is done. Be straight with the next girl before you promise. | 6 | {n} walks in with {source} and goes straight to her spot without saying hello. |
+| `heard:captain:kept` | You kept a promise to another girl, and the captain told the whole squad. | The captain passes everything on, good and bad. | A captain who trusts you is your best ally. | 6 | {n} says {captain} said you do what you say. {captain} told them about {source}. |
+| `heard:captain:broken` | You promised another girl her place and then stood her down, and the captain told the whole squad. | The captain passes everything on, good and bad. | It is done. The squad is watching what you do next. | 6 | {n} says {captain} told them you said {source} was safe. She does not say anything else. |
+
 ## Her reactions to an answer
 
 | Reaction | When | What it tells the manager | Lines | For example |
@@ -345,3 +371,7 @@ each girl remembers her last 40.
 | `reply:leave:relieved` | Left there, and she was glad of it. | She does not need fuss. She gets on with it. | 6 | {first} nods and gets on with it. That suits her. |
 | `reply:leave:unheard` | Left there, when she wanted to be listened to. | She had something to say and you did not pick it up. | 8 | {first} waits a moment, as if there was more, then goes. |
 | `reply:leave:shrug` | Left there; nothing lost. | Nothing much either way. | 6 | {first} heads off to the warm-up. |
+| `reply:straight:respected` | Told straight, and she wanted it that way. | She would rather know where she stands. Honesty works with her. | 8 | {first} nods slowly and says thanks for telling her properly. |
+| `reply:straight:accepted` | Told straight; she took it. | She can hear it, though she would not have minded something softer. | 8 | {first} says okay, and goes a little quiet. |
+| `reply:straight:stung` | Told straight, when she needed comfort. | She was hurting and wanted someone on her side, not the plain facts. | 8 | {first} goes very quiet and looks at her shoes. |
+| `reply:straight:unrated` | Told straight again, three check-ins running. | Heard every time, the plain truth starts to sound like you do not rate her. | 8 | {first} says she gets it. You have told her before. Several times. |

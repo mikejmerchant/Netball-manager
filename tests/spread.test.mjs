@@ -188,3 +188,28 @@ test('she says what she heard at her next check-in, naming the girl, never a num
   assert.ok(!/\{|\d/.test(said), said);
   assert.equal(b.you.morale[listener.id].heardNews, undefined);
 });
+
+test('her own promise news comes before what she heard about somebody else', () => {
+  let own = 0;
+  let n = 0;
+  for (let seed = 1; seed <= 12; seed++) {
+    const { L, you } = squad(seed);
+    const girls = you.team.players;
+    you.captainId = girls[0].id;
+    // Her own promise kept, and the same week news from the captain.
+    for (const p of girls.slice(2, 8)) keepChance(L, you, p);
+    breakPlace(L, you, girls[1]);
+    L.week++;
+    for (const p of girls.slice(2, 8)) {
+      const states = checkInStates(L, you, p);
+      if (!states.some((t) => t.startsWith('heard:')) || !states.some((t) => t.startsWith('promise:'))) continue;
+      n++;
+      checkIn(L, you, p);
+      const tag = you.morale[p.id].checkIn.tag;
+      if (tag.startsWith('promise:')) own++;
+    }
+  }
+  assert.ok(n >= 10, `${n} girls had both`);
+  assert.ok(own / n >= 0.6, `her own news first ${own} of ${n}`);
+  if (process.env.SHOW) console.log(`own first ${own} of ${n}`);
+});
