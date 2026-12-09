@@ -193,6 +193,7 @@ function signals(league, club, p) {
     arcToward: Object.entries(arcProgress(p)).filter(([, v]) => v >= 0.5 && v < 1).map(([k]) => k),
     arcChanged: recentArcChange(p, league),
     promises: promisesOnHerMind(league, mor),
+    heard: heardOnHerMind(league, club, mor),
   };
 }
 
@@ -210,6 +211,19 @@ function promisesOnHerMind(league, mor) {
   return (mor.promiseNews || [])
     .filter((n) => (league.seasonNo - n.seasonNo) * per + (league.week - n.week) <= PROMISE_NEWS_WEEKS)
     .map(promiseTag);
+}
+
+/* What she heard happened to another girl (career.js, spreadEvent), while it
+   is still on her mind: the girl it happened to, and whether the captain
+   told everyone. Saying it clears it. */
+function heardOnHerMind(league, club, mor) {
+  const n = mor.heardNews;
+  if (!n) return null;
+  const per = (league.fixtures && league.fixtures.length) || 14;
+  if ((league.seasonNo - n.seasonNo) * per + (league.week - n.week) > PROMISE_NEWS_WEEKS) return null;
+  const source = [...club.team.players, ...(club.development || [])].find((x) => x.id === n.from);
+  if (!source) return null;
+  return { tag: n.via === 'squad' ? `heard:captain:${n.said}` : `heard:${n.said}`, source };
 }
 
 /* Her rival, the captain, who looks after her and whom she looks after, and
@@ -326,6 +340,8 @@ function statesFor(s) {
 
   /* Something you told her, and how it turned out. */
   for (const tag of s.promises || []) add(tag, tag === 'promise:waiting' ? WEIGHT.promiseWaiting : WEIGHT.promise);
+  /* Something she heard you did for, or to, another girl. */
+  if (s.heard) add(s.heard.tag, WEIGHT.promise);
   return out;
 }
 
@@ -371,7 +387,7 @@ export function checkIn(league, club, player) {
   /* Something you told her, and how it turned out, comes first three times
      in four: it is the only way the manager hears of it. Otherwise pick a
      state by weight. */
-  const onMind = pools.filter((pl) => /^(promise:|surprise$)/.test(pl.tag));
+  const onMind = pools.filter((pl) => /^(promise:|heard:|surprise$)/.test(pl.tag));
   const among = onMind.length && hash(`${player.id}:${key}:promise`) < PROMISE_FIRST ? onMind : pools;
   const r1 = hash(`${player.id}:${key}:pool`);
   const total = among.reduce((a, b) => a + b.w, 0);
@@ -399,7 +415,8 @@ export function checkIn(league, club, player) {
     .replace(/\{captain\}/g, s.captain ? nameBeside(s.captain, player) : 'the captain')
     .replace(/\{mentor\}/g, s.mentor ? nameBeside(s.mentor.mentor, player) : 'her mentor')
     .replace(/\{mentee\}/g, s.mentee ? nameBeside(s.mentee, player) : 'the new girl')
-    .replace(/\{joker\}/g, s.jokerLift ? nameBeside(s.jokerLift, player) : 'somebody');
+    .replace(/\{joker\}/g, s.jokerLift ? nameBeside(s.jokerLift, player) : 'somebody')
+    .replace(/\{source\}/g, s.heard ? nameBeside(s.heard.source, player) : 'one of the girls');
   const m = s.lastMatch;
   const filled = !m ? text : text
     .replace(/\{opp\}/g, m.opp)
@@ -418,6 +435,7 @@ export function checkIn(league, club, player) {
   mor.checkIn = { key, text: filled, tag: pool.tag };
   /* She has said it now. */
   if (/^(promise:|surprise$)/.test(pool.tag)) mor.promiseNews = (mor.promiseNews || []).filter((n) => promiseTag(n) !== pool.tag);
+  if (/^heard:/.test(pool.tag)) delete mor.heardNews;
   mor.checkInSeen = [...(mor.checkInSeen || []), said].slice(-OWN_MEMORY);
   ledger.seen.push(said);
   mor.checkInGains = club.dev && club.dev[player.id] ? (club.dev[player.id].improvements || 0) : 0;

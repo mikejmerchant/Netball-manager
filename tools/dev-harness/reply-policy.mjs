@@ -21,7 +21,7 @@
    One season a league: the season's rollover (departures, tasters) lives
    in the app. A promise that crosses the break is covered by the tests.
 
-   Run: node tools/dev-harness/reply-policy.mjs [--leagues 6] [--every 2] */
+   Run: node tools/dev-harness/reply-policy.mjs [--leagues 6] [--every 2] [--captain] */
 import * as E from '../../src/engine.js';
 import { checkIn, replyToCheckIn, fitNow, REPLIES } from '../../src/checkin.js';
 
@@ -31,6 +31,9 @@ const arg = (name, dflt) => {
 };
 const LEAGUES = Number(arg('leagues', 6));
 const EVERY = Math.max(1, Number(arg('every', 2)));
+/* --captain: give the armband, before the season starts, to the girl it
+   suits best, as a manager would. She passes on what she hears (spread). */
+const CAPTAIN = process.argv.includes('--captain');
 const POLICIES = ['suit', 'reassure', 'challenge', 'joke', 'leave', 'straight'];
 
 const everyone = (c) => [...c.team.players, ...(c.development || [])];
@@ -62,6 +65,10 @@ function run(seed, policy) {
     const you = E.playerClub(league);
     if (!you.morale) you.morale = {};
     E.prepareWeeklyLifecycle(rng, league, { teamSession: 'passing_drill', individual: {}, tactics: you.tactics });
+    if (w === 1 && CAPTAIN) {
+      const best = [...you.team.players].sort((a, b) => E.captainFit(b) - E.captainFit(a))[0];
+      E.setCaptain(league, best.id);
+    }
     if (w === 1) start = meanTau(you);
     /* Check-ins, before the match, as a manager would in the week. */
     everyone(you).forEach((p, i) => {

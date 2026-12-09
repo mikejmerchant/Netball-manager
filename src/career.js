@@ -3104,7 +3104,7 @@ function listSaves() {
    This keeps the traits out of sight of anyone opening the file. It is not
    encryption: the game has to read them back, so the key is in the game. */
 const SEALED_KEYS = new Set(['hidden', 'checkIn', 'checkInSeen', 'checkInLog', 'trustRecord', 'formerCaptain', 'posTalk', 'trustLog',
-  'expectations', 'promiseNews', 'hardMoment', 'tauStart']);
+  'expectations', 'promiseNews', 'hardMoment', 'tauStart', 'heardNews', 'heardWeek']);
 const SEAL_TAG = 'nm1:';
 
 function sealStream(n) {
@@ -4588,6 +4588,71 @@ function applyResults(league, club, p, results) {
     const said = x.result === 'met' || (x.result === 'partly' && x.delta > 0) ? 'kept'
       : x.result === 'missed' || x.result === 'broken' || (x.result === 'partly' && x.delta < 0) ? 'broken' : null;
     if (said) promiseNews(league, mor, x.e.kind, said);
+    /* The big ones get round the squad (spreadEvent). */
+    if ((x.e.kind === 'PLACE' && x.result === 'broken') || (['CHANCE', 'MINUTES'].includes(x.e.kind) && x.result === 'met')) {
+      spreadEvent(league, club, p, x.e, x.result);
+    }
+  }
+}
+
+/* TRUST SPREADS (trust plan, phase 6). Only events spread, never trust
+   levels, or every girl would drift to the squad average. Only the big
+   ones: a broken PLACE, and a CHANCE or MINUTES fully met. Each goes one
+   step, along relationships the game already has: her best friend (either
+   way round) at half strength, her mentor or mentee at 40%, the captain at
+   30%. The captain passes on good news and bad to the whole squad at 20%:
+   what happened to her, and what she heard from others. A rival hears
+   nothing: she isn't sorry. Each girl takes in at most one a week, and
+   takes it as she would (her own trust and personality). */
+const SPREAD_SHARE = { friend: 0.5, mentor: 0.4, captain: 0.3, squad: 0.2 };
+
+/* What hearing it is worth to her, before the share: the same rule as her
+   own result (expectationDelta), with her trust and personality, but no
+   excuses about form, which were the other girl's. */
+function heardDelta(club, q, result, strength) {
+  const tau = trustLevel(club, q);
+  const h = q.hidden || {};
+  const o = outlookOf(q);
+  let d = result === 'met' ? 0.05 * (1 - 0.5 * tau) : -0.12 * (0.75 + 0.5 * tau);
+  d *= h.temperament === 'nervy' ? 1.2 : h.temperament === 'steady' || o.drive === 'social' ? 0.8 : 1;
+  if (d < 0 && competitivenessOf(q) === 'fierce') d *= 1.2;
+  return d * (strength ?? 1);
+}
+
+/* Who hears about something that happened to her, and how: a list of
+   { q, share, via }, in squad order. */
+function spreadReach(club, p) {
+  const all = everyoneAt(club);
+  const reach = new Map();
+  const offer = (q, via) => {
+    if (!q || q.id === p.id) return;
+    const cur = reach.get(q.id);
+    if (!cur || SPREAD_SHARE[via] > cur.share) reach.set(q.id, { q, share: SPREAD_SHARE[via], via });
+  };
+  offer(bestMateOf(p, all), 'friend');
+  for (const q of all) { const m = bestMateOf(q, all); if (m && m.id === p.id) offer(q, 'friend'); }
+  const mentor = mentorOf(club, p);
+  if (mentor) offer(mentor.mentor, 'mentor');
+  offer(menteeOf(club, p), 'mentor');
+  const cap = captainOf(club);
+  if (cap) {
+    offer(cap, 'captain');
+    for (const q of all) offer(q, 'squad');
+  }
+  return all.filter((q) => reach.has(q.id)).map((q) => reach.get(q.id))
+    .filter(({ q }) => { const r = rivalStatus(club, q); return !(r && r.rival.id === p.id); });
+}
+
+function spreadEvent(league, club, p, e, result) {
+  const said = result === 'met' ? 'kept' : 'broken';
+  for (const { q, share, via } of spreadReach(club, p)) {
+    const mor = club.morale[q.id] || (club.morale[q.id] = newMorale());
+    const hw = mor.heardWeek;
+    if (hw && hw.seasonNo === league.seasonNo && hw.week === league.week) continue;
+    mor.heardWeek = { seasonNo: league.seasonNo, week: league.week };
+    shiftTrust(league, club, q, heardDelta(club, q, result, e.strength) * share, 'heard',
+      { from: p.id, kind: e.kind, via, said });
+    mor.heardNews = { said, from: p.id, via, seasonNo: league.seasonNo, week: league.week };
   }
 }
 
@@ -8519,7 +8584,7 @@ export {
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   trustLevel, trustBaseline, trustSnapshot, trustWeek, replyTrust, seedNewcomerTrust, shiftTrust,
   createExpectation, expectationsOf, settleExpectations, withdrawExpectations, noticeFromReply,
-  cushionHardMoment, leftOut, isRegularStarter, trustOnCourt, seasonTrustLines, defeatTrustLine,
+  cushionHardMoment, leftOut, isRegularStarter, trustOnCourt, seasonTrustLines, defeatTrustLine, spreadReach,
   managedSquadWeek, patienceOf, surprise,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,

@@ -1993,6 +1993,61 @@ export const CHECKIN_DB = {
       '{n} says that was a nice surprise. She says it twice.',
     ],
   },
+  /* Trust spreads (trust plan, phase 6): what she heard happened to another
+     girl. Only the big ones: a promised chance or court time kept, a place
+     promised and then taken away. {source} is the girl it happened to. */
+  'heard:kept': {
+    group: 'promise', when: 'You kept a promise to another girl, and her friend, mentor or the captain heard about it.',
+    reveals: 'Word gets round. What you do for one girl, her friends hear about.',
+    manage: 'Keeping your word to one girl is keeping it to the squad.',
+    lines: [
+      '{n} says {source} told her you kept your word.',
+      '{n} says {source} told her what you said, and that you did it.',
+      '{n} asks if it is true you told {source} she would get a go. She says she heard you did.',
+      '{n} watched {source} play on Saturday. She mentions it twice.',
+      '{n} says {source} has not stopped talking about it.',
+      '{n} says {source} told her you do what you say. She says it like she is checking.',
+    ],
+  },
+  'heard:broken': {
+    group: 'promise', when: 'You promised another girl her place and then stood her down, and her friend, mentor or the captain heard about it.',
+    reveals: 'Word gets round. What you do to one girl, her friends hear about.',
+    manage: 'It is done. Be straight with the next girl before you promise.',
+    lines: [
+      '{n} says {source} told her what happened.',
+      '{n} asks whether you told {source} she was safe in the team. She does not wait for the answer.',
+      '{n} sat with {source} at the end of training. She does not look over.',
+      '{n} says {source} is in the development group now. She says it to the floor.',
+      '{n} mentions that {source} was told she would be fine.',
+      '{n} walks in with {source} and goes straight to her spot without saying hello.',
+    ],
+  },
+  'heard:captain:kept': {
+    group: 'promise', when: 'You kept a promise to another girl, and the captain told the whole squad.',
+    reveals: 'The captain passes everything on, good and bad.',
+    manage: 'A captain who trusts you is your best ally.',
+    lines: [
+      '{n} says {captain} told everyone you kept your word to {source}.',
+      '{n} says {captain} told the team about {source}. She asks if it is true.',
+      '{n} heard from {captain} what happened with {source}. She nods at you on the way in.',
+      '{n} says {captain} told the whole team about {source} in the changing room.',
+      '{n} says the team were all talking about {source} after {captain} mentioned it.',
+      '{n} says {captain} said you do what you say. {captain} told them about {source}.',
+    ],
+  },
+  'heard:captain:broken': {
+    group: 'promise', when: 'You promised another girl her place and then stood her down, and the captain told the whole squad.',
+    reveals: 'The captain passes everything on, good and bad.',
+    manage: 'It is done. The squad is watching what you do next.',
+    lines: [
+      '{n} says {captain} told everyone what happened to {source}.',
+      '{n} says the whole team knows about {source}. {captain} told them.',
+      '{n} asks if what {captain} said about {source} is true.',
+      '{n} says {captain} was talking about {source} in the changing room. They stopped when you came in.',
+      '{n} heard from {captain} about {source}. She checks the team sheet twice.',
+      '{n} says {captain} told them you said {source} was safe. She does not say anything else.',
+    ],
+  },
 };
 
 

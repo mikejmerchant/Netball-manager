@@ -20,9 +20,10 @@ test('every check-in line names her and uses only placeholders its state can fil
     for (const { t, age } of linesOf(e)) {
       assert.ok(t.includes('{n}'), `${tag}: ${t}`);
       for (const ph of t.match(/\{[^}]*\}/g) || []) {
-        assert.match(ph, /^\{(n|first|pos|pref|mate|gem|age|opp|us|them|goals|intercepts|q|from|to|count|rival|captain|mentor|mentee|joker)\}$/, `${tag}: ${ph}`);
-        if (/^\{(rival|captain|mentor|mentee|joker)\}$/.test(ph)) assert.match(tag, /^(rival|captain|captaincy|mentee|mentor|squad):/, `${tag}: ${ph}`);
+        assert.match(ph, /^\{(n|first|pos|pref|mate|gem|age|opp|us|them|goals|intercepts|q|from|to|count|rival|captain|mentor|mentee|joker|source)\}$/, `${tag}: ${ph}`);
+        if (/^\{(rival|captain|mentor|mentee|joker)\}$/.test(ph)) assert.match(tag, /^(rival|captain|captaincy|mentee|mentor|squad|heard:captain):/, `${tag}: ${ph}`);
         if (/^\{(opp|us|them|goals|intercepts|q|from|to|count)\}$/.test(ph)) assert.match(tag, /^(event:|milestone:quarters|squad:)/, `${tag}: ${ph}`);
+        if (ph === '{source}') assert.match(tag, /^heard:/, `${tag}: ${ph}`);
         if (ph === '{age}') assert.equal(tag, 'milestone:birthday');
         if (ph === '{q}') assert.match(tag, /^event:(takenOff|cameOn)/);
         if (/^\{(from|to)\}$/.test(ph)) assert.equal(tag, 'event:movedBib');
