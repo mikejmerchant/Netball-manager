@@ -649,10 +649,12 @@ export const HELP_ENTRIES = [
     text: [
       'Ask a player how she is getting on. Press 💬 next to her name in the Squads panel, or CHECK IN at the top of her details on the Squad tab. Her answer appears in a speech bubble.',
       'You can check in with each player once a week. If you ask again in the same week, you get the same answer.',
-      'After she answers, you can answer her: REASSURE HER, CHALLENGE HER, HAVE A LAUGH or LEAVE IT THERE. You can answer once each check-in. Her reaction appears under your answer.',
+      'After she answers, you can answer her: REASSURE HER, CHALLENGE HER, HAVE A LAUGH, LEAVE IT THERE or BE STRAIGHT WITH HER. You can answer once each check-in. Her reaction appears under your answer.',
+      'BE STRAIGHT WITH HER tells her honestly where she stands, even when it is not what she wants to hear.',
+      'Players remember what you tell them. Every check-in, and your answer, is written in her notebook. If you have pinned a note on her page, it shows above her words.',
     ],
     image: 'check-in', caption: 'A check-in, with your answer and her reaction underneath.',
-    see: ['mood', 'squads', 'position-talk'],
+    see: ['notebook', 'word-with-her', 'mood', 'position-talk'],
   },
   {
     id: 'captain', term: 'Captain', section: 'Squads',
@@ -676,6 +678,29 @@ export const HELP_ENTRIES = [
     see: ['captain', 'checking-in', 'development-places'],
   },
   {
+    id: 'notebook', term: 'Notebook', section: 'Squads',
+    text: [
+      'Players remember what you tell them. The notebook helps you remember too.',
+      'Each player has a page. Press 📓 NOTEBOOK at the top of her details. It lists, newest first, what she said when you checked in and what you answered, each word with her, position talks and how they went, and when she was registered, stood down, made captain or asked to look after someone.',
+      'To keep a line in view, type it in the box at the top and press PIN A NOTE. Pinned lines stay at the top of her page, and the newest one shows above her words when you check in. Press PIN or UNPIN beside any line. Only your own notes can be deleted, with DELETE.',
+      'There is also a space for longer notes on her. It is saved when you click away.',
+      'The club notebook, from 📓 CLUB NOTEBOOK on the Squad tab, has a space for your plans and notes on the opposition, and lists the line pinned on each player’s page.',
+      'Notes you write are kept for good. The rest goes back three seasons.',
+    ],
+    image: 'notebook', caption: 'A player’s notebook, with a pinned note at the top.',
+    see: ['checking-in', 'word-with-her', 'position-talk'],
+  },
+  {
+    id: 'word-with-her', term: 'A word with her', section: 'Squads',
+    text: [
+      'At a hard moment you can say something to a player straight away: when you stand her down, when you take the armband from her, and when a girl who has started the last three matches is not in your seven.',
+      'A box appears asking "A word with her?" on the Squad tab, on her player page and, when she is left out, on the Line-up tab. Choose one of the five answers you can give at a check-in, or SKIP IT. Her reaction appears underneath.',
+      'It does not use up her check-in for the week. It is written in her notebook.',
+    ],
+    image: 'word-with-her', caption: 'A word with a player just stood down.',
+    see: ['checking-in', 'stand-down', 'captain', 'notebook'],
+  },
+  {
     id: 'match-day-fatigue', term: 'Tiredness on match day', section: 'Squads',
     text: [
       'Tiredness carries over from one match to the next. A week’s rest gets back most of a girl’s energy, but not all of it. So someone who played every quarter last week starts with some tiredness already in her legs. The Match day panel on the Line-up tab shows how tired each player is. Sitting on the bench does not get rid of all of it either.',
@@ -689,12 +714,12 @@ export const HELP_ENTRIES = [
     text: [
       'If you think a player suits a different position from the one she prefers, tell her. Press TALK ABOUT HER POSITION at the top of her details on the Squad tab. Choose the position and press SAY IT.',
       'She may agree, want to try it first, or say no. She is more likely to listen if she is happy, has not been stood down, and has already played some quarters there.',
-      'If she agrees, the new position becomes the one she prefers. Her mood follows it: she is happiest playing there.',
-      'Once she has played eight quarters there, she will know whether you were right. If you were, she trusts you more next time. If not, she goes back to her old position and trusts you less.',
+      'If she agrees, the new position becomes the one she prefers, and she will expect to be given a go there. Her mood follows it: she is happiest playing there.',
+      'Once she has played eight quarters there, she will know whether you were right. If she never gets a go there, she may go back to the position she preferred before.',
       'You can raise it with each player once every four weeks.',
       'Not every girl takes a new position the same way. Some put everything into wherever you play them, and are only a little happier in their own bib. Others, the specialists, play and train with less effort and learn less outside their own bib. They mind being moved more. Nobody tells you which girl is which: listen to how they answer when you check in.',
     ],
-    see: ['checking-in', 'mood', 'all-rounder'],
+    see: ['checking-in', 'notebook', 'mood', 'all-rounder'],
   },
   {
     id: 'all-rounder', term: 'All-rounder', section: 'Squads',
@@ -770,6 +795,7 @@ export const HELP_ENTRIES = [
       'After the last match of the season, the Season tab shows where your club finished and where it goes next. It also shows the awards, who is leaving the club, how the players have grown, and each player’s numbers for the season. When you have read it, press ON TO NEXT SEASON.',
       'The Development group part shows the group’s festival results, who stood out, and each girl’s festival games, goals, interceptions, Player of the festival awards and picks of the weekly game.',
       'Between seasons there is a summer break. Everyone starts the new season fresh, and knocks have healed. A suspension still has to be served.',
+      'On the way out tells you how some of the players said goodbye at the end of the season.',
     ],
     see: ['awards', 'leaving', 'promotion'],
   },

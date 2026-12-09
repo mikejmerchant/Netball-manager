@@ -244,11 +244,29 @@ try {
     await p.getByRole('button', { name: /^ask$/i }).click(); await p.waitForTimeout(300);
   }
   await shot(p.getByRole('button', { name: /^stop being captain$/i }).locator('xpath=../..'), 'club-roles');
+  // Her notebook: what was said, the roles given, and a pinned line.
+  await p.getByRole('button', { name: /^📓 notebook$/i }).first().click(); await p.waitForTimeout(250);
+  await p.locator('input[aria-label="A line to pin"]').fill('Told her she will start at GS next week');
+  await p.getByRole('button', { name: /^pin a note$/i }).click(); await p.waitForTimeout(250);
+  await shot(p.locator('h3', { hasText: 'Notebook:' }).first().locator('xpath=..'), 'notebook');
+  await p.getByRole('button', { name: /^📓 notebook$/i }).first().click(); await p.waitForTimeout(200);
+  // The club notebook: checked in the dyslexia-friendly mode, not pictured.
+  await p.getByRole('button', { name: /^📓 club notebook$/i }).first().click(); await p.waitForTimeout(250);
+  await check(p.locator('h2', { hasText: 'Club notebook' }).locator('xpath=..'), 'club-notebook');
+  await p.getByRole('button', { name: /^📓 club notebook$/i }).first().click(); await p.waitForTimeout(200);
   await view('Squads');
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
   await p.locator('button:has-text("STAND DOWN")').last().click(); await p.waitForTimeout(250);
   await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-after-moves');
+  // A word with her, straight after standing her down, answered.
+  {
+    const straight = { name: /^be straight with her$/i };
+    await p.locator('div', { hasText: 'A word with her?' }).filter({ has: p.getByRole('button', straight) }).last()
+      .getByRole('button', straight).click();
+    await p.waitForTimeout(300);
+    await shot(p.locator('div', { hasText: 'A word with her?' }).filter({ hasText: 'You: be straight with her.' }).last(), 'word-with-her');
+  }
   // The layout button: switch to the Player layout, picture the bar and the
   // picker beside a player's details, then go back to the default Overview.
   if (DYSLEXIC) { await view('Player'); }

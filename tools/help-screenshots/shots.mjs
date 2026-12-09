@@ -5,7 +5,7 @@
    its name here and a step for it in capture.mjs. */
 export const SHOTS = [
   'tabs', 'new-game', 'reading-settings',
-  'squads-preseason', 'squad-table', 'player-detail', 'check-in', 'club-roles', 'squads-after-moves', 'squad-layouts',
+  'squads-preseason', 'squad-table', 'player-detail', 'check-in', 'club-roles', 'notebook', 'squads-after-moves', 'word-with-her', 'squad-layouts',
   'training-week', 'training-session', 'training-plan', 'individual-focus', 'playbook-training', 'news', 'session-report',
   'team-sheet-picker', 'lineup-layouts', 'team-plan', 'instructions', 'scouting',
   'match', 'match-stats', 'commentary', 'quarter-break', 'quarter-break-panel', 'sideline-notes', 'full-time',

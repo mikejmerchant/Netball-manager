@@ -27,7 +27,6 @@ import {
   OPPOSITE,
   POSITIONS,
   preferredPos,
-  performanceScore,
   POSITION_INFO,
   POS_KEY_ATTRS,
   POS_ORDER,
@@ -94,7 +93,6 @@ import {
   makeSave,
   makeSeededRng,
   managedMatchSummary,
-  newMorale,
   playerClub,
   playerFixture,
   prepareWeeklyLifecycle,
@@ -109,9 +107,9 @@ import {
   tacticsLabel,
   tick,
   turnover,
-  updateMorale, mateStatus, noteMatchForCheckIn,
-  relationsFor, captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
+  captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
+  trustWeek, trustSnapshot, managedSquadWeek, isRegularStarter, trustOnCourt, seasonTrustLines,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
   TACTICS,
@@ -129,7 +127,11 @@ import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
-import { checkIn, replyToCheckIn, REPLIES, roleReaction } from './checkin.js';
+import { checkIn, replyToCheckIn, REPLIES, roleReaction, wordWithHer } from './checkin.js';
+import {
+  pageEntries, pinnedLine, setPageText, setClubText, addNote, togglePin, removeNote,
+  notebookOf, logEntry, NOTEBOOK_TEXT_MAX, NOTE_LINE_MAX,
+} from './notebook.js';
 import { quarterObservations } from './observations.js';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, palette, TINTS, FONTS } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
@@ -1711,7 +1713,7 @@ function archiveRecap(recap, mm, league, playersPlayerId) {
     oppChoice: recap.oppChoice ? { player: { id: recap.oppChoice.player.id, name: recap.oppChoice.player.name },
                                    pos: recap.oppChoice.pos, stats: pick(recap.oppChoice.stats) } : null,
     quotes: recap.quotes.map((q) => ({ quote: q.quote })),
-    moraleLine: recap.moraleLine, parentLine: recap.parentLine,
+    moraleLine: recap.moraleLine, parentLine: recap.parentLine, trustLine: recap.trustLine || null,
     performances: recap.performances.map((c) => ({
       player: { id: c.player.id, name: c.player.name }, pos: c.pos, quarters: c.quarters,
       positions: { ...((part[c.player.id] && part[c.player.id].positions) || { [c.pos]: c.quarters }) },
@@ -2541,7 +2543,67 @@ function PlayerPicker({ you, selected, onSelect, S }) {
 }
 
 /* What she said when the coach checked in, and the coach's answer. */
-function ChatBubble({ chat, onReply, S }) {
+/* DEVELOPERS ONLY: the hidden trust state (docs/trust-plan.html, "Seeing
+   the hidden state"). Shown on the squad screen only when
+   localStorage['nm:dev'] is 'trust'; never reachable from the menus and not
+   in Help. Turning it on also starts the story log (league.trustLog), which
+   "Copy JSON" hands over with the snapshot for a bug report. */
+const DEV_FLAG_KEY = 'nm:dev';
+function trustDevOn() {
+  try { return localStorage.getItem(DEV_FLAG_KEY) === 'trust'; } catch { return false; }
+}
+
+function TrustInspector({ league, S }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => { league.trustLogOn = true; }, [league]);
+  const snap = trustSnapshot(league);
+  const log = league.trustLog || [];
+  const copy = () => {
+    const text = JSON.stringify({ season: league.seasonNo, week: league.week, snapshot: snap, log }, null, 2);
+    const done = () => { setCopied(true); setTimeout(() => setCopied(false), 1500); };
+    try { navigator.clipboard.writeText(text).then(done, () => {}); } catch { /* no clipboard: fine */ }
+  };
+  const cell = { padding: '3px 8px', fontSize: fs(11), fontFamily: 'monospace', textAlign: 'right', whiteSpace: 'nowrap' };
+  const head = { ...cell, color: fg('#8A7758'), textAlign: 'right' };
+  return (
+    <div style={{ ...S.panel, marginTop: 12 }} data-dev="trust">
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10 }}>
+        <h2 style={S.h}>Developer: trust</h2>
+        <button onClick={copy} style={S.btn(true)}>{copied ? 'Copied' : 'Copy JSON'}</button>
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+          <thead><tr>
+            {['Name', 'Squad', 'τ', 'Record', 'Base', 'Talk', 'Mood', 'Form', 'Capt', 'Exp'].map((h, i) => (
+              <th key={h} style={{ ...head, textAlign: i < 2 ? 'left' : 'right' }}>{h}</th>
+            ))}
+          </tr></thead>
+          <tbody>
+            {snap.map((r) => (
+              <tr key={r.id}>
+                <td style={{ ...cell, textAlign: 'left', fontFamily: 'inherit' }}>{r.name}</td>
+                <td style={{ ...cell, textAlign: 'left', fontFamily: 'inherit' }}>{r.squad}</td>
+                <td style={cell}>{r.tau.toFixed(3)}</td>
+                <td style={cell}>{r.trustRecord.toFixed(3)}</td>
+                <td style={cell}>{r.baseline.toFixed(2)}</td>
+                <td style={cell}>{r.talkReadiness.toFixed(2)}</td>
+                <td style={cell}>{r.mood ?? '—'}</td>
+                <td style={cell}>{r.form === null ? '—' : r.form.toFixed(2)}</td>
+                <td style={cell}>{r.captain ? 'C' : ''}</td>
+                <td style={cell}>{r.expectations.length}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <pre style={{ fontSize: fs(10.5), maxHeight: 180, overflow: 'auto', margin: '10px 0 0', color: fg('#B9A88A') }}>
+        {log.slice(-20).map((e) => JSON.stringify(e)).join('\n') || 'Story log: nothing yet this session.'}
+      </pre>
+    </div>
+  );
+}
+
+function ChatBubble({ chat, onReply, pinned = null, S }) {
   const reply = chat.reply;
   const said = reply ? REPLIES.find((r) => r.id === reply.id) : null;
   const tone = reply ? (reply.outcome === 'good' ? ac('#9FD8A8') : reply.outcome === 'bad' ? ac('#E5A99B') : fg('#C4B49A')) : null;
@@ -2555,6 +2617,9 @@ function ChatBubble({ chat, onReply, S }) {
         <div style={{ fontSize: fs(10), color: fg('#8A7758'), marginBottom: 3 }}>
           You already checked in with {chat.first} this week.
         </div>
+      )}
+      {pinned && (
+        <div style={{ fontSize: fs(10.5), color: fg('#B39B78'), marginBottom: 4 }}>📌 {pinned}</div>
       )}
       💬 {chat.text}
       {!reply && onReply && (
@@ -2573,6 +2638,175 @@ function ChatBubble({ chat, onReply, S }) {
           <div style={{ fontSize: fs(10), color: fg('#8A7758'), marginBottom: 2 }}>You: {said ? said.label.toLowerCase() : ''}.</div>
           <div style={{ color: tone }}>
             {/* Colour is never the only signal in dyslexia-friendly mode. */}
+            {dyslexic() && reply.outcome !== 'ok' && <span aria-hidden="true" style={{ marginRight: 6 }}>{reply.outcome === 'good' ? '▲' : '▼'}</span>}
+            {reply.text}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* THE MANAGER'S NOTEBOOK (trust plan, phase 4; notebook.js). What was said
+   and when, gathered from what the screen already showed, plus the
+   manager's own notes. It never shows anything the game keeps hidden. */
+const NOTE_KIND = { checkin: 'Check-in', word: 'A word with her', talk: 'Position talk', role: 'Role', squad: 'Squad', note: 'Your note' };
+const NOTE_SHOW = 25;
+
+/* Free text, kept locally while typing and saved when you leave the box. */
+function NotebookText({ value, onSave, label }) {
+  const [text, setText] = useState(value || '');
+  useEffect(() => { setText(value || ''); }, [value]);
+  return (
+    <label style={{ display: 'block', marginTop: 10 }}>
+      <span style={{ fontSize: fs(10.5), color: fg('#8A7758') }}>{label}</span>
+      <textarea value={text} maxLength={NOTEBOOK_TEXT_MAX} rows={4}
+                onChange={(e) => setText(e.target.value)} onBlur={() => { if (text !== (value || '')) onSave(text); }}
+                style={{
+                  display: 'block', width: '100%', boxSizing: 'border-box', marginTop: 4, padding: '7px 9px', borderRadius: 6,
+                  background: bg('#17130E'), color: fg('#EDE2CC'), border: `1px solid ${bd('#4A3D2A')}`,
+                  fontFamily: 'inherit', fontSize: fs(12), lineHeight: lh(1.5), resize: 'vertical',
+                  ...(dyslexic() ? { letterSpacing: '0.04em', wordSpacing: '0.12em' } : {}),
+                }} />
+      <span style={{ fontSize: fs(9.5), color: fg('#6F6047') }}>{text.length} / {NOTEBOOK_TEXT_MAX}. Saved when you click away.</span>
+    </label>
+  );
+}
+
+function NotebookEntry({ e, onPin, onRemove, S }) {
+  const tone = e.outcome === 'good' ? ac('#9FD8A8') : e.outcome === 'bad' ? ac('#E5A99B') : fg('#C4B49A');
+  return (
+    <div style={{ padding: '7px 0', borderBottom: `1px solid ${bd('#2A241C')}`, fontSize: fs(11.5), lineHeight: lh(1.5) }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+        <span style={{ flex: 1, fontSize: fs(9.5), color: fg('#8A7758'), letterSpacing: ls('0.6px'), textTransform: tt('uppercase') }}>
+          {e.pinned ? '📌 ' : ''}{NOTE_KIND[e.kind]} · season {e.seasonNo}, week {e.week}
+        </span>
+        <button onClick={() => onPin(e.n)} title={e.pinned ? 'Unpin it' : 'Pin it to the top of her page'}
+                style={{ ...S.btn(false), padding: '2px 7px', fontSize: fs(9.5) }}>{up(e.pinned ? 'UNPIN' : 'PIN')}</button>
+        {e.kind === 'note' && (
+          <button onClick={() => onRemove(e.n)} title="Delete your note"
+                  style={{ ...S.btn(false), padding: '2px 7px', fontSize: fs(9.5) }}>{up('DELETE')}</button>
+        )}
+      </div>
+      {e.her && <div style={{ color: fg('#EDE2CC') }}>💬 {e.her}</div>}
+      {e.text && <div style={{ color: fg('#E8DCC6') }}>{e.text}</div>}
+      {e.you && <div style={{ fontSize: fs(10.5), color: fg('#8A7758') }}>You: {e.you}.</div>}
+      {e.reaction && (
+        <div style={{ color: tone }}>
+          {dyslexic() && e.outcome && e.outcome !== 'ok' && <span aria-hidden="true" style={{ marginRight: 6 }}>{e.outcome === 'good' ? '▲' : '▼'}</span>}
+          {e.reaction}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlayerNotebook({ league, you, player, onChange, S }) {
+  const [line, setLine] = useState('');
+  const [more, setMore] = useState(false);
+  useEffect(() => { setLine(''); setMore(false); }, [player.id]);
+  const page = pageEntries(you, player.id);
+  const first = player.name.split(' ')[0];
+  const log = more ? page.log : page.log.slice(0, NOTE_SHOW);
+  const pin = (n) => { togglePin(you, player.id, n); onChange(); };
+  const remove = (n) => { removeNote(you, player.id, n); onChange(); };
+  const add = () => { if (addNote(league, you, player.id, line)) { setLine(''); onChange(); } };
+  return (
+    <div style={{ ...S.panel, margin: '0 0 12px', padding: '10px 12px' }}>
+      <h3 style={{ ...S.h, fontSize: fs(13), marginBottom: 6 }}>📓 Notebook: {first}</h3>
+      <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 6 }}>
+        What was said, and when. Players remember what you tell them.
+      </div>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <input value={line} maxLength={NOTE_LINE_MAX} onChange={(e) => setLine(e.target.value)}
+               onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
+               placeholder={`A line to remember, e.g. told ${first} she'd start next week`} aria-label="A line to pin"
+               style={{
+                 flex: 1, padding: '5px 8px', borderRadius: 5, background: bg('#17130E'), color: fg('#EDE2CC'),
+                 border: `1px solid ${bd('#4A3D2A')}`, fontFamily: 'inherit', fontSize: fs(11.5),
+               }} />
+        <button onClick={add} style={{ ...S.btn(true), padding: '4px 10px', fontSize: fs(10) }}>{up('PIN A NOTE')}</button>
+      </div>
+      {page.pinned.map((e) => <NotebookEntry key={e.n} e={e} onPin={pin} onRemove={remove} S={S} />)}
+      <NotebookText label={`Your notes on ${first}`} value={page.text} S={S}
+                    onSave={(t) => { setPageText(you, player.id, t); onChange(); }} />
+      <div style={{ marginTop: 10 }}>
+        {log.length === 0 && page.pinned.length === 0 && (
+          <div style={{ fontSize: fs(11), color: fg('#8A7758') }}>Nothing yet. Check-ins, talks and squad moves are written here as they happen.</div>
+        )}
+        {log.map((e) => <NotebookEntry key={e.n} e={e} onPin={pin} onRemove={remove} S={S} />)}
+        {!more && page.log.length > NOTE_SHOW && (
+          <button onClick={() => setMore(true)} style={{ ...S.btn(false), padding: '3px 9px', fontSize: fs(10), marginTop: 6 }}>
+            {up(`SHOW ALL ${page.log.length}`)}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ClubNotebook({ you, onChange, S }) {
+  const nb = notebookOf(you);
+  const pinned = [...you.team.players, ...(you.development || [])]
+    .map((p) => ({ p, line: pinnedLine(you, p.id) })).filter((x) => x.line);
+  return (
+    <div style={{ ...S.panel, marginBottom: 12, maxWidth: 720 }}>
+      <h2 style={S.h}>📓 Club notebook</h2>
+      <NotebookText label="Plans, things to try, notes on the opposition" value={nb.club.text} S={S}
+                    onSave={(t) => { setClubText(you, t); onChange(); }} />
+      {pinned.length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 3 }}>Pinned on players' pages</div>
+          {pinned.map(({ p, line }) => (
+            <div key={p.id} style={{ fontSize: fs(11.5), lineHeight: lh(1.5), padding: '3px 0' }}>
+              📌 <strong>{p.name}</strong>: {line}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* A WORD WITH HER (trust plan, phase 3). At the hard moments (stood down,
+   left out after starting regularly, the armband taken) the manager can say
+   something, with the same five replies as a check-in, or skip it. It does
+   not use up her check-in. Nothing here says what she now expects. */
+const WORD_INTRO = {
+  stoodDown: (f) => `You have just stood ${f} down. A word with her?`,
+  dropped: (f) => `${f} has started the last three matches and is not in your seven. A word with her?`,
+  stripped: (f) => `You have just taken the armband from ${f}. A word with her?`,
+};
+function WordWithHer({ word, player, onWord, onSkip, S }) {
+  const first = player.name.split(' ')[0];
+  const reply = word.reply;
+  const said = reply ? REPLIES.find((r) => r.id === reply.id) : null;
+  const tone = reply ? (reply.outcome === 'good' ? ac('#9FD8A8') : reply.outcome === 'bad' ? ac('#E5A99B') : fg('#C4B49A')) : null;
+  return (
+    <div style={{
+      margin: '2px 0 12px', padding: '9px 12px', borderRadius: 10,
+      background: bg('#2A2318'), border: `1px solid ${bd('#4A3D2A')}`, color: fg('#EDE2CC'),
+      fontSize: fs(12), lineHeight: lh(1.5), ...(dyslexic() ? { maxWidth: '65ch' } : {}),
+    }}>
+      🗨️ {WORD_INTRO[word.moment](first)}
+      {!reply && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+          {REPLIES.map((r) => (
+            <button key={r.id} onClick={() => onWord(player.id, word.moment, r.id)} title={`${r.label}. You can say one thing.`}
+                    style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10) }}>
+              {up(r.label.toUpperCase())}
+            </button>
+          ))}
+          <button onClick={() => onSkip(player.id, word.moment)} title="Say nothing more"
+                  style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10), opacity: 0.75 }}>
+            {up('SKIP IT')}
+          </button>
+        </div>
+      )}
+      {reply && (
+        <div style={{ marginTop: 7, paddingTop: 6, borderTop: `1px solid ${bd('#4A3D2A')}` }}>
+          <div style={{ fontSize: fs(10), color: fg('#8A7758'), marginBottom: 2 }}>You: {said ? said.label.toLowerCase() : ''}.</div>
+          <div style={{ color: tone }}>
             {dyslexic() && reply.outcome !== 'ok' && <span aria-hidden="true" style={{ marginRight: 6 }}>{reply.outcome === 'good' ? '▲' : '▼'}</span>}
             {reply.text}
           </div>
@@ -3464,6 +3698,8 @@ export default function NetballManager() {
         playbook: validatePlaybookSelection(you, playbook),
         // Who wears what, clash resolved, with the manager's side as `home`.
         kits: fixtureKits,
+        // Each girl's trust in you, which she carries onto court (trust plan P5).
+        trust: trustOnCourt(you),
       },
     ];
     setMatchError(null);
@@ -3580,64 +3816,13 @@ export default function NetballManager() {
     const news = [...completed.news];
     const fixtureAvailability = completed.availabilityAtFixture[you.id] || {};
 
-    // Morale: how did each of them feel about this week?
+    // Morale: how did each of them feel about this week? Then their
+    // expectations (career.js, managedSquadWeek: the same code harnesses run).
     if (!you.morale) you.morale = {};
     const managed = managedMatchSummary(mm);
     const result = managed.result;
-    // Rank the squad on overall ability, so a good player being left out counts
-    const ranked = [...squad].sort((a, b) =>
-      Object.values(b.attr).reduce((x, y) => x + y, 0) - Object.values(a.attr).reduce((x, y) => x + y, 0));
-    // Where did each player actually spend her quarters?
-    const posPlayed = {};
-    for (const entry of mm.lineupHistory || []) {
-      for (const pos of POS_ORDER) {
-        const id = entry.lineup[pos];
-        if (!id) continue;
-        posPlayed[id] = posPlayed[id] || {};
-        posPlayed[id][pos] = (posPlayed[id][pos] || 0) + 1;
-      }
-    }
-    /* What happened to each of them, for next week's check-ins, and before
-       morale, which compares rivals' quarters in it. */
     const oppName = opponent ? (opponent.name || opponent.team.name) : 'the opposition';
-    const clubPlayers = (next.clubRecords && next.clubRecords.players) || {};
-    for (const p of squad) {
-      if (!you.morale[p.id]) you.morale[p.id] = newMorale();
-      noteMatchForCheckIn(you.morale[p.id], p, {
-        seasonNo: playedSeason, week: playedWeek, opp: oppName,
-        us: managed.ourScore, them: managed.theirScore,
-        part: mm.participation && mm.participation.home ? mm.participation.home[p.id] || null : null,
-        history: mm.quarterLineups || mm.lineupHistory || [],
-        scores: mm.quarterScores || [],
-        available: !!fixtureAvailability[p.id],
-        // Her Players' Player of the Match, chosen by the other team.
-        potm: !!(mm.awards && mm.awards.home && mm.awards.home.ppom && mm.awards.home.ppom.playerId === p.id),
-        clubQuarters: clubPlayers[p.id] ? clubPlayers[p.id].quarters || 0 : 0,
-      });
-    }
-    for (const p of squad) {
-      if (!you.morale[p.id]) you.morale[p.id] = newMorale();
-      const participation = mm.participation && mm.participation.home
-        ? mm.participation.home[p.id]
-        : null;
-      const played = participation ? participation.positions : (posPlayed[p.id] || {});
-      const mainPos = Object.keys(played).sort((a, b) => played[b] - played[a])[0] || null;
-      updateMorale(p, you.morale[p.id], you.dev[p.id], {
-        quartersPlayed: participation ? participation.quarters : (mm.quartersPlayed[p.id] || 0),
-        quartersAvailable: fixtureAvailability[p.id] ? 4 : 0,
-        playedPos: mainPos,
-        result,
-        rank: ranked.findIndex((x) => x.id === p.id) + 1,
-        // The same squad session week after week, and her best friend at the club.
-        sessionRun: you.sessionRun ? you.sessionRun.n : 0,
-        mate: (() => { const ms = mateStatus(you, p); return ms ? (ms.together ? 'together' : 'apart') : null; })(),
-        // Rivals, the captain, a mentor, and the squad's make-up.
-        relations: relationsFor(you, p, result),
-        // Her form in this match, judged for her bib (the recap's measure).
-        form: participation && participation.quarters && mainPos
-          ? performanceScore(p, participation.stats, participation.quarters, mainPos) : undefined,
-      });
-    }
+    managedSquadWeek(next, you, mm, { playedWeek, playedSeason, oppName, fixtureAvailability, result });
     // Warn once, clearly, when someone is drifting away
     for (const p of squad) {
       const mor = you.morale[p.id];
@@ -3652,7 +3837,9 @@ export default function NetballManager() {
       }
     }
     // Anyone talked into a new bib who has now played there knows whether you were right.
-    news.push(...reviewPositionTalks(you));
+    news.push(...reviewPositionTalks(you, next));
+    // Trust fades slowly back towards nothing (career.js, TRUST).
+    trustWeek(next, you);
     /* How the week has shaped who they are (career.js, PERSONALITIES THAT
        CHANGE). Never announced: they say so when checked in with. */
     for (const p of [...you.team.players, ...(you.development || [])]) {
@@ -3712,8 +3899,12 @@ export default function NetballManager() {
       // next season here would age the newcomers twice.
       // Squads: nobody is put in automatically; new faces come to the taster
       // session at the start of the next season.
+      // How the squad took to you this season, in what they do (trust plan P5).
+      // Read before anyone leaves or the season rolls over.
+      const trustLines = seasonTrustLines(next, you);
       const turnover = processDepartures(rng, you, next.seasonNo, next.usedExcuses, { squads: true });
       const report = advanceSeason(next);
+      report.trustLines = trustLines;
       // Who has more time for netball this year, and who has less.
       news.push(...(report.squadNews || []));
       report.turnover = turnover;
@@ -4085,7 +4276,41 @@ export default function NetballManager() {
     setLeague({ ...league });
     force((n) => n + 1);
   }, [league]);
-  const onStandDown = useCallback((id) => squadMove(standDown(league, id), id), [league, squadMove]);
+  /* A WORD WITH HER, at the hard moments. One entry per girl and moment this
+     week: { id, moment, key, reply?, skipped? }. */
+  const [words, setWords] = useState([]);
+  const weekKey = `${league.seasonNo}:${league.week}`;
+  const offerWord = useCallback((id, moment) => {
+    setWords((prev) => [...prev.filter((w) => w.key === weekKey && !(w.id === id && w.moment === moment)), { id, moment, key: weekKey }]);
+  }, [weekKey]);
+  const wordFor = (id, moment) => words.find((w) => w.id === id && w.moment === moment && w.key === weekKey) || null;
+  const onWord = useCallback((id, moment, replyId) => {
+    const p = [...you.team.players, ...(you.development || [])].find((x) => x.id === id);
+    if (!p) return;
+    const r = wordWithHer(league, you, p, moment, replyId);
+    if (!r.ok) return;
+    setWords((prev) => [...prev.filter((w) => !(w.id === id && w.moment === moment)),
+      { id, moment, key: weekKey, reply: { id: r.id, text: r.text, outcome: r.outcome } }]);
+    setLeague({ ...league });
+    force((n) => n + 1);
+  }, [league, you, weekKey]);
+  const onSkipWord = useCallback((id, moment) => {
+    setWords((prev) => [...prev.filter((w) => !(w.id === id && w.moment === moment)), { id, moment, key: weekKey, skipped: true }]);
+  }, [weekKey]);
+  const wordsShown = (filter) => words.filter((w) => w.key === weekKey && !w.skipped && filter(w)).map((w) => {
+    const p = [...you.team.players, ...(you.development || [])].find((x) => x.id === w.id);
+    return p ? <WordWithHer key={`${w.id}:${w.moment}`} word={w} player={p} onWord={onWord} onSkip={onSkipWord} S={S} /> : null;
+  });
+  /* THE NOTEBOOK. Which pages are open; editing it redraws and is saved
+     with the career. */
+  const [notebookFor, setNotebookFor] = useState(null);
+  const [clubNotebook, setClubNotebook] = useState(false);
+  const onNotebookChange = useCallback(() => { setLeague({ ...league }); force((n) => n + 1); }, [league]);
+  const onStandDown = useCallback((id) => {
+    const res = standDown(league, id);
+    squadMove(res, id);
+    if (res.ok) offerWord(id, 'stoodDown');
+  }, [league, squadMove, offerWord]);
   const onPromote = useCallback((id) => squadMove(promote(league, id)), [league, squadMove]);
   const onInvite = useCallback((id) => squadMove(inviteFromTaster(league, id)), [league, squadMove]);
   const onCallUp = useCallback((id) => squadMove(callUp(league, id)), [league, squadMove]);
@@ -4160,9 +4385,17 @@ export default function NetballManager() {
       : res.text;
     setRoleChat({ id: id || (before && before.id), text });
     setWeekNews((prev) => [{ kind: 'squad', text }, ...prev]);
+    /* The notebook: on her page, and on the page of the girl it came from. */
+    if (p) logEntry(league, you, p.id, { kind: 'role', text });
+    if (before && (!p || before.id !== p.id)) {
+      logEntry(league, you, before.id, { kind: 'role', text: p ? `The armband went to ${p.name}.` : 'No longer captain.' });
+    }
+    /* Taken from a girl who wanted it: a hard moment. */
+    const hm = before && you.morale && you.morale[before.id] && you.morale[before.id].hardMoment;
+    if (hm && hm.moment === 'stripped' && hm.seasonNo === league.seasonNo && hm.week === league.week && !hm.word) offerWord(before.id, 'stripped');
     setLeague({ ...league });
     force((n) => n + 1);
-  }, [league, you]);
+  }, [league, you, offerWord]);
   const onMentor = useCallback((menteeId, mentorId) => {
     const all = [...you.team.players, ...(you.development || [])];
     const mentee = all.find((x) => x.id === menteeId);
@@ -4174,6 +4407,9 @@ export default function NetballManager() {
       ? `You ask ${mentor.name} to look after ${mentee.name}. ${roleReaction(league, you, mentor, 'mentor', res.mood, mentee)}`
       : `${was ? was.mentor.name : 'Nobody'} is no longer looking after ${mentee.name}.`;
     setRoleChat({ id: menteeId, other: mentorId || (was && was.mentor.id), text });
+    logEntry(league, you, menteeId, { kind: 'role', text });
+    if (mentor) logEntry(league, you, mentor.id, { kind: 'role', text });
+    else if (was) logEntry(league, you, was.mentor.id, { kind: 'role', text });
     setWeekNews((prev) => [{ kind: 'squad', text }, ...prev]);
     setLeague({ ...league });
     force((n) => n + 1);
@@ -4586,14 +4822,21 @@ export default function NetballManager() {
 <>
 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <h2 style={{ ...S.h, flex: 1 }}>{selected.name}</h2>
+                    <button onClick={() => setNotebookFor((x) => (x === selected.id ? null : selected.id))}
+                            aria-pressed={notebookFor === selected.id} title="What was said, and your notes on her"
+                            style={{ ...S.btn(notebookFor === selected.id), padding: '4px 9px', fontSize: fs(10), marginBottom: 10 }}>
+                      {up("📓 NOTEBOOK")}
+                    </button>
                     <button onClick={() => onCheckIn(selected.id)} title="Ask her how she is getting on"
                             style={{ ...S.btn(false), padding: '4px 9px', fontSize: fs(10), marginBottom: 10 }}>
                       {up("💬 CHECK IN")}
                     </button>
                   </div>
-                  {chat && chat.id === selected.id && <ChatBubble chat={chat} onReply={onReply} S={S} />}
+                  {notebookFor === selected.id && <PlayerNotebook league={league} you={you} player={selected} onChange={onNotebookChange} S={S} />}
+                  {chat && chat.id === selected.id && <ChatBubble chat={chat} onReply={onReply} pinned={pinnedLine(you, chat.id)} S={S} />}
                   <ClubRoles you={you} player={selected} onCaptain={onCaptain} onMentor={onMentor}
                              reply={roleChat && (roleChat.id === selected.id || roleChat.other === selected.id) ? roleChat : null} S={S} />
+                  {wordsShown((w) => w.moment === 'stripped')}
                   <PositionTalk league={league} player={selected} onTalk={onPositionTalk}
                                 reply={posChat && posChat.id === selected.id ? posChat : null} S={S} />
                   <div style={{ fontSize: fs(11), color: fg('#B39B78'), marginBottom: 12 }}>
@@ -5060,6 +5303,16 @@ export default function NetballManager() {
         {tab === 'squad' && (
           <LayoutBar layout={sqLayout} onCycle={cycleSquadLayout} onPick={setSquadLayout} S={S} />
         )}
+        {tab === 'squad' && (
+          <div style={{ marginBottom: 10 }}>
+            <button onClick={() => setClubNotebook((x) => !x)} aria-pressed={clubNotebook}
+                    title="Your notes on the club, and what you have pinned"
+                    style={{ ...S.btn(clubNotebook), padding: '5px 10px', fontSize: fs(10.5) }}>
+              {up('📓 CLUB NOTEBOOK')}
+            </button>
+          </div>
+        )}
+        {tab === 'squad' && clubNotebook && <ClubNotebook you={you} onChange={onNotebookChange} S={S} />}
 
         {tab === 'squad' && (sqLayout === 'overview' || sqLayout === 'squads') && (
           <>
@@ -5067,7 +5320,8 @@ export default function NetballManager() {
                          onStandDown={onStandDown} onPromote={onPromote} onInvite={onInvite}
                          onAskHelper={onAskHelper} onCheckIn={onCheckIn} chat={chat}
                          detailed={sqLayout === 'squads'} />
-            {chat && !(selected && chat.id === selected.id) && <ChatBubble chat={chat} onReply={onReply} S={S} />}
+            {chat && !(selected && chat.id === selected.id) && <ChatBubble chat={chat} onReply={onReply} pinned={pinnedLine(you, chat.id)} S={S} />}
+            {trustDevOn() && <TrustInspector league={league} S={S} />}
             {squadMsg && (
               <div style={{
                 fontSize: fs(11.5), margin: '-4px 0 12px', padding: '8px 11px', borderRadius: 5,
@@ -5076,6 +5330,7 @@ export default function NetballManager() {
                 border: `1px solid ${squadMsg.bad ? bd('#3E2A22') : bd('#3A3125')}`,
               }}>{squadMsg.text}</div>
             )}
+            {wordsShown((w) => w.moment === 'stoodDown')}
           </>
         )}
 
@@ -5626,6 +5881,17 @@ export default function NetballManager() {
         )}
 
         {tab === 'lineup' && !m && !seasonOver && <MatchDayPanel you={you} S={S} />}
+        {tab === 'lineup' && !m && !seasonOver && (() => {
+          /* Regular starters, available and not in the seven: a word with her. */
+          const inSeven = new Set(Object.values(lineup).filter(Boolean));
+          const out = you.team.players.filter((p) => you.avail && you.avail[p.id] && isAvailable(you.avail[p.id])
+            && isRegularStarter(you, p) && !inSeven.has(p.id));
+          const shown = out.map((p) => {
+            const w = wordFor(p.id, 'dropped') || { id: p.id, moment: 'dropped', key: weekKey };
+            return w.skipped ? null : <WordWithHer key={p.id} word={w} player={p} onWord={onWord} onSkip={onSkipWord} S={S} />;
+          }).filter(Boolean);
+          return shown.length ? <div style={{ ...S.panel, marginBottom: 12 }}><h2 style={S.h}>Left out</h2>{shown}</div> : null;
+        })()}
 
         {tab === 'lineup' && (() => {
             /* The line-up's panels, each built once. Classic mode lays them out
@@ -6679,7 +6945,7 @@ export default function NetballManager() {
                     background: bg('#1E1811'), border: `1px solid ${bd('#2C251C')}`,
                     fontSize: fs(11.5), color: fg('#C4B49A'), lineHeight: lh(1.55),
                   }}>
-                    {view.moraleLine}
+                    {view.moraleLine}{view.trustLine ? ` ${view.trustLine}` : ''}
                   </div>
                   <div style={{
                     marginTop: 6, padding: '8px 10px', borderRadius: 5,
@@ -6887,7 +7153,7 @@ export default function NetballManager() {
             const dxMood = (
               <div style={S.panel}>
                 <h2 style={S.h}>Morale and parents</h2>
-                <div style={card}>{view.moraleLine}</div>
+                <div style={card}>{view.moraleLine}{view.trustLine ? ` ${view.trustLine}` : ''}</div>
                 <div style={card}>{view.parentLine}</div>
               </div>
             );
@@ -6994,6 +7260,14 @@ export default function NetballManager() {
                       ))}
                     </div>
                   ));
+          const trustPart = seasonReport && (seasonReport.report.trustLines || []).length > 0 && (
+                    <div style={S.panel}>
+                      <h2 style={S.h}>On the way out</h2>
+                      {seasonReport.report.trustLines.map((t, i) => (
+                        <div key={i} style={{ fontSize: fs(12), color: fg('#E8DCC6'), lineHeight: lh(1.5), padding: '4px 0' }}>{t}</div>
+                      ))}
+                    </div>
+          );
           const leavingPart = seasonReport && (seasonReport.report.turnover
                     && seasonReport.report.turnover.departures.length > 0 && (
                     <div style={{ ...S.panel, border: `1px solid ${bd('#7A4234')}` }}>
@@ -7305,6 +7579,7 @@ export default function NetballManager() {
                 { id: 'summary', title: 'How it went', body: summaryPart },
                 newOppPart && { id: 'new', title: seasonReport.report.graduated ? 'A wider world' : 'New faces', body: newOppPart },
                 retiredPart && { id: 'retired', title: 'Retiring', body: retiredPart },
+                trustPart && { id: 'way-out', title: 'On the way out', body: trustPart },
                 leavingPart && { id: 'leaving', title: 'Leaving the club', body: leavingPart },
                 birthdaysPart && { id: 'birthdays', title: 'Birthdays', body: birthdaysPart },
                 ...awardItems.map((it, i) => ({ id: `award${i}`, title: it.k, body: (
@@ -7332,6 +7607,8 @@ export default function NetballManager() {
                   {newOppPart}
 
                   {retiredPart}
+
+                  {trustPart}
 
                   {leavingPart}
 

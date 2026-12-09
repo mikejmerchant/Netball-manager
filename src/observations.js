@@ -24,6 +24,23 @@ const MAX_NOTES = 4;
 const SPEED_GAP = 3;
 const HEIGHT_GAP = 7;   // centimetres
 
+export const TRUST_YES = [
+  '{n} is doing exactly what you asked of her.',
+  '{n} has stuck to your brief all quarter.',
+  '{n} keeps looking over for the next thing you want.',
+];
+export const TRUST_NO = [
+  '{n} seems to be doing her own thing out there.',
+  '{n} has drifted away from what you asked of her.',
+  '{n} has not looked over at the bench all quarter.',
+];
+/* Deterministic: the same girl in the same break gets the same line. */
+function pickLine(list, p, m) {
+  let h = 0;
+  for (const ch of `${p.id}:${m.quarter || 0}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return list[h % list.length];
+}
+
 const times = (n) => (n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`);
 
 /* Who played each bib in the quarter just finished, both sides. */
@@ -157,6 +174,23 @@ export function quarterObservations(m) {
     kind = 'tired';
     if (agent && agent.fatigue >= 0.7) {
       add(me.id, 2.5 + agent.fatigue * 2, 'warn', `${me.name} is blowing hard. She has very little left.`);
+    }
+  }
+
+  /* Trust (trust plan, phase 5): a girl with a brief who trusts the coach
+     does what she was asked; one who does not, when it is beyond her, does
+     her own thing. What a watcher sees, never the word. At most one. */
+  kind = 'trust';
+  const briefs = m.instructions || {};
+  for (const a of m.home || []) {
+    if (a.trust == null || !briefs[a.pos] || notes.some((n) => n.kind === 'trust')) continue;
+    const e = m.participation.home && m.participation.home[a.player.id];
+    const use = e && e.instructions && e.instructions[briefs[a.pos]];
+    const outcome = use && use.outcome;
+    if (a.trust >= 0.65 && outcome === 'executes') {
+      add(a.player.id, 3.2, 'good', pickLine(TRUST_YES, a.player, m).replace('{n}', a.player.name));
+    } else if (a.trust < 0.3 && (outcome === 'stretched' || outcome === 'flounders')) {
+      add(a.player.id, 3.6, 'warn', pickLine(TRUST_NO, a.player, m).replace('{n}', a.player.name));
     }
   }
 

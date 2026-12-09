@@ -60,9 +60,11 @@ import {
   hiddenGemOf, bibQuartersOf, mateStatus, insightOf, epiphanyOf,
   birthTermOf, seasonOfYear, clamp,
   rivalStatus, captainOf, captainFit, mentorOf, menteeOf, mentoringFeel, isJoker, squadMix,
-  arcProgress, recentArcChange, nudgeArc,
+  arcProgress, recentArcChange, nudgeArc, replyTrust,
+  createExpectation, withdrawExpectations, noticeFromReply, cushionHardMoment,
 } from './engine.js';
 import { CHECKIN_DB, REPLY_DB, ROLE_DB, linesOf } from './checkin-lines.js';
+import { logEntry, latestEntry, addReply } from './notebook.js';
 
 /* ---- how often each kind of state comes up ---------------------------------
    Mood is always there. A reason she is unhappy, or what is going on with her
@@ -92,6 +94,8 @@ const WEIGHT = {
   gem: 0.9,
   event: 3,
   eventResult: 2,
+  promise: 3.5,
+  promiseWaiting: 2.5,
   milestone: 3,
   rival: 1.6,
   rivalSettled: 2.4,
@@ -188,7 +192,38 @@ function signals(league, club, p) {
     ...relationSignals(league, club, p, mor),
     arcToward: Object.entries(arcProgress(p)).filter(([, v]) => v >= 0.5 && v < 1).map(([k]) => k),
     arcChanged: recentArcChange(p, league),
+    promises: promisesOnHerMind(league, mor),
+    heard: heardOnHerMind(league, club, mor),
   };
+}
+
+/* How something you told her turned out, while it is still on her mind
+   (career.js, promiseNews). Saying it clears it. */
+const PROMISE_NEWS_WEEKS = 3;
+const PROMISE_FIRST = 0.75;
+function promiseTag(n) {
+  if (n.result === 'surprise') return 'surprise';
+  if (n.result === 'waiting') return 'promise:waiting';
+  return `promise:${n.result}:${n.kind}`;
+}
+function promisesOnHerMind(league, mor) {
+  const per = (league.fixtures && league.fixtures.length) || 14;
+  return (mor.promiseNews || [])
+    .filter((n) => (league.seasonNo - n.seasonNo) * per + (league.week - n.week) <= PROMISE_NEWS_WEEKS)
+    .map(promiseTag);
+}
+
+/* What she heard happened to another girl (career.js, spreadEvent), while it
+   is still on her mind: the girl it happened to, and whether the captain
+   told everyone. Saying it clears it. */
+function heardOnHerMind(league, club, mor) {
+  const n = mor.heardNews;
+  if (!n) return null;
+  const per = (league.fixtures && league.fixtures.length) || 14;
+  if ((league.seasonNo - n.seasonNo) * per + (league.week - n.week) > PROMISE_NEWS_WEEKS) return null;
+  const source = [...club.team.players, ...(club.development || [])].find((x) => x.id === n.from);
+  if (!source) return null;
+  return { tag: n.via === 'squad' ? `heard:captain:${n.said}` : `heard:${n.said}`, source };
 }
 
 /* Her rival, the captain, who looks after her and whom she looks after, and
@@ -302,6 +337,11 @@ function statesFor(s) {
   /* Who she is becoming. */
   if (s.arcChanged) add(`arc:changed:${ARC_CHANGED[s.arcChanged.kind]}`, WEIGHT.arcChanged);
   for (const k of s.arcToward) add(`arc:toward:${k}`, WEIGHT.arcToward);
+
+  /* Something you told her, and how it turned out. */
+  for (const tag of s.promises || []) add(tag, tag === 'promise:waiting' ? WEIGHT.promiseWaiting : WEIGHT.promise);
+  /* Something she heard you did for, or to, another girl. */
+  if (s.heard) add(s.heard.tag, WEIGHT.promise);
   return out;
 }
 
@@ -344,12 +384,19 @@ export function checkIn(league, club, player) {
     })
     .filter((pl) => pl.lines.length);
 
-  /* Pick a state by weight. */
+  /* Something you told her, and how it turned out, comes first three times
+     in four: it is the only way the manager hears of it. Failing that, what
+     she heard happened to another girl. Otherwise pick a state by weight. */
+  /* Her own news comes before what she heard about somebody else: only she
+     can tell you how a promise to her turned out. */
+  const own = pools.filter((pl) => /^(promise:|surprise$)/.test(pl.tag));
+  const onMind = own.length ? own : pools.filter((pl) => /^heard:/.test(pl.tag));
+  const among = onMind.length && hash(`${player.id}:${key}:promise`) < PROMISE_FIRST ? onMind : pools;
   const r1 = hash(`${player.id}:${key}:pool`);
-  const total = pools.reduce((a, b) => a + b.w, 0);
+  const total = among.reduce((a, b) => a + b.w, 0);
   let acc = 0;
-  let pool = pools[0];
-  for (const pl of pools) { acc += pl.w / total; if (r1 < acc) { pool = pl; break; } }
+  let pool = among[0];
+  for (const pl of among) { acc += pl.w / total; if (r1 < acc) { pool = pl; break; } }
 
   /* Then a line: one nobody at the club has said this season and she has not
      said lately; failing that, one she has not said lately; failing that, any. */
@@ -371,7 +418,8 @@ export function checkIn(league, club, player) {
     .replace(/\{captain\}/g, s.captain ? nameBeside(s.captain, player) : 'the captain')
     .replace(/\{mentor\}/g, s.mentor ? nameBeside(s.mentor.mentor, player) : 'her mentor')
     .replace(/\{mentee\}/g, s.mentee ? nameBeside(s.mentee, player) : 'the new girl')
-    .replace(/\{joker\}/g, s.jokerLift ? nameBeside(s.jokerLift, player) : 'somebody');
+    .replace(/\{joker\}/g, s.jokerLift ? nameBeside(s.jokerLift, player) : 'somebody')
+    .replace(/\{source\}/g, s.heard ? nameBeside(s.heard.source, player) : 'one of the girls');
   const m = s.lastMatch;
   const filled = !m ? text : text
     .replace(/\{opp\}/g, m.opp)
@@ -384,10 +432,18 @@ export function checkIn(league, club, player) {
     .replace(/\{to\}/g, m.bibs[m.bibs.length - 1] || player.pos)
     .replace(/\{count\}/g, String(m.milestone || 0));
   const said = `${pool.tag}:${line.i}`;
+  /* The week she was last checked in with, before this one: a reply this
+     soon after earns less trust (career.js, replyTrust). */
+  if (mor.checkIn && mor.checkIn.key !== key) mor.checkInPrev = mor.checkIn.key;
   mor.checkIn = { key, text: filled, tag: pool.tag };
+  /* She has said it now. */
+  if (/^(promise:|surprise$)/.test(pool.tag)) mor.promiseNews = (mor.promiseNews || []).filter((n) => promiseTag(n) !== pool.tag);
+  if (/^heard:/.test(pool.tag)) delete mor.heardNews;
   mor.checkInSeen = [...(mor.checkInSeen || []), said].slice(-OWN_MEMORY);
   ledger.seen.push(said);
   mor.checkInGains = club.dev && club.dev[player.id] ? (club.dev[player.id].improvements || 0) : 0;
+  /* The notebook keeps what she said, word for word (notebook.js). */
+  logEntry(league, club, player.id, { kind: 'checkin', her: filled });
   return { text: filled, repeat: false, reply: null };
 }
 
@@ -415,12 +471,22 @@ export function checkInStates(league, club, player) {
      - a joke suits a girl who is happy or relaxed, and falls flat with one
        who is hurting;
      - leaving it suits a steady girl who wants no fuss, and lets down a girl
-       who came with something to say.
+       who came with something to say;
+     - being straight with her (trust plan, phase 2) tells her where she
+       stands. It promises nothing, so it can never be broken, and it does not
+       cost trust: a battler, a leader, a fierce, ambitious or dedicated girl
+       and a grown-up respect it; most others accept it; a nervy girl, or one
+       who is hurting, is stung (it costs mood, which feeds training). Heard
+       at three check-ins in a row it reads as "you don't rate me", and from
+       then on it does cost trust. For the rest of the season it also halves
+       the sting of being stood down: she was told.
 
    Her reaction says how it landed (REPLY_DB in checkin-lines.js). A good
-   answer lifts her mood a little and her trust in the coach; a bad one costs
-   both, a little more. This is the only part of the check-in that changes
-   anything. Deterministic, like the check-in: no random numbers drawn.
+   answer lifts her mood a little and her trust in the coach (a share of it
+   if you talked with her in the four weeks before); a bad one costs both,
+   a little more. An answer that lands can also leave her expecting
+   something (PROMISES below), which she never says. Deterministic, like the
+   check-in: no random numbers drawn.
    ============================================================ */
 
 export const REPLIES = [
@@ -428,19 +494,93 @@ export const REPLIES = [
   { id: 'challenge', label: 'Challenge her' },
   { id: 'joke', label: 'Have a laugh' },
   { id: 'leave', label: 'Leave it there' },
+  { id: 'straight', label: 'Be straight with her' },
 ];
 
 /* What a reply does: mood, and trust (the same record the position talk
    builds, so a coach who reads her well is listened to there too). */
 const REPLY_EFFECT = {
-  good: { mood: 2, trust: 0.03 },
+  good: { mood: 2, trust: 0.015 },
   ok: { mood: 0.5, trust: 0 },
   bad: { mood: -3, trust: -0.05 },
 };
 
+/* Being straight has its own effects: it never lowers trust, until she
+   has heard it at three check-ins in a row. */
+const STRAIGHT_EFFECT = {
+  respected: { mood: 0, trust: 0.015 },
+  accepted: { mood: -1, trust: 0.005 },
+  stung: { mood: -4, trust: 0 },
+  unrated: { mood: -2, trust: -0.02 },
+};
+/* The check-in in a row, answered straight, from which she hears "you don't
+   rate me". */
+const STRAIGHT_UNRATED_FROM = 3;
+
+/* What a reply that lands leaves her expecting (trust plan, "What creates
+   which kind"). She never says it, and the manager is never shown it.
+   R: reassure; C: challenge. Any state not here creates nothing; nor do a
+   joke, leaving it, or being straight. */
+const PROMISES = {
+  'reason:benched': { R: ['MINUTES', 'PLACE'], C: ['NOTICED'] },
+  'event:takenOff:minds': { R: ['MINUTES', 'PLACE'], C: ['NOTICED'] },
+  'reason:overlooked': { R: ['CHANCE', 'PLACE'], C: ['NOTICED'] },
+  'reason:waiting': { R: ['CHANCE', 'PLACE'], C: ['NOTICED'] },
+  'rival:behind': { R: ['CHANCE'], C: ['NOTICED'] },
+  'event:dropped': { R: ['CHANCE'], C: ['NOTICED'] },
+  'reason:stoodDown': { R: ['CHANCE'], C: ['NOTICED'] },
+  'situation:newcomer': { R: ['CHANCE'] },
+  'situation:fromAnotherClub': { R: ['CHANCE'] },
+  'situation:comeback': { R: ['PLACE'] },
+  'situation:playingUp': { R: ['PLACE'] },
+  'reason:outOfPos': { R: ['BIB'] },
+  'event:movedBib': { R: ['BIB'] },
+  'friend:apart': { R: ['TOGETHER'] },
+  'reason:stalled': { C: ['NOTICED'] },
+  'variety:bored': { C: ['NOTICED'] },
+  'situation:keen': { C: ['NOTICED'] },
+  'dev:improving': { C: ['NOTICED'] },
+};
+/* A reply that lands well makes a full promise; one she only half takes in
+   makes a smaller one. */
+const PROMISE_STRENGTH = { good: 1, ok: 0.6 };
+
+/* Leave her expecting what the reply promised. Returns the kinds made. */
+function makePromises(league, club, player, tag, replyId, outcome, source = 'checkin') {
+  const row = PROMISES[tag];
+  const kinds = row && (replyId === 'reassure' ? row.R : replyId === 'challenge' ? row.C : null);
+  const strength = PROMISE_STRENGTH[outcome];
+  if (!kinds || !strength) return [];
+  const inFirst = club.team.players.some((x) => x.id === player.id);
+  const made = [];
+  for (const kind of kinds) {
+    if (kind === 'TOGETHER') {
+      /* Half strength, and the girls talk: her friend expects it too. */
+      const ms = mateStatus(club, player);
+      if (!ms || ms.together) continue;
+      createExpectation(league, club, player, kind, { strength: strength / 2, source, topic: tag, friendId: ms.mate.id });
+      createExpectation(league, club, ms.mate, kind, { strength: strength / 2, source: 'friend', topic: tag, friendId: player.id });
+      made.push(kind);
+      continue;
+    }
+    /* A way back from the development group can take all season. */
+    const seasonLong = kind === 'CHANCE' && !inFirst;
+    if (createExpectation(league, club, player, kind, { strength, source, topic: tag, seasonLong })) made.push(kind);
+  }
+  return made;
+}
+
+/* Being straight about the same thing takes back what she was expecting,
+   honestly: a quarter of the cost of letting it lapse. */
+function withdrawPromises(league, club, player, tag) {
+  const row = PROMISES[tag];
+  if (!row || !row.R) return 0;
+  return withdrawExpectations(league, club, player, row.R.filter((k) => k !== 'TOGETHER'));
+}
+
 /* States in which she is hurting, and states in which she is flying. */
-const HURTING = /^(mood:low|mood:unhappy|reason:|streak:losing|friend:apart|dev:improvingLow|event:dropped|event:takenOff:minds|event:heavyLoss|event:narrowLoss|rival:behind|captain:burden|captain:stripped|mentee:poor|mentor:minds|squad:bickering|arc:toward:(scar|neglect)|arc:changed:(scar|neglect))/;
-const FLYING = /^(mood:happy|streak:winning|event:potm|event:bigWin|event:shooting|event:defending|event:narrowWin|milestone:|dev:improving$|situation:(playerOfMatch|festivalStar|playingUp|comeback)|rival:ahead|captain:thriving|mentee:good|arc:changed:(calm|grit|lead|focusUp|dedicated|open)|arc:toward:(calm|grit|lead|focus|open))/;
+const HURTING = /^(promise:broken|promise:waiting|mood:low|mood:unhappy|reason:|streak:losing|friend:apart|dev:improvingLow|event:dropped|event:takenOff:minds|event:heavyLoss|event:narrowLoss|rival:behind|captain:burden|captain:stripped|mentee:poor|mentor:minds|squad:bickering|arc:toward:(scar|neglect)|arc:changed:(scar|neglect))/;
+const FLYING = /^(promise:kept|surprise$|mood:happy|streak:winning|event:potm|event:bigWin|event:shooting|event:defending|event:narrowWin|milestone:|dev:improving$|situation:(playerOfMatch|festivalStar|playingUp|comeback)|rival:ahead|captain:thriving|mentee:good|arc:changed:(calm|grit|lead|focusUp|dedicated|open)|arc:toward:(calm|grit|lead|focus|open))/;
 const LOSING = /^(streak:losing|reason:losing|event:heavyLoss|event:narrowLoss)/;
 
 /* How well `reply` suits her now: positive suits, negative does not. Also
@@ -483,6 +623,17 @@ export function replyFit(s, tag, reply) {
     if (s.band === 'unhappy') score -= 1;
     if (t === 'nervy' && /^event:(narrow|heavy)/.test(tag)) score -= 1;
     flavour = score >= 1 ? 'laughs' : score <= -1 ? 'notNow' : 'politeLaugh';
+  } else if (reply === 'straight') {
+    /* Who wants it straight, and who wanted comfort. */
+    const wantsIt = t === 'battler' || t === 'leader' || s.compete === 'fierce'
+      || s.drive === 'ambitious' || s.ethic === 'dedicated' || (s.age ?? 12) >= 18;
+    if (t === 'nervy' || (hurting && !wantsIt)) { score = -1; flavour = 'stung'; }
+    else if (wantsIt) { score = 1; flavour = 'respected'; }
+    else { score = 0; flavour = 'accepted'; }
+    /* Again and again, it stops sounding honest and starts sounding like
+       she is not rated. `s.straightRun` is how many check-ins in a row
+       before this one were answered straight. */
+    if ((s.straightRun || 0) + 1 >= STRAIGHT_UNRATED_FROM) { score = -1; flavour = 'unrated'; }
   } else {
     score = 0;
     if (hurting && /^(reason:|event:dropped|event:takenOff:minds|friend:apart|variety:bored|rival:behind|captain:burden|captain:stripped)/.test(tag)) score -= 2;
@@ -495,6 +646,15 @@ export function replyFit(s, tag, reply) {
   return { outcome, flavour, score };
 }
 
+/* For harnesses and tests: how a reply would land with her right now, on
+   this week's check-in, read from everything the game knows. Changes
+   nothing. */
+export function fitNow(league, club, player, replyId) {
+  const mor = club.morale && club.morale[player.id];
+  const s = { ...signals(league, club, player), straightRun: (mor && mor.straightRun) || 0 };
+  return replyFit(s, (mor && mor.checkIn && mor.checkIn.tag) || `mood:${s.band}`, replyId);
+}
+
 /* Answer this week's check-in. Returns { ok, text, outcome } or
    { ok: false, error }. Asking again returns the answer already given. */
 export function replyToCheckIn(league, club, player, replyId) {
@@ -504,7 +664,7 @@ export function replyToCheckIn(league, club, player, replyId) {
   if (mor.checkIn.reply) return { ok: true, ...mor.checkIn.reply, repeat: true };
   if (!REPLIES.some((r) => r.id === replyId)) return { ok: false, error: 'Unknown reply.' };
 
-  const s = signals(league, club, player);
+  const s = { ...signals(league, club, player), straightRun: mor.straightRun || 0 };
   const fit = replyFit(s, mor.checkIn.tag || `mood:${s.band}`, replyId);
   const tag = `reply:${replyId}:${fit.flavour}`;
   const lines = linesOf(REPLY_DB[tag]).map((l, i) => ({ ...l, i }));
@@ -516,10 +676,26 @@ export function replyToCheckIn(league, club, player, replyId) {
   ledger.seen.push(`${tag}:${line.i}`);
   const text = line.t.replace(/\{first\}/g, player.name.split(' ')[0]);
 
-  const eff = REPLY_EFFECT[fit.outcome];
+  const eff = replyId === 'straight' ? STRAIGHT_EFFECT[fit.flavour] : REPLY_EFFECT[fit.outcome];
   mor.value = clamp(mor.value + eff.mood, 0, 100);
-  if (eff.trust) mor.trustRecord = clamp((mor.trustRecord || 0) + eff.trust, -0.4, 0.3);
+  if (eff.trust) replyTrust(league, club, player, eff.trust, replyId);
+  /* Check-ins in a row answered straight; any other answer starts again. And
+     for the rest of the season, being stood down stings her trust half as
+     much (career.js, standDown): she was told where she stood. */
+  if (replyId === 'straight') {
+    mor.straightRun = (mor.straightRun || 0) + 1;
+    mor.toldStraight = { seasonNo: league.seasonNo, week: league.week };
+  } else {
+    mor.straightRun = 0;
+  }
   mor.checkIn.reply = { id: replyId, text, outcome: fit.outcome };
+  addReply(latestEntry(league, club, player.id, 'checkin'), REPLIES.find((r) => r.id === replyId).label.toLowerCase(), text, fit.outcome);
+  /* What she now expects of you, or what you have honestly taken back. A
+     reply that lands well also counts towards her feeling noticed. */
+  const topic = mor.checkIn.tag || `mood:${s.band}`;
+  if (fit.outcome === 'good') noticeFromReply(league, club, player);
+  if (fit.outcome !== 'bad') makePromises(league, club, player, topic, replyId, fit.outcome);
+  if (replyId === 'straight') withdrawPromises(league, club, player, topic);
   /* Answers that suit her, over time, shape who she becomes; ones that do
      not can too (career.js, PERSONALITIES THAT CHANGE). */
   const t = s.temperament;
@@ -536,6 +712,87 @@ export function replyToCheckIn(league, club, player, replyId) {
   return { ok: true, id: replyId, text, outcome: fit.outcome, repeat: false };
 }
 
+
+/* ============================================================
+   A WORD WITH HER (trust plan, phase 3)
+
+   The hardest news is not given at the weekly check-in. When the manager
+   stands a girl down, leaves a regular starter out of the matchday squad, or
+   takes the armband from her, the game offers a word with her: the same five
+   replies, judged by how she is at that moment.
+
+     - reassure (landed): CHANCE. Left out: her patience window. Stood down:
+       until the season's end. Taking the armband: nothing to promise.
+     - challenge (landed): NOTICED.
+     - be straight: half the moment's trust cost back, the stood-down
+       cushion, and any promised place (and, left out, more minutes) taken
+       back honestly (career.js, cushionHardMoment).
+     - a joke, or leaving it: no promise; she is hurting, so they usually
+       land badly.
+
+   It does not use up the week's check-in, but it counts for the pacing
+   rule: talks close together earn less trust. One word per moment.
+   ============================================================ */
+
+/* The moment, as the notebook puts it. */
+const WORD_MOMENT = {
+  stoodDown: 'A word after standing her down.',
+  dropped: 'A word about being left out of the seven.',
+  stripped: 'A word after taking the armband.',
+};
+
+export const HARD_MOMENTS = {
+  stoodDown: 'reason:stoodDown',
+  dropped: 'event:dropped',
+  stripped: 'captain:stripped',
+};
+
+export function wordWithHer(league, club, player, moment, replyId) {
+  const tag = HARD_MOMENTS[moment];
+  if (!tag) return { ok: false, error: 'Unknown moment.' };
+  if (!REPLIES.some((r) => r.id === replyId)) return { ok: false, error: 'Unknown reply.' };
+  if (!club.morale) club.morale = {};
+  const mor = club.morale[player.id] || (club.morale[player.id] = { value: 60, reasons: [] });
+  const key = `${league.seasonNo}:${league.week}`;
+  const h = mor.hardMoment;
+  if (h && h.word && h.moment === moment && h.seasonNo === league.seasonNo && h.week === league.week) {
+    return { ok: true, ...h.word, repeat: true };
+  }
+
+  /* Being straight once at a hard moment never sounds like "you don't rate
+     me": that needs check-in after check-in. */
+  const s = { ...signals(league, club, player), straightRun: 0 };
+  const fit = replyFit(s, tag, replyId);
+  const rtag = `reply:${replyId}:${fit.flavour}`;
+  const lines = linesOf(REPLY_DB[rtag]).map((l, i) => ({ ...l, i }));
+  const line = lines[Math.floor(hash(`${player.id}:${key}:word:${moment}:${replyId}`) * lines.length)];
+  const text = line.t.replace(/\{first\}/g, firstName(player));
+
+  const eff = replyId === 'straight' ? STRAIGHT_EFFECT[fit.flavour] : REPLY_EFFECT[fit.outcome];
+  mor.value = clamp(mor.value + eff.mood, 0, 100);
+  /* Pacing: her check-in this week or before, and her last word. */
+  const earlier = [mor.checkIn && mor.checkIn.key, mor.checkInPrev, mor.lastWord];
+  if (eff.trust) replyTrust(league, club, player, eff.trust, `word:${replyId}`, earlier);
+  mor.lastWord = key;
+
+  if (fit.outcome === 'good') noticeFromReply(league, club, player);
+  const strength = PROMISE_STRENGTH[fit.outcome];
+  if (strength && replyId === 'reassure' && moment !== 'stripped') {
+    createExpectation(league, club, player, 'CHANCE', { strength, source: 'word', topic: tag, seasonLong: moment === 'stoodDown' });
+  }
+  if (strength && replyId === 'challenge') {
+    createExpectation(league, club, player, 'NOTICED', { strength, source: 'word', topic: tag });
+  }
+  if (replyId === 'straight') cushionHardMoment(league, club, player, moment);
+
+  const word = { id: replyId, text, outcome: fit.outcome };
+  logEntry(league, club, player.id, {
+    kind: 'word', text: WORD_MOMENT[moment], you: REPLIES.find((r) => r.id === replyId).label.toLowerCase(), reaction: text, outcome: fit.outcome,
+  });
+  if (h && h.moment === moment && h.seasonNo === league.seasonNo && h.week === league.week) h.word = word;
+  else mor.hardMoment = { moment, seasonNo: league.seasonNo, week: league.week, cost: 0, cushioned: replyId === 'straight', word };
+  return { ok: true, ...word, repeat: false };
+}
 
 /* How she takes a role the manager gives her (career.js, setCaptain and
    setMentor say which way it went: proud, pleased or daunted; keen, willing or

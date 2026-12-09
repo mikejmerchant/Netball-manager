@@ -141,6 +141,20 @@ export function temperamentOnCourt(player, margin, gap, quarter) {
   return f;
 }
 
+/* TRUST ON COURT (trust plan, phase 5). A girl who trusts her coach plays
+   with a little more confidence (E3), runs her bib's habit a little more
+   faithfully (E1), and settles faster after a change of plan (E2). Every
+   effect is written as 1 + k(τ − 0.5), so at the starting level, and for
+   every AI girl (no trust given), it is exactly nothing. Together they stay
+   inside 2% of what she brings (trust plan A3, A4), measured by
+   tools/dev-harness/trust-on-court.mjs. */
+const TRUST_CONFIDENCE = 0.02;   // E3: 0.99 to 1.01 (0.03 measured over budget)
+const TRUST_LISTENS = 0.16;      // E1: her habit's quality, 0.92 to 1.08
+const TRUST_SETTLES = 0.1;       // E2: a mid-match change's confusion, 1.05 to 0.95 (0.3 measured over budget)
+export const trustConfidence = (a) => (a && a.trust != null ? 1 + TRUST_CONFIDENCE * (a.trust - 0.5) : 1);
+const trustListens = (a) => (a && a.trust != null ? 1 + TRUST_LISTENS * (a.trust - 0.5) : 1);
+export const trustSettles = (tau) => (tau != null ? 1 - TRUST_SETTLES * (tau - 0.5) : 1);
+
 function unitStrength(agents, positions, attrs, situation = null) {
   let sum = 0, n = 0;
   for (const pos of positions) {
@@ -150,7 +164,7 @@ function unitStrength(agents, positions, attrs, situation = null) {
     let s = 0;
     for (const k of keys) s += a.player.attr[k] || 10;
     const mood = situation ? temperamentOnCourt(a.player, situation.margin, situation.gap, situation.quarter) : 1;
-    sum += (s / keys.length) * (1 - 0.35 * a.fatigue) * fitFactor(a.player, pos) * mood;
+    sum += (s / keys.length) * (1 - 0.35 * a.fatigue) * fitFactor(a.player, pos) * mood * trustConfidence(a);
     n++;
   }
   return n ? sum / n : 11;
@@ -218,14 +232,14 @@ function teamEdge(team, moment, sharpness, understanding) {
   return edge;
 }
 
-function habitEdge(habits, moment, sharpness, understanding) {
+function habitEdge(habits, moment, sharpness, understanding, agents = null) {
   if (!habits) return 0;
   let edge = 0;
   for (const [pos, id] of Object.entries(habits)) {
     if (!id || !HABIT_SUITS[id]) continue;
     const sharp = clamp((sharpness[id] || 0) / 100, 0, 1);
     const grasp = clamp(understanding[TACTICS[id]?.teaches] ?? 0.4, 0, 1);
-    const quality = 0.3 + 0.5 * sharp + 0.2 * grasp;
+    const quality = (0.3 + 0.5 * sharp + 0.2 * grasp) * trustListens(agents && agents[pos]);
     edge += (HABIT_SUITS[id].includes(moment) ? 0.035 : 0.008) * quality;
   }
   return edge;
@@ -505,7 +519,7 @@ export function resolvePossession(rng, ctx) {
      carried a match to 64 goals against a target band of 40 to 60. Fitted to
      the path that ships, through the adapter, rather than to a convenient
      stand-in. */
-  const standing = habitEdge(habits, moment, sharpness, understanding)
+  const standing = habitEdge(habits, moment, sharpness, understanding, attack)
     + teamEdge(team, moment, sharpness, understanding);
   /* The team plans: how the styles fit, and any confusion on either side. */
   const fit = atkPlan && defPlan ? planFit(atkPlan, defPlan) : 0;
@@ -555,7 +569,8 @@ export function resolvePossession(rng, ctx) {
   const shooter = (attack.GA && rng() < 0.38) ? 'GA' : 'GS';
   const sh = attack[shooter];
   const acc = sh ? (sh.player.attr.shooting * 0.65 + sh.player.attr.accuracy * 0.35) * fitFactor(sh.player, shooter)
-    * (situation ? temperamentOnCourt(sh.player, situation.margin, situation.gap, situation.quarter) : 1) : 11;
+    * (situation ? temperamentOnCourt(sh.player, situation.margin, situation.gap, situation.quarter) : 1)
+    * trustConfidence(sh) : 11;
   /* Under pressure from the keeper, and tired legs late on. */
   const pressure = clamp((dStr - 10) / 18, 0, 0.30);
   const tired = sh ? 0.20 * sh.fatigue : 0;
@@ -633,6 +648,9 @@ export function playMatch(cfg) {
        change of plan during the match. */
     homePlan = null, awayPlan = null, homeHabit = 0, awayHabit = 0,
     homeShock = null, awayShock = null,
+    /* The managed seven's average trust in the coach, for how quickly they
+       settle after a change of plan (E2). Null: neutral. */
+    homeTrust = null,
     /* 'attack', 'defence' or null for each side. */
     homeEmphasis = null, awayEmphasis = null,
     onQuarterEnd = null,
@@ -667,7 +685,7 @@ export function playMatch(cfg) {
       const def = side === 'home' ? away : home;
       const g = (q - 1) * POSSESSIONS_PER_QUARTER * 2 + i;
       const muddle = (s) => (s === 'home'
-        ? Math.max(0, homeHabit - homeFamiliarity) + shockAt(homeShock, g)
+        ? Math.max(0, homeHabit - homeFamiliarity) + shockAt(homeShock, g) * trustSettles(homeTrust)
         : Math.max(0, awayHabit - awayFamiliarity) + shockAt(awayShock, g));
       const other = side === 'home' ? 'away' : 'home';
       const p = resolvePossession(rng, {
