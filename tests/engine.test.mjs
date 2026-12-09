@@ -32,7 +32,7 @@ function playManaged(home, away, seed) {
 }
 
 test('save version is 12', () => {
-  assert.equal(E.SAVE_VERSION, 12);
+  assert.equal(E.SAVE_VERSION, 13);
 });
 
 test('league generation is deterministic', () => {

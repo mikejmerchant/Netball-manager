@@ -27,7 +27,6 @@ import {
   OPPOSITE,
   POSITIONS,
   preferredPos,
-  performanceScore,
   POSITION_INFO,
   POS_KEY_ATTRS,
   POS_ORDER,
@@ -94,7 +93,6 @@ import {
   makeSave,
   makeSeededRng,
   managedMatchSummary,
-  newMorale,
   playerClub,
   playerFixture,
   prepareWeeklyLifecycle,
@@ -109,10 +107,9 @@ import {
   tacticsLabel,
   tick,
   turnover,
-  updateMorale, mateStatus, noteMatchForCheckIn,
-  relationsFor, captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
+  captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
-  trustWeek, trustSnapshot,
+  trustWeek, trustSnapshot, managedSquadWeek, isRegularStarter,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
   TACTICS,
@@ -130,7 +127,7 @@ import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
-import { checkIn, replyToCheckIn, REPLIES, roleReaction } from './checkin.js';
+import { checkIn, replyToCheckIn, REPLIES, roleReaction, wordWithHer } from './checkin.js';
 import { quarterObservations } from './observations.js';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, palette, TINTS, FONTS } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
@@ -2643,6 +2640,54 @@ function ChatBubble({ chat, onReply, S }) {
   );
 }
 
+/* A WORD WITH HER (trust plan, phase 3). At the hard moments (stood down,
+   left out after starting regularly, the armband taken) the manager can say
+   something, with the same five replies as a check-in, or skip it. It does
+   not use up her check-in. Nothing here says what she now expects. */
+const WORD_INTRO = {
+  stoodDown: (f) => `You have just stood ${f} down. A word with her?`,
+  dropped: (f) => `${f} has started the last three matches and is not in your seven. A word with her?`,
+  stripped: (f) => `You have just taken the armband from ${f}. A word with her?`,
+};
+function WordWithHer({ word, player, onWord, onSkip, S }) {
+  const first = player.name.split(' ')[0];
+  const reply = word.reply;
+  const said = reply ? REPLIES.find((r) => r.id === reply.id) : null;
+  const tone = reply ? (reply.outcome === 'good' ? ac('#9FD8A8') : reply.outcome === 'bad' ? ac('#E5A99B') : fg('#C4B49A')) : null;
+  return (
+    <div style={{
+      margin: '2px 0 12px', padding: '9px 12px', borderRadius: 10,
+      background: bg('#2A2318'), border: `1px solid ${bd('#4A3D2A')}`, color: fg('#EDE2CC'),
+      fontSize: fs(12), lineHeight: lh(1.5), ...(dyslexic() ? { maxWidth: '65ch' } : {}),
+    }}>
+      🗨️ {WORD_INTRO[word.moment](first)}
+      {!reply && (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
+          {REPLIES.map((r) => (
+            <button key={r.id} onClick={() => onWord(player.id, word.moment, r.id)} title={`${r.label}. You can say one thing.`}
+                    style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10) }}>
+              {up(r.label.toUpperCase())}
+            </button>
+          ))}
+          <button onClick={() => onSkip(player.id, word.moment)} title="Say nothing more"
+                  style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10), opacity: 0.75 }}>
+            {up('SKIP IT')}
+          </button>
+        </div>
+      )}
+      {reply && (
+        <div style={{ marginTop: 7, paddingTop: 6, borderTop: `1px solid ${bd('#4A3D2A')}` }}>
+          <div style={{ fontSize: fs(10), color: fg('#8A7758'), marginBottom: 2 }}>You: {said ? said.label.toLowerCase() : ''}.</div>
+          <div style={{ color: tone }}>
+            {dyslexic() && reply.outcome !== 'ok' && <span aria-hidden="true" style={{ marginRight: 6 }}>{reply.outcome === 'good' ? '▲' : '▼'}</span>}
+            {reply.text}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* MATCH DAY. Who is arriving tired, and why, before the team sheet is
    settled. Fatigue carries from match to match (a girl who played every
    quarter last week starts a little tired); the odd girl turns up worse than
@@ -3641,64 +3686,13 @@ export default function NetballManager() {
     const news = [...completed.news];
     const fixtureAvailability = completed.availabilityAtFixture[you.id] || {};
 
-    // Morale: how did each of them feel about this week?
+    // Morale: how did each of them feel about this week? Then their
+    // expectations (career.js, managedSquadWeek: the same code harnesses run).
     if (!you.morale) you.morale = {};
     const managed = managedMatchSummary(mm);
     const result = managed.result;
-    // Rank the squad on overall ability, so a good player being left out counts
-    const ranked = [...squad].sort((a, b) =>
-      Object.values(b.attr).reduce((x, y) => x + y, 0) - Object.values(a.attr).reduce((x, y) => x + y, 0));
-    // Where did each player actually spend her quarters?
-    const posPlayed = {};
-    for (const entry of mm.lineupHistory || []) {
-      for (const pos of POS_ORDER) {
-        const id = entry.lineup[pos];
-        if (!id) continue;
-        posPlayed[id] = posPlayed[id] || {};
-        posPlayed[id][pos] = (posPlayed[id][pos] || 0) + 1;
-      }
-    }
-    /* What happened to each of them, for next week's check-ins, and before
-       morale, which compares rivals' quarters in it. */
     const oppName = opponent ? (opponent.name || opponent.team.name) : 'the opposition';
-    const clubPlayers = (next.clubRecords && next.clubRecords.players) || {};
-    for (const p of squad) {
-      if (!you.morale[p.id]) you.morale[p.id] = newMorale();
-      noteMatchForCheckIn(you.morale[p.id], p, {
-        seasonNo: playedSeason, week: playedWeek, opp: oppName,
-        us: managed.ourScore, them: managed.theirScore,
-        part: mm.participation && mm.participation.home ? mm.participation.home[p.id] || null : null,
-        history: mm.quarterLineups || mm.lineupHistory || [],
-        scores: mm.quarterScores || [],
-        available: !!fixtureAvailability[p.id],
-        // Her Players' Player of the Match, chosen by the other team.
-        potm: !!(mm.awards && mm.awards.home && mm.awards.home.ppom && mm.awards.home.ppom.playerId === p.id),
-        clubQuarters: clubPlayers[p.id] ? clubPlayers[p.id].quarters || 0 : 0,
-      });
-    }
-    for (const p of squad) {
-      if (!you.morale[p.id]) you.morale[p.id] = newMorale();
-      const participation = mm.participation && mm.participation.home
-        ? mm.participation.home[p.id]
-        : null;
-      const played = participation ? participation.positions : (posPlayed[p.id] || {});
-      const mainPos = Object.keys(played).sort((a, b) => played[b] - played[a])[0] || null;
-      updateMorale(p, you.morale[p.id], you.dev[p.id], {
-        quartersPlayed: participation ? participation.quarters : (mm.quartersPlayed[p.id] || 0),
-        quartersAvailable: fixtureAvailability[p.id] ? 4 : 0,
-        playedPos: mainPos,
-        result,
-        rank: ranked.findIndex((x) => x.id === p.id) + 1,
-        // The same squad session week after week, and her best friend at the club.
-        sessionRun: you.sessionRun ? you.sessionRun.n : 0,
-        mate: (() => { const ms = mateStatus(you, p); return ms ? (ms.together ? 'together' : 'apart') : null; })(),
-        // Rivals, the captain, a mentor, and the squad's make-up.
-        relations: relationsFor(you, p, result),
-        // Her form in this match, judged for her bib (the recap's measure).
-        form: participation && participation.quarters && mainPos
-          ? performanceScore(p, participation.stats, participation.quarters, mainPos) : undefined,
-      });
-    }
+    managedSquadWeek(next, you, mm, { playedWeek, playedSeason, oppName, fixtureAvailability, result });
     // Warn once, clearly, when someone is drifting away
     for (const p of squad) {
       const mor = you.morale[p.id];
@@ -4148,7 +4142,36 @@ export default function NetballManager() {
     setLeague({ ...league });
     force((n) => n + 1);
   }, [league]);
-  const onStandDown = useCallback((id) => squadMove(standDown(league, id), id), [league, squadMove]);
+  /* A WORD WITH HER, at the hard moments. One entry per girl and moment this
+     week: { id, moment, key, reply?, skipped? }. */
+  const [words, setWords] = useState([]);
+  const weekKey = `${league.seasonNo}:${league.week}`;
+  const offerWord = useCallback((id, moment) => {
+    setWords((prev) => [...prev.filter((w) => w.key === weekKey && !(w.id === id && w.moment === moment)), { id, moment, key: weekKey }]);
+  }, [weekKey]);
+  const wordFor = (id, moment) => words.find((w) => w.id === id && w.moment === moment && w.key === weekKey) || null;
+  const onWord = useCallback((id, moment, replyId) => {
+    const p = [...you.team.players, ...(you.development || [])].find((x) => x.id === id);
+    if (!p) return;
+    const r = wordWithHer(league, you, p, moment, replyId);
+    if (!r.ok) return;
+    setWords((prev) => [...prev.filter((w) => !(w.id === id && w.moment === moment)),
+      { id, moment, key: weekKey, reply: { id: r.id, text: r.text, outcome: r.outcome } }]);
+    setLeague({ ...league });
+    force((n) => n + 1);
+  }, [league, you, weekKey]);
+  const onSkipWord = useCallback((id, moment) => {
+    setWords((prev) => [...prev.filter((w) => !(w.id === id && w.moment === moment)), { id, moment, key: weekKey, skipped: true }]);
+  }, [weekKey]);
+  const wordsShown = (filter) => words.filter((w) => w.key === weekKey && !w.skipped && filter(w)).map((w) => {
+    const p = [...you.team.players, ...(you.development || [])].find((x) => x.id === w.id);
+    return p ? <WordWithHer key={`${w.id}:${w.moment}`} word={w} player={p} onWord={onWord} onSkip={onSkipWord} S={S} /> : null;
+  });
+  const onStandDown = useCallback((id) => {
+    const res = standDown(league, id);
+    squadMove(res, id);
+    if (res.ok) offerWord(id, 'stoodDown');
+  }, [league, squadMove, offerWord]);
   const onPromote = useCallback((id) => squadMove(promote(league, id)), [league, squadMove]);
   const onInvite = useCallback((id) => squadMove(inviteFromTaster(league, id)), [league, squadMove]);
   const onCallUp = useCallback((id) => squadMove(callUp(league, id)), [league, squadMove]);
@@ -4223,9 +4246,12 @@ export default function NetballManager() {
       : res.text;
     setRoleChat({ id: id || (before && before.id), text });
     setWeekNews((prev) => [{ kind: 'squad', text }, ...prev]);
+    /* Taken from a girl who wanted it: a hard moment. */
+    const hm = before && you.morale && you.morale[before.id] && you.morale[before.id].hardMoment;
+    if (hm && hm.moment === 'stripped' && hm.seasonNo === league.seasonNo && hm.week === league.week && !hm.word) offerWord(before.id, 'stripped');
     setLeague({ ...league });
     force((n) => n + 1);
-  }, [league, you]);
+  }, [league, you, offerWord]);
   const onMentor = useCallback((menteeId, mentorId) => {
     const all = [...you.team.players, ...(you.development || [])];
     const mentee = all.find((x) => x.id === menteeId);
@@ -4657,6 +4683,7 @@ export default function NetballManager() {
                   {chat && chat.id === selected.id && <ChatBubble chat={chat} onReply={onReply} S={S} />}
                   <ClubRoles you={you} player={selected} onCaptain={onCaptain} onMentor={onMentor}
                              reply={roleChat && (roleChat.id === selected.id || roleChat.other === selected.id) ? roleChat : null} S={S} />
+                  {wordsShown((w) => w.moment === 'stripped')}
                   <PositionTalk league={league} player={selected} onTalk={onPositionTalk}
                                 reply={posChat && posChat.id === selected.id ? posChat : null} S={S} />
                   <div style={{ fontSize: fs(11), color: fg('#B39B78'), marginBottom: 12 }}>
@@ -5140,6 +5167,7 @@ export default function NetballManager() {
                 border: `1px solid ${squadMsg.bad ? bd('#3E2A22') : bd('#3A3125')}`,
               }}>{squadMsg.text}</div>
             )}
+            {wordsShown((w) => w.moment === 'stoodDown')}
           </>
         )}
 
@@ -5690,6 +5718,17 @@ export default function NetballManager() {
         )}
 
         {tab === 'lineup' && !m && !seasonOver && <MatchDayPanel you={you} S={S} />}
+        {tab === 'lineup' && !m && !seasonOver && (() => {
+          /* Regular starters, available and not in the seven: a word with her. */
+          const inSeven = new Set(Object.values(lineup).filter(Boolean));
+          const out = you.team.players.filter((p) => you.avail && you.avail[p.id] && isAvailable(you.avail[p.id])
+            && isRegularStarter(you, p) && !inSeven.has(p.id));
+          const shown = out.map((p) => {
+            const w = wordFor(p.id, 'dropped') || { id: p.id, moment: 'dropped', key: weekKey };
+            return w.skipped ? null : <WordWithHer key={p.id} word={w} player={p} onWord={onWord} onSkip={onSkipWord} S={S} />;
+          }).filter(Boolean);
+          return shown.length ? <div style={{ ...S.panel, marginBottom: 12 }}><h2 style={S.h}>Left out</h2>{shown}</div> : null;
+        })()}
 
         {tab === 'lineup' && (() => {
             /* The line-up's panels, each built once. Classic mode lays them out

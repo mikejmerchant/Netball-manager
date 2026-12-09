@@ -48,21 +48,28 @@ test('trust fades 2% a week, about half in two and a half seasons', () => {
   assert.ok(you.morale[b.id].trustRecord > -0.16 && you.morale[b.id].trustRecord < -0.14);
 });
 
-test('a good reply earns half if you checked in with her in the two weeks before', () => {
+test('a good reply earns a share if you talked with her in the last four weeks', () => {
   const { L, you } = squad();
   const p = you.team.players[0];
   const mor = you.morale[p.id];
-  L.week = 5;
+  L.week = 6;
   mor.checkInPrev = null;
-  assert.ok(Math.abs(E.replyTrust(L, you, p, 0.03, 'reassure') - 0.03) < 1e-9);
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  assert.ok(near(E.replyTrust(L, you, p, 0.03, 'reassure'), 0.03));
+  mor.checkInPrev = `${L.seasonNo}:5`;
+  assert.ok(near(E.replyTrust(L, you, p, 0.03, 'reassure'), 0.0075));
   mor.checkInPrev = `${L.seasonNo}:4`;
-  assert.ok(Math.abs(E.replyTrust(L, you, p, 0.03, 'reassure') - 0.015) < 1e-9);
+  assert.ok(near(E.replyTrust(L, you, p, 0.03, 'reassure'), 0.015));
   mor.checkInPrev = `${L.seasonNo}:3`;
-  assert.ok(Math.abs(E.replyTrust(L, you, p, 0.03, 'reassure') - 0.015) < 1e-9);
+  assert.ok(near(E.replyTrust(L, you, p, 0.03, 'reassure'), 0.0225));
   mor.checkInPrev = `${L.seasonNo}:2`;
-  assert.ok(Math.abs(E.replyTrust(L, you, p, 0.03, 'reassure') - 0.03) < 1e-9);
+  assert.ok(near(E.replyTrust(L, you, p, 0.03, 'reassure'), 0.03));
+  /* A word with her at a hard moment counts as a talk too. */
+  mor.lastWord = `${L.seasonNo}:6`;
+  assert.ok(near(E.replyTrust(L, you, p, 0.03, 'reassure'), 0.0075));
+  delete mor.lastWord;
   /* A bad answer always costs in full. */
-  mor.checkInPrev = `${L.seasonNo}:4`;
+  mor.checkInPrev = `${L.seasonNo}:5`;
   assert.ok(Math.abs(E.replyTrust(L, you, p, -0.05, 'joke') + 0.05) < 1e-9);
 });
 

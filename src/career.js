@@ -2797,7 +2797,7 @@ function processMatchEnd(rng, match, club) {
    player means two extra rng draws during generation, so every squad in every
    existing career regenerates. There is no migration that avoids this: the
    alternative is players who can never learn either concept. */
-const SAVE_VERSION = 12;  // v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
+const SAVE_VERSION = 13;  // v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
 
 const SAVE_PREFIX = 'netball-manager:save:';
 
@@ -3031,6 +3031,9 @@ function migrateSave(raw) {
     const s = raw.league.seasonNo || 1;
     raw.league.bandSeason = (raw.league.tier || 1) < 4 ? ((s - 1) % 3) + 1 : Math.max(1, s - 9);
   }
+  /* v13: expectations (trust plan, phase 3). Nobody is holding the manager
+     to anything yet: every girl starts with none, which is what a missing
+     list already means. Nothing to change. */
   raw.version = SAVE_VERSION;
   // Was written after `version` was overwritten, so it recorded the new one.
   raw.migratedFrom = raw.migratedFrom || from;
@@ -3099,7 +3102,8 @@ function listSaves() {
 
    This keeps the traits out of sight of anyone opening the file. It is not
    encryption: the game has to read them back, so the key is in the game. */
-const SEALED_KEYS = new Set(['hidden', 'checkIn', 'checkInSeen', 'checkInLog', 'trustRecord', 'formerCaptain', 'posTalk', 'trustLog']);
+const SEALED_KEYS = new Set(['hidden', 'checkIn', 'checkInSeen', 'checkInLog', 'trustRecord', 'formerCaptain', 'posTalk', 'trustLog',
+  'expectations', 'promiseNews', 'hardMoment']);
 const SEAL_TAG = 'nm1:';
 
 function sealStream(n) {
@@ -3367,7 +3371,8 @@ function setCaptain(league, playerId) {
        more she trusted you, the more it hurts (trust plan). */
     if (!relieved) {
       const tau = trustLevel(club, before);
-      shiftTrust(league, club, before, CAPTAIN_STRIPPED * (0.75 + 0.5 * tau), 'captain', { change: 'stripped' });
+      const cost = shiftTrust(league, club, before, CAPTAIN_STRIPPED * (0.75 + 0.5 * tau), 'captain', { change: 'stripped' });
+      noteHardMoment(league, mor, 'stripped', cost);
     }
   }
   club.captainId = playerId || null;
@@ -3384,6 +3389,7 @@ function setCaptain(league, playerId) {
   shiftTrust(league, club, p, CAPTAIN_TRUST[took] * (again ? 0.5 : 1), 'captain', { change: again ? 'restored' : 'made', took });
   mor.captainSince = { seasonNo: league.seasonNo, week: league.week };
   delete mor.formerCaptain;
+  settleNow(league, club, p, ['NOTICED'], 'met');
   return { ok: true, fit, mood: took };
 }
 
@@ -3435,6 +3441,8 @@ function setMentor(league, menteeId, mentorId) {
   if (menteeOf(club, mentor)) return { ok: false, error: `${mentor.name.split(' ')[0]} is already looking after somebody.` };
   if (club.mentors[mentor.id] === mentee.id) return { ok: false, error: 'They cannot look after each other.' };
   club.mentors[mentee.id] = mentor.id;
+  /* Being trusted with a younger girl is being noticed. */
+  noticeFromRole(league, club, mentor);
   const q = mentorQuality(mentor);
   return { ok: true, mood: mentoringFeel(mentor) === 'minds' || q < 0.4 ? 'reluctant' : q >= 0.8 ? 'keen' : 'willing' };
 }
@@ -4194,6 +4202,12 @@ function standDown(league, playerId) {
      much (trust plan, "Be straight with her"). */
   if (mor.toldStraight && mor.toldStraight.seasonNo === league.seasonNo) mor.stoodDownSoft = (mor.stoodDownSoft || 0) + 1;
   mor.devWeeks = 0;
+  /* Promised a place this season: now broken. And being moved down never
+     counts towards being with her friend (trust plan, clashes). */
+  const recBefore = mor.trustRecord || 0;
+  settleNow(league, club, p, ['PLACE'], 'broken');
+  noteHardMoment(league, mor, 'stoodDown', (mor.trustRecord || 0) - recBefore);
+  for (const e of expectationsOf(club, p)) if (e.kind === 'TOGETHER') e.movedDown = true;
   mor.reasons = delta < 0 ? ['stoodDown'] : [];
   return { ok: true, news: [{ kind: 'squad', text }] };
 }
@@ -4228,6 +4242,9 @@ function promote(league, playerId) {
   mor.value = clamp(mor.value + delta, 0, 100);
   mor.reasons = [];
   mor.devWeeks = 0;
+  /* A way back she was promised, kept; or one she did not expect. */
+  for (const e of expectationsOf(club, p)) if (e.kind === 'TOGETHER') e.movedDown = false;
+  if (!settleNow(league, club, p, ['CHANCE'], 'met')) surprise(league, club, p, 0.04, 'promoted');
   o.pointToProve = 0;
   return { ok: true, news: [{ kind: 'squad', text }] };
 }
@@ -4254,7 +4271,7 @@ function promote(league, playerId) {
 const TRUST_RECORD_MIN = -0.4;
 const TRUST_RECORD_MAX = 0.3;
 const TRUST_DRIFT = 0.02;                // of the record, back towards 0, each week
-const REPLY_PACING_WEEKS = 2;            // a check-in this soon after the last earns half
+const REPLY_PACING_WEEKS = 4;            // a talk sooner than this after the last earns a share (weeks / 4)
 const TALK_MOOD_TILT = 0.3;              // how far mood tilts the position talk
 const TALK_OFFSET = 0;                   // tuned so the talk agrees as often as before
 const CAPTAIN_TRUST = { proud: 0.15, pleased: 0.15, daunted: 0.08 };
@@ -4316,14 +4333,21 @@ function weeksSinceKey(league, key) {
 }
 
 /* What a check-in reply does to trust (checkin.js). A good answer earns its
-   full amount only if you had not checked in with her in the two weeks
-   before; checking in with everyone every week is not free trust. A bad one
-   always costs in full. */
-function replyTrust(league, club, p, amount, replyId) {
+   full amount only if you had not talked with her for four weeks; sooner,
+   a share. Checking in with everyone every week is not free trust. A bad
+   one always costs in full. */
+function replyTrust(league, club, p, amount, replyId, earlier = null) {
   if (!amount) return 0;
   const mor = club.morale && club.morale[p.id];
-  const recent = amount > 0 && mor && weeksSinceKey(league, mor.checkInPrev) <= REPLY_PACING_WEEKS;
-  return shiftTrust(league, club, p, recent ? amount / 2 : amount, 'reply', { reply: replyId, paced: !!recent });
+  /* The talks before this one: her last check-in and her last word at a hard
+     moment (checkin.js, wordWithHer), unless the caller says otherwise. */
+  const keys = earlier || (mor ? [mor.checkInPrev, mor.lastWord] : []);
+  /* Graded (retuned in phase 3): a week after the last talk earns a quarter,
+     two weeks half, three weeks three quarters, four or more the lot. So
+     checking in weekly earns no more over a season than once a month. */
+  const since = mor ? Math.min(...keys.map((k) => weeksSinceKey(league, k))) : Infinity;
+  const share = amount > 0 && since < REPLY_PACING_WEEKS ? Math.max(1, since) / REPLY_PACING_WEEKS : 1;
+  return shiftTrust(league, club, p, amount * share, 'reply', { reply: replyId, paced: share < 1 });
 }
 
 /* Once a week for the managed club: every girl's record fades a little back
@@ -4359,9 +4383,428 @@ function seedNewcomerTrust(league, club, p) {
   shiftTrust(league, club, p, NEWCOMER_SHARE * avg + burned, 'newcomer', { squadAverage: r3(avg) });
 }
 
+/* ============================================================
+   EXPECTATIONS (trust plan, phase 3)
+
+   What the manager says can leave her expecting something. She never says
+   what, and the manager is never shown it. Whether it comes true moves her
+   trust record, and she talks about how it turned out at the next check-in.
+
+   Seven kinds, all about things the manager controls:
+     MINUTES   more court time soon
+     BIB       her own bib (Prefers) back
+     CHANCE    a fair chance: a match with 2+ quarters, or back to the first team
+     PLACE     safe in the first team this season; broken if she is stood down
+     NOTICED   her effort seen: picked for 2+ quarters, a role, or later a
+               reply that lands well (half)
+     TOGETHER  in the same squad as her best friend (half strength)
+     TRIAL     played in the bib she agreed to try in a position talk
+
+   Each has a patience window in league weeks (her personality sets it);
+   weeks she was not available add to it, and the breaks between seasons do
+   not count. PLACE, and a CHANCE given in the development group, last the
+   season. Settled each week after the match (managedSquadWeek): met as soon
+   as its target is reached; at the window's end, met, partly met or missed.
+   What a result is worth depends on how far she trusted you before it, on
+   who she is, on how crowded the promise was, and on her own form.
+
+   Deterministic: no random numbers. Sealed in saves.
+   ============================================================ */
+
+const EXP_MAX = 3;
+const EXP_SHARED = { MINUTES: true, CHANCE: true, BIB: true, TRIAL: true };
+const EXP_MET = 0.6;
+const EXP_PARTLY = 0.25;
+const TRIAL_QUARTERS = 8;
+const SURPRISE_GAP = 4;                  // weeks between unexpected kindnesses
+
+/* How many league weeks she waits before judging. */
+function patienceOf(p) {
+  const h = p.hidden || {};
+  const o = outlookOf(p);
+  let w = 4;
+  if (h.temperament === 'nervy') w--;
+  if (o.drive === 'ambitious') w--;
+  if (competitivenessOf(p) === 'fierce') w--;
+  if (h.temperament === 'steady') w += 2;
+  if (o.drive === 'social') w += 2;
+  if ((p.age ?? 12) >= 18) w++;
+  return clamp(w, 2, 8);
+}
+
+function expectationsOf(club, p) {
+  const mor = club.morale && club.morale[p.id];
+  return (mor && mor.expectations) || [];
+}
+
+function hasOpen(club, p, kinds) {
+  return expectationsOf(club, p).some((e) => kinds.includes(e.kind));
+}
+
+/* Something she might say about it at her next check-in (checkin.js reads
+   mor.promiseNews; saying it clears it). */
+function promiseNews(league, mor, kind, result) {
+  const news = (mor.promiseNews || []).filter((n) => !(n.kind === kind && n.result === result));
+  news.push({ kind, result, seasonNo: league.seasonNo, week: league.week });
+  mor.promiseNews = news.slice(-3);
+}
+
+/* Take an expectation away without any effect on trust. */
+function dropExpectation(league, club, p, e, how) {
+  const mor = club.morale[p.id];
+  mor.expectations = (mor.expectations || []).filter((x) => x !== e);
+  logTrust(league, { id: p.id, name: p.name, event: how, kind: e.kind, strength: e.strength, progress: r3(e.progress || 0) });
+}
+
+/* Make one. opts: strength (before crowding), source, topic, pos (BIB,
+   TRIAL), seasonLong, friendId, from and prevPref (TRIAL). Returns it, or
+   null if it cannot apply to her. */
+function createExpectation(league, club, p, kind, opts = {}) {
+  if (!club.morale) club.morale = {};
+  const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
+  const list = mor.expectations || (mor.expectations = []);
+  const inFirst = club.team.players.some((x) => x.id === p.id);
+  if (kind === 'PLACE' && !inFirst) return null;
+  const pos = opts.pos || (kind === 'BIB' ? preferredPos(p) : null);
+  /* Clash: agreeing to try a new bib means she no longer holds you to her old one. */
+  if (kind === 'TRIAL') for (const e of list.filter((x) => x.kind === 'BIB')) dropExpectation(league, club, p, e, 'cancelled');
+  let strength = opts.strength ?? 1;
+  /* A crowded bench weakens a promise: she can see who else is waiting. */
+  if (EXP_SHARED[kind]) {
+    const bibKind = kind === 'BIB' || kind === 'TRIAL';
+    const others = everyoneAt(club).filter((x) => x.id !== p.id && expectationsOf(club, x).some((e) =>
+      (bibKind ? (e.kind === 'BIB' || e.kind === 'TRIAL') && e.pos === pos : e.kind === kind))).length;
+    strength /= 1 + 0.5 * others;
+  }
+  const window = opts.seasonLong || kind === 'PLACE' ? null : patienceOf(p) + (kind === 'TRIAL' ? 2 : 0);
+  const same = list.find((e) => e.kind === kind && (!pos || e.pos === pos));
+  if (same) {
+    /* The same promise again renews it; it does not stack. */
+    if (window) { same.window = window; same.weeksLeft = window; }
+    same.strength = r3(Math.max(same.strength, strength));
+    logTrust(league, { id: p.id, name: p.name, event: 'renewed', kind, strength: same.strength });
+    return same;
+  }
+  if (list.length >= EXP_MAX) dropExpectation(league, club, p, list[0], 'replaced');
+  const e = {
+    kind, strength: r3(strength), source: opts.source || 'checkin', topic: opts.topic || null,
+    seasonNo: league.seasonNo, week: league.week,
+    window, weeksLeft: window,
+    seasonLong: window === null ? league.seasonNo : null,
+    progress: 0,
+  };
+  if (pos) e.pos = pos;
+  if (kind === 'TRIAL') { e.from = opts.from || null; e.prevPref = opts.prevPref ?? null; e.bibQ = 0; }
+  if (kind === 'MINUTES') { e.baseShare = r3(mor.minutesShare ?? 0.5); e.qPlayed = 0; e.qAvail = 0; e.matches = 0; }
+  if (kind === 'BIB') { e.bibQ = 0; e.totalQ = 0; }
+  if (kind === 'TOGETHER') { e.friendId = opts.friendId || null; e.weeks = 0; e.togetherWeeks = 0; }
+  mor.expectations.push(e);
+  logTrust(league, { id: p.id, name: p.name, event: 'created', kind, strength: e.strength, window, source: e.source, topic: e.topic });
+  return e;
+}
+
+/* What a result is worth to her trust record. One rule for every kind. */
+function expectationDelta(club, p, e, result) {
+  const mor = club.morale[p.id];
+  const tau = trustLevel(club, p);
+  const h = p.hidden || {};
+  const o = outlookOf(p);
+  const compete = competitivenessOf(p);
+  let r = result;
+  let scale = 1;
+  /* Her own form can excuse it: dropping a girl who is struggling is fair. */
+  const poorForm = mor.form !== undefined && mor.form < 0.4;
+  if (poorForm && (r === 'missed' || r === 'broken') && ['PLACE', 'MINUTES', 'CHANCE'].includes(e.kind)) {
+    if ((p.age ?? 12) >= 18 || insightOf(p) >= 1.25) return { delta: 0, result: 'excused' };
+    if (r === 'broken') r = 'missed';
+    else scale = 0.5;
+  }
+  let d;
+  if (r === 'met') d = 0.05 * (1 - 0.5 * tau);
+  else if (r === 'partly') {
+    d = compete === 'fierce' || o.drive === 'ambitious' ? -0.025
+      : compete === 'easygoing' || o.drive === 'social' || h.temperament === 'steady' ? 0.025 : 0;
+  } else if (r === 'missed') d = -0.075 * (1.25 - 0.5 * tau);
+  else if (r === 'broken') d = -0.12 * (0.75 + 0.5 * tau);
+  else if (r === 'withdrawn') d = -0.075 * (1.25 - 0.5 * tau) / 4;
+  else d = 0;
+  /* Who she is. */
+  const factor = h.temperament === 'nervy' ? 1.2
+    : h.temperament === 'steady' || o.drive === 'social' ? 0.8 : 1;
+  d *= factor;
+  if (d < 0 && compete === 'fierce') d *= 1.2;
+  /* Told straight this season: a broken place stings half as much. */
+  if (r === 'broken' && mor.toldStraight && mor.toldStraight.seasonNo === e.seasonNo) d *= 0.5;
+  return { delta: d * scale * (e.strength ?? 1), result: r };
+}
+
+/* Settle several results at once. If one decision meets one expectation and
+   misses or breaks another, only the larger change applies. */
+function applyResults(league, club, p, results) {
+  if (!results.length) return;
+  const mor = club.morale[p.id];
+  const scored = results.map(({ e, result }) => ({ e, ...expectationDelta(club, p, e, result), asked: result }));
+  const mixed = scored.some((x) => x.delta > 0) && scored.some((x) => x.delta < 0);
+  const keep = mixed ? [scored.reduce((a, b) => (Math.abs(b.delta) > Math.abs(a.delta) ? b : a))] : scored;
+  for (const x of scored) {
+    mor.expectations = (mor.expectations || []).filter((y) => y !== x.e);
+    const used = keep.includes(x);
+    if (used && x.delta) {
+      shiftTrust(league, club, p, x.delta, x.result, { kind: x.e.kind, strength: x.e.strength, progress: r3(x.e.progress || 0) });
+    } else {
+      logTrust(league, { id: p.id, name: p.name, event: used ? x.result : 'superseded', kind: x.e.kind, progress: r3(x.e.progress || 0) });
+    }
+    if (x.e.kind === 'TRIAL') {
+      if (x.asked === 'met') mor.value = clamp(mor.value + 3, 0, 100);
+      if (x.asked === 'missed') {
+        mor.value = clamp(mor.value - 4, 0, 100);
+        /* Never given a go there: she goes back to her old bib. */
+        if (p.prefPos === x.e.pos) {
+          if (x.e.prevPref) p.prefPos = x.e.prevPref; else delete p.prefPos;
+          if (mor.posTalk && mor.posTalk.pos === x.e.pos) mor.posTalk.reviewed = true;
+        }
+      }
+    }
+    if (!used) continue;
+    const said = x.result === 'met' || (x.result === 'partly' && x.delta > 0) ? 'kept'
+      : x.result === 'missed' || x.result === 'broken' || (x.result === 'partly' && x.delta < 0) ? 'broken' : null;
+    if (said) promiseNews(league, mor, x.e.kind, said);
+  }
+}
+
+/* Settle one expectation now with a given result (stood down, promoted, a
+   role). */
+function settleNow(league, club, p, kinds, result, pick = () => true) {
+  const list = expectationsOf(club, p).filter((e) => kinds.includes(e.kind) && pick(e));
+  if (list.length) applyResults(league, club, p, list.map((e) => ({ e, result })));
+  return list.length;
+}
+
+/* "Be straight with her" on the same topic withdraws a promise honestly:
+   a quarter of the cost of letting it lapse. */
+function withdrawExpectations(league, club, p, kinds) {
+  return settleNow(league, club, p, kinds, 'withdrawn');
+}
+
+/* A hard moment (stood down, left out, the armband taken): what it cost her
+   trust, so "a word with her" straight after can cushion it (checkin.js,
+   wordWithHer). Only that week. */
+function noteHardMoment(league, mor, moment, cost = 0) {
+  mor.hardMoment = { moment, seasonNo: league.seasonNo, week: league.week, cost: r3(cost), cushioned: false };
+}
+
+/* Told straight at the hard moment: half its trust cost back, the stood-down
+   cushion, and any promised place withdrawn honestly. Returns the refund. */
+function cushionHardMoment(league, club, p, moment) {
+  const mor = club.morale[p.id];
+  const h = mor && mor.hardMoment;
+  mor.toldStraight = { seasonNo: league.seasonNo, week: league.week };
+  let back = 0;
+  if (h && h.moment === moment && !h.cushioned && h.seasonNo === league.seasonNo && h.week === league.week) {
+    h.cushioned = true;
+    if (h.cost < 0) back = shiftTrust(league, club, p, -h.cost / 2, 'cushion', { moment });
+    if (moment === 'stoodDown' && (mor.stoodDownSoft || 0) < (mor.stoodDown || 0)) mor.stoodDownSoft = (mor.stoodDownSoft || 0) + 1;
+  }
+  withdrawExpectations(league, club, p, moment === 'dropped' ? ['PLACE', 'MINUTES'] : ['PLACE']);
+  return back;
+}
+
+/* She played 2+ quarters in each of her last three matches. */
+function isRegularStarter(club, p) {
+  const mor = club.morale && club.morale[p.id];
+  const r = (mor && mor.recentQuarters) || [];
+  return r.length >= 3 && r.every((q) => q >= 2);
+}
+
+/* Left out of the matchday squad after starting regularly (the app calls
+   this at the lineup). Nothing promised breaks: PLACE is about her
+   registration. It is a hard moment all the same. */
+function leftOut(league, club, p) {
+  const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
+  noteHardMoment(league, mor, 'dropped', 0);
+}
+
+/* A reply that lands well counts half towards being noticed. */
+function noticeFromReply(league, club, p) {
+  const e = expectationsOf(club, p).find((x) => x.kind === 'NOTICED');
+  if (!e) return;
+  e.progress = Math.min(1, (e.progress || 0) + 0.5);
+  if (e.progress >= 1) applyResults(league, club, p, [{ e, result: 'met' }]);
+}
+
+/* A role (captain, mentor) is being noticed. With nothing promised, it is a
+   kindness she did not expect. */
+function noticeFromRole(league, club, p) {
+  if (!settleNow(league, club, p, ['NOTICED'], 'met')) surprise(league, club, p, 0.03, 'role');
+}
+
+/* Something good she did not expect, with nothing of that kind promised. At
+   most one in four weeks. */
+function surprise(league, club, p, amount, why) {
+  const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
+  if (weeksBetween(league, mor.lastSurprise) < SURPRISE_GAP) return 0;
+  mor.lastSurprise = { seasonNo: league.seasonNo, week: league.week };
+  const d = shiftTrust(league, club, p, amount * (1 - 0.5 * trustLevel(club, p)), 'surprise', { why });
+  promiseNews(league, mor, why, 'surprise');
+  return d;
+}
+
+/* Her week, after the match. wk: { available, quarters, positions,
+   inFirst, together, lastWeek (of the season), seasonNo }. */
+function settleExpectations(league, club, p, wk) {
+  const mor = club.morale[p.id];
+  const list = [...(mor.expectations || [])];
+  const results = [];
+  for (const e of list) {
+    const q = wk.quarters || 0;
+    const at = (pos) => (wk.positions && wk.positions[pos]) || 0;
+    if (e.kind === 'MINUTES' && wk.available) {
+      e.qAvail += 4; e.qPlayed += q; e.matches++;
+      const share = e.qPlayed / e.qAvail;
+      e.progress = clamp(Math.max((share - e.baseShare) / 0.25, (e.qPlayed / e.matches) / 3), 0, 1);
+    } else if (e.kind === 'BIB' && q > 0) {
+      e.bibQ += at(e.pos); e.totalQ += q;
+      e.progress = e.totalQ >= 4 ? clamp((e.bibQ / e.totalQ) / 0.6, 0, 1) : 0;
+    } else if (e.kind === 'CHANCE' && q >= 2) {
+      e.progress = 1;
+    } else if (e.kind === 'NOTICED' && q >= 2) {
+      e.progress = 1;
+    } else if (e.kind === 'TOGETHER') {
+      e.weeks++;
+      if (wk.together && !e.movedDown) e.togetherWeeks++;
+      e.progress = clamp(e.togetherWeeks / Math.max(1, (e.window || 4) / 2), 0, 1);
+    } else if (e.kind === 'TRIAL') {
+      e.bibQ += at(e.pos);
+      e.progress = clamp(e.bibQ / TRIAL_QUARTERS, 0, 1);
+    } else if (e.kind === 'PLACE') {
+      e.progress = wk.inFirst ? 1 : 0;
+    }
+    e.progress = r3(e.progress);
+    if (e.window !== null && (wk.available || e.kind === 'TOGETHER')) e.weeksLeft--;
+    /* Met as soon as it reaches its target (a place, only at the season's end). */
+    if (e.kind !== 'PLACE' && e.progress >= 1) { results.push({ e, result: 'met' }); continue; }
+    const seasonOver = e.seasonLong !== null && (wk.lastWeek || wk.seasonNo > e.seasonLong);
+    const ended = e.window !== null ? e.weeksLeft <= 0 : seasonOver;
+    if (ended) {
+      let r;
+      if (e.kind === 'PLACE') r = wk.inFirst ? 'met' : 'broken';
+      else if (e.kind === 'TRIAL') r = e.bibQ >= 3 ? 'partly' : 'missed';
+      else if (e.kind === 'TOGETHER' && wk.together && !e.movedDown) r = 'met';
+      else r = e.progress >= EXP_MET ? 'met' : e.progress >= EXP_PARTLY ? 'partly' : 'missed';
+      results.push({ e, result: r });
+      continue;
+    }
+    /* Two-thirds through and nothing much yet: she hints. Once. */
+    if (e.window && !e.hinted && e.window - e.weeksLeft >= Math.ceil(e.window * 2 / 3) && e.progress < EXP_MET) {
+      e.hinted = true;
+      promiseNews(league, mor, e.kind, 'waiting');
+    }
+  }
+  applyResults(league, club, p, results);
+}
+
+/* THE MANAGED SQUAD'S WEEK AFTER THE MATCH: what happened to each girl for
+   next week's check-ins, how she feels about it (morale), and then her
+   expectations and anything good she did not expect. Moved here from the
+   app so harnesses run exactly what the game runs.
+
+   info: { playedWeek, playedSeason, oppName, fixtureAvailability, result }.
+   Mutates the club's morale records. */
+function managedSquadWeek(league, club, mm, info) {
+  const squad = club.team.players;
+  if (!club.morale) club.morale = {};
+  const fixtureAvailability = info.fixtureAvailability || {};
+  const result = info.result;
+  // Rank the squad on overall ability, so a good player being left out counts
+  const ranked = [...squad].sort((a, b) =>
+    Object.values(b.attr).reduce((x, y) => x + y, 0) - Object.values(a.attr).reduce((x, y) => x + y, 0));
+  // Where did each player actually spend her quarters?
+  const posPlayed = {};
+  for (const entry of mm.lineupHistory || []) {
+    for (const pos of POS_ORDER) {
+      const id = entry.lineup[pos];
+      if (!id) continue;
+      posPlayed[id] = posPlayed[id] || {};
+      posPlayed[id][pos] = (posPlayed[id][pos] || 0) + 1;
+    }
+  }
+  const managed = managedMatchSummary(mm);
+  /* What happened to each of them, for next week's check-ins, and before
+     morale, which compares rivals' quarters in it. */
+  const clubPlayers = (league.clubRecords && league.clubRecords.players) || {};
+  for (const p of squad) {
+    if (!club.morale[p.id]) club.morale[p.id] = newMorale();
+    noteMatchForCheckIn(club.morale[p.id], p, {
+      seasonNo: info.playedSeason, week: info.playedWeek, opp: info.oppName,
+      us: managed.ourScore, them: managed.theirScore,
+      part: mm.participation && mm.participation.home ? mm.participation.home[p.id] || null : null,
+      history: mm.quarterLineups || mm.lineupHistory || [],
+      scores: mm.quarterScores || [],
+      available: !!fixtureAvailability[p.id],
+      // Her Players' Player of the Match, chosen by the other team.
+      potm: !!(mm.awards && mm.awards.home && mm.awards.home.ppom && mm.awards.home.ppom.playerId === p.id),
+      clubQuarters: clubPlayers[p.id] ? clubPlayers[p.id].quarters || 0 : 0,
+    });
+  }
+  const unusedBefore = {};
+  for (const p of squad) {
+    const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
+    unusedBefore[p.id] = mor.unusedWeeks || 0;
+    const participation = mm.participation && mm.participation.home ? mm.participation.home[p.id] : null;
+    const played = participation ? participation.positions : (posPlayed[p.id] || {});
+    const mainPos = Object.keys(played).sort((a, b) => played[b] - played[a])[0] || null;
+    updateMorale(p, mor, club.dev[p.id], {
+      quartersPlayed: participation ? participation.quarters : ((mm.quartersPlayed && mm.quartersPlayed[p.id]) || 0),
+      quartersAvailable: fixtureAvailability[p.id] ? 4 : 0,
+      playedPos: mainPos,
+      result,
+      rank: ranked.findIndex((x) => x.id === p.id) + 1,
+      // The same squad session week after week, and her best friend at the club.
+      sessionRun: club.sessionRun ? club.sessionRun.n : 0,
+      mate: (() => { const ms = mateStatus(club, p); return ms ? (ms.together ? 'together' : 'apart') : null; })(),
+      // Rivals, the captain, a mentor, and the squad's make-up.
+      relations: relationsFor(club, p, result),
+      // Her form in this match, judged for her bib (the recap's measure).
+      form: participation && participation.quarters && mainPos
+        ? performanceScore(p, participation.stats, participation.quarters, mainPos) : undefined,
+    });
+  }
+
+  /* Expectations, and kindnesses she did not expect. Every girl at the
+     club: a development girl may be holding you to a way back. */
+  const lastWeek = info.playedWeek >= ((league.fixtures && league.fixtures.length) || 14);
+  for (const p of everyoneAt(club)) {
+    const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
+    const part = mm.participation && mm.participation.home ? mm.participation.home[p.id] : null;
+    const quarters = part ? part.quarters || 0 : 0;
+    const positions = part ? part.positions || {} : (posPlayed[p.id] || {});
+    const available = !!fixtureAvailability[p.id];
+    if (available) mor.minutesShare = r3((mor.minutesShare ?? 0.5) * 0.5 + (quarters / 4) * 0.5);
+    /* Her last three matches, for "a regular starter" (isRegularStarter). */
+    if (squad.some((x) => x.id === p.id)) mor.recentQuarters = [...(mor.recentQuarters || []), quarters].slice(-3);
+    const ms = mateStatus(club, p);
+    settleExpectations(league, club, p, {
+      available, quarters, positions,
+      inFirst: squad.some((x) => x.id === p.id),
+      together: !!(ms && ms.together),
+      lastWeek, seasonNo: info.playedSeason,
+    });
+    /* Picked after weeks unused, with nothing promised. */
+    if (quarters >= 2 && (unusedBefore[p.id] || 0) >= 3 && !hasOpen(club, p, ['MINUTES', 'CHANCE'])) {
+      surprise(league, club, p, 0.03, 'picked');
+    }
+    /* Back in her own bib after a run elsewhere, with nothing promised. */
+    if (quarters > 0 && !isAllRounder(p)) {
+      const home = (positions[preferredPos(p)] || 0) * 2 >= quarters;
+      if (home && (mor.awayRun || 0) >= 2 && !hasOpen(club, p, ['BIB', 'TRIAL'])) surprise(league, club, p, 0.03, 'ownBib');
+      mor.awayRun = home ? 0 : (mor.awayRun || 0) + 1;
+    }
+  }
+  return { managed };
+}
+
 /* For developers and harnesses only: every girl at the managed club, as
-   plain JSON. Read-only. `expectations` and `straightRun` arrive with later
-   phases of the trust plan and are empty until then. */
+   plain JSON. Read-only. */
 function trustSnapshot(league) {
   const club = playerClub(league);
   if (!club) return [];
@@ -4505,6 +4948,7 @@ function positionTalk(league, playerId, pos) {
   let outcome;
   let text;
   let delta = 0;
+  const prevPref = p.prefPos ?? null;
   if (roll < chance) {
     outcome = 'agreed';
     p.prefPos = pos;
@@ -4528,6 +4972,13 @@ function positionTalk(league, playerId, pos) {
   }
   talk.outcome = outcome;
   mor.posTalk = talk;
+  /* She now expects a go there (trust plan, TRIAL): in full if she agreed,
+     half if she would want to try it first. */
+  if (outcome !== 'refused') {
+    createExpectation(league, club, p, 'TRIAL', {
+      strength: outcome === 'agreed' ? 1 : 0.5, source: 'talk', pos, from, prevPref,
+    });
+  }
   mor.value = clamp(mor.value + delta, 0, 100);
   return { ok: true, outcome, news: [{ kind: 'squad', text }] };
 }
@@ -4536,6 +4987,17 @@ function positionTalk(league, playerId, pos) {
    into, she knows whether you were right. Called weekly for the managed club;
    returns news. Right: she trusts you more. Wrong: she trusts you less, and
    goes back to thinking of her old bib as hers. */
+/* Whether you were right about her bib: today's sizes at an ordinary trust
+   level, scaled like every other result by how far she trusted you and by
+   who she is (trust plan). */
+function talkVerdict(club, p, d) {
+  const h = p.hidden || {};
+  const o = outlookOf(p);
+  d *= h.temperament === 'nervy' ? 1.2 : h.temperament === 'steady' || o.drive === 'social' ? 0.8 : 1;
+  if (d < 0 && competitivenessOf(p) === 'fierce') d *= 1.2;
+  return d;
+}
+
 function reviewPositionTalks(club, league = null) {
   const news = [];
   for (const p of [...club.team.players, ...developmentOf(club)]) {
@@ -4547,13 +5009,13 @@ function reviewPositionTalks(club, league = null) {
     t.reviewed = true;
     const right = naturalFit(p, t.pos) >= (t.fitFrom ?? naturalFit(p, t.from)) - 0.03;
     if (right) {
-      shiftTrust(league, club, p, 0.12, 'positionTalk', { right: true, pos: t.pos });
+      shiftTrust(league, club, p, talkVerdict(club, p, 0.12 * (1 - 0.5 * trustLevel(club, p)) / 0.75), 'positionTalk', { right: true, pos: t.pos });
       mor.value = clamp(mor.value + 4, 0, 100);
       news.push({ kind: 'squad', text: `${p.name} is glad she listened. She feels at home at ${t.pos} now.` });
       /* Being shown a new bib that suits her opens her mind to others. */
       arcOf(p).open += 3;
     } else {
-      shiftTrust(league, club, p, -0.18, 'positionTalk', { right: false, pos: t.pos });
+      shiftTrust(league, club, p, talkVerdict(club, p, -0.18 * (0.75 + 0.5 * trustLevel(club, p))), 'positionTalk', { right: false, pos: t.pos });
       mor.value = clamp(mor.value - 5, 0, 100);
       delete p.prefPos;
       news.push({ kind: 'squad', text: `${p.name} has given ${t.pos} a fair go and does not think it is her. She sees herself as a ${preferredPos(p)} again, and will think twice next time.` });
@@ -7943,6 +8405,9 @@ export {
   mentoringFeel, isJoker, squadMix, relationsFor, relationsTraining,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   trustLevel, trustBaseline, trustSnapshot, trustWeek, replyTrust, seedNewcomerTrust, shiftTrust,
+  createExpectation, expectationsOf, settleExpectations, withdrawExpectations, noticeFromReply,
+  cushionHardMoment, leftOut, isRegularStarter,
+  managedSquadWeek, patienceOf, surprise,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,
   validatePlaybookSelection,

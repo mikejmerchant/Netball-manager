@@ -27,9 +27,10 @@ test('every check-in line names her and uses only placeholders its state can fil
         if (ph === '{q}') assert.match(tag, /^event:(takenOff|cameOn)/);
         if (/^\{(from|to)\}$/.test(ph)) assert.equal(tag, 'event:movedBib');
       }
-      if (t.includes('{mate}')) assert.ok(tag.startsWith('friend:'), tag);
+      if (t.includes('{mate}')) assert.ok(tag.startsWith('friend:') || /^promise:(kept|broken):TOGETHER$/.test(tag), tag);
       if (t.includes('{gem}')) assert.equal(tag, 'gem');
-      if (/\{(pos|pref)\}/.test(t)) assert.match(tag, /^(attitude:|reason:outOfPos|arc:(toward|changed):open)/);
+      if (/\{(pos|pref)\}/.test(t)) assert.match(tag, /^(attitude:|reason:outOfPos|arc:(toward|changed):open|promise:(kept|broken):(BIB|TRIAL)$)/);
+      if (t.includes('{pos}')) assert.doesNotMatch(tag, /^promise:/);
       assert.ok(age === null || age === 'kid' || age === 'adult');
     }
   }
