@@ -89,19 +89,20 @@ export const HELP_ENTRIES = [
     id: 'week', term: 'A week', section: 'The week',
     text: [
       'Every week goes in the same order:',
-      '1. Training. Choose this week’s session and press RUN THIS WEEK’S TRAINING.',
-      '2. Line-up. Fill the seven positions on the team sheet.',
-      '3. Match. Press PLAY MATCH and watch. At each quarter break you pick your seven again.',
-      '4. The week in review. Read how it went, choose your Coach’s Player of the Match and press FINISH WEEK.',
+      '1. News. Each new week opens on the News tab: what happened since last week.',
+      '2. Training. Choose this week’s session and press RUN THIS WEEK’S TRAINING.',
+      '3. Line-up. Fill the seven positions on the team sheet.',
+      '4. Match. Press PLAY MATCH and watch. At each quarter break you pick your seven again.',
+      '5. The week in review. Read how it went, choose your Coach’s Player of the Match and press FINISH WEEK.',
       'In some weeks you can also change the squads. See Registration window.',
     ],
-    see: ['training', 'team-sheet', 'playing-match', 'recap', 'registration-window'],
+    see: ['news', 'training', 'team-sheet', 'playing-match', 'recap', 'registration-window'],
   },
   {
     id: 'news', term: 'News', section: 'The week',
-    image: 'news', caption: 'News after a training session.',
+    image: 'news', caption: 'The News tab after a training session.',
     text: [
-      'News is on the Training tab. It tells you what happened this week: who got better in training, who cannot play, how a player felt about moving squad, and anything else worth knowing.',
+      'News has its own tab, and every new week starts there. It tells you what happened this week: who got better in training, who cannot play, how a player felt about moving squad, and anything else worth knowing.',
       'Every week there is a line about the development group: the session they did, how many came, and who was the pick of the game at the end. In a festival week, the result and the Player of the festival as well.',
     ],
     see: ['week', 'availability', 'session-report'],
@@ -143,7 +144,7 @@ export const HELP_ENTRIES = [
       'THE TEAM: what the team can do together. This means its understanding and its playbook.',
       'THE PLAN: how well the team knows its team plan.',
       'FITNESS: how fresh the players are.',
-      'THIS WEEK shows the assistant coach’s session report, the week’s news, and the school visit.',
+      'THIS WEEK shows the assistant coach’s session report and the school visit. The week’s news is on its own News tab.',
       'The bar along the top shows this week’s choices: the squad session, whether the team plan is being practised, and how many players’ extra work you have chosen. You can press RUN THIS WEEK’S TRAINING from any page.',
     ],
     see: ['training', 'individual-focus', 'playbook', 'team-plan-drill', 'conditioning-rest'],
@@ -382,11 +383,11 @@ export const HELP_ENTRIES = [
   {
     id: 'priority', term: 'Priority', section: 'Match day',
     text: [
-      'During a match, Team plan on the Line-up tab has a row called Priority. It tells the team where to put the effort for the rest of the match.',
+      'Team plan on the Line-up tab has a row called Priority. It tells the team where to put the effort. Set it before the match to start that way, or change it during the match.',
       'Balanced: everyone does their usual job at both ends.',
       'Prioritise attack: players push forward so more of your attacks end in a shot. It leaves more space behind them when you lose the ball.',
       'Prioritise defence: players stay back so every shot against you is harder. Your own attacks have less support.',
-      'You can change it at any time during a match. It is not part of the team plan, so it does not need practising. Every match starts as Balanced.',
+      'You can change it at any time, before or during a match. It is not part of the team plan, so it does not need practising. It lasts until the final whistle, so every new week starts as Balanced.',
     ],
     see: ['team-plan', 'changing-plan', 'sideline-notes'],
   },
@@ -719,7 +720,7 @@ export const HELP_ENTRIES = [
       'You can raise it with each player once every four weeks.',
       'Not every girl takes a new position the same way. Some put everything into wherever you play them, and are only a little happier in their own bib. Others, the specialists, play and train with less effort and learn less outside their own bib. They mind being moved more. Nobody tells you which girl is which: listen to how they answer when you check in.',
     ],
-    see: ['checking-in', 'notebook', 'mood', 'all-rounder'],
+    see: ['checking-in', 'notebook', 'mood', 'all-rounder', 'sister-bibs'],
   },
   {
     id: 'all-rounder', term: 'All-rounder', section: 'Squads',
@@ -730,6 +731,16 @@ export const HELP_ENTRIES = [
       'They are rare. You may go a season or two without seeing one, at your club or anyone else’s.',
     ],
     see: ['position-talk', 'positions', 'squad-table'],
+  },
+  {
+    id: 'sister-bibs', term: 'Sister positions', section: 'Squads',
+    text: [
+      'Some positions ask much the same of a player. WD and C. C and WA. GA and GS. GD and GK.',
+      'A player moved between two of these settles in quickly. She plays nearly as well as in her own position, and what she has learned in one helps in the other.',
+      'She minds the move much less than a move anywhere else. But she still minds it a little: her own position is still where she is happiest.',
+      'WD and WA are not sisters. One defends and the other attacks.',
+    ],
+    see: ['positions', 'position-talk', 'mood'],
   },
   {
     id: 'squad-layouts', term: 'Squad tab layouts', section: 'Squads',
@@ -831,7 +842,7 @@ export const HELP_ENTRIES = [
       'Now and then a week makes the papers. When it does, the paper spins in at the end of the week, with your club’s dress as the photo.',
       'Big wins, shock results, going top of the league, a shooter’s big day, records, winning streaks and Coach of the Month can all make the news. Not every time: a big story always does, a smaller one only sometimes. Titles, promotion, moving up an age group and county call-ups are reported at the end of the season. Bad news makes the papers too.',
       'The bigger the moment, the bigger the paper. Junior netball is in the local Courier. The National Performance League and the regional leagues are in Centre Pass, the netball weekly. The Super League is in the National Chronicle. A title goes one paper up, and Super League champions are on the cover of COURTSIDE, the world’s netball magazine.',
-      'This week’s paper is at the top of the News on the Training tab. Every paper the club has made is kept on the Record tab, under In the papers. Tap one to read it again.',
+      'This week’s paper is at the top of the News tab. Every paper the club has made is kept on the Record tab, under In the papers. Tap one to read it again.',
     ],
     see: ['record', 'trophy-cabinet'],
   },
@@ -856,7 +867,7 @@ export const HELP_ENTRIES = [
     id: 'club', term: 'Club tab', section: 'Your club',
     image: 'club', caption: 'Changing the club name, kit and players’ names.',
     text: [
-      'Change your club’s name, its kit, and your players’ names. Make your changes, then press SAVE CHANGES. UNDO puts everything back as it was.',
+      'Change your club’s name, its kit, and your players’ names. The kit is saved as you design it. For the club name and players’ names, make your changes, then press SAVE CHANGES. UNDO puts the names back as they were.',
       'You cannot make changes while a match is being played.',
       'The reading settings are on this tab too, below the club’s details.',
     ],
@@ -873,9 +884,10 @@ export const HELP_ENTRIES = [
     id: 'kit', term: 'Kit', section: 'Your club',
     text: [
       'Design your netball dress in the Kit Room: a main colour, a pattern colour and a trim, a pattern, a dress or top & skirt, and the sleeves. Try the ready-made kits or press Surprise me. Pick colours from the swatches, or choose "any colour". The main colour and trim are what your players wear on court (a filled circle with an outline), and the preview shows them next to this week’s opponents.',
+      'Your kit is saved as soon as you change it: it is the dress in the papers and on court from then on. The trim must be a different colour from the main colour, or the outline disappears; until it is, the kit is not saved.',
       'When two kits look too alike, the home team keeps its kit and the visitors wear a change kit. The preview tells you when this will happen.',
     ],
-    see: ['club', 'kits-on-court'],
+    see: ['club', 'kits-on-court', 'in-the-papers'],
   },
 
   /* ---- Words and numbers -------------------------------------------------- */
@@ -890,8 +902,9 @@ export const HELP_ENTRIES = [
       'WD Wing Defence: the centre and defending thirds, but not the goal circle.',
       'GD Goal Defence: the centre and defending thirds, including the goal circle.',
       'GK Goal Keeper: the defending third and the goal circle.',
+      'Some positions are sisters: a player moves between them easily. See Sister positions.',
     ],
-    see: ['team-sheet'],
+    see: ['team-sheet', 'sister-bibs'],
   },
   {
     id: 'squad-table', term: 'Squad table', section: 'Words and numbers',

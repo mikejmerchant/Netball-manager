@@ -1,9 +1,10 @@
 /* The kit designer: a netball dress on a hanger, with colours, patterns,
    sleeves and ready-made kits to start from. Controlled: it edits the draft
-   it is given and knows nothing about saving (see ClubEditor in app.jsx). */
+   it is given and knows nothing about saving (see ClubEditor in app.jsx,
+   which saves each wearable design as it is made). */
 import { useEffect, useRef } from 'react';
 import { DRESS_H, DRESS_W, KIT_PATTERNS, KIT_PRESETS, KIT_SLEEVES, KIT_STYLES, dressPixels } from './kitdesign.js';
-import { KIT_SWATCHES } from './kits.js';
+import { KIT_SWATCHES, kitsClash } from './kits.js';
 import { fg, bg, bd, fs, ft, ls, tt, lh, dyslexic } from './theme.js';
 import { cols } from './device.js';
 
@@ -73,7 +74,10 @@ const choice = (on) => ({
 const labelStyle = () => ({ fontWeight: 800, fontSize: fs(13), marginBottom: 6, lineHeight: lh(1.3) });
 const grid = (min) => ({ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))`, gap: 8 });
 
-export default function KitDesigner({ d, set, locked, clubName, S }) {
+/* Can the trim be told from the main colour? The same rule the save uses. */
+const trimShows = (primary, secondary) => !kitsClash({ primary, secondary: primary }, { primary: secondary, secondary });
+
+export default function KitDesigner({ d, set, locked, clubName, problem, S }) {
   const kitName = d.kitName || `${clubName || 'Club'} kit`;
   const patternLabel = KIT_PATTERNS.find((p) => p.id === d.pattern)?.label ?? '';
   const art = { primary: d.primary, accent: d.accent, secondary: d.secondary, pattern: d.pattern, sleeves: d.sleeves, style: d.style, sparkle: d.sparkle, shine: d.shine };
@@ -82,8 +86,9 @@ export default function KitDesigner({ d, set, locked, clubName, S }) {
     const primary = pickOne(KIT_SWATCHES);
     let accent = pickOne(KIT_SWATCHES);
     while (accent === primary) accent = pickOne(KIT_SWATCHES);
+    // Never a trim that vanishes into the main colour: that kit could not be worn.
     let secondary = pickOne(KIT_SWATCHES);
-    while (secondary === primary) secondary = pickOne(KIT_SWATCHES);
+    while (!trimShows(primary, secondary)) secondary = pickOne(KIT_SWATCHES);
     apply({
       primary, accent, secondary, pattern: pickOne(KIT_PATTERNS).id, sleeves: pickOne(KIT_SLEEVES).id,
       style: pickOne(KIT_STYLES).id, sparkle: Math.random() < 0.35, kitName: pickOne(KIT_NAMES),
@@ -137,6 +142,9 @@ export default function KitDesigner({ d, set, locked, clubName, S }) {
                 <Swatches label={lab} value={d[part]} disabled={locked} onPick={(v) => apply({ [part]: v })} />
               </div>
             ))}
+            {problem && (
+              <div role="alert" style={{ fontSize: fs(12), fontWeight: 700, color: fg('#E5A99B'), lineHeight: lh(1.4) }}>{problem}</div>
+            )}
           </div>
         ))}
 
@@ -179,7 +187,7 @@ export default function KitDesigner({ d, set, locked, clubName, S }) {
         {panel('★ Ready-made kits', (
           <div style={grid(88)}>
             {KIT_PRESETS.map((p) => (
-              <button key={p.name} disabled={locked} onClick={() => apply({ ...p, kitName: p.name })} title={`Wear ${p.name}. You can change anything afterwards.`} style={tile(false)}>
+              <button key={p.name} disabled={locked} onClick={() => { const { name, ...kit } = p; apply({ ...kit, kitName: name }); }} title={`Wear ${p.name}. You can change anything afterwards.`} style={tile(false)}>
                 <DressArt design={{ ...p, shine: true }} cell={2} />
                 {p.name}
               </button>

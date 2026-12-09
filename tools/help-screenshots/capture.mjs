@@ -321,8 +321,10 @@ try {
   await button(p, 'PLAYERS').click(); await p.waitForTimeout(250);
   await p.click("button:has-text(\"RUN THIS WEEK'S TRAINING\")"); await p.waitForTimeout(400);
   await button(p, 'THIS WEEK').click(); await p.waitForTimeout(250);
-  await shot(panelOf(p, 'News'), 'news');
   await shot(panelOf(p, 'Session report'), 'session-report');
+  // The week's news has its own tab, where every new week starts.
+  await button(p, 'NEWS').click(); await p.waitForTimeout(250);
+  await shot(panelOf(p, 'News'), 'news');
 
   await button(p, 'LINEUP').click(); await p.waitForTimeout(300);
   await p.click('text=Empty — tap to fill'); await p.waitForTimeout(250);
