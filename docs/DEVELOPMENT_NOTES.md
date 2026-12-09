@@ -56,14 +56,6 @@ captain should make bad news spread further, scale `SPREAD_SHARE.squad` by
 her trust in `spreadEvent` (`src/career.js`) and re-check A10 in
 `tests/spread.test.mjs`.
 
-**T5. One heard event a week: the first wins, not the biggest.**
-`spreadEvent` skips a girl who has already heard something this week, so
-which news she takes in depends on the order events are settled. That order
-is the squad order, so it is deterministic. A broken place settled after a
-small kept chance is missed by girls who heard the chance.
-*If it matters:* queue the week's heard events and settle the largest at the
-end of `managedSquadWeek`. The queue would need sealing (like `heardNews`).
-
 **T6. "On the way out" can contradict departures.**
 `seasonTrustLines` runs before `processDepartures`, as the app's season end
 needs. A girl described as trusting can still leave if her mood is under 30
@@ -136,6 +128,12 @@ step). There are now 39.
 
 ## Closed
 
+- *9 Dec 2026.* T5: one heard event a week went to the first news to reach
+  her, so the order events were settled in decided which stuck. Now the
+  biggest sticks: bigger news undoes exactly what the earlier one changed
+  (logged as `unheard`), and each is judged by her trust before that week's
+  news, so the order makes no difference. No new saved data: `heardWeek`
+  (sealed) now remembers what was applied. Test in `tests/spread.test.mjs`.
 - *9 Dec 2026.* Hearsay crowded out a girl's own promise news. With the
   captain passing news on, her own result came first at only 42% of check-ins
   (designed: about 75%). Her own news now comes first, and hearsay only when

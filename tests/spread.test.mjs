@@ -213,3 +213,35 @@ test('her own promise news comes before what she heard about somebody else', () 
   assert.ok(own / n >= 0.6, `her own news first ${own} of ${n}`);
   if (process.env.SHOW) console.log(`own first ${own} of ${n}`);
 });
+
+test('T5: the biggest news of the week sticks, whatever order it came in', () => {
+  const play = (order) => {
+    const { L, you } = squad();
+    const girls = you.team.players;
+    you.captainId = girls[0].id;
+    for (const step of order) {
+      if (step === 'kept') keepChance(L, you, girls[2]);
+      else breakPlace(L, you, girls[1]);
+    }
+    return { L, you, girls };
+  };
+  const a = play(['kept', 'broken']);              // the small news first
+  const b = play(['broken', 'kept']);              // the big news first
+  let replaced = 0;
+  for (const q of everyone(a.you)) {
+    if (q.id === a.girls[1].id || q.id === a.girls[2].id) continue;
+    assert.ok(Math.abs(record(a.you, q) - record(b.you, q)) < 1e-9, `${q.name}: ${record(a.you, q)} vs ${record(b.you, q)}`);
+    const na = a.you.morale[q.id].heardNews;
+    const nb = b.you.morale[q.id].heardNews;
+    assert.deepEqual(na && na.from, nb && nb.from, 'she tells you about the same news');
+  }
+  replaced = a.L.trustLog.filter((e) => e.event === 'unheard').length;
+  assert.ok(replaced > 3, `${replaced} girls let the small news go for the big`);
+  // Each girl still takes in one: what stays applied is one hearing each.
+  const heard = new Map();
+  for (const e of a.L.trustLog) {
+    if (e.event === 'heard') heard.set(e.id, (heard.get(e.id) || 0) + 1);
+    if (e.event === 'unheard') heard.set(e.id, heard.get(e.id) - 1);
+  }
+  for (const n of heard.values()) assert.equal(n, 1);
+});

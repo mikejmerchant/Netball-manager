@@ -4609,15 +4609,18 @@ function applyResults(league, club, p, results) {
    way round) at half strength, her mentor or mentee at 40%, the captain at
    30%. The captain passes on good news and bad to the whole squad at 20%:
    what happened to her, and what she heard from others. A rival hears
-   nothing: she isn't sorry. Each girl takes in at most one a week, and
-   takes it as she would (her own trust and personality). */
+   nothing: she isn't sorry. Each girl takes in at most one a week, the
+   biggest to reach her, and takes it as she would (her own trust and
+   personality). */
 const SPREAD_SHARE = { friend: 0.5, mentor: 0.4, captain: 0.3, squad: 0.2 };
 
 /* What hearing it is worth to her, before the share: the same rule as her
    own result (expectationDelta), with her trust and personality, but no
    excuses about form, which were the other girl's. */
-function heardDelta(club, q, result, strength) {
-  const tau = trustLevel(club, q);
+function heardDelta(club, q, result, strength, undo = 0) {
+  /* `undo`: what she took in earlier this week, judged as if she had not. */
+  const rec = ((club.morale[q.id] && club.morale[q.id].trustRecord) || 0) - undo;
+  const tau = clamp(trustBaseline(q) + rec, 0, 1);
   const h = q.hidden || {};
   const o = outlookOf(q);
   let d = result === 'met' ? 0.05 * (1 - 0.5 * tau) : -0.12 * (0.75 + 0.5 * tau);
@@ -4654,11 +4657,19 @@ function spreadEvent(league, club, p, e, result) {
   const said = result === 'met' ? 'kept' : 'broken';
   for (const { q, share, via } of spreadReach(club, p)) {
     const mor = club.morale[q.id] || (club.morale[q.id] = newMorale());
+    /* One a week, and it is the biggest that sticks, whatever order the
+       week's news came in: bigger news undoes what she heard earlier this
+       week (exactly what it changed), and smaller news is ignored. Each is
+       judged by her trust before this week's news. */
     const hw = mor.heardWeek;
-    if (hw && hw.seasonNo === league.seasonNo && hw.week === league.week) continue;
-    mor.heardWeek = { seasonNo: league.seasonNo, week: league.week };
-    shiftTrust(league, club, q, heardDelta(club, q, result, e.strength) * share, 'heard',
-      { from: p.id, kind: e.kind, via, said });
+    const thisWeek = hw && hw.seasonNo === league.seasonNo && hw.week === league.week;
+    const d = heardDelta(club, q, result, e.strength, thisWeek ? hw.applied || 0 : 0) * share;
+    if (thisWeek) {
+      if (Math.abs(d) <= Math.abs(hw.delta ?? 0)) continue;
+      if (hw.applied) shiftTrust(league, club, q, -hw.applied, 'unheard', { from: hw.from, replacedBy: p.id });
+    }
+    const applied = shiftTrust(league, club, q, d, 'heard', { from: p.id, kind: e.kind, via, said });
+    mor.heardWeek = { seasonNo: league.seasonNo, week: league.week, from: p.id, delta: r3(d), applied };
     mor.heardNews = { said, from: p.id, via, seasonNo: league.seasonNo, week: league.week };
   }
 }
