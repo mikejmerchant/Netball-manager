@@ -11,10 +11,10 @@ import { aiBriefsFor } from '../src/emulate-match.js';
 const json = (x) => JSON.stringify(x);
 
 /* Drive a managed match to full time the way match-worker.js does. */
-function playManaged(home, away, seed) {
+function playManaged(home, away, seed, trust = null) {
   const lineup = E.aiLineup(home.team, home.avail, null);
   const m = E.createMatch(home.team, away.team, home.tactics, seed, lineup, {}, away.avail,
-    { managedAvail: home.avail });
+    { managedAvail: home.avail, trust });
   E.centrePass(m);
   m.lastCentre = 'away';
   let ticks = 0;
@@ -155,6 +155,7 @@ test('engine fingerprint', () => {
     ab42: E.playAIMatch(a, b, 42).score,
     bc7: E.playAIMatch(b, c, 7).score,
     managed7: playManaged(a, b, 7).m.score,
+    wary10: playManaged(a, b, 10, Object.fromEntries(a.team.players.map((p) => [p.id, 0]))).m.score,
   };
   assert.deepEqual(got, FINGERPRINT);
 });
@@ -169,11 +170,17 @@ test('engine fingerprint', () => {
    Updated 8 Dec 2026: the all-rounder (about 1 girl in 40), who suits every
    bib nearly as well as her best and gives full effort in all of them. One
    of these clubs has one, and the AI coach now plays her where she is
-   needed. */
+   needed.
+   Updated 9 Dec 2026 for trust plan phase 5: trust on court. ab42, bc7 and
+   managed7 do not move, because AI sides carry no trust and a managed side
+   with no trust map plays exactly as before (0.5 is neutral). wary10 is new:
+   a managed match (seed 10) with a squad that does not trust the coach at all,
+   so a change to how trust plays shows here. */
 const FINGERPRINT = {
   ab42: { home: 16, away: 21 },
   bc7: { home: 14, away: 19 },
   managed7: { home: 19, away: 23 },
+  wary10: { home: 12, away: 18 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

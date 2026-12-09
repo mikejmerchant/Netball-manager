@@ -134,6 +134,18 @@ function makeAgents(team, lineup, isHome, carried = {}, habits = {}, sharpness =
   return out;
 }
 
+/* Each managed girl carries her trust in the coach onto the court (trust
+   plan, phase 5). Without a map, nobody does, and the match is exactly what
+   it was. */
+function withTrust(agents, trust) {
+  if (!trust) return agents;
+  for (const a of agents) {
+    const t = trust[a.player.id];
+    if (typeof t === 'number' && Number.isFinite(t)) a.trust = Math.min(1, Math.max(0, t));
+  }
+  return agents;
+}
+
 /* How well this girl runs the habit her bib carries: what she has been taught,
    and how sharp the side is on it. */
 function bibQuality(player, tacticId, sharpness) {
@@ -415,8 +427,11 @@ function resolveRest(m) {
   const homeU = meanUnderstanding(m.homeTeam, m.homeLineup);
   const awayU = meanUnderstanding(m.awayTeam, m.awayLineup);
   const onCourt = (agents) => Object.fromEntries(
-    agents.map((a) => [a.pos, { player: a.player, fatigue: a.fatigue }]),
+    agents.map((a) => [a.pos, a.trust != null ? { player: a.player, fatigue: a.fatigue, trust: a.trust }
+      : { player: a.player, fatigue: a.fatigue }]),
   );
+  const trusting = m.home.filter((a) => a.trust != null);
+  const homeTrust = trusting.length ? trusting.reduce((t, a) => t + a.trust, 0) / trusting.length : null;
   const full = playMatch({
     seed: (m.seed + m.resolveCount * 7919) >>> 0,
     home: { onCourt: onCourt(m.home) },
@@ -430,6 +445,7 @@ function resolveRest(m) {
     homePlan: m.tactics, awayPlan: m.awayTactics,
     homeHabit: m.homeHabit || 0, awayHabit: m.awayHabit || 0,
     homeShock: m.shock && m.shock.home, awayShock: m.shock && m.shock.away,
+    homeTrust,
     homeEmphasis: emphasisOf(m.tactics), awayEmphasis: null,
     /* The managed side is always `home` in this object, so the side playing
        on its own court is `away` when she has travelled. */
@@ -642,6 +658,9 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     /* The opponent's briefs, set by its coach (aiBriefsFor), for learning. */
     awayInstructions: o.opponentInstructions || aiBriefsFor(opponentTeam, awayLu, seed >>> 0),
     homeHabits: pb.player || {},
+    /* Each managed girl's trust in the coach (career.js, trustOnCourt): a
+       plain map of id to 0..1. Absent for AI clubs: they play at neutral. */
+    trust: o.trust || null,
     homeTeamTactics: pb.team || [],
     homePlays: pb.plays || [],
     homeSharpness: pb.sharpness || {},
@@ -751,8 +770,8 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     }
   }
   m.fatigueStore = { home: { ...m.fatigueById }, away: { ...m.fatigueById } };
-  m.home = makeAgents(managedTeam, managedLineup, true, m.fatigueById,
-    m.homeHabits, m.homeSharpness, m.instructions);
+  m.home = withTrust(makeAgents(managedTeam, managedLineup, true, m.fatigueById,
+    m.homeHabits, m.homeSharpness, m.instructions), m.trust);
   m.away = makeAgents(opponentTeam, awayLu, false, m.fatigueById);
   creditQuarter(m, true, managedLineup);
   creditQuarter(m, false, awayLu);
@@ -795,8 +814,8 @@ export function centrePass(m) {
 export function applyLineup(m, lineup, instructions) {
   m.homeLineup = lineup;
   m.instructions = instructions || m.instructions;
-  m.home = makeAgents(m.homeTeam, lineup, true, m.fatigueById,
-    m.homeHabits, m.homeSharpness, m.instructions);
+  m.home = withTrust(makeAgents(m.homeTeam, lineup, true, m.fatigueById,
+    m.homeHabits, m.homeSharpness, m.instructions), m.trust);
   m.awayLineup = aiLineup(m.awayTeam, m.awayAvail, m.awayQuartersPlayed);
   m.away = makeAgents(m.awayTeam, m.awayLineup, false, m.fatigueById);
   creditQuarter(m, true, lineup);

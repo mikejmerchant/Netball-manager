@@ -109,7 +109,7 @@ import {
   turnover,
   captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
-  trustWeek, trustSnapshot, managedSquadWeek, isRegularStarter,
+  trustWeek, trustSnapshot, managedSquadWeek, isRegularStarter, trustOnCourt, seasonTrustLines,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
   TACTICS,
@@ -1713,7 +1713,7 @@ function archiveRecap(recap, mm, league, playersPlayerId) {
     oppChoice: recap.oppChoice ? { player: { id: recap.oppChoice.player.id, name: recap.oppChoice.player.name },
                                    pos: recap.oppChoice.pos, stats: pick(recap.oppChoice.stats) } : null,
     quotes: recap.quotes.map((q) => ({ quote: q.quote })),
-    moraleLine: recap.moraleLine, parentLine: recap.parentLine,
+    moraleLine: recap.moraleLine, parentLine: recap.parentLine, trustLine: recap.trustLine || null,
     performances: recap.performances.map((c) => ({
       player: { id: c.player.id, name: c.player.name }, pos: c.pos, quarters: c.quarters,
       positions: { ...((part[c.player.id] && part[c.player.id].positions) || { [c.pos]: c.quarters }) },
@@ -3698,6 +3698,8 @@ export default function NetballManager() {
         playbook: validatePlaybookSelection(you, playbook),
         // Who wears what, clash resolved, with the manager's side as `home`.
         kits: fixtureKits,
+        // Each girl's trust in you, which she carries onto court (trust plan P5).
+        trust: trustOnCourt(you),
       },
     ];
     setMatchError(null);
@@ -3897,8 +3899,12 @@ export default function NetballManager() {
       // next season here would age the newcomers twice.
       // Squads: nobody is put in automatically; new faces come to the taster
       // session at the start of the next season.
+      // How the squad took to you this season, in what they do (trust plan P5).
+      // Read before anyone leaves or the season rolls over.
+      const trustLines = seasonTrustLines(next, you);
       const turnover = processDepartures(rng, you, next.seasonNo, next.usedExcuses, { squads: true });
       const report = advanceSeason(next);
+      report.trustLines = trustLines;
       // Who has more time for netball this year, and who has less.
       news.push(...(report.squadNews || []));
       report.turnover = turnover;
@@ -6939,7 +6945,7 @@ export default function NetballManager() {
                     background: bg('#1E1811'), border: `1px solid ${bd('#2C251C')}`,
                     fontSize: fs(11.5), color: fg('#C4B49A'), lineHeight: lh(1.55),
                   }}>
-                    {view.moraleLine}
+                    {view.moraleLine}{view.trustLine ? ` ${view.trustLine}` : ''}
                   </div>
                   <div style={{
                     marginTop: 6, padding: '8px 10px', borderRadius: 5,
@@ -7147,7 +7153,7 @@ export default function NetballManager() {
             const dxMood = (
               <div style={S.panel}>
                 <h2 style={S.h}>Morale and parents</h2>
-                <div style={card}>{view.moraleLine}</div>
+                <div style={card}>{view.moraleLine}{view.trustLine ? ` ${view.trustLine}` : ''}</div>
                 <div style={card}>{view.parentLine}</div>
               </div>
             );
@@ -7254,6 +7260,14 @@ export default function NetballManager() {
                       ))}
                     </div>
                   ));
+          const trustPart = seasonReport && (seasonReport.report.trustLines || []).length > 0 && (
+                    <div style={S.panel}>
+                      <h2 style={S.h}>On the way out</h2>
+                      {seasonReport.report.trustLines.map((t, i) => (
+                        <div key={i} style={{ fontSize: fs(12), color: fg('#E8DCC6'), lineHeight: lh(1.5), padding: '4px 0' }}>{t}</div>
+                      ))}
+                    </div>
+          );
           const leavingPart = seasonReport && (seasonReport.report.turnover
                     && seasonReport.report.turnover.departures.length > 0 && (
                     <div style={{ ...S.panel, border: `1px solid ${bd('#7A4234')}` }}>
@@ -7565,6 +7579,7 @@ export default function NetballManager() {
                 { id: 'summary', title: 'How it went', body: summaryPart },
                 newOppPart && { id: 'new', title: seasonReport.report.graduated ? 'A wider world' : 'New faces', body: newOppPart },
                 retiredPart && { id: 'retired', title: 'Retiring', body: retiredPart },
+                trustPart && { id: 'way-out', title: 'On the way out', body: trustPart },
                 leavingPart && { id: 'leaving', title: 'Leaving the club', body: leavingPart },
                 birthdaysPart && { id: 'birthdays', title: 'Birthdays', body: birthdaysPart },
                 ...awardItems.map((it, i) => ({ id: `award${i}`, title: it.k, body: (
@@ -7592,6 +7607,8 @@ export default function NetballManager() {
                   {newOppPart}
 
                   {retiredPart}
+
+                  {trustPart}
 
                   {leavingPart}
 

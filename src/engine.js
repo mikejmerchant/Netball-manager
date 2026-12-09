@@ -342,7 +342,7 @@ export {
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   trustLevel, trustBaseline, trustSnapshot, trustWeek, replyTrust, seedNewcomerTrust, shiftTrust,
   createExpectation, expectationsOf, settleExpectations, withdrawExpectations, noticeFromReply,
-  cushionHardMoment, leftOut, isRegularStarter,
+  cushionHardMoment, leftOut, isRegularStarter, trustOnCourt, seasonTrustLines, defeatTrustLine,
   managedSquadWeek, patienceOf, surprise,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,

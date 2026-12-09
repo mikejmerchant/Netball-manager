@@ -3104,7 +3104,7 @@ function listSaves() {
    This keeps the traits out of sight of anyone opening the file. It is not
    encryption: the game has to read them back, so the key is in the game. */
 const SEALED_KEYS = new Set(['hidden', 'checkIn', 'checkInSeen', 'checkInLog', 'trustRecord', 'formerCaptain', 'posTalk', 'trustLog',
-  'expectations', 'promiseNews', 'hardMoment']);
+  'expectations', 'promiseNews', 'hardMoment', 'tauStart']);
 const SEAL_TAG = 'nm1:';
 
 function sealStream(n) {
@@ -3812,7 +3812,9 @@ function updateMorale(player, mor, dev, ctx) {
     // put up with a bad season. Neglect is what actually loses players.
     drift -= 0.55 * feel.loss * ((ctx.relations && ctx.relations.lossCushion) ?? 1);
     mor.lossRun = (mor.lossRun || 0) + 1;
-    if (mor.lossRun >= feel.losingRun) { drift -= 0.7 * feel.loss; reasons.push('losing'); }
+    /* A girl who trusts her coach takes a losing run better (trust plan E4):
+       1.2 times the drop at no trust, 0.8 at full trust, as before at 0.5. */
+    if (mor.lossRun >= feel.losingRun) { drift -= 0.7 * feel.loss * (1 - 0.4 * (tauOf(mor, player) - 0.5)); reasons.push('losing'); }
   }
   if (ctx.result === 'win') mor.lossRun = 0;
   /* The run of wins, for the check-in. */
@@ -3870,7 +3872,11 @@ function departureRisk(mor, player) {
   /* A girl who has already left one club over not being picked finds it
      easier to leave the next. */
   const restless = player.hidden && player.hidden.outlook && player.hidden.outlook.movedClubs ? 1.3 : 1;
-  return clamp(base * base * 0.85 * loyalty * restless, 0, 0.9);
+  /* Trust keeps her (trust plan E6): 1.3 times the risk at no trust, 0.7 at
+     full trust, as before at 0.5. Only an unhappy girl is at risk at all:
+     trust never makes a happy girl walk. */
+  const kept = 1 - 0.6 * (tauOf(mor, player) - 0.5);
+  return clamp(base * base * 0.85 * loyalty * restless * kept, 0, 0.9);
 }
 
 
@@ -4294,6 +4300,11 @@ function trustBaseline(p) {
 }
 
 /* Her trust level, tau, 0..1. Read-only. */
+/* τ from her morale record alone, for code that has no club to hand. */
+function tauOf(mor, p) {
+  return clamp(trustBaseline(p) + ((mor && mor.trustRecord) || 0), 0, 1);
+}
+
 function trustLevel(club, p) {
   const mor = club.morale && club.morale[p.id];
   return clamp(trustBaseline(p) + ((mor && mor.trustRecord) || 0), 0, 1);
@@ -4360,6 +4371,11 @@ function trustWeek(league, club) {
   let total = 0;
   for (const p of [...club.team.players, ...developmentOf(club)]) {
     const mor = club.morale && club.morale[p.id];
+    /* Where she started the season, for the season review's "who came
+       round" (seasonTrustLines). */
+    if (mor && (!mor.tauStart || mor.tauStart.seasonNo !== league.seasonNo)) {
+      mor.tauStart = { seasonNo: league.seasonNo, tau: r3(trustLevel(club, p)) };
+    }
     if (!mor || !mor.trustRecord) continue;
     const before = mor.trustRecord;
     mor.trustRecord = Math.abs(before) < 0.0005 ? 0 : before * (1 - TRUST_DRIFT);
@@ -4804,6 +4820,94 @@ function managedSquadWeek(league, club, mm, info) {
     }
   }
   return { managed };
+}
+
+/* TRUST IN WORDS (trust plan, phase 5). What trust looks like from the
+   sideline: what girls do, never how they feel, and never a number. Chosen
+   by hash, so no random numbers are drawn. */
+const hashPick = (key, list) => list[Math.floor(traitHash(key, 'trustWords') * list.length)];
+const nameOf = (p) => p.name.split(' ')[0];
+
+const AFTER_DEFEAT_HIGH = [
+  '{n} asked what she should work on this week.',
+  '{n} stayed behind to help collect the balls and asked what you saw.',
+  '{n} was first to ask when training is.',
+];
+const AFTER_DEFEAT_LOW = [
+  '{n} went straight to the car without a word.',
+  '{n} had her coat on before the team talk finished.',
+  '{n} looked at her phone all through the team talk.',
+];
+
+/* One line for the match report after a defeat, about the girl who stands
+   out most: a trusting one (0.7 or more) or a wary one (under 0.3). None if
+   nobody does. */
+function defeatTrustLine(league, club, played, matchKey) {
+  let best = null;
+  for (const p of played) {
+    const t = trustLevel(club, p);
+    const d = t >= 0.7 ? t - 0.5 : t < 0.3 ? 0.5 - t : 0;
+    if (d > 0 && (!best || d > best.d)) best = { p, t, d };
+  }
+  if (!best) return null;
+  const list = best.t >= 0.7 ? AFTER_DEFEAT_HIGH : AFTER_DEFEAT_LOW;
+  return hashPick(`${best.p.id}:${matchKey}`, list).replace('{n}', nameOf(best.p));
+}
+
+const SEASON_HIGH = [
+  '{n} gives you a double high-five on the way out.',
+  '{n} stays behind to help carry the bibs.',
+  '{n} asks what she should work on over the break.',
+  '{n} has already asked when the first session back is.',
+];
+const SEASON_LOW = [
+  '{n} has her coat on before you have finished talking.',
+  '{n} leaves with her friends without looking back.',
+  '{n} hands back her bib and goes.',
+];
+const SEASON_ROSE = [
+  '{n}, who hardly said a word to you in the autumn, asks if you are coaching next season.',
+  '{n}, who used to hang back at the end, comes over to say thanks.',
+  '{n} asks if she can help set up the cones next season.',
+];
+
+/* The season review's paragraph: up to three girls, those whose trust stands
+   out (0.7 or more, or under 0.25) and the one whose trust rose most this
+   season (0.15 or more). Two trusting girls become one line ("Ella and Priya
+   both..."). Nothing if nobody stands out. Read before the season rolls
+   over. */
+function seasonTrustLines(league, club) {
+  const girls = [...club.team.players, ...developmentOf(club)].map((p) => {
+    const mor = club.morale && club.morale[p.id];
+    const t = trustLevel(club, p);
+    const start = mor && mor.tauStart && mor.tauStart.seasonNo === league.seasonNo ? mor.tauStart.tau : t;
+    return { p, t, rise: t - start };
+  });
+  const key = `${league.seasonNo}`;
+  const lines = [];
+  const used = new Set();
+  const riser = girls.filter((g) => g.rise >= 0.15).sort((a, b) => b.rise - a.rise)[0];
+  if (riser) { used.add(riser.p.id); lines.push(hashPick(`${riser.p.id}:${key}:rose`, SEASON_ROSE).replace('{n}', nameOf(riser.p))); }
+  const high = girls.filter((g) => !used.has(g.p.id) && g.t >= 0.7).sort((a, b) => b.t - a.t).slice(0, 2);
+  if (high.length === 2 && lines.length < 3) {
+    lines.push(`${nameOf(high[0].p)} and ${nameOf(high[1].p)} both give you double high-fives on the way out.`);
+    high.forEach((g) => used.add(g.p.id));
+  } else if (high.length === 1) {
+    lines.push(hashPick(`${high[0].p.id}:${key}:high`, SEASON_HIGH).replace('{n}', nameOf(high[0].p)));
+    used.add(high[0].p.id);
+  }
+  const low = girls.filter((g) => !used.has(g.p.id) && g.t < 0.25).sort((a, b) => a.t - b.t)[0];
+  if (low && lines.length < 3) lines.push(hashPick(`${low.p.id}:${key}:low`, SEASON_LOW).replace('{n}', nameOf(low.p)));
+  return lines.slice(0, 3);
+}
+
+/* Each girl's trust in the coach, for the match (trust plan, phase 5; read by
+   emulate-match.js). A plain map of id to τ, so it crosses to the match
+   worker as it is. */
+function trustOnCourt(club) {
+  const out = {};
+  for (const p of [...club.team.players, ...developmentOf(club)]) out[p.id] = r3(trustLevel(club, p));
+  return out;
 }
 
 /* For developers and harnesses only: every girl at the managed club, as
@@ -6307,6 +6411,9 @@ function buildRecap(rng, match, club, opponent) {
     theirAwards: match.awards ? match.awards.away : null,
     quotes: chosen,
     moraleLine: pickFrom(rng, moraleList),
+    /* After a defeat, the girl whose trust in you stands out (trust plan P5). */
+    trustLine: !won && !drew && club.morale
+      ? defeatTrustLine(null, club, played.map((e) => e.player), `${match.seed || 0}`) : null,
     parentLine: pickFrom(rng, parentList),
     avgMorale,
     // The manager's own award is a decision, made on this screen
@@ -8412,7 +8519,7 @@ export {
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   trustLevel, trustBaseline, trustSnapshot, trustWeek, replyTrust, seedNewcomerTrust, shiftTrust,
   createExpectation, expectationsOf, settleExpectations, withdrawExpectations, noticeFromReply,
-  cushionHardMoment, leftOut, isRegularStarter,
+  cushionHardMoment, leftOut, isRegularStarter, trustOnCourt, seasonTrustLines, defeatTrustLine,
   managedSquadWeek, patienceOf, surprise,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,
