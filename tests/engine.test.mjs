@@ -175,12 +175,15 @@ test('engine fingerprint', () => {
    managed7 do not move, because AI sides carry no trust and a managed side
    with no trust map plays exactly as before (0.5 is neutral). wary10 is new:
    a managed match (seed 10) with a squad that does not trust the coach at all,
-   so a change to how trust plays shows here. */
+   so a change to how trust plays shows here.
+   Updated 9 Dec 2026 for sister bibs (WD-C, C-WA, GA-GS, GD-GK): a girl in a
+   sister of her own bib keeps most of her fit and minds it less. Goals per
+   AI match 40.2 -> 40.7. */
 const FINGERPRINT = {
-  ab42: { home: 16, away: 21 },
-  bc7: { home: 14, away: 19 },
-  managed7: { home: 19, away: 23 },
-  wary10: { home: 12, away: 18 },
+  ab42: { home: 17, away: 16 },
+  bc7: { home: 15, away: 20 },
+  managed7: { home: 16, away: 15 },
+  wary10: { home: 12, away: 17 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
@@ -721,10 +724,62 @@ test('attitude to bibs: hidden, deterministic, spread, and full effort at home',
     const home = E.preferredPos(p);
     assert.equal(E.bibEffort(p, home), 1);
     assert.equal(E.bibEnthusiasm(p, home), 1);
-    const away = E.POS_ORDER.find((x) => x !== home);
+    const away = E.POS_ORDER.find((x) => x !== home && !E.areSisterBibs(x, home));
     assert.equal(E.bibEffort(p, away), E.BIB_EFFORT_BANDS[a]);
   }
   for (const k of ['adaptable', 'willing', 'specialist']) assert.ok(n[k] > 10, `some ${k} girls (${n[k]})`);
+});
+
+/* SISTER BIBS: WD-C, C-WA, GA-GS, GD-GK. Swapped between sisters a girl
+   adapts well and minds less, but still a little. */
+test('sister bibs: the pairs, and only those', () => {
+  const pairs = [['WD', 'C'], ['C', 'WA'], ['GA', 'GS'], ['GD', 'GK']];
+  for (const [a, b] of pairs) {
+    assert.ok(E.areSisterBibs(a, b) && E.areSisterBibs(b, a), `${a}-${b}`);
+  }
+  for (const [a, b] of [['WD', 'WA'], ['GA', 'WA'], ['WD', 'GD'], ['GS', 'GK'], ['C', 'C']]) {
+    assert.ok(!E.areSisterBibs(a, b), `${a}-${b} are not sisters`);
+  }
+});
+
+test('sister bibs: she minds a swap less than a real move, but still some', () => {
+  const L = E.makeLeague(5);
+  let checked = 0;
+  for (const c of L.clubs) for (const p of c.team.players) {
+    const a = E.attitudeToBibs(p);
+    if (a !== 'specialist' && a !== 'willing') continue;
+    const home = E.preferredPos(p);
+    const sister = E.SISTER_BIBS[home][0];
+    const far = E.POS_ORDER.find((x) => x !== home && !E.areSisterBibs(x, home));
+    const sis = E.bibEffort(p, sister);
+    assert.ok(sis < 1, 'still minds a little');
+    assert.ok(sis > E.bibEffort(p, far), 'but less than a real move');
+    checked++;
+  }
+  assert.ok(checked > 10);
+});
+
+test('sister bibs: she keeps most of her fit in a sister bib', () => {
+  let sisterLoss = 0, farLoss = 0, n = 0;
+  for (let s = 1; s <= 6; s++) for (const c of E.makeLeague(s * 17).clubs) for (const p of c.team.players) {
+    if (E.isAllRounder(p)) continue;
+    const home = E.preferredPos(p);
+    const base = E.suitability(p, home);
+    const sisters = E.SISTER_BIBS[home];
+    const fars = E.POS_ORDER.filter((x) => x !== home && !E.areSisterBibs(x, home));
+    sisterLoss += sisters.reduce((t, x) => t + base - E.suitability(p, x), 0) / sisters.length;
+    farLoss += fars.reduce((t, x) => t + base - E.suitability(p, x), 0) / fars.length;
+    n++;
+  }
+  assert.ok(sisterLoss / n < 0.08, `small loss in a sister bib (${(sisterLoss / n).toFixed(3)})`);
+  assert.ok(sisterLoss < farLoss / 2, 'far less than in any other bib');
+});
+
+test('sister bibs: experience in one partly carries to the other', () => {
+  const p = structuredClone(E.makeLeague(9).clubs[0].team.players.find((x) => x.pos === 'GK'));
+  const fresh = { ...p, bibQuarters: { GK: 0 } };
+  const seasoned = { ...p, bibQuarters: { GK: 120 } };
+  assert.ok(E.suitability(seasoned, 'GD') > E.suitability(fresh, 'GD'));
 });
 
 test('attitude to bibs: experience, drills and morale follow it', () => {

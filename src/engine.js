@@ -37,7 +37,7 @@ export {
   preferredPos,
   attitudeToBibs,
   isAllRounder,
-  bibEffort,
+  bibEffort, areSisterBibs, SISTER_BIBS,
   bibEnthusiasm,
   BIB_EFFORT_BANDS,
   competitivenessOf, RESULT_FEELING, varietyOf, SAME_SESSION_WEEKS, sessionAppetite,

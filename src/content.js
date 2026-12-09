@@ -445,6 +445,26 @@ const POS_CLUSTER = { GS: 0, GA: 0, WA: 1, C: 1, WD: 1, GD: 2, GK: 2 };
 
 const POS_INDEX = { GS: 0, GA: 1, WA: 2, C: 3, WD: 4, GD: 5, GK: 6 };
 
+/* SISTER BIBS. Some pairs of bibs ask so much the same of a girl that one
+   who plays either adapts quickly to the other: the two shooters, the two
+   circle defenders, and the centre with each wing beside her. Swapped
+   between sisters, a girl keeps most of her fit (her aptitude and experience
+   in one partly carry to the other, in suitability()) and minds the move much
+   less (bibEffort()), though she still minds it a little. WD and WA are not
+   sisters: one defends, the other attacks. */
+const SISTER_BIBS = { GS: ['GA'], GA: ['GS'], WA: ['C'], C: ['WA', 'WD'], WD: ['C'], GD: ['GK'], GK: ['GD'] };
+function areSisterBibs(a, b) {
+  return !!(a && b && SISTER_BIBS[a] && SISTER_BIBS[a].includes(b));
+}
+/* How close to her best she stays in a sister bib: her aptitude there is at
+   least her aptitude in the sister less this. */
+const SISTER_APTITUDE_GAP = 0.08;
+/* How much of her experience in a sister bib counts in this one. */
+const SISTER_EXPERIENCE = 0.6;
+/* How much of the usual reluctance away from her own bib is left in a
+   sister bib. */
+const SISTER_RELUCTANCE = 0.35;
+
 
 /* EXPERIENCE IN A BIB. Every quarter she plays is counted against the bib she
    wore (player.bibQuarters, kept on the player so the match engine and the
@@ -532,7 +552,10 @@ function attitudeToBibs(player) {
 /* How much of herself she brings to `pos`: 1 in her preferred bib, her
    attitude's effort anywhere else. */
 function bibEffort(player, pos, pref = preferredPos(player)) {
-  return pos === pref ? 1 : BIB_EFFORT_BANDS[attitudeToBibs(player)];
+  if (pos === pref) return 1;
+  const band = BIB_EFFORT_BANDS[attitudeToBibs(player)];
+  // A sister of her own bib hardly feels like a move: she minds, but less.
+  return areSisterBibs(pos, pref) ? 1 - (1 - band) * SISTER_RELUCTANCE : band;
 }
 
 /* What that costs on court: up to about 5% off her work rate for a specialist
@@ -635,13 +658,19 @@ function suitability(player, pos) {
   // worn since she was nine is not necessarily the one that suits her.
   if (h && h.aptitude) {
     let apt = h.aptitude[pos] ?? 0.8;
+    // A sister bib asks much the same of her, so she is never far off it.
+    for (const sis of SISTER_BIBS[pos] || []) {
+      if (h.aptitude[sis] !== undefined) apt = Math.max(apt, h.aptitude[sis] - SISTER_APTITUDE_GAP);
+    }
     // An all-rounder is never far off her best anywhere.
     if (isAllRounder(player)) apt = Math.max(apt, Math.max(...Object.values(h.aptitude)) - ALL_ROUNDER_SPREAD);
     // Experience in the bib counts on top of raw aptitude (it was a fixed
     // +0.10 for the registered bib only). Scaled so a well-suited player sits
     // near 1.0, not above it — the ceiling is competence, and being out of
     // position is the penalty.
-    const familiar = bibFamiliarity(player, pos);
+    // Most of what she has learned in a sister bib carries across.
+    let familiar = bibFamiliarity(player, pos);
+    for (const sis of SISTER_BIBS[pos] || []) familiar = Math.max(familiar, SISTER_EXPERIENCE * bibFamiliarity(player, sis));
     return clamp(apt * 0.80 + familiar + 0.06, 0.45, 1.0);
   }
   if (player.pos === pos) return 1.0;
@@ -650,7 +679,7 @@ function suitability(player, pos) {
   const steps = Math.abs(natural - asked);
   const crossCluster = POS_CLUSTER[player.pos] !== POS_CLUSTER[pos];
   const vers = (player.attr.vision + player.attr.speed) / 40; // 0..1
-  const penalty = steps * 0.055 + (crossCluster ? 0.10 : 0);
+  const penalty = areSisterBibs(player.pos, pos) ? 0.03 : steps * 0.055 + (crossCluster ? 0.10 : 0);
   const fit = clamp(1 - penalty * (1.35 - vers * 0.55), 0.5, 1.0);
   return isAllRounder(player) ? Math.max(fit, 1 - ALL_ROUNDER_SPREAD) : fit;
 }
@@ -1671,6 +1700,8 @@ export {
   isAllRounder,
   ALL_ROUNDER_SHARE,
   bibEffort,
+  areSisterBibs,
+  SISTER_BIBS,
   bibEnthusiasm,
   BIB_EFFORT_BANDS,
   competitivenessOf, RESULT_FEELING, varietyOf, SAME_SESSION_WEEKS, sessionAppetite,

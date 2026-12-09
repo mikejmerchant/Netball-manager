@@ -973,11 +973,11 @@ const SQUAD_LAYOUTS = [
 
 /* The tabs' names and icons in dyslexia mode. */
 const TAB_NAME = {
-  squad: 'Squad', training: 'Training', lineup: 'Line-up', match: 'Match', recap: 'Week review',
+  news: 'News', squad: 'Squad', training: 'Training', lineup: 'Line-up', match: 'Match', recap: 'Week review',
   league: 'League', season: 'Season', record: 'Record', replays: 'Replays', club: 'Club', help: 'Help',
 };
 const TAB_ICON = {
-  squad: '👥', training: '🏃', lineup: '📋', match: '🏐', recap: '📰',
+  news: '🗞️', squad: '👥', training: '🏃', lineup: '📋', match: '🏐', recap: '📰',
   league: '🏆', season: '📅', record: '📖', replays: '🔁', club: '🏠', help: '❓',
 };
 
@@ -2187,8 +2187,9 @@ const ALL_ROUNDER_COLOUR = '#D9B45A';
 const prefLabel = (p) => (isAllRounder(p) ? 'All' : preferredPos(p));
 const prefColour = (p) => (isAllRounder(p) ? ALL_ROUNDER_COLOUR : POSITIONS[preferredPos(p)]?.colour || '#C4B49A');
 
-/* The sideline's priority for the rest of a match. Not part of the plan, so
-   changing it causes no confusion and is not drilled. */
+/* The sideline's priority: set before the match to start that way, or
+   changed during it. Not part of the plan, so changing it causes no
+   confusion and is not drilled. It lasts until the final whistle. */
 const EMPHASIS_CHOICES = [
   ['balanced', 'Balanced', 'Everyone does their usual job at both ends.'],
   ['attack', 'Prioritise attack', 'Push players forward to get more of your attacks to a shot. It leaves more space behind them when the ball is lost.'],
@@ -3231,7 +3232,7 @@ const kitDesignOf = (club) => {
   return cleanDesign({ accent: secondary, ...(club.kit || {}), primary, secondary });
 };
 
-function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
+function ClubEditor({ you, opponent, atHome, locked, onSave, onKit, S }) {
   const fresh = () => ({
     name: you.name,
     ...(({ name, ...rest }) => ({ ...rest, kitName: name }))(kitDesignOf(you)),
@@ -3239,7 +3240,9 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
   });
   const [d, setD] = useState(fresh);
   const [saved, setSaved] = useState(false);
-  useEffect(() => { setD(fresh()); }, [you.id, you.name, you.kit, you.team.players.length]);
+  /* Not on a kit change: the kit is saved as it is designed (below), and
+     starting again then would throw away a half-typed name. */
+  useEffect(() => { setD(fresh()); }, [you.id, you.name, you.team.players.length]);
 
   const set = (patch) => { setD((x) => ({ ...x, ...patch })); setSaved(false); };
   const setPlayer = (id, name) => { setD((x) => ({ ...x, players: { ...x.players, [id]: name } })); setSaved(false); };
@@ -3268,10 +3271,24 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
   for (const n of names) { const k = n.toLowerCase(); if (seen.has(k)) dupes.add(n); seen.add(k); }
   if (dupes.size) problems.push(`Two players can't share a name: ${[...dupes].join(', ')}.`);
   const trimDiff = kitsClash({ primary: d.primary, secondary: d.primary }, { primary: d.secondary, secondary: d.secondary });
-  if (trimDiff) problems.push('The trim needs to be a different colour from the main colour, or the outline disappears.');
+  const kitProblem = trimDiff ? 'The trim needs to be a different colour from the main colour, or the outline disappears. Your kit is saved once it is.' : null;
 
-  const changed = JSON.stringify({ ...d, name: clubName, players: Object.fromEntries(Object.entries(d.players).map(([k, v]) => [k, v.trim()])) })
-    !== JSON.stringify({ ...fresh() });
+  /* THE KIT SAVES ITSELF. It used to wait for SAVE CHANGES, at the bottom of
+     the Players panel, so a kit designed and left behind on another tab was
+     lost, and the papers went on printing the old dress. Now every change
+     that makes a wearable kit is the club's kit a moment later. */
+  const design = designOf();
+  const designKey = JSON.stringify(design);
+  useEffect(() => {
+    if (locked || trimDiff) return undefined;
+    if (designKey === JSON.stringify(kitDesignOf(you))) return undefined;
+    const t = setTimeout(() => onKit(JSON.parse(designKey)), 250);
+    return () => clearTimeout(t);
+  }, [designKey, locked, trimDiff, you, onKit]);
+
+  /* SAVE CHANGES is for the names only now. */
+  const changed = clubName !== you.name
+    || you.team.players.some((p) => (d.players[p.id] || '').trim() !== p.name);
 
   const input = {
     background: bg('#1E1811'), border: `1px solid ${bd('#3A3125')}`, borderRadius: 4, color: fg('#F0E7D8'),
@@ -3280,9 +3297,11 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-    <KitDesigner d={d} set={set} locked={locked} clubName={clubName} S={S} />
-    <div style={{ fontSize: fs(11), color: fg('#7A6849'), lineHeight: lh(1.45) }}>
-      Kit changes, like the club name and players’ names below, take effect when you press {up('SAVE CHANGES')}.
+    <KitDesigner d={d} set={set} locked={locked} clubName={clubName} problem={kitProblem} S={S} />
+    <div style={{ fontSize: fs(11), color: kitProblem ? fg('#E5A99B') : fg('#7A6849'), lineHeight: lh(1.45) }}>
+      {kitProblem
+        ? 'Your last wearable kit is still the one on court and in the papers.'
+        : <>Your kit is saved as you design it. The club name and players’ names below take effect when you press {up('SAVE CHANGES')}.</>}
     </div>
     <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(280px, 1fr) minmax(260px, 1fr)'), gap: 12 }}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -3334,7 +3353,7 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
             <button disabled={locked || !changed || problems.length > 0}
                     onClick={() => {
                       onSave({
-                        name: clubName, design: designOf(), primary: d.primary, secondary: d.secondary,
+                        name: clubName,
                         players: Object.fromEntries(Object.entries(d.players).map(([k, v]) => [k, v.trim()])),
                       });
                       setSaved(true);
@@ -3343,7 +3362,7 @@ function ClubEditor({ you, opponent, atHome, locked, onSave, S }) {
                              opacity: locked || !changed || problems.length ? 0.45 : 1 }}>
               {up("SAVE CHANGES")}
             </button>
-            <button disabled={locked || !changed} onClick={() => { setD(fresh()); setSaved(false); }}
+            <button disabled={locked || !changed} onClick={() => { setD((x) => ({ ...x, name: you.name, players: fresh().players })); setSaved(false); }}
                     style={{ ...S.btn(false), padding: '10px 12px', fontSize: fs(12), opacity: locked || !changed ? 0.45 : 1 }}>
               {up("UNDO")}
             </button>
@@ -3676,11 +3695,10 @@ export default function NetballManager() {
   const startMatch = useCallback(() => {
     // Guard here as well as in the UI: the screens can be visited in any order
     if (!lineupValid(lineup, you.avail) || !opponent) return;
-    /* Every match kicks off balanced: a priority is for the match it was set in. */
-    const { emphasis: _was, ...kickoff } = tactics;
-    if (_was) setTactics(kickoff);
+    /* A priority set before the match is how the team kicks off. It is for
+       this match only: finishWeek clears it. */
     const args = [
-      you.team, opponent.team, kickoff,
+      you.team, opponent.team, tactics,
       Math.floor(Math.random() * 1e9), lineup, instructions, opponent.avail,
       {
         managedVenue: atHome ? 'home' : 'away',
@@ -3988,6 +4006,9 @@ export default function NetballManager() {
     setWeekNews(news);
     setLineup(emptyLineup());
     setInstructions({});
+    /* A priority lasts until the final whistle: next week starts balanced. */
+    const { emphasis: _done, ...nextTactics } = tactics;
+    if (_done) setTactics(nextTactics);
     setIndividual(carried);
     setTeamSession(null);
     setTrainingDone(false);
@@ -3995,7 +4016,8 @@ export default function NetballManager() {
     setRecap(null);
     setRecapPick(null);
     setPlayersPlayer(null);
-    setTab(next.awards ? 'season' : 'training');
+    // Every week starts with its news (the season review comes first at the end of a season).
+    setTab(next.awards ? 'season' : 'news');
 
     // Auto-save at the end of the week: the natural checkpoint, and it means
     // a closed tab does not cost a season.
@@ -4007,7 +4029,7 @@ export default function NetballManager() {
           week: {
             trainingDone: false, teamSession: null, individual: carried,
             lineup: emptyLineup(), instructions: {}, weekNews: news,
-            tactics, planToDrill,
+            tactics: nextTactics, planToDrill,
           },
         }
       );
@@ -4242,8 +4264,6 @@ export default function NetballManager() {
     you.name = d.name;
     you.team.name = d.name;
     you.baseName = baseClubName(d.name);
-    you.kit = d.design ? { ...d.design, primary: d.primary, secondary: d.secondary } : { primary: d.primary, secondary: d.secondary };
-    you.colour = d.primary;
     for (const p of you.team.players) {
       if (d.players[p.id]) p.name = d.players[p.id];
       const rec = league.clubRecords && league.clubRecords.players[p.id];
@@ -4254,6 +4274,15 @@ export default function NetballManager() {
     // Straight into the save slot, so a closed tab does not lose the new kit.
     if (saveSlot) saveGame();
   }, [you, league, saveSlot, saveGame]);
+
+  /* The kit, as it is designed (ClubEditor saves it itself). The autosave
+     below writes it to the slot; finishWeek does if a match is waiting. */
+  const saveKit = useCallback((design) => {
+    you.kit = { ...design };
+    you.colour = design.primary;
+    setLeague({ ...league });
+    force((n) => n + 1);
+  }, [you, league]);
 
   /* Squad moves. Each one is the career layer's decision; the app only shows
      the result, files the news, and takes a stood-down girl off the team
@@ -4479,13 +4508,17 @@ export default function NetballManager() {
     setInstructions(w.instructions || {});
     setWeekNews(w.weekNews || []);
     // Plans saved before the attacking channel was retired may still carry it.
-    setTactics(w.tactics ? { attackStyle: w.tactics.attackStyle, defenceStyle: w.tactics.defenceStyle } : DEFAULT_TACTICS);
+    setTactics(w.tactics ? {
+      attackStyle: w.tactics.attackStyle, defenceStyle: w.tactics.defenceStyle,
+      // A priority chosen before this week's match, saved with the week.
+      ...(w.tactics.emphasis === 'attack' || w.tactics.emphasis === 'defence' ? { emphasis: w.tactics.emphasis } : {}),
+    } : DEFAULT_TACTICS);
     // Saves from before plan drilling became a session carried a tickbox here.
     setPlanToDrill(w.planToDrill || null);
     setTacticDrill(w.tacticDrill || null);
     // Careers saved before the playbook existed simply have none.
     setPlaybook(w.playbook || { team: [], plays: [], player: {} });
-    setTab(pendingSeasonReport ? 'season' : (w.trainingDone ? 'lineup' : 'training'));
+    setTab(pendingSeasonReport ? 'season' : (w.trainingDone ? 'lineup' : 'news'));
     setScreen('playing');
     force((n) => n + 1);
   }, [resetCareerView]);
@@ -4494,7 +4527,7 @@ export default function NetballManager() {
     const next = acknowledgeSeasonEnd(league);
     setLeague(next);
     setSeasonReport(null);
-    setTab('training');
+    setTab('news');
 
     // The end-of-week autosave still contains the pending report. Persist the
     // acknowledgement now so quitting immediately cannot reload the old lock.
@@ -5258,7 +5291,7 @@ export default function NetballManager() {
           );
           return (
             <div style={{ marginBottom: 12 }}>
-              {row('This week', ['squad', 'training', 'lineup', 'match', 'recap'])}
+              {row('This week', ['news', 'squad', 'training', 'lineup', 'match', 'recap'])}
               {row('Club', ['league', 'season', 'record', 'replays', 'club', 'help'])}
             </div>
           );
@@ -5270,7 +5303,7 @@ export default function NetballManager() {
           ? { display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'nowrap', overflowX: 'auto', position: 'sticky', top: 0, zIndex: 20,
               background: bg('#191510'), margin: '0 -8px 10px', padding: '6px 8px', borderBottom: `1px solid ${bd('#2C251C')}` }
           : { display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
-          {['squad', 'training', 'lineup', 'match', 'recap', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
+          {['news', 'squad', 'training', 'lineup', 'match', 'recap', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
             <button key={t} onClick={() => setTab(t)} data-tab={t} style={{
               ...(isMobile() ? { flex: '0 0 auto', whiteSpace: 'nowrap' } : {}),
               ...S.btn(tab === t),
@@ -5291,7 +5324,7 @@ export default function NetballManager() {
 
         {tab === 'club' && (
           <ClubEditor you={you} opponent={opponent} atHome={atHome}
-                      locked={!!(m && !m.finished)} onSave={saveClub} S={S} />
+                      locked={!!(m && !m.finished)} onSave={saveClub} onKit={saveKit} S={S} />
         )}
         {tab === 'club' && (
           <div style={{ ...S.panel, marginTop: 12, maxWidth: 560 }}>
@@ -5500,6 +5533,86 @@ export default function NetballManager() {
         )}
 
         {/* ============ TRAINING ============ */}
+        {/* ============ NEWS: where every week starts ============ */}
+        {tab === 'news' && (
+          <div style={{ maxWidth: wd(820) }}>
+      {(() => {
+      /* Dyslexia mode: five stories a page, each with room around it. */
+      const stories = weekNews.filter((n) => n.kind !== 'report');
+      const pages = Math.max(1, Math.ceil(stories.length / 5));
+      const pg = Math.min(newsPage, pages - 1);
+      const shown = dyslexic() ? stories.slice(pg * 5, pg * 5 + 5) : stories;
+      return (
+      <div style={dyslexic() ? { ...S.panel, minHeight: 160 } : { ...S.panel, minHeight: 160 }}>
+        <h2 style={S.h}>News</h2>
+        {stories.length === 0 && (
+          <p style={{ fontSize: fs(11), color: fg('#8A7758') }}>Nothing to report yet.</p>
+        )}
+        {shown.map((n, i) => (
+          <div key={i} style={{
+            fontSize: fs(11), padding: dyslexic() ? '10px 0' : '5px 0', borderBottom: `1px solid ${bd('#2A241C')}`, lineHeight: lh(1.45),
+            color: ac(n.kind === 'tier' ? fg('#7FD3A0') : n.kind === 'skill' ? fg('#C9E08A')
+                 : n.kind === 'lapse' ? fg('#8FC7E8') : n.kind === 'out' ? fg('#E5A99B')
+                 : n.kind === 'morale' ? fg('#E09A5A')
+                 : n.kind === 'arrival' ? fg('#E3C98A')
+                 : n.kind === 'flounder' ? fg('#D08A7A') : fg('#C4B49A')),
+          }}>
+            {dyslexic() && NEWS_MARK[n.kind] && <span aria-hidden="true" style={{ marginRight: 6, fontWeight: 700 }}>{NEWS_MARK[n.kind]}</span>}
+            {n.kind === 'press' && (league.press || []).some((c) => c.id === n.cuttingId) ? (() => {
+              /* This week's paper: the cutting itself, small. Tap to read it again. */
+              const c = league.press.find((x) => x.id === n.cuttingId);
+              return (
+                <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <PressStrip cuttings={[c]} kit={kitDesignOf(you)} onOpen={setPaper} />
+                  <span style={{ flex: 1, minWidth: 140 }}>
+                    <strong style={{ color: fg('#E8DCC6') }}>In the papers.</strong> {c.outlet}: “{c.headline}”
+                    <span style={{ display: 'block', fontSize: fs(10), color: fg('#8A7758'), marginTop: 3 }}>Tap the paper to read it.</span>
+                  </span>
+                </div>
+              );
+            })() : n.text}
+            {n.kind === 'arrival' && n.cat && (
+              <span style={{ display: 'block', fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase'), color: fg('#8A7B4B'), marginTop: 2 }}>
+                {ARRIVAL_LABEL[n.cat]}
+              </span>
+            )}
+            {n.kind === 'out' && n.cat && (
+              <span style={{
+                display: 'block', fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase'),
+                color: ac(n.cat === 'genuine' ? fg('#6B7A5B') : n.cat === 'drama' ? fg('#7A6B4B') : fg('#7A5B4B')),
+                marginTop: 2,
+              }}>
+                {ABSENCE_CATEGORY_LABEL[n.cat]}
+              </span>
+            )}
+          </div>
+        ))}
+        {dyslexic() && pages > 1 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <button onClick={() => setNewsPage(pg - 1)} disabled={pg === 0}
+                    style={{ ...S.btn(false), padding: '7px 12px', opacity: pg === 0 ? 0.4 : 1 }}>← Newer</button>
+            <span style={{ fontSize: fs(11), color: fg('#8A7758') }}>Page {pg + 1} of {pages}</span>
+            <button onClick={() => setNewsPage(pg + 1)} disabled={pg === pages - 1}
+                    style={{ ...S.btn(false), padding: '7px 12px', opacity: pg === pages - 1 ? 0.4 : 1 }}>Older →</button>
+          </div>
+        )}
+      </div>
+      );
+      })()}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+              {trainingDone ? (
+                <button onClick={() => setTab('lineup')} style={{ ...S.btn(true), padding: '10px 14px', fontSize: fs(12) }}>
+                  {up('ON TO THE LINE-UP ▸')}
+                </button>
+              ) : (
+                <button onClick={() => setTab('training')} style={{ ...S.btn(true), padding: '10px 14px', fontSize: fs(12) }}>
+                  {up('ON TO TRAINING ▸')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {tab === 'training' && (() => {
           /* TRAINING, BY AREA. A squad has four things training can build:
              what each girl can do, what the team can run, how settled the side
@@ -5588,89 +5701,24 @@ export default function NetballManager() {
                 const rep = weekNews.find((n) => n.kind === 'report');
                 return rep && rep.report ? <SessionReport report={rep.report} S={S} /> : null;
               })()}
-              <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(280px, 1.3fr) minmax(240px, 1fr)'), gap: 12, alignItems: 'start' }}>
-              {(() => {
-              /* Dyslexia mode: five stories a page, each with room around it. */
-              const stories = weekNews.filter((n) => n.kind !== 'report');
-              const pages = Math.max(1, Math.ceil(stories.length / 5));
-              const pg = Math.min(newsPage, pages - 1);
-              const shown = dyslexic() ? stories.slice(pg * 5, pg * 5 + 5) : stories;
-              return (
-              <div style={dyslexic() ? { ...S.panel, minHeight: 160 } : { ...S.panel, flex: 1, minHeight: 160, maxHeight: 520, overflowY: 'auto' }}>
-                <h2 style={S.h}>News</h2>
-                {stories.length === 0 && (
-                  <p style={{ fontSize: fs(11), color: fg('#8A7758') }}>Nothing to report yet.</p>
-                )}
-                {shown.map((n, i) => (
-                  <div key={i} style={{
-                    fontSize: fs(11), padding: dyslexic() ? '10px 0' : '5px 0', borderBottom: `1px solid ${bd('#2A241C')}`, lineHeight: lh(1.45),
-                    color: ac(n.kind === 'tier' ? fg('#7FD3A0') : n.kind === 'skill' ? fg('#C9E08A')
-                         : n.kind === 'lapse' ? fg('#8FC7E8') : n.kind === 'out' ? fg('#E5A99B')
-                         : n.kind === 'morale' ? fg('#E09A5A')
-                         : n.kind === 'arrival' ? fg('#E3C98A')
-                         : n.kind === 'flounder' ? fg('#D08A7A') : fg('#C4B49A')),
-                  }}>
-                    {dyslexic() && NEWS_MARK[n.kind] && <span aria-hidden="true" style={{ marginRight: 6, fontWeight: 700 }}>{NEWS_MARK[n.kind]}</span>}
-                    {n.kind === 'press' && (league.press || []).some((c) => c.id === n.cuttingId) ? (() => {
-                      /* This week's paper: the cutting itself, small. Tap to read it again. */
-                      const c = league.press.find((x) => x.id === n.cuttingId);
-                      return (
-                        <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                          <PressStrip cuttings={[c]} kit={kitDesignOf(you)} onOpen={setPaper} />
-                          <span style={{ flex: 1, minWidth: 140 }}>
-                            <strong style={{ color: fg('#E8DCC6') }}>In the papers.</strong> {c.outlet}: “{c.headline}”
-                            <span style={{ display: 'block', fontSize: fs(10), color: fg('#8A7758'), marginTop: 3 }}>Tap the paper to read it.</span>
-                          </span>
-                        </div>
-                      );
-                    })() : n.text}
-                    {n.kind === 'arrival' && n.cat && (
-                      <span style={{ display: 'block', fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase'), color: fg('#8A7B4B'), marginTop: 2 }}>
-                        {ARRIVAL_LABEL[n.cat]}
-                      </span>
-                    )}
-                    {n.kind === 'out' && n.cat && (
-                      <span style={{
-                        display: 'block', fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase'),
-                        color: ac(n.cat === 'genuine' ? fg('#6B7A5B') : n.cat === 'drama' ? fg('#7A6B4B') : fg('#7A5B4B')),
-                        marginTop: 2,
-                      }}>
-                        {ABSENCE_CATEGORY_LABEL[n.cat]}
-                      </span>
-                    )}
-                  </div>
-                ))}
-                {dyslexic() && pages > 1 && (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
-                    <button onClick={() => setNewsPage(pg - 1)} disabled={pg === 0}
-                            style={{ ...S.btn(false), padding: '7px 12px', opacity: pg === 0 ? 0.4 : 1 }}>← Newer</button>
-                    <span style={{ fontSize: fs(11), color: fg('#8A7758') }}>Page {pg + 1} of {pages}</span>
-                    <button onClick={() => setNewsPage(pg + 1)} disabled={pg === pages - 1}
-                            style={{ ...S.btn(false), padding: '7px 12px', opacity: pg === pages - 1 ? 0.4 : 1 }}>Older →</button>
-                  </div>
-                )}
-              </div>
-              );
-              })()}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                  <div style={S.panel}>
-                    <h2 style={S.h}>How training works</h2>
-                    <p style={{ fontSize: fs(11.5), color: fg('#A8977A'), margin: '0 0 8px', lineHeight: lh(1.55) }}>
-                      Each week the squad has one session together. Choose it from Players, The team, The plan or Fitness. Any player can also have extra work of her own, on the Players page. Then press
-                      {' '}{prose("RUN THIS WEEK'S TRAINING")}.
-                    </p>
-                    {TRAINING_AREAS.map((a) => (
-                      <div key={a.id} onClick={() => setTrainingView(a.id)}
-                           style={{ padding: '6px 0', borderTop: `1px solid ${bd('#2C251C')}`, cursor: 'pointer', fontSize: fs(11.5) }}>
-                        <span style={{ color: fg('#E8DCC6') }}>{a.title}</span>
-                        <span style={{ color: fg('#6B5B42') }}> · {a.tab} ▸</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div style={S.panel}>
-                    <h2 style={S.h}>Instead of training</h2>
-                    <SchoolVisitCard picked={teamSession === 'school_visit'} locked={trainingDone} onPick={() => pick('school_visit')} S={S} />
-                  </div>
+              <div style={{ display: 'grid', gridTemplateColumns: cols('repeat(auto-fit, minmax(280px, 1fr))'), gap: 12, alignItems: 'start' }}>
+                <div style={S.panel}>
+                  <h2 style={S.h}>How training works</h2>
+                  <p style={{ fontSize: fs(11.5), color: fg('#A8977A'), margin: '0 0 8px', lineHeight: lh(1.55) }}>
+                    Each week the squad has one session together. Choose it from Players, The team, The plan or Fitness. Any player can also have extra work of her own, on the Players page. Then press
+                    {' '}{prose("RUN THIS WEEK'S TRAINING")}.
+                  </p>
+                  {TRAINING_AREAS.map((a) => (
+                    <div key={a.id} onClick={() => setTrainingView(a.id)}
+                         style={{ padding: '6px 0', borderTop: `1px solid ${bd('#2C251C')}`, cursor: 'pointer', fontSize: fs(11.5) }}>
+                      <span style={{ color: fg('#E8DCC6') }}>{a.title}</span>
+                      <span style={{ color: fg('#6B5B42') }}> · {a.tab} ▸</span>
+                    </div>
+                  ))}
+                </div>
+                <div style={S.panel}>
+                  <h2 style={S.h}>Instead of training</h2>
+                  <SchoolVisitCard picked={teamSession === 'school_visit'} locked={trainingDone} onPick={() => pick('school_visit')} S={S} />
                 </div>
               </div>
             </>)}
@@ -6169,12 +6217,14 @@ export default function NetballManager() {
                     ))}
 
 
-                    {inMatch && (
+                    {!(m && m.finished) && (
                       <div style={{ marginBottom: 9 }}>
                         <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'),
                                       textTransform: tt('uppercase'), marginBottom: 4 }}>
                           <Info title="Priority" width={260}
-                                body="Tell the team where to put the effort for the rest of the match. You can change it at any time; it lasts until the final whistle.">
+                                body={inMatch
+                                  ? 'Tell the team where to put the effort for the rest of the match. You can change it at any time; it lasts until the final whistle.'
+                                  : 'Tell the team where to put the effort from the first whistle. You can change it at any time during the match; it lasts until the final whistle.'}>
                             <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Priority</span>
                           </Info>
                         </div>
