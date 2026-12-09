@@ -64,6 +64,7 @@ import {
   createExpectation, withdrawExpectations, noticeFromReply, cushionHardMoment,
 } from './engine.js';
 import { CHECKIN_DB, REPLY_DB, ROLE_DB, linesOf } from './checkin-lines.js';
+import { logEntry, latestEntry, addReply } from './notebook.js';
 
 /* ---- how often each kind of state comes up ---------------------------------
    Mood is always there. A reason she is unhappy, or what is going on with her
@@ -420,6 +421,8 @@ export function checkIn(league, club, player) {
   mor.checkInSeen = [...(mor.checkInSeen || []), said].slice(-OWN_MEMORY);
   ledger.seen.push(said);
   mor.checkInGains = club.dev && club.dev[player.id] ? (club.dev[player.id].improvements || 0) : 0;
+  /* The notebook keeps what she said, word for word (notebook.js). */
+  logEntry(league, club, player.id, { kind: 'checkin', her: filled });
   return { text: filled, repeat: false, reply: null };
 }
 
@@ -665,6 +668,7 @@ export function replyToCheckIn(league, club, player, replyId) {
     mor.straightRun = 0;
   }
   mor.checkIn.reply = { id: replyId, text, outcome: fit.outcome };
+  addReply(latestEntry(league, club, player.id, 'checkin'), REPLIES.find((r) => r.id === replyId).label.toLowerCase(), text, fit.outcome);
   /* What she now expects of you, or what you have honestly taken back. A
      reply that lands well also counts towards her feeling noticed. */
   const topic = mor.checkIn.tag || `mood:${s.band}`;
@@ -708,6 +712,13 @@ export function replyToCheckIn(league, club, player, replyId) {
    It does not use up the week's check-in, but it counts for the pacing
    rule: talks close together earn less trust. One word per moment.
    ============================================================ */
+
+/* The moment, as the notebook puts it. */
+const WORD_MOMENT = {
+  stoodDown: 'A word after standing her down.',
+  dropped: 'A word about being left out of the seven.',
+  stripped: 'A word after taking the armband.',
+};
 
 export const HARD_MOMENTS = {
   stoodDown: 'reason:stoodDown',
@@ -754,6 +765,9 @@ export function wordWithHer(league, club, player, moment, replyId) {
   if (replyId === 'straight') cushionHardMoment(league, club, player, moment);
 
   const word = { id: replyId, text, outcome: fit.outcome };
+  logEntry(league, club, player.id, {
+    kind: 'word', text: WORD_MOMENT[moment], you: REPLIES.find((r) => r.id === replyId).label.toLowerCase(), reaction: text, outcome: fit.outcome,
+  });
   if (h && h.moment === moment && h.seasonNo === league.seasonNo && h.week === league.week) h.word = word;
   else mor.hardMoment = { moment, seasonNo: league.seasonNo, week: league.week, cost: 0, cushioned: replyId === 'straight', word };
   return { ok: true, ...word, repeat: false };

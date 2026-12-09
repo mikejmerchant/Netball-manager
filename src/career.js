@@ -9,6 +9,7 @@
    relative order, and the pinned fingerprint is the acceptance test.
    ============================================================ */
 
+import { logEntry } from './notebook.js';
 import {
   DEFAULT_TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, POS_ORDER, TACTICS,
   TACTIC_SHARP, UNDERSTANDING, UNDERSTANDING_KEYS, clamp, familiarityOf,
@@ -4209,6 +4210,7 @@ function standDown(league, playerId) {
   noteHardMoment(league, mor, 'stoodDown', (mor.trustRecord || 0) - recBefore);
   for (const e of expectationsOf(club, p)) if (e.kind === 'TOGETHER') e.movedDown = true;
   mor.reasons = delta < 0 ? ['stoodDown'] : [];
+  logEntry(league, club, p.id, { kind: 'squad', text: `Stood down to the development group. ${text}` });
   return { ok: true, news: [{ kind: 'squad', text }] };
 }
 
@@ -4246,6 +4248,7 @@ function promote(league, playerId) {
   for (const e of expectationsOf(club, p)) if (e.kind === 'TOGETHER') e.movedDown = false;
   if (!settleNow(league, club, p, ['CHANCE'], 'met')) surprise(league, club, p, 0.04, 'promoted');
   o.pointToProve = 0;
+  logEntry(league, club, p.id, { kind: 'squad', text: `Registered for the first team. ${text}` });
   return { ok: true, news: [{ kind: 'squad', text }] };
 }
 
@@ -4980,6 +4983,7 @@ function positionTalk(league, playerId, pos) {
     });
   }
   mor.value = clamp(mor.value + delta, 0, 100);
+  logEntry(league, club, p.id, { kind: 'talk', text: `You suggested ${pos}. ${text}` });
   return { ok: true, outcome, news: [{ kind: 'squad', text }] };
 }
 
@@ -5012,6 +5016,7 @@ function reviewPositionTalks(club, league = null) {
       shiftTrust(league, club, p, talkVerdict(club, p, 0.12 * (1 - 0.5 * trustLevel(club, p)) / 0.75), 'positionTalk', { right: true, pos: t.pos });
       mor.value = clamp(mor.value + 4, 0, 100);
       news.push({ kind: 'squad', text: `${p.name} is glad she listened. She feels at home at ${t.pos} now.` });
+      if (league) logEntry(league, club, p.id, { kind: 'talk', text: news[news.length - 1].text });
       /* Being shown a new bib that suits her opens her mind to others. */
       arcOf(p).open += 3;
     } else {
@@ -5019,6 +5024,7 @@ function reviewPositionTalks(club, league = null) {
       mor.value = clamp(mor.value - 5, 0, 100);
       delete p.prefPos;
       news.push({ kind: 'squad', text: `${p.name} has given ${t.pos} a fair go and does not think it is her. She sees herself as a ${preferredPos(p)} again, and will think twice next time.` });
+      if (league) logEntry(league, club, p.id, { kind: 'talk', text: news[news.length - 1].text });
     }
   }
   return news;
