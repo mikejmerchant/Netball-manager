@@ -1622,6 +1622,47 @@ function workloadAcross(positions) {
   return q ? w / q : 1;
 }
 
+/* PLAYERS' PLAYER OF THE MATCH: how she looked to the other team.
+
+   It used to be what she did, raw: intercepts and rebounds counted most, and
+   the GK and GD win nearly all of those just by where they stand, so the
+   other team chose a GK almost half the time and a C about once a season.
+   Now it is mostly how far she stood out against an ordinary match in her
+   own bib (the BIB_DAY table: the mean and spread of ppomImpact for a girl
+   who plays a whole match there, measured over 3,200 simulated matches,
+   9 Dec 2026), plus a little of the raw impact (PPOM_RAW_SHARE), because the
+   other team really does notice whoever took the ball off them. Every bib
+   wins it now: the circle defenders and shooters a little more often.
+
+   The impact itself counts what an opponent feels: the ball taken off her
+   (intercepts, rebounds), being made to give it away (forced), feeds and
+   goals set up, goals with diminishing returns (everyone sees those anyway),
+   a little for keeping the ball moving, less for giving it away. */
+function ppomImpact(st, quarters) {
+  const perQ = (v) => (v || 0) / Math.max(1, quarters || 0);
+  return perQ(st.intercepts) * 9 + perQ(st.rebounds) * 3
+    + Math.sqrt(st.goals || 0) * 2.4 + perQ(st.assists) * 2.6 + perQ(st.feeds) * 1.0
+    + perQ(st.forced) * 2.5 + perQ(st.passes) * 0.12 - perQ(st.turnovers) * 1.0;
+}
+const BIB_DAY = {
+  GS: { mean: 14.18, sd: 4.56 }, GA: { mean: 5.95, sd: 3.47 }, WA: { mean: 12.75, sd: 5.69 },
+  C: { mean: 3.65, sd: 1.91 }, WD: { mean: 2.98, sd: 3.93 }, GD: { mean: 10.47, sd: 5.60 },
+  GK: { mean: 16.36, sd: 6.61 },
+};
+const BIB_DAY_ALL = Object.values(BIB_DAY).reduce((t, b) => t + b.mean, 0) / 7;
+const PPOM_RAW_SHARE = 0.3;
+/* `positions` is { bib: quarters }: a girl who moved is judged against the
+   bibs she wore, in proportion. A girl who played a quarter or two counts
+   for less, as she was seen for less. */
+function playersPlayerScore(st, quarters, positions) {
+  const bibs = Object.entries(positions || {}).filter(([p, q]) => BIB_DAY[p] && q > 0);
+  const total = bibs.reduce((t, [, q]) => t + q, 0);
+  const mean = total ? bibs.reduce((t, [p, q]) => t + q * BIB_DAY[p].mean, 0) / total : BIB_DAY_ALL;
+  const sd = total ? bibs.reduce((t, [p, q]) => t + q * BIB_DAY[p].sd, 0) / total : 4.5;
+  const impact = ppomImpact(st || {}, quarters);
+  return ((impact - mean) / sd + PPOM_RAW_SHARE * impact / BIB_DAY_ALL) * Math.min(1, (quarters || 0) / 3);
+}
+
 function positionRating(player, pos) {
   const keys = POS_KEY_ATTRS[pos];
   const raw = keys.reduce((s, k) => s + player.attr[k], 0) / keys.length;
@@ -1702,6 +1743,7 @@ export {
   bibEffort,
   areSisterBibs,
   SISTER_BIBS,
+  playersPlayerScore,
   bibEnthusiasm,
   BIB_EFFORT_BANDS,
   competitivenessOf, RESULT_FEELING, varietyOf, SAME_SESSION_WEEKS, sessionAppetite,
