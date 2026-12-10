@@ -17,6 +17,7 @@ import {
   tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
   suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf, bibEffort,
   workloadAcross, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf, attitudeToBibs, isAllRounder,
+  playersPlayerScore,
 } from './content.js';
 
 import {
@@ -6408,32 +6409,14 @@ function buildRecap(rng, match, club, opponent) {
 
   // The opposition pick the Players' Player of the Match from OUR side, at
   // the final whistle (awardMatchAwards in emulate-match.js). A match from
-  // before the awards were kept there is scored the same way here: they
-  // notice whoever made their afternoon difficult, which is often the
-  // defender who marked their shooter out of it, not our top scorer. Goals
-  // are deliberately weighted DOWN: everyone can see those anyway.
+  // before the awards were kept there is scored the same way here
+  // (playersPlayerScore, content.js).
   const ppomId = match.awards && match.awards.home && match.awards.home.ppom ? match.awards.home.ppom.playerId : null;
   let oppChoice = ppomId ? played.find((e) => e.player.id === ppomId) || null : null;
   if (!oppChoice && played.length) {
-    const visible = played
-      .map((e) => {
-        const q = Math.max(1, e.quarters);
-        const goals = e.stats.goals || 0;
-        const perQ = (v) => (v || 0) / q;
-        return {
-          ...e,
-          visible:
-            // A defender who kept taking the ball off them is what stings
-            perQ(e.stats.intercepts) * 9.0
-            + perQ(e.stats.rebounds) * 3.0
-            // Goals count, but with diminishing returns — 20 goals is not
-            // twice as impressive as 10 when they were losing anyway
-            + Math.sqrt(goals) * 2.4
-            + perQ(e.stats.assists) * 2.6,
-        };
-      })
-      .sort((a, b) => b.visible - a.visible);
-    oppChoice = visible[0];
+    oppChoice = played
+      .map((e) => ({ e, sc: playersPlayerScore(e.stats, e.quarters, e.positions) }))
+      .sort((x, y) => y.sc - x.sc)[0].e;
   }
 
   // Three of our players get a line each, drawn from who did most

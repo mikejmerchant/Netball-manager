@@ -510,6 +510,7 @@ export const HELP_ENTRIES = [
     text: [
       'There is no single Player of the Match. Each team has two awards of its own: a Players’ Player of the Match and a Coach’s Player of the Match.',
       'The Players’ Player of the Match is chosen by the other team’s players: the player on a side they thought was best. The other team chooses one of your players, and your players choose one of theirs. Both are named at the final whistle, in the commentary and on the match screen.',
+      'They pick whoever stood out against them for her position: a Centre who ran the game can win it as well as a Goal Keeper who kept taking the ball. Any position can win it, though the players who took the ball off them or scored against them are noticed a little more often.',
       'The week in review shows who the other team chose as your Players’ Player of the Match, in a box above your Coach’s Player of the Match, and the other team’s two awards. Each player’s details count her awards, and the record book shows who has won each award most often.',
     ],
     see: ['coachs-player', 'recap', 'club-records'],

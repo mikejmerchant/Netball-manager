@@ -948,3 +948,24 @@ test('each team gets its own two awards, and there is no overall Player of the M
   assert.equal(rec[m.awards.home.ppom.playerId].ppom, 1);
   assert.equal(rec[pick].cpom, 1);
 });
+
+/* PLAYERS' PLAYER OF THE MATCH. Judged against her own bib, so every
+   position wins it sometimes and none wins it most of the time. It used to
+   go to a GK nearly half the time and to a C almost never. */
+test("players' player: every bib wins it sometimes, none most of the time", () => {
+  const count = {}; let n = 0;
+  for (let s = 1; s <= 20; s++) {
+    const c = E.makeLeague(s * 19).clubs;
+    for (let i = 0; i < 6; i++) {
+      const m = E.playAIMatch(c[i % c.length], c[(i + 2) % c.length], s * 37 + i);
+      for (const side of ['home', 'away']) {
+        const a = m.awards[side].ppom;
+        if (a) { count[a.pos] = (count[a.pos] || 0) + 1; n++; }
+      }
+    }
+  }
+  for (const pos of E.POS_ORDER) {
+    const share = (count[pos] || 0) / n;
+    assert.ok(share > 0.04 && share < 0.3, `${pos} wins ${(100 * share).toFixed(1)}%`);
+  }
+});

@@ -33,6 +33,7 @@ import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
   familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf,
+  playersPlayerScore,
 } from './content.js';
 import { POSSESSIONS_PER_QUARTER } from './emulate.js';
 
@@ -1387,9 +1388,9 @@ function endQuarter(m) {
    awards of its own, as in junior netball.
 
    PLAYERS' PLAYER OF THE MATCH: chosen by the OTHER team's players, from
-   this side. They notice whoever made their afternoon difficult, which is
-   often the defender who marked their shooter out of it rather than the top
-   scorer. Goals are deliberately weighted DOWN: everyone can see those.
+   this side. They notice whoever stood out against them, judged against what
+   her bib usually does, so a C who ran the game can win it as well as a GK
+   who took the ball off them all afternoon (playersPlayerScore, content.js).
 
    COACH'S PLAYER OF THE MATCH: chosen by the team's own coach, who sees the
    whole court. Scored on each girl's SHARE of her side's goals, assists,
@@ -1410,15 +1411,9 @@ function coachScore(st, totals) {
   return sc;
 }
 
-/* What the other team saw of her (the Players' Player). */
-export function playersPlayerScore(st, quarters) {
-  const q = Math.max(1, quarters || 0);
-  const perQ = (v) => (v || 0) / q;
-  return perQ(st.intercepts) * 9.0          // a defender who kept taking the ball off them stings
-    + perQ(st.rebounds) * 3.0
-    + Math.sqrt(st.goals || 0) * 2.4        // diminishing returns: 20 goals is not twice 10
-    + perQ(st.assists) * 2.6;
-}
+/* What the other team saw of her (the Players' Player): in content.js, so
+   the week review scores an older match the same way. */
+export { playersPlayerScore };
 
 /* What she did, in plain English: "scored 6 of 16 shots, set up 2 goals". */
 function awardLine(st) {
@@ -1448,7 +1443,7 @@ function awardMatchAwards(m) {
     if (!entries.length) continue;
     let pp = null;
     for (const e of entries) {
-      const sc = playersPlayerScore(e.stats, e.quarters);
+      const sc = playersPlayerScore(e.stats, e.quarters, e.positions);
       if (!pp || sc > pp.sc) pp = { e, sc };
     }
     m.awards[side].ppom = award(side, pp.e, teamOf(other).name);
