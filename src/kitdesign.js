@@ -46,7 +46,7 @@ export const DEFAULT_DESIGN = {
   pattern: 'plain', sleeves: 'cap', style: 'dress', sparkle: false, shine: true, name: '',
 };
 
-const OUTLINE = '#120d08';
+export const OUTLINE = '#120d08';
 const SPARKLE = '#fff6d6';
 const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const key = (x, y) => `${x},${y}`;
@@ -208,5 +208,23 @@ export function cleanDesign(d) {
     sparkle: !!x.sparkle,
     shine: x.shine !== false,
     name: String(x.name ?? '').slice(0, 18),
+  };
+}
+
+/* A random wearable kit: what Surprise me in the Kit Room picks. `swatches`
+   are the colours to choose from, `wearable(primary, secondary)` says whether
+   the trim shows against the main colour (the save's rule), and `rng` gives
+   numbers in [0, 1). Pure, so a preview tool can draw the same kits. */
+const SURPRISE_NAMES = ['Centre Pass', 'Goal Rush', 'Rebound', 'Court Jester', 'Full Stretch', 'Fast Break', 'Pivot Point', 'Top of the Circle', 'Interceptor', 'Final Whistle'];
+export function surpriseDesign(swatches, wearable, rng = Math.random) {
+  const pickOne = (list) => list[Math.floor(rng() * list.length)];
+  const primary = pickOne(swatches);
+  let accent = pickOne(swatches);
+  while (accent === primary) accent = pickOne(swatches);
+  let secondary = pickOne(swatches);
+  while (!wearable(primary, secondary)) secondary = pickOne(swatches);
+  return {
+    primary, accent, secondary, pattern: pickOne(KIT_PATTERNS).id, sleeves: pickOne(KIT_SLEEVES).id,
+    style: pickOne(KIT_STYLES).id, sparkle: rng() < 0.35, kitName: pickOne(SURPRISE_NAMES),
   };
 }
