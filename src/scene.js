@@ -19,9 +19,10 @@
    that is not kit (faces, bibs, the ball, the crowd) is left alone.
 
    Pure: arrays in, array out, no canvas and no React, so it runs the same in
-   the browser (from getImageData) and in Node (tools/scenes/render.mjs), and
-   can be tested without a browser. tools/scenes/README.md says how a scene's
-   maps are made.
+   the browser (from getImageData) and in Node, and can be tested without a
+   browser. A scene's maps are made with the scene tools in the separate
+   netball-dev-tools repo (scenes/README.md there), which also preview a
+   scene in random kits through this same function.
    ============================================================ */
 import { DRESS_W, DRESS_H, OUTLINE, cleanDesign, dressPixels } from './kitdesign.js';
 
