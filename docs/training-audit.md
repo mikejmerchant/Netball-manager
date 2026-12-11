@@ -273,3 +273,61 @@ instead of 16. `tools/dev-harness/understanding.mjs` shows the paired figures.
 
 Rerun `tools/dev-harness/training-value` after any change to the engine or the
 sessions. `rescale.mjs` prints the scales that would even them out again.
+
+## Individual focus, and fixed lineups (11 December 2026)
+
+**A fix to the harness.** `values.mjs` used `playAIMatch`, which re-picks the
+lineup for every match. A WA made better at leading would be moved to GA in
+place of a better shooter, so some attribute figures measured the reshuffle,
+not the skill. A manager picks her own lineup, so the home side now plays the
+lineup it would have picked before the change, all match. With the reshuffle
+gone, every understanding concept is worth more: a tier is now +0.18 to +0.58
+goals a match. Both sets of scales below are fitted to these figures.
+
+**Squad sessions** are refitted: shooting 0.40, passing 0.51, transition 0.84,
+marking 1.40, rebounding 1.94, cover 2.07, conditioning 2.12, footwork 2.27,
+circle 2.95, spacing 3.11. Each is worth 0.046 goals a match on generated
+squads, apart from Composure (0.040, which depends on habits). On the Bramhall
+save the spread is about 2.6×, from 0.031 (Circle craft) to 0.082 (Passing),
+with Composure at 0.
+
+**Individual focus** was as lopsided as the squad sessions had been. To a GS,
+shooting focus was worth six times the median of the other sessions meant for
+her. Each session now has a `focusScale`, judged on the bibs it is meant for
+(those where it is worth at least half what it is worth to the bib it suits
+best). Each scale brings the session to the mean, and none is raised more
+than 3×.
+
+One week as her own focus, goals per match ×100, generated squads (* = meant
+for):
+
+| | GS | GA | WA | C | WD | GD | GK |
+|---|---|---|---|---|---|---|---|
+| Shooting practice | 2.19* | 1.77* | | | | | |
+| Passing and decisions | 2.36* | 2.34* | 0.76 | 1.18* | 0.10 | 0.10 | 0.11 |
+| Rebounding | 1.98* | | | | | 1.99* | 1.89* |
+| Conditioning | 1.95* | 1.31* | 0.52 | 2.59* | 0.59 | 0.23 | 0.29 |
+| Defensive cover | | | | 2.54* | 2.28* | 1.57* | 1.42* |
+| Work rate / turnover | 2.10* | 2.04* | 2.20* | 2.17* | 1.43* | 1.77* | 1.04 |
+| Footwork and leading | 0.63 | 2.23* | 1.67* | 0.91 | 0.62 | | |
+| Marking and fronting | 0.03 | 0.06 | 0.15 | 0.96 | 2.00* | 1.94* | 1.91* |
+| Circle craft | 1.77* | 2.12* | | | | | |
+| Composure | 2.42* | 1.46* | 0.66 | 0.44 | | | |
+| Court spacing | 0.79* | 0.75* | 0.64* | 0.89* | 1.13* | 0.91* | 0.95* |
+
+For every bib, the best focus is now 1.1–1.6× the median of the sessions
+meant for her: GS 1.2, GA 1.3, WA 1.3, C 1.2, WD 1.6, GD 1.1, GK 1.3. No
+session is best for more than two bibs. Court spacing stays at about half,
+because it reaches the side only through the average of seven players, and
+one player's own ceiling stops her long before her focus could match the
+rest. It's a fair choice for a girl with little else left to learn.
+
+For one real squad (the save), the per-bib picture depends on the individual
+player: her ceilings, her habits, how far she has come. That ratio runs from
+1.2× to about 3×, which is the natural variation the question allowed.
+
+Understanding is faster again. With both slots on one concept, spacing tier
+1→2 now moves about 44 points a week, against 14.5 originally.
+
+To recheck after any change, run `node focus.mjs` (and `node focus.mjs save`
+after `node gains.mjs <save>`).

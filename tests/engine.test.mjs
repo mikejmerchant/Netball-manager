@@ -865,6 +865,8 @@ test('training rebalance: every concept counts on court, and conditioning does n
      squad slot (Composure, habits only, depends on the squad). */
   for (const k of E.TRAINING_KEYS) {
     const t = E.TRAINING[k];
+    /* Her own focus is evened out too, raised by at most three times. */
+    assert.ok(t.focusScale > 0 && t.focusScale <= 3, `${k} has a focusScale within limits`);
     if (k === 'composure_work') continue;
     assert.ok(t.squadScale > 0, `${k} has a squadScale`);
   }

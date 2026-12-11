@@ -11,11 +11,12 @@ for s in 0 1 2 3; do node playbook.mjs $s 4 16 > pb.$s.jsonl & done; wait # ~5 m
 node gains.mjs [a-save-file.json]       # expected weekly gains per session -> gains.json
 node analyse.mjs gen team               # or: save team, gen indiv
 node rescale.mjs                        # squadScale that would even the sessions out
+node focus.mjs                          # individual focus by bib, and the focusScale for each
 cat pb.*.jsonl                          # playbook: GD with the tactic vs none
 ```
 
 - `values.mjs`: paired-seed matches (same seed, one side changed) over three
-  generated leagues. +2 to one attribute of one bib, +1 understanding tier on
+  generated leagues, the home side on a fixed lineup. +2 to one attribute of one bib, +1 understanding tier on
   the seven, add or remove one bad habit on one bib, +16 plan familiarity
   from several starting levels, and -14 condition (what conditioning costs).
 - `gains.mjs`: runs `trainPlayer` for every starter with every roll at its
