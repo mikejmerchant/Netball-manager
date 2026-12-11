@@ -3,8 +3,8 @@ import { createMatch, applyLineup, tick, aiBriefsFor } from '../../../src/emulat
 const [shard, nshards, reps] = process.argv.slice(2).map(Number);
 const COND = 75;
 const leagues = [101, 202, 303].map((s) => { const L = E.makeLeague(s); for (const c of L.clubs) for (const p of c.team.players) c.avail[p.id].condition = COND; return L; });
-const luCache = new Map();
-const lu = (c) => { const k = c.name; if (!luCache.has(k)) luCache.set(k, E.aiLineup(c.team, c.avail, null)); return luCache.get(k); };
+const luCache = new WeakMap();   // by object: names repeat across leagues
+const lu = (c) => { if (!luCache.has(c)) luCache.set(c, E.aiLineup(c.team, c.avail, null)); return luCache.get(c); };
 function play(home, away, seed, sel, fam) {
   const lineup = lu(home); const briefs = aiBriefsFor(home.team, lineup, seed);
   const m = createMatch(home.team, away.team, E.DEFAULT_TACTICS, seed, lineup, briefs, away.avail, {

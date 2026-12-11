@@ -189,12 +189,16 @@ function aiLineup(team, avail, quartersPlayed) {
 
 /* The defending concepts are read from the girls who do the defending: the
    circle defenders and WD for fronting, those plus C for cover, the circle
-   defenders for boxing out. Everything else, transition included, from all
-   seven. */
+   defenders for boxing out; switching from the four who defend. Circle work
+   from the shooters and lead timing from the four who lead. Everything else,
+   spacing and transition included, from all seven. */
 const CONCEPT_UNIT = {
   denyFront: ['GK', 'GD', 'WD'],
   helpCover: ['GK', 'GD', 'WD', 'C'],
   reboundBox: ['GK', 'GD'],
+  switching: ['GK', 'GD', 'WD', 'C'],
+  circleWork: ['GS', 'GA'],
+  leadTiming: ['GS', 'GA', 'WA', 'C'],
 };
 function meanUnderstanding(team, lineup) {
   const byId = new Map(team.players.map((p) => [p.id, p]));

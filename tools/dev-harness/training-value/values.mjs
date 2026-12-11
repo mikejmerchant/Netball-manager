@@ -1,8 +1,9 @@
 /* Match value of each training currency, by paired-seed perturbation.
-   Usage: node values.mjs <shard> <nshards> <reps> > out.<shard>.jsonl  (see README.md) */
+   Usage: node values.mjs <shard> <nshards> <reps> [id-regex] > out.<shard>.jsonl  (see README.md) */
 import * as E from '../../../src/engine.js';
 
-const [shard, nshards, reps] = process.argv.slice(2).map(Number);
+const [shard, nshards, reps] = process.argv.slice(2, 5).map(Number);
+const only = process.argv[5] ? new RegExp(process.argv[5]) : null;   // e.g. '^und:' to rerun just those
 const COND = 75;
 const leagues = [101, 202, 303].map((s) => {
   const L = E.makeLeague(s);
@@ -13,8 +14,9 @@ const games = [];
 for (const L of leagues) for (let i = 0; i < L.clubs.length; i++) for (let j = 0; j < L.clubs.length; j++) if (i !== j)
   for (let r = 0; r < reps; r++) games.push({ L, i, j, seed: (i * 131 + j * 17 + r * 7919 + L.clubs.length) >>> 0 });
 
-const lineupOf = new Map();
-const lu = (club) => { if (!lineupOf.has(club.id + club.name)) lineupOf.set(club.id + club.name, E.aiLineup(club.team, club.avail, null)); return lineupOf.get(club.id + club.name); };
+/* Keyed by the club object: names and ids repeat across leagues. */
+const lineupOf = new WeakMap();
+const lu = (club) => { if (!lineupOf.has(club)) lineupOf.set(club, E.aiLineup(club.team, club.avail, null)); return lineupOf.get(club); };
 
 const gd = (m) => m.score.home - m.score.away;
 function run(task) {
@@ -38,12 +40,16 @@ const ATTRS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision'
 const player = (club, lineup, pos) => club.team.players.find((p) => p.id === lineup[pos]);
 for (const pos of E.POS_ORDER) for (const a of ATTRS) tasks.push({ id: `attr:${pos}:${a}`, apply: (c, l) => {
   const p = player(c, l, pos); if (!p) return 0; const was = p.attr[a]; p.attr[a] = Math.min(20, was + 2); return p.attr[a] - was; } });
-/* Understanding: +1 tier on every starter (the engine averages over a unit), delta = change in tierFactor mean over the starters who count */
+/* Understanding: +1 tier on every starter the engine reads the concept from
+   (CONCEPT_UNIT in emulate-match.js); delta = change in that unit's mean tier
+   factor, the number the engine uses. */
+const UNIT = { denyFront: ['GK', 'GD', 'WD'], helpCover: ['GK', 'GD', 'WD', 'C'], reboundBox: ['GK', 'GD'],
+  switching: ['GK', 'GD', 'WD', 'C'], circleWork: ['GS', 'GA'], leadTiming: ['GS', 'GA', 'WA', 'C'] };
 for (const k of E.UNDERSTANDING_KEYS) tasks.push({ id: `und:${k}`, apply: (c, l) => {
-  let d = 0, n = 0;
-  for (const pos of E.POS_ORDER) { const p = player(c, l, pos); if (!p) continue; const t = p.understanding[k] ?? 0;
-    const nt = Math.min(3, t + 1); d += E.tierFactor(nt) - E.tierFactor(t); n++; p.understanding[k] = nt; }
-  return d / n; } });   // per unit of mean tierFactor across all seven (unit subsets handled later)
+  let d = 0; const unit = UNIT[k] || E.POS_ORDER;
+  for (const pos of unit) { const p = player(c, l, pos); if (!p) continue; const t = p.understanding[k] ?? 0;
+    const nt = Math.min(3, t + 1); d += E.tierFactor(nt) - E.tierFactor(t); p.understanding[k] = nt; }
+  return d / unit.length; } });
 for (const pos of E.POS_ORDER) for (const l of Object.keys(E.LAPSES)) tasks.push({ id: `lapse:${pos}:${l}`, apply: (c, lu_) => {
   const p = player(c, lu_, pos); if (!p) return 0;
   if (p.lapses.includes(l)) { p.lapses = p.lapses.filter((x) => x !== l); return -1; }
@@ -55,6 +61,7 @@ tasks.push({ id: 'cond:-14', apply: (c) => { for (const p of c.team.players) c.a
 for (let t = 0; t < tasks.length; t++) {
   if (t % nshards !== shard) continue;
   const task = tasks[t];
+  if (only && !only.test(task.id)) continue;
   if (task.setupBoth !== undefined) {
     // baseline familiarity f0 for both copies: wrap apply
     /* Both copies start at familiarity f0: set it on every source club. */

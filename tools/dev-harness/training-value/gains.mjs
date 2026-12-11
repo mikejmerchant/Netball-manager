@@ -13,7 +13,9 @@ if (process.argv[2]) {
   clubs.push({ src: 'save', c: save.league.clubs.find((c) => c.isPlayer) });
 }
 
-const UNIT = { denyFront: ['GK', 'GD', 'WD'], helpCover: ['GK', 'GD', 'WD', 'C'], reboundBox: ['GK', 'GD'] };
+/* Mirrors CONCEPT_UNIT in emulate-match.js. */
+const UNIT = { denyFront: ['GK', 'GD', 'WD'], helpCover: ['GK', 'GD', 'WD', 'C'], reboundBox: ['GK', 'GD'],
+  switching: ['GK', 'GD', 'WD', 'C'], circleWork: ['GS', 'GA'], leadTiming: ['GS', 'GA', 'WA', 'C'] };
 function weekGains(club, session, slot = 'team') {
   const lineup = E.aiLineup(club.team, Object.fromEntries(club.team.players.map((p) => [p.id, { status: 'fit', condition: COND }])), null);
   const out = { attr: {}, und: {}, lapse: {} };  // attr[pos][a] points; und[k] = gain in unit-mean tierFactor; lapse[pos][l] fraction

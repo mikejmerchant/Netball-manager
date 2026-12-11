@@ -992,10 +992,15 @@ const TRAINING = {
   /* ---- Fitness ---- */
   conditioning: {
     label: 'Conditioning', group: 'Fitness', area: 'fitness',
-    blurb: 'Short sprints and running drills. Tiring now, useful in the last quarter.',
+    blurb: 'Short sprints and running drills. A little tiring now, useful in the last quarter.',
     skills: { stamina: 1.0, speed: 0.3 },
-    condCost: 14,
-    about: 'A match is four quarters of short sprints, jumps and turns. Stamina lets a player do in the last quarter what she did in the first. Fitness work is hard. Players feel it for a few days afterwards.',
+    /* What the session takes out of her before Saturday. It was 14, which
+       cost about 1.4 goals in that week's match and 2.3 in all as it wore
+       off, against a few hundredths of a goal a match from the stamina: a
+       session that lost matches in any career a person would play
+       (docs/training-audit.md). */
+    condCost: 2,
+    about: 'A match is four quarters of short sprints, jumps and turns. Stamina lets a player do in the last quarter what she did in the first. Fitness work is hard, and players feel it a little on match day.',
   },
 };
 

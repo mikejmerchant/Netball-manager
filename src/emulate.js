@@ -274,6 +274,8 @@ function readMoment(rng, startType, defenceStrength, front = 0) {
    and binding it to how often a play fires erased it (+3.6 to +0.2). Selection
    is the lever that survives, because it changes the quality of an attempt
    without changing the number of them. */
+export const MISCALL_FULL = 0.55;
+const MISCALL_SET = 5;
 function selectTactic(rng, moment, repertoire, familiarity, understanding) {
   const wants = MOMENTS[moment].wants;
   const have = wants && repertoire.includes(wants);
@@ -283,8 +285,13 @@ function selectTactic(rng, moment, repertoire, familiarity, understanding) {
   if (have && rng() < read) return { tactic: wants, suited: true };
   /* Called something, and it is not the something this moment wanted. A raw
      side does this a lot; it is not a penalty for trying, it is the cost of not
-     being able to read. */
-  if (repertoire.length && rng() < 0.55) {
+     being able to read. How often depends on how many plays she has to
+     mistake the moment for: MISCALL_FULL with a full set of five, a fifth of
+     that with one. It used to be MISCALL_FULL whatever she knew, so a side
+     with one play called it at the wrong moment far more often than the
+     right one, and learning a first set play cost about two goals a match
+     (docs/training-audit.md). */
+  if (repertoire.length && rng() < MISCALL_FULL * Math.min(1, repertoire.length / MISCALL_SET)) {
     const pick = repertoire[Math.floor(rng() * repertoire.length)];
     return { tactic: pick, suited: pick === wants };
   }
@@ -420,6 +427,37 @@ export const TRANSITION_EDGE = 0.055;
 export const PUTBACK_BASE = 0.16;
 export const PUTBACK_BOX = 0.3;
 
+/* THE ATTACK'S OWN CONCEPTS, and switching. These four used to count only
+   through a called set play that teaches them (switching not at all), so a
+   week of Court spacing or Circle craft was worth almost nothing on court
+   (docs/training-audit.md). Now each counts on every possession, measured
+   against an ordinary side like the defending concepts, so an average side
+   is unchanged:
+     spacing (all seven)          a spread side finds a free pass more often
+     lead timing (GS GA WA C)     the lead arrives when the passer is ready
+     circle work (GS GA)          the shooters work free in a crowded circle:
+                                  fronted, held or packed
+     switching (GK GD WD C)       a defence that hands players over cleanly
+                                  leaves fewer gaps
+   Sized so a tier across the side is worth about what a tier of cover or
+   fronting is. Each is measured against an ordinary side (CONCEPT_AVERAGE),
+   so an average side neither gains nor loses by it. */
+export const SPACING_EDGE = 0.026;
+export const LEAD_EDGE = 0.014;
+export const CIRCLE_EDGE = 0.06;
+export const SWITCH_EDGE = 0.026;
+const CIRCLE_MOMENTS = { fronted: true, held_shooter: true, packed_circle: true };
+/* What an ordinary side understands of each, measured over the starting
+   sevens of generated leagues (mean tier factor), so these four leave the
+   league's scoring where it was. */
+const CONCEPT_AVERAGE = { spacing: 0.64, leadTiming: 0.67, circleWork: 0.68, switching: 0.69 };
+function conceptEdge(moment, u, du) {
+  const g = (m, k) => (m[k] ?? CONCEPT_AVERAGE[k]) - CONCEPT_AVERAGE[k];
+  return SPACING_EDGE * g(u, 'spacing') + LEAD_EDGE * g(u, 'leadTiming')
+    + (CIRCLE_MOMENTS[moment] ? CIRCLE_EDGE * g(u, 'circleWork') : 0)
+    - SWITCH_EDGE * g(du, 'switching');
+}
+
 /* The chance of working the ball to a shot, all else even. Was 0.50 while
    every AI side knew all five set plays from its first match; raised when
    AI sides began learning theirs over time, so that a league in its first
@@ -534,6 +572,7 @@ export function resolvePossession(rng, ctx) {
   const transition = startType === 'turnover'
     ? TRANSITION_EDGE * ((understanding.transition || 0) - (du.transition || 0)) : 0;
   let pShot = clamp(BASE_SHOT + 0.55 * edge + tacticEdge + standing + planEdge + fronting + transition
+    + conceptEdge(moment, understanding, du)
     + emphasisEdge(atkEmphasis, defEmphasis, edge)
     + (atVenue ? VENUE_EDGE : 0), 0.12, 0.94);
 
