@@ -600,6 +600,26 @@ const ABSENCE_EXCUSES = {
     'lost her left shoe on Wednesday and refuses to play with asymmetrical footwear',
     'is on a mission to find a lost salt shaker she dropped in 2022',
   ],
+  /* Life getting in the way. Anybody, however keen, misses the odd match for
+     these, and they say nothing about how much she wants to play: they are
+     rolled for every girl alike (LIFE_ABSENCE_CHANCE), not from her
+     reliability, and the scouting notes do not hold them against her. */
+  life: [
+    'has a stomach bug and has been told in no uncertain terms to stay at home',
+    'has tonsillitis and a doctor\u2019s note to prove it',
+    'has caught the bug that is going round school and is tucked up on the sofa',
+    'is running a temperature and her mum has said no, and meant it',
+    'is at her cousin\u2019s wedding, in a dress she describes as "a lot of tulle"',
+    'is at her grandma\u2019s eightieth birthday, which has been in the diary since March',
+    'has a family christening and has been told netball can wait one week',
+    'is at a family funeral. The team have sent a card',
+    'is away at her sister\u2019s gymnastics competition, holding the banner',
+    'is at a family reunion two hundred miles away and sends her love',
+    'is helping the family move house and is somewhere under a pile of boxes',
+    'has a music exam that was booked months ago and cannot be moved',
+    'is on a school trip her mum paid for back in September',
+    'is visiting her grandad, who is on the mend and asked after the team',
+  ],
 };
 
 
@@ -607,8 +627,25 @@ const ABSENCE_CATEGORY_LABEL = {
   genuine: 'These things happen',
   drama:   'A crisis, apparently',
   absurd:  'Make of it what you will',
+  life:    'Can\u2019t be helped',
 };
 
+
+/* MATCH-DAY ABSENCES: HOW OFTEN.
+   Two separate rolls each week for every fit girl:
+   - LIFE_ABSENCE_CHANCE: family and illness. The same for everybody, so even
+     the keenest girl misses about one match in thirty.
+   - (1 - reliability) * INTEREST_ABSENCE_RATE: she would rather be elsewhere.
+     About 1-4% a week for an ordinary girl, 10-13% for a distracted one.
+   For a typical squad of twelve that is somewhere near one absence a week. */
+const LIFE_ABSENCE_CHANCE = 0.03;
+const INTEREST_ABSENCE_RATE = 0.30;
+
+/* A reason that has nothing to do with how keen she is. */
+function lifeExcuse(rng) {
+  const list = ABSENCE_EXCUSES.life;
+  return { cat: 'life', text: list[Math.floor(rng() * list.length)] };
+}
 
 /* Pick a category, weighted by how dedicated she is. */
 function absenceExcuse(rng, player) {
@@ -758,17 +795,17 @@ function prepareClubAvailability(rng, squad, avail, weekNo, devs, skipPlayerIds 
     av.condition = Math.min(100, av.condition + CONDITION_RECOVERY * (100 - av.condition));
 
     const reliability = p.hidden ? p.hidden.application.reliability : 0.88;
-    const unavailableChance = (1 - reliability) * 0.22;
-    if (rng() < unavailableChance) {
-      const ex = absenceExcuse(rng, p);
+    const lifeRoll = rng() < LIFE_ABSENCE_CHANCE;
+    if (lifeRoll || rng() < (1 - reliability) * INTEREST_ABSENCE_RATE) {
+      const ex = lifeRoll ? lifeExcuse(rng) : absenceExcuse(rng, p);
       av.status = 'out'; av.reason = 'absent';
       av.matchesOut = 1;
       av.excuse = ex.text;
       av.excuseCat = ex.cat;
       if (dev) {
         dev.missedMatches = (dev.missedMatches || 0) + 1;
-        dev.absenceCats = dev.absenceCats || { genuine: 0, drama: 0, absurd: 0 };
-        dev.absenceCats[ex.cat] += 1;
+        dev.absenceCats = dev.absenceCats || { genuine: 0, drama: 0, absurd: 0, life: 0 };
+        dev.absenceCats[ex.cat] = (dev.absenceCats[ex.cat] || 0) + 1;
       }
       events.push({ player: p, kind: 'out', cat: ex.cat, text: `${p.name} ${ex.text}.` });
       continue;
@@ -811,9 +848,11 @@ function prepareClubAvailability(rng, squad, avail, weekNo, devs, skipPlayerIds 
     const recoverable = squad
       .filter((p) => !isAvailable(avail[p.id]))
       .sort((a, b) => {
+        /* Family and illness last: those are the hardest to talk round. */
         const rank = (x) => {
-          const reason = avail[x.id].reason;
-          return reason === 'knock' ? 0 : (reason === 'absent' || reason === 'holiday') ? 1 : 2;
+          const av = avail[x.id];
+          if (av.reason === 'absent' && av.excuseCat === 'life') return 2;
+          return av.reason === 'knock' ? 0 : (av.reason === 'absent' || av.reason === 'holiday') ? 1 : 3;
         };
         return rank(a) - rank(b);
       });
@@ -822,11 +861,14 @@ function prepareClubAvailability(rng, squad, avail, weekNo, devs, skipPlayerIds 
       const av = avail[p.id];
       if (av.reason === 'suspended') continue;
       const was = av.reason === 'knock' ? av.knock : null;
+      const life = av.reason === 'absent' && av.excuseCat === 'life';
       av.status = 'fit'; av.reason = null; av.matchesOut = 0;
       av.excuse = null; av.excuseCat = null;
       events.push({
         player: p, kind: 'return',
-        text: `${p.name} has been talked round — the side was short${was ? ` (${was})` : ''}.`,
+        text: life
+          ? `${p.name} has moved heaven and earth to be there — the side was short.`
+          : `${p.name} has been talked round — the side was short${was ? ` (${was})` : ''}.`,
       });
     }
   }
@@ -8203,17 +8245,20 @@ function coachNotes(player, dev, avail) {
 
   // Attendance, from the record rather than the hidden trait
   const missed = dev.missedMatches || 0;
-  if (missed >= 4) notes.push({ tone: 'bad', text: `Hard to pin down — unavailable ${missed} times.` });
+  const cats = dev.absenceCats;
+  /* Family and illness are not held against her: only the rest count
+     towards "hard to pin down". */
+  const doubtful = missed - ((cats && cats.life) || 0);
+  if (doubtful >= 4) notes.push({ tone: 'bad', text: `Hard to pin down — unavailable ${missed} times.` });
   else if (missed >= 2) notes.push({ tone: 'flat', text: 'Has missed a few matches.' });
   else if (seasons >= 1 && missed === 0) notes.push({ tone: 'good', text: 'Has not missed a match.' });
 
   // What sort of excuses does she give? Enough of them and a pattern shows.
-  const cats = dev.absenceCats;
   if (cats && missed >= 3) {
     const flaky = (cats.drama || 0) + (cats.absurd || 0);
     if (flaky >= missed * 0.7) {
       notes.push({ tone: 'bad', text: 'Her reasons for missing matches are getting harder to believe.' });
-    } else if ((cats.genuine || 0) >= missed * 0.7) {
+    } else if ((cats.genuine || 0) + (cats.life || 0) >= missed * 0.7) {
       notes.push({ tone: 'flat', text: 'Unlucky rather than unreliable — her excuses check out.' });
     }
   }
@@ -8407,6 +8452,8 @@ export {
   ABSENCE_EXCUSES,
   ABSENCE_REASONS,
   AGE_BANDS,
+  INTEREST_ABSENCE_RATE,
+  LIFE_ABSENCE_CHANCE,
   ATTACK_STYLES,
   AWARDS,
   CLUB_BLURB,

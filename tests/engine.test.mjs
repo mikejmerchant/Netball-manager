@@ -842,6 +842,44 @@ test('attitude to bibs: experience, drills and morale follow it', () => {
   assert.ok(adDrill > spDrill, 'an adaptable girl commits to a drill for a bib she plays');
 });
 
+/* MATCH-DAY ABSENCES. Even the keenest girl misses the odd match for family
+   or illness; the less interested miss a good deal more, with flimsier
+   reasons; and family and illness are never held against her. */
+test('absences: life gets in the way of everybody, interest decides the rest', () => {
+  const rng = E.mulberry32(21);
+  const girl = (ethic, reliability) => ({ id: ethic, name: 'Girl', age: 13,
+    hidden: { application: { ethic, training: 1, reliability } } });
+  const rate = (p, n = 20000) => {
+    let out = 0, life = 0;
+    for (let i = 0; i < n; i++) {
+      const avail = { [p.id]: E.newAvailability() }, devs = { [p.id]: {} };
+      /* Plenty of fit team-mates keep the short-side rescue out of it. */
+      const squad = [p, ...Array.from({ length: 14 }, (_, k) => ({ id: `f${k}`, name: 'F', age: 13,
+        hidden: { application: { ethic: 'dedicated', training: 1, reliability: 1 } } }))];
+      for (const q of squad.slice(1)) avail[q.id] = E.newAvailability();
+      E.prepareClubAvailability(rng, squad, avail, 12, devs);
+      if (avail[p.id].reason === 'absent') { out++; if (avail[p.id].excuseCat === 'life') life++; }
+    }
+    return { out: out / n, life: life / n };
+  };
+  const keen = rate(girl('dedicated', 1));
+  assert.ok(keen.out > 0.02 && keen.out < 0.045, `a fully reliable girl still misses ${keen.out}`);
+  assert.equal(keen.out, keen.life, 'and only ever for family or illness');
+  const flaky = rate(girl('distracted', 0.6));
+  assert.ok(flaky.out > 0.12 && flaky.out < 0.2, `a distracted girl misses ${flaky.out}`);
+  for (const t of E.ABSENCE_EXCUSES.life) assert.ok(!/\{/.test(t));
+  assert.ok(E.ABSENCE_CATEGORY_LABEL.life);
+
+  /* The scouting notes do not count family and illness against her. */
+  const p = girl('dedicated', 0.97);
+  const texts = (dev) => E.coachNotes(p, { seasonsTrained: 1, log: [], ...dev }, null).map((n) => n.text).join(' ');
+  const unlucky = texts({ missedMatches: 5, absenceCats: { genuine: 1, drama: 0, absurd: 0, life: 4 } });
+  assert.ok(!unlucky.includes('Hard to pin down'), unlucky);
+  assert.ok(unlucky.includes('Unlucky rather than unreliable'), unlucky);
+  const flakyNotes = texts({ missedMatches: 5, absenceCats: { genuine: 0, drama: 3, absurd: 2, life: 0 } });
+  assert.ok(flakyNotes.includes('Hard to pin down') && flakyNotes.includes('harder to believe'), flakyNotes);
+});
+
 /* TIRED ARRIVALS. Now and then a girl turns up less recovered than the week
    explains: reasons fit her age, it costs condition, it is reported, and it
    shows in the match commentary at the whistle. */

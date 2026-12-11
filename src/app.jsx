@@ -5580,7 +5580,7 @@ export default function NetballManager() {
             {n.kind === 'out' && n.cat && (
               <span style={{
                 display: 'block', fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase'),
-                color: ac(n.cat === 'genuine' ? fg('#6B7A5B') : n.cat === 'drama' ? fg('#7A6B4B') : fg('#7A5B4B')),
+                color: ac(n.cat === 'genuine' || n.cat === 'life' ? fg('#6B7A5B') : n.cat === 'drama' ? fg('#7A6B4B') : fg('#7A5B4B')),
                 marginTop: 2,
               }}>
                 {ABSENCE_CATEGORY_LABEL[n.cat]}
