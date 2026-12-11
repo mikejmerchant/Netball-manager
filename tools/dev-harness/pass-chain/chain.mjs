@@ -1,0 +1,419 @@
+/* PASS-CHAIN PROTOTYPE: a possession as a chain of passes up the court.
+
+   A drop-in replacement for `playMatch` in src/emulate.js, for comparison
+   only. The game never uses it: a harness passes it to `playAIMatch` (or
+   `createMatch`) as `matchModel`. Same inputs, same output shape.
+
+   What is different from the live model:
+
+   - A possession is a few steps through the thirds, not one roll. From a
+     centre pass: into the centre third, into the attacking third, into the
+     circle, the shot. From a ball won back: wherever it was won, so an
+     interception in their circle becomes a short counter and a defensive
+     rebound becomes a four-step bring-out.
+   - Each step is a duel between named players. The receivers allowed in the
+     target zone (the offside rules) lead against their direct opponents:
+     her off-ball profile (A) against her marker's contesting profile (C). The
+     thrower picks one, better with vision and ball choice. The pass then
+     beats or loses to the interception chance: the thrower's on-ball profile
+     (B) against the help defenders in that zone.
+   - Profiles are weighted geometric means over each bib's skills, with a
+     floor so one very low roll cannot sink her.
+   - The shot reads her own marker for pressure; the rebound is GS and GA
+     against GK and GD.
+   - Who has the ball next follows from what happened, as on a court. The
+     total number of possessions per quarter is kept, so the result can be
+     compared with the live model.
+
+   What is the same, borrowed from the live model so the comparison is fair:
+   the pictures (centre pass, fronted, one-on-one ...), calling a set play by
+   familiarity, execution and the tactic edge, plan fit and confusion,
+   fronting, transition, the concept edges, emphasis, venue, bad habits and
+   the rushed shot. They act on the step they belong to: the centre-pass play
+   on the first pass, the circle plays on the pass into the circle.
+
+   Run the comparison with compare.mjs (see README.md). */
+import * as EM from '../../../src/emulate.js';
+import { TACTICS, clamp, mulberry32, planFit } from '../../../src/content.js';
+
+/* ---- PROFILES ----------------------------------------------------------- */
+
+/* A: off the ball, leading to receive. B: on the ball, passing. C: contesting.
+   From docs/holistic-skills-plan.md, with shooting and rebounding taken out:
+   the shot and the rebound read those directly. Weights are normalised. */
+const PROFILE = {
+  A: {
+    GS: { leading: 0.20, driving: 0.10, holding: 0.35, vision: 0.05, speed: 0.05, stamina: 0.05 },
+    GA: { leading: 0.25, driving: 0.20, holding: 0.10, vision: 0.15, speed: 0.12, stamina: 0.10 },
+    WA: { leading: 0.25, driving: 0.25, vision: 0.20, speed: 0.15, stamina: 0.15 },
+    C: { leading: 0.20, driving: 0.20, vision: 0.20, speed: 0.15, stamina: 0.25 },
+    WD: { leading: 0.25, driving: 0.20, vision: 0.25, speed: 0.15, stamina: 0.15 },
+    GD: { leading: 0.30, driving: 0.15, vision: 0.25, speed: 0.15, stamina: 0.15 },
+    GK: { leading: 0.30, driving: 0.10, vision: 0.30, speed: 0.15, stamina: 0.15 },
+  },
+  B: {
+    GS: { holding: 0.20, feed: 0.30, accuracy: 0.30, vision: 0.20 },
+    GA: { holding: 0.10, feed: 0.35, accuracy: 0.30, vision: 0.25 },
+    WA: { feed: 0.35, accuracy: 0.30, vision: 0.35 },
+    C: { feed: 0.30, accuracy: 0.35, vision: 0.35 },
+    WD: { feed: 0.20, accuracy: 0.45, vision: 0.35 },
+    GD: { feed: 0.15, accuracy: 0.50, vision: 0.35 },
+    GK: { feed: 0.10, accuracy: 0.55, vision: 0.35 },
+  },
+  C: {
+    GS: { marking: 0.45, intercepting: 0.40, speed: 0.15 },
+    GA: { marking: 0.40, intercepting: 0.40, speed: 0.20 },
+    WA: { marking: 0.40, intercepting: 0.35, speed: 0.25 },
+    C: { marking: 0.40, intercepting: 0.35, speed: 0.25 },
+    WD: { marking: 0.40, intercepting: 0.35, speed: 0.25 },
+    GD: { marking: 0.45, intercepting: 0.35, speed: 0.20 },
+    GK: { marking: 0.45, intercepting: 0.35, speed: 0.20 },
+  },
+};
+const SKILL_FLOOR = 4;
+
+/* What she brings to a profile right now: the geometric mean of her skills,
+   times the same multipliers the live model puts on unit strength. */
+function score(agent, pos, kind, sit) {
+  if (!agent) return 8;
+  const w = PROFILE[kind][pos];
+  let sw = 0, sl = 0;
+  for (const [k, x] of Object.entries(w)) { sw += x; sl += x * Math.log(Math.max(SKILL_FLOOR, agent.player.attr[k] || 10)); }
+  const mood = sit ? EM.temperamentOnCourt(agent.player, sit.margin, sit.gap, sit.quarter) : 1;
+  return Math.exp(sl / sw) * (1 - 0.35 * (agent.fatigue || 0)) * EM.fitFactor(agent.player, pos) * mood * EM.trustConfidence(agent);
+}
+
+/* ---- THE COURT ---------------------------------------------------------- */
+
+/* Zones from the attacking side's point of view, and who may be in each. */
+const ALLOWED = {
+  back: ['GK', 'GD', 'WD', 'C'],
+  mid: ['GD', 'WD', 'C', 'WA', 'GA'],
+  front: ['GA', 'WA', 'C', 'GS'],
+  circle: ['GS', 'GA'],
+};
+/* The defending bibs in the same stretch of court. */
+const DEF_IN = {
+  back: ['GS', 'GA', 'WA', 'C'],
+  mid: ['GA', 'WA', 'C', 'WD', 'GD'],
+  front: ['GK', 'GD', 'WD', 'C'],
+  circle: ['GK', 'GD'],
+};
+/* Direct opponents. */
+const MARK = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
+/* Where a ball lost going into a zone leaves the other side. */
+const LOST_TO = { back: 'front', mid: 'mid', front: 'back', circle: 'back' };
+/* The steps still to go from where a possession starts. */
+const ROUTE = {
+  centre: ['cp', 'front', 'circle'],
+  back: ['back', 'mid', 'front', 'circle'],
+  mid: ['front', 'circle'],
+  front: ['circle'],
+};
+const STEP_ZONE = { cp: 'mid', back: 'back', mid: 'mid', front: 'front', circle: 'circle' };
+
+/* ---- CALIBRATION -------------------------------------------------------- */
+
+/* Base log-odds of each step coming off between two average sides. */
+export const P = {
+  BASE: { cp: 2.8, back: 2.6, mid: 2.2, front: 1.8, circle: 1.15 },
+  LEAD_SCALE: 4,      // points of A-minus-C for one unit of lead
+  K_LEAD: 0.3,       // log-odds per unit of the chosen receiver's lead
+  PASS_SCALE: 4,      // points of B-minus-help for one unit of pass
+  K_PASS: 0.25,
+  BETA: 1.4,          // how well an average thrower picks the open girl
+  BETA_CHOICE: 2.5,   // plus this per unit of ball-choice understanding over average
+  LAPSE_STEP: 0.011,  // chance per step that one habit of one involved girl shows
+  LAPSE_ATK: 2.2,     // log-odds off when an attacker's habit shows
+  LAPSE_DEF: 1.6,     // log-odds on when her marker's does
+  REB_K: 0.02,        // rebound chance per point of rebounding difference
+};
+
+const sig = (x) => 1 / (1 + Math.exp(-x));
+
+/* THE LIVE MODEL'S EDGES, KEPT WHOLE. Each of them (a set play, fronting, the
+   plan, home) was fitted as an addition to the chance of reaching a shot. On
+   a chain, putting one on a single step lets the other steps dilute it, and a
+   step that already comes off 95% of the time cannot take it. So the
+   possession's edges are added up and spread over every step on its route,
+   as one shift in log-odds, sized so the chance of the whole route coming off
+   moves by what it moves by in the live model. The drilling dial and the
+   home edge carry over as fitted. */
+function routeShift(start, edge) {
+  if (!edge) return 0;
+  const route = ROUTE[start].map((x) => P.BASE[x]);
+  const chance = (x) => route.reduce((p, b) => p * sig(b + x), 1);
+  const target = clamp(chance(0) + edge, 0.02, 0.98);
+  let lo = -6, hi = 6;
+  for (let i = 0; i < 30; i++) { const mid = (lo + hi) / 2; if (chance(mid) < target) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+
+const AVG_GRASP = 0.55;
+const CONCEPT_AVERAGE = { spacing: 0.64, leadTiming: 0.67, circleWork: 0.68, switching: 0.69 };
+const g = (m, k) => (m[k] ?? CONCEPT_AVERAGE[k]) - CONCEPT_AVERAGE[k];
+const ATTACK_LAPSES = { flat_pass: 'intercept', ball_lead: 'intercept', panics: 'bad_pass', no_clear: 'held_ball', drifts: 'bad_pass' };
+const DEFENCE_LAPSES = { loses_mark: true, ball_watch: true, drifts: true };
+const TRANSITION_LAPSES = { slow_recover: true, stops_watching: true };
+const FRONTABLE = { fronted: true, one_on_one: true, held_shooter: true };
+const HABIT_SUITS = {
+  the_hold: ['fronted', 'held_shooter'], front_cut: ['one_on_one', 'fronted'],
+  roll_off: ['one_on_one', 'held_shooter'], give_and_go: ['open', 'centre_pass', 'packed_circle'],
+};
+const TEAM_SUITS = { channelling: ['open', 'centre_pass', 'one_on_one'], circle_rotation: ['packed_circle', 'held_shooter', 'fronted'] };
+
+/* ---- BORROWED FROM THE LIVE MODEL --------------------------------------- */
+
+function circleMoment(rng, circleDef, front) {
+  const sharp = clamp((circleDef - 9) / 6, 0, 1);
+  const f = EM.FRONT_SHIFT * front;
+  const r = rng();
+  if (r < 0.14 + 0.16 * sharp + f) return 'fronted';
+  if (r < 0.30 + 0.24 * sharp + f) return 'one_on_one';
+  if (r < 0.40 + 0.28 * sharp + f) return 'packed_circle';
+  if (r < 0.48 + 0.30 * sharp + f) return 'held_shooter';
+  return 'open';
+}
+
+function selectTactic(rng, moment, repertoire, familiarity, u) {
+  const wants = EM.MOMENTS[moment].wants;
+  const have = wants && repertoire.includes(wants);
+  const read = clamp(0.18 + 0.62 * familiarity + 0.20 * u.ballChoice, 0, 0.95);
+  if (have && rng() < read) return { tactic: wants, suited: true };
+  if (repertoire.length && rng() < EM.MISCALL_FULL * Math.min(1, repertoire.length / 5)) {
+    const pick = repertoire[Math.floor(rng() * repertoire.length)];
+    return { tactic: pick, suited: pick === wants };
+  }
+  return { tactic: null, suited: false };
+}
+
+function tacticEdgeOf(sel, sharpness, u, du) {
+  if (!sel.tactic) return { edge: 0, execution: 0 };
+  const sharp = clamp((sharpness[sel.tactic] || 0) / 100, 0, 1);
+  const grasp = clamp(u[TACTICS[sel.tactic].teaches] ?? u.spacing, 0, 1);
+  const execution = clamp(0.35 + 0.45 * sharp + 0.20 * grasp, 0, 1);
+  const edge = sel.suited
+    ? 0.34 * execution * (1 - EM.COVER_DAMP * ((du.helpCover ?? AVG_GRASP) - AVG_GRASP))
+    : -0.16 * (0.4 + 0.6 * execution);
+  return { edge, execution };
+}
+
+function standingEdge(habits, team, moment, sharpness, u) {
+  let e = 0;
+  for (const id of Object.values(habits || {})) {
+    if (!HABIT_SUITS[id]) continue;
+    const q = 0.3 + 0.5 * clamp((sharpness[id] || 0) / 100, 0, 1) + 0.2 * clamp(u[TACTICS[id]?.teaches] ?? 0.4, 0, 1);
+    e += (HABIT_SUITS[id].includes(moment) ? 0.035 : 0.008) * q;
+  }
+  for (const id of team || []) {
+    if (!TEAM_SUITS[id]) continue;
+    const q = 0.3 + 0.5 * clamp((sharpness[id] || 0) / 100, 0, 1) + 0.2 * clamp(u[TACTICS[id]?.teaches] ?? 0.4, 0, 1);
+    e += (TEAM_SUITS[id].includes(moment) ? 0.055 : 0.012) * q;
+  }
+  return e;
+}
+
+const pullOff = (f) => clamp((f - 0.3) / 0.6, 0, 1);
+function shockAt(shock, i) {
+  if (!shock || !(shock.amount > 0) || i < shock.from || i >= shock.from + shock.span) return 0;
+  return shock.amount * (1 - (i - shock.from) / shock.span);
+}
+
+/* ---- ONE POSSESSION ------------------------------------------------------ */
+
+function pickOne(rng, items, weights) {
+  const total = weights.reduce((a, b) => a + b, 0);
+  let r = rng() * total;
+  for (let i = 0; i < items.length; i++) { r -= weights[i]; if (r <= 0) return items[i]; }
+  return items[items.length - 1];
+}
+
+function habitShows(rng, agent, table) {
+  for (const l of (agent && agent.player.lapses) || []) if (table[l] && rng() < P.LAPSE_STEP) return l;
+  return null;
+}
+
+export function resolveChain(rng, ctx) {
+  const { attack, defence, start, thrower: firstThrower, repertoire, familiarity, understanding: u,
+    sharpness, habits, team, atVenue, atkPlan, defPlan, defFamiliarity = 0.5,
+    atkMuddle = 0, defMuddle = 0, defUnderstanding, situation, atkEmphasis, defEmphasis } = ctx;
+  const du = defUnderstanding || {};
+  const dsit = situation ? { margin: -situation.margin, gap: -situation.gap, quarter: situation.quarter } : null;
+
+  /* Possession-wide edges, in the live model's units (a chance of a shot). */
+  const fit = atkPlan && defPlan ? planFit(atkPlan, defPlan) : 0;
+  const planEdge = (fit > 0 ? EM.FIT_EDGE * fit * pullOff(familiarity) : EM.FIT_EDGE * fit * pullOff(defFamiliarity))
+    - EM.CONFUSION_EDGE * atkMuddle + EM.CONFUSION_EDGE * defMuddle;
+  const transition = start !== 'centre' ? EM.TRANSITION_EDGE * ((u.transition || 0) - (du.transition || 0)) : 0;
+  const concepts = EM.SPACING_EDGE * g(u, 'spacing') + EM.LEAD_EDGE * g(u, 'leadTiming') - EM.SWITCH_EDGE * g(du, 'switching');
+  const roughEdge = 0;   // emphasis reads the unit edge; the chain has none, so its lever is the base
+  /* Put on the pass into the circle, the step the whole possession is for. */
+  const global = planEdge + transition + concepts + EM.emphasisEdge(atkEmphasis, defEmphasis, roughEdge)
+    + (atVenue ? EM.VENUE_EDGE : 0);
+
+  /* The pictures and the plays called, decided as the possession starts: the
+     centre-pass play for the first pass, a circle play for the pass in. */
+  let selCP = null, cpEdge = 0;
+  if (start === 'centre') {
+    selCP = selectTactic(rng, 'centre_pass', repertoire, familiarity, u);
+    cpEdge = tacticEdgeOf(selCP, sharpness, u, du).edge + standingEdge(habits, team, 'centre_pass', sharpness, u);
+  }
+  const circleDef = (score(defence.GK, 'GK', 'C', dsit) + score(defence.GD, 'GD', 'C', dsit)) / 2;
+  const moment = circleMoment(rng, circleDef, du.denyFront || 0);
+  const sel = selectTactic(rng, moment, repertoire, familiarity, u);
+  const { edge: tEdge, execution } = tacticEdgeOf(sel, sharpness, u, du);
+  const fronting = FRONTABLE[moment]
+    ? -EM.FRONT_EDGE * ((du.denyFront ?? AVG_GRASP) - AVG_GRASP) * (sel.tactic && sel.suited ? 0.35 : 1) : 0;
+  const circleWork = ['fronted', 'held_shooter', 'packed_circle'].includes(moment) ? EM.CIRCLE_EDGE * g(u, 'circleWork') : 0;
+  const shift = routeShift(start, global + cpEdge + tEdge + fronting + circleWork + standingEdge(habits, team, moment, sharpness, u));
+
+  const chain = [];
+  let thrower = firstThrower;
+  let defLapse = null;
+
+  for (let s = 0; s < ROUTE[start].length; s++) {
+    const step = ROUTE[start][s];
+    const zone = STEP_ZONE[step];
+    let stepLogit = P.BASE[step] + shift;
+
+    /* Who leads for it, and who she is up against. */
+    const cands = ALLOWED[zone].filter((pos) => pos !== thrower && attack[pos]);
+    if (!cands.length) break;
+    const leads = cands.map((pos) => (score(attack[pos], pos, 'A', situation)
+      - score(defence[MARK[pos]], MARK[pos], 'C', dsit)) / P.LEAD_SCALE);
+    const beta = P.BETA + P.BETA_CHOICE * ((u.ballChoice ?? AVG_GRASP) - AVG_GRASP);
+    const receiver = pickOne(rng, cands, leads.map((l) => Math.exp(beta * l)));
+    const lead = leads[cands.indexOf(receiver)];
+    const marker = MARK[receiver];
+
+    /* The pass, against the help defenders in that zone. */
+    const helpers = DEF_IN[zone].filter((pos) => pos !== marker && defence[pos]);
+    const help = helpers.length ? helpers.reduce((a, pos) => a + score(defence[pos], pos, 'C', dsit), 0) / helpers.length : 10;
+    const coverMul = 1 + 0.6 * ((du.helpCover ?? AVG_GRASP) - AVG_GRASP);
+    const pass = (score(attack[thrower], thrower, 'B', situation) - help * coverMul) / P.PASS_SCALE;
+    stepLogit += P.K_LEAD * lead + P.K_PASS * pass;
+
+    /* Bad habits of the girls involved. */
+    const atkL = habitShows(rng, attack[thrower], ATTACK_LAPSES) || habitShows(rng, attack[receiver], ATTACK_LAPSES);
+    const defL = habitShows(rng, defence[marker], DEFENCE_LAPSES)
+      || (s === 0 && start !== 'centre' ? habitShows(rng, defence[marker], TRANSITION_LAPSES) : null);
+    if (atkL) stepLogit -= P.LAPSE_ATK;
+    if (defL) { stepLogit += P.LAPSE_DEF; defLapse = { side: 'def', pos: marker, key: defL }; }
+
+    const ok = rng() < sig(stepLogit);
+    chain.push({ step, zone, thrower, receiver, marker, ok,
+      receiverId: attack[receiver].player.id, markerId: defence[marker] ? defence[marker].player.id : null });
+    if (!ok) {
+      const forced = rng() < clamp(0.45 - 0.25 * lead, 0.15, 0.75);
+      let kind = forced ? 'intercept' : pickOne(rng, ['bad_pass', 'held_ball', 'footwork', 'contact', 'offside'], [24, 14, 12, 10, 6]);
+      if (atkL) kind = ATTACK_LAPSES[atkL];
+      return {
+        outcome: 'turnover', turnoverKind: kind, moment: start === 'centre' ? 'centre_pass' : moment, circleMoment: moment, lapse: atkL ? { side: 'atk', pos: thrower, key: atkL } : null,
+        tactic: sel.tactic || (selCP && selCP.tactic), suited: sel.tactic ? sel.suited : !!(selCP && selCP.suited), execution, breakAt: (s + 0.5) / ROUTE[start].length,
+        shooter: null, made: false, chain,
+        /* The other side's ball: where, and in whose hands. */
+        next: { start: LOST_TO[zone], thrower: forced ? marker : MARK[receiver] },
+      };
+    }
+    thrower = receiver;
+  }
+
+  /* The shot, by whoever received in the circle. */
+  const shooter = thrower === 'GA' ? 'GA' : 'GS';
+  const sh = attack[shooter];
+  const keeper = defence[MARK[shooter]];
+  const acc = sh ? (sh.player.attr.shooting * 0.65 + sh.player.attr.accuracy * 0.35) * EM.fitFactor(sh.player, shooter)
+    * (situation ? EM.temperamentOnCourt(sh.player, situation.margin, situation.gap, situation.quarter) : 1)
+    * EM.trustConfidence(sh) : 11;
+  const pressure = clamp((score(keeper, MARK[shooter], 'C', dsit) - 10) / 18, 0, 0.30);
+  const tired = sh ? 0.20 * sh.fatigue : 0;
+  let pGoal = clamp(0.65 + 0.070 * (acc - 10) - pressure - tired + 0.10 * tEdge, 0.15, 0.95);
+  const rushed = !!(sh && (sh.player.lapses || []).includes('rush_shot') && rng() < EM.RUSH_SHOT_RATE);
+  if (rushed) pGoal = Math.max(0.1, pGoal - EM.RUSH_SHOT_HIT);
+  let made = rng() < pGoal;
+
+  /* The rebound: the circle against the circle. */
+  let putback = false;
+  if (!made) {
+    const reb = (a) => (a ? a.player.attr.rebounding : 10);
+    const atk = reb(attack.GS) * 0.65 + reb(attack.GA) * 0.35;
+    const def = reb(defence.GK) * 0.6 + reb(defence.GD) * 0.4;
+    const pBack = clamp(EM.PUTBACK_BASE - EM.PUTBACK_BOX * ((du.reboundBox ?? AVG_GRASP) - AVG_GRASP) + P.REB_K * (atk - def), 0.03, 0.4);
+    if (rng() < pBack) { putback = rng() < pGoal * 0.9; made = putback; }
+  }
+  return {
+    outcome: made ? 'goal' : 'miss', turnoverKind: null, moment: start === 'centre' ? 'centre_pass' : moment, circleMoment: moment,
+    tactic: sel.tactic || (selCP && selCP.tactic), suited: sel.tactic ? sel.suited : !!(selCP && selCP.suited), execution, breakAt: 1, shooter, made, rushed, putback,
+    lapse: defLapse && made ? defLapse : null, chain,
+    next: made ? { start: 'centre' } : { start: 'back', thrower: defence.GK ? 'GK' : 'GD' },
+  };
+}
+
+/* ---- THE MATCH ------------------------------------------------------------ */
+
+/* Same configuration and return shape as `playMatch` in src/emulate.js. */
+export function playMatchChain(cfg) {
+  const {
+    seed, home, away, homeRepertoire = [], awayRepertoire = [], homeSharpness = {}, awaySharpness = {},
+    homeFamiliarity = 0.5, awayFamiliarity = 0.5, homeUnderstanding = {}, awayUnderstanding = {},
+    homeHabits = null, awayHabits = null, homeTeamTactics = null, awayTeamTactics = null,
+    homePlan = null, awayPlan = null, homeHabit = 0, awayHabit = 0, homeShock = null, awayShock = null,
+    homeTrust = null, homeEmphasis = null, awayEmphasis = null, onQuarterEnd = null, venue = null,
+  } = cfg;
+  const rng = mulberry32(seed >>> 0);
+  const score = { home: 0, away: 0 };
+  const stats = { home: { shots: 0, goals: 0, turnovers: 0 }, away: { shots: 0, goals: 0, turnovers: 0 } };
+  const possessions = [];
+  const other = (s) => (s === 'home' ? 'away' : 'home');
+  const paper = (side) => {
+    const on = side.onCourt || {};
+    let t = 0, n = 0;
+    for (const [pos, a] of Object.entries(on)) { t += (score_(a, pos, 'A') + score_(a, pos, 'B') + score_(a, pos, 'C')) / 3; n++; }
+    return n ? t / n : 10;
+  };
+  const score_ = (a, pos, k) => (PROFILE[k][pos] ? scoreOf(a, pos, k) : 10);
+  const homeGap = paper(home) - paper(away);
+  let firstCentre = rng() < 0.5 ? 'home' : 'away';
+
+  for (let q = 1; q <= EM.QUARTERS; q++) {
+    if (onQuarterEnd && q > 1) onQuarterEnd(q - 1, { home, away });
+    let ball = { side: q % 2 === 1 ? firstCentre : other(firstCentre), start: 'centre', thrower: 'C' };
+    for (let i = 0; i < EM.POSSESSIONS_PER_QUARTER * 2; i++) {
+      const side = ball.side, opp = other(side);
+      const atk = side === 'home' ? home : away, def = side === 'home' ? away : home;
+      const gi = (q - 1) * EM.POSSESSIONS_PER_QUARTER * 2 + i;
+      const muddle = (s) => (s === 'home'
+        ? Math.max(0, homeHabit - homeFamiliarity) + shockAt(homeShock, gi) * EM.trustSettles(homeTrust)
+        : Math.max(0, awayHabit - awayFamiliarity) + shockAt(awayShock, gi));
+      const H = side === 'home';
+      /* Each possession has its own stream, so a change to one girl moves
+         the possessions she touches and not the luck of the whole match. */
+      const prng = mulberry32((seed ^ Math.imul(gi + 1, 0x9E3779B1)) >>> 0);
+      const p = resolveChain(prng, {
+        attack: atk.onCourt, defence: def.onCourt, start: ball.start,
+        thrower: ball.start === 'centre' ? 'C' : (atk.onCourt[ball.thrower] ? ball.thrower : Object.keys(atk.onCourt)[0]),
+        repertoire: H ? homeRepertoire : awayRepertoire, familiarity: H ? homeFamiliarity : awayFamiliarity,
+        understanding: H ? homeUnderstanding : awayUnderstanding, sharpness: H ? homeSharpness : awaySharpness,
+        habits: H ? homeHabits : awayHabits, team: H ? homeTeamTactics : awayTeamTactics, atVenue: side === venue,
+        atkPlan: H ? homePlan : awayPlan, defPlan: H ? awayPlan : homePlan, defFamiliarity: H ? awayFamiliarity : homeFamiliarity,
+        atkMuddle: muddle(side), defMuddle: muddle(opp), defUnderstanding: H ? awayUnderstanding : homeUnderstanding,
+        atkEmphasis: H ? homeEmphasis : awayEmphasis, defEmphasis: H ? awayEmphasis : homeEmphasis,
+        situation: { margin: score[side] - score[opp], gap: H ? homeGap : -homeGap, quarter: q },
+      });
+      p.quarter = q; p.side = side; p.index = possessions.length; p.start = ball.start;
+      p.notability = EM.notability(p);
+      if (p.outcome === 'goal') { score[side]++; stats[side].goals++; stats[side].shots++; }
+      else if (p.outcome === 'miss') stats[side].shots++;
+      else stats[side].turnovers++;
+      possessions.push(p);
+      ball = p.next.start === 'centre'
+        ? { side: opp, start: 'centre', thrower: 'C' }
+        : { side: opp, start: p.next.start, thrower: p.next.thrower };
+    }
+  }
+  return { score, stats, possessions, seed };
+}
+
+/* Profile score with no match situation, for strength on paper. */
+function scoreOf(a, pos, k) { return score(a, pos, k, null); }
+export { PROFILE, ALLOWED, MARK };

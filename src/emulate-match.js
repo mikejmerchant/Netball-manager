@@ -437,7 +437,9 @@ function resolveRest(m) {
   );
   const trusting = m.home.filter((a) => a.trust != null);
   const homeTrust = trusting.length ? trusting.reduce((t, a) => t + a.trust, 0) / trusting.length : null;
-  const full = playMatch({
+  /* A harness may swap the possession model (tools/dev-harness/pass-chain);
+     the game never does. */
+  const full = (m.matchModel || playMatch)({
     seed: (m.seed + m.resolveCount * 7919) >>> 0,
     home: { onCourt: onCourt(m.home) },
     away: { onCourt: onCourt(m.away) },
@@ -655,6 +657,7 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     seed: seed >>> 0,
     rng: mulberry32(seed >>> 0),
     resolveCount: 0,
+    matchModel: o.matchModel || null,
     homeTeam: managedTeam, awayTeam: opponentTeam,
     homeLineup: managedLineup, awayLineup: awayLu,
     homeAvail: null, awayAvail: opponentAvail,
@@ -891,7 +894,7 @@ export function clubPlaybook(club) {
   return { plays: Object.keys(pb.plays), sharpness: { ...pb.plays } };
 }
 
-export function playAIMatch(homeClub, awayClub, seed) {
+export function playAIMatch(homeClub, awayClub, seed, devOpts = {}) {
   const plan = (c) => c.tactics || DEFAULT_TACTICS;
   const fam = familiarityFraction(homeClub.familiarity, plan(homeClub));
   const level = Math.round(fam * 100);
@@ -901,6 +904,7 @@ export function playAIMatch(homeClub, awayClub, seed) {
   const m = createMatch(homeClub.team, awayClub.team, plan(homeClub), seed, lineup, briefs,
     awayClub.avail, {
       headless: true,
+      matchModel: devOpts.matchModel || null,
       managedVenue: 'home',
       managedAvail: homeClub.avail,
       managedFamiliarity: homeClub.familiarity,
