@@ -187,6 +187,25 @@ The consequences:
     weak spots start to show in her rating and her matches. The player card
     says what to work on next.
 
+## What it touches in earlier work
+
+Checked against `player-development-plan.html` (G1–G17) and the training
+rebalance. Items R1–R6 in `DEVELOPMENT_NOTES.md` are breaks already caused by
+the rebalance, and should be settled first.
+
+| Earlier work | What the profiles do to it | What to do |
+|---|---|---|
+| **G6/P2.3 positional fit** (0.70 + 0.30 × fit; a scrambled seven loses 8.3 goals) | All-round players carry better to another bib, so the cost of playing out of position shrinks | Re-measure the scrambled seven, and widen the fit range if it falls well below 8 |
+| **G8/P3.1 match growth** (85% to key skills, 15% spread; 26.3 a match) | Point 7 spreads it by profile, so most growth would land outside the old key skills | Re-measure `match-growth.mjs`. Keep the total per match, and only change where it lands |
+| **G10/P4.3 ceilings** (stall target 25%, not met) | Ceilings are rolled per skill, not per bib, so there's no clash. Spreading work over about 10 skills delays each ceiling, which should help G10 | Redefine `lifetime.mjs`'s "at ceiling" and "stalled" on profile-weighted skills, and measure |
+| **G16 AI parity** (focus on the weakest key skill; imperfect coaches miss it) | Point 11 changes the rule. The AI coach's "misses the weakest skill" has to be re-expressed against needs | Re-run `ai-parity.mjs`. Keep AI coaches below a plain manager (R4) |
+| **G5/P2.1 Prefers and hidden gems** | Unchanged: they come from aptitude and bib quarters | — |
+| **Player generation** (all twelve skills rolled alike, whatever the bib) | With profiles, a new girl's rating depends on all twelve rolls, so ratings spread more and AI lineups shift | Optional: lean generation towards her bib's profile. Needs no save change |
+| **P5.4 temperament, P2.3 fit** (multiply unit strength) | Still apply, now to the weighted units | One retune with point 5 |
+| **G3 doubling up** and `sessionAppetite` (restless/routine already lose or gain after `SAME_SESSION_WEEKS`) | Point 10 would be a second "same again" mechanism | Build point 10 on `sessionAppetite` and `varietyOf`, not beside it |
+| **Trust budget (T9)** | Any change to unit strength moves it | Re-run after phase 1 (already over, R5) |
+| **Training scales** | All attribute values change | Refit (point 13) |
+
 ## Decisions for you
 
 1. **The weights in point 1.** Your netball knowledge should set them. The
