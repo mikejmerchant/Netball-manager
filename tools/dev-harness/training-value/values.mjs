@@ -79,7 +79,9 @@ for (const pos of E.POS_ORDER) for (const l of Object.keys(E.LAPSES)) tasks.push
 for (const f0 of [30, 50, 62, 76, 92]) tasks.push({ id: `fam:${f0}`, apply: (c) => {
   const k = E.tacticsKey(c.tactics || E.DEFAULT_TACTICS); c.familiarity = { [k]: f0 + 16 }; return 16; },
   setupBoth: f0 });
-tasks.push({ id: 'cond:-14', apply: (c) => { for (const p of c.team.players) c.avail[p.id].condition = COND - 14; return 14; } });
+/* What a conditioning session takes off her before Saturday. */
+const CC = E.TRAINING.conditioning.condCost;
+tasks.push({ id: `cond:-${CC}`, apply: (c) => { for (const p of c.team.players) c.avail[p.id].condition = COND - CC; return CC; } });
 for (let t = 0; t < tasks.length; t++) {
   if (t % nshards !== shard) continue;
   const task = tasks[t];

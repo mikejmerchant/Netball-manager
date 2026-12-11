@@ -183,12 +183,16 @@ test('engine fingerprint', () => {
    spacing, lead timing, circle work and switching count on every possession,
    and a side miscalls set plays in proportion to how many it knows. Goals per
    AI match in fresh leagues 43.0 -> 44.7, from AI sides with few plays
-   miscalling less; a side with all five plays is unchanged. */
+   miscalling less; a side with all five plays is unchanged.
+   Updated 11 Dec 2026 for the R-fixes (docs/DEVELOPMENT_NOTES.md): home
+   advantage cut from +1.5 goals to +0.5 (VENUE_EDGE 0.016), stamina twice as
+   steep in how fast a girl tires (staminaDrain); all four are home sides, so
+   all four move. Goals per AI match 43.5 -> 42.6. */
 const FINGERPRINT = {
-  ab42: { home: 15, away: 14 },
-  bc7: { home: 19, away: 14 },
-  managed7: { home: 12, away: 12 },
-  wary10: { home: 12, away: 18 },
+  ab42: { home: 14, away: 16 },
+  bc7: { home: 16, away: 18 },
+  managed7: { home: 14, away: 17 },
+  wary10: { home: 12, away: 17 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
@@ -197,7 +201,7 @@ test('centre court tires fastest, and stamina matters most there', () => {
   const mean = E.POS_ORDER.reduce((a, p) => a + w[p], 0) / E.POS_ORDER.length;
   assert.ok(Math.abs(mean - 1) < 0.03, `average workload ${mean.toFixed(3)} stays about 1`);
   // A fit and an unfit girl: the gap between them is widest at C.
-  const cost = (pos, stamina) => E.workloadOf(pos) * (1.45 - 0.045 * stamina);
+  const cost = (pos, stamina) => E.workloadOf(pos) * E.staminaDrain(stamina);
   assert.ok(cost('C', 6) - cost('C', 18) > cost('GK', 6) - cost('GK', 18));
   assert.ok(E.workloadAcross({ C: 2, GK: 2 }) === (w.C + w.GK) / 2);
 });
@@ -853,14 +857,20 @@ test('attitude to bibs: experience, drills and morale follow it', () => {
 /* THE TRAINING REBALANCE (docs/training-audit.md). Cheap guards for the three
    findings that made some weeks nearly worthless; the measured values come
    from tools/dev-harness/training-value. */
-test('training rebalance: every concept counts on court, and conditioning does not lose matches', async () => {
+test('training rebalance: every concept counts on court, and conditioning is a trade-off', async () => {
   const fs = await import('node:fs');
   const src = fs.readFileSync(new URL('../src/emulate.js', import.meta.url), 'utf8');
   /* A concept the live engine never reads makes the session that teaches it
      a wasted week. Each must be read by name in emulate.js. */
   for (const k of E.UNDERSTANDING_KEYS) assert.ok(new RegExp(`(\\.|'|\\b)${k}\\b`).test(src.replace(/\/\*[\s\S]*?\*\//g, '')), `${k} is read by the live engine`);
-  /* Conditioning's cost lands on the week's match: about 0.11 goals a point. */
-  assert.ok(E.TRAINING.conditioning.condCost <= 2);
+  /* Conditioning costs that week's match something real (about 0.09 goals a
+     point of condition), but not so much it can never pay back: at 14 it lost
+     about 2.3 goals in all. And stamina is worth paying for: a fit girl's
+     quarter costs well under an unfit girl's, average unchanged. */
+  const cc = E.TRAINING.conditioning.condCost;
+  assert.ok(cc >= 4 && cc <= 8, 'conditioning tires her, within reason');
+  assert.ok(Math.abs(E.staminaDrain(11) - 0.955) < 1e-9, 'an average side tires as before');
+  assert.ok(E.staminaDrain(17) / E.staminaDrain(5) < 0.4, 'a very fit girl tires at well under half the rate of an unfit one');
   /* Every session that builds skills or understanding is evened out for the
      squad slot (Composure, habits only, depends on the squad). */
   for (const k of E.TRAINING_KEYS) {

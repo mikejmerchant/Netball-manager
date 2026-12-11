@@ -90,9 +90,11 @@ export const POSSESSIONS_PER_QUARTER = 14;
    counted against the manager by 1.5 goals and every away one for her.
 
    Applied as a little more chance of working the ball to a shot, which is
-   where crowd, court and no travel would show. Fitted: 0.041 gives the home
-   side +1.5 goals against a neutral venue, averaged over 1,500 matches. */
-export const VENUE_EDGE = 0.041;
+   where crowd, court and no travel would show. It was 0.041 (+1.5 goals),
+   cut in Dec 2026 because home advantage should not be major in netball:
+   0.016 gives the home side about +0.5 goals, measured over 560 AI fixtures
+   with every pairing played both ways. */
+export const VENUE_EDGE = 0.016;
 
 /* ---- STRENGTH ----------------------------------------------------------- */
 

@@ -1622,6 +1622,23 @@ function workloadAcross(positions) {
   return q ? w / q : 1;
 }
 
+/* WHAT RUNNING TAKES OUT OF HER, by stamina: the multiplier on a quarter's
+   fatigue in the match and on the condition it costs her week. Read by both,
+   so a fit girl is fresher late in a match and arrives fresher next Saturday.
+
+   It was 1.45 - 0.045 * stamina, which moved a quarter's cost by only about
+   a third between an unfit girl and a very fit one, so stamina was worth a
+   few hundredths of a goal a point and fitness work never paid for the
+   tiredness it costs (docs/training-audit.md, development notes R3). Now
+   twice as steep, and still 0.955 at stamina 11, so an average side tires
+   exactly as before and only the gap between fit and unfit grew. */
+const STAMINA_MID = 11;
+const STAMINA_SLOPE = 0.09;
+function staminaDrain(stamina) {
+  const s = typeof stamina === 'number' ? stamina : STAMINA_MID;
+  return Math.max(0.3, 0.955 - STAMINA_SLOPE * (s - STAMINA_MID));
+}
+
 /* PLAYERS' PLAYER OF THE MATCH: how she looked to the other team.
 
    It used to be what she did, raw: intercepts and rebounds counted most, and
@@ -1717,7 +1734,7 @@ export {
   POS_CLUSTER,
   POS_INDEX,
   POS_KEY_ATTRS,
-  POSITION_WORKLOAD, workloadOf, workloadAcross,
+  POSITION_WORKLOAD, workloadOf, workloadAcross, staminaDrain, STAMINA_SLOPE,
   POS_ORDER,
   TACTICS,
   TACTIC_SHARP,

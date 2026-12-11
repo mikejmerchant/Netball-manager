@@ -16,7 +16,7 @@ import {
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
   tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
   suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf, bibEffort,
-  workloadAcross, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf, attitudeToBibs, isAllRounder,
+  workloadAcross, staminaDrain, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf, attitudeToBibs, isAllRounder,
   playersPlayerScore,
 } from './content.js';
 
@@ -772,7 +772,7 @@ const CONDITION_RECOVERY = 0.6;
 /* `positions` ({ pos: quarters }) weights it by the bibs she played: a match
    at C takes more out of her week than one at GK (workloadAcross). */
 function conditionCost(p, positions) {
-  return 11 * workloadAcross(positions) * (1.45 - 0.045 * ((p.attr && p.attr.stamina) || 10));
+  return 11 * workloadAcross(positions) * staminaDrain(p.attr && p.attr.stamina);
 }
 
 /* Roll only NEW availability events for the coming fixture. Existing absences
@@ -1027,18 +1027,25 @@ const TRAINING = {
   /* ---- Fitness ---- */
   conditioning: {
     label: 'Conditioning', group: 'Fitness', area: 'fitness',
-    blurb: 'Short sprints and running drills. A little tiring now, useful in the last quarter.',
+    blurb: 'Short sprints and running drills. Tiring this week, but it pays off over a season.',
     skills: { stamina: 1.0, speed: 0.3 },
-    /* What the session takes out of her before Saturday. It was 14, which
-       cost about 1.4 goals in that week's match and 2.3 in all as it wore
-       off, against a few hundredths of a goal a match from the stamina: a
-       session that lost matches in any career a person would play
-       (docs/training-audit.md). At 1 it costs about a fifth of a goal in
-       all and pays that back in about half a season. */
-    condCost: 1,
-    squadScale: 2.12,
-    focusScale: 2.53,
-    about: 'A match is four quarters of short sprints, jumps and turns. Stamina lets a player do in the last quarter what she did in the first. Fitness work is hard, and players feel it a little on match day.',
+    /* The trade-off (development notes R3). The session takes 6 condition
+       off her before Saturday: about half a goal in that week's match and
+       0.85 in all as it wears off. In return its stamina is worth about
+       twice an ordinary week's training for good, now that stamina sets how
+       fast she tires (`staminaDrain` in content.js), so it pays back its own
+       tiredness in about nine matches and passes an ordinary session after
+       about a season. A week before a big match, it is the wrong choice; at
+       the start of a season, the right one.
+
+       It cost 14 at first, which lost about 2.3 goals for a few hundredths
+       of a goal a match from the stamina, and then 1, which made it free
+       (docs/training-audit.md). Both scales are fitted to twice the median
+       session: the focus one sits at the cap of 3, about 1.9 times. */
+    condCost: 6,
+    squadScale: 2.77,
+    focusScale: 3.0,
+    about: 'A match is four quarters of short sprints, jumps and turns. Stamina lets a player do in the last quarter what she did in the first. Fitness work is hard: players feel it on match day that week, and the stamina lasts all season.',
   },
 };
 
@@ -2556,14 +2563,18 @@ function aiChangePlan(rng, league, club, both, start) {
   club.planChanged = { seasonNo: league.seasonNo, week: league.week };
 }
 
-/* Each week: the coach drills the current plan, and a side on a bad run may
-   change it. */
-function aiPlanWeek(rng, league, club) {
+/* Each week: the side settles into its plan by playing it, the coach drills
+   it if she gave the week to it, and a side on a bad run may change it.
+   AI_PLAN_GROWTH is what playing the plan teaches, every week, as
+   `planMatchGain` gives the manager's side after each match; it is not a
+   week's training. Drilling it is (`aiWeekSlot`), at the manager's rate. */
+function aiPlanWeek(rng, league, club, slot = null) {
   const cap = aiPlanCap(club);
   const plan = club.tactics || DEFAULT_TACTICS;
   club.familiarity = planFamiliarities(club.familiarity || {});
   const now = familiarityOf(club.familiarity, plan);
-  if (now < cap) drillTactic(club.familiarity, plan, Math.min(AI_PLAN_GROWTH, cap - now));
+  const grow = AI_PLAN_GROWTH + (slot === 'plan' ? PLAN_DRILL_AMOUNT + rng() * 4 : 0);
+  if (now < cap) drillTactic(club.familiarity, plan, Math.min(grow, cap - now));
   if (league.week < 5) return;
   const last = club.planChanged;
   if (last && last.seasonNo === league.seasonNo && league.week - last.week < AI_PLAN_COOLDOWN) return;
@@ -2580,41 +2591,80 @@ function aiPlanWeek(rng, league, club) {
    none: about four goals a match she could do nothing about. Now each AI club
    has its own playbook (`club.aiPlaybook`: the set plays it knows and how
    sharp each is, and the one it is learning) and builds it the way the
-   manager does, only part-time, because an AI coach spends most weeks on
-   other things: about one new play a season, coming on faster for a better
-   coach. A play it knows gets sharper week by week, and everything fades a
-   little over the summer. A career that began before this gives each side a
-   playbook to suit how far into the career it is. */
+   manager does, in the weeks it gives to the playbook (`aiWeekSlot`, about a
+   third of them): about one new play every two or three seasons, a little
+   faster for a better coach. A play gets sharper in the weeks it is drilled,
+   the others slip, and everything fades a little over the summer. A club met
+   partway through a career gets a playbook to suit how far into it it is. */
 const AI_SET_PLAYS = ['split_line', 'clear_and_drive', 'feed_the_pocket', 'overload_double_drive', 'screen_and_free'];
-const AI_PLAY_LEARN_RATE = 9;     // progress a week at an average coach (the manager's full-time rate is 15)
-const AI_PLAY_SHARPEN = 5;        // sharpness a week on a play it knows, up to its coach's standard
 const AI_PLAY_START = 40;         // sharpness when first learned
 
 function aiPlaybookOf(rng, league, club) {
   if (club.aiPlaybook) return club.aiPlaybook;
   const cap = aiPlanCap(club);
   const order = [...AI_SET_PLAYS].sort(() => rng() - 0.5);
-  const n = clamp(Math.round(1 + (cap >= 82 ? 1 : 0) + ((league.seasonNo || 1) - 1) * 1.2), 1, AI_SET_PLAYS.length);
+  const n = clamp(Math.round(1 + (cap >= 82 ? 1 : 0) + ((league.seasonNo || 1) - 1) * 0.4), 1, AI_SET_PLAYS.length);
   const plays = {};
   for (const id of order.slice(0, n)) plays[id] = Math.round(45 + rng() * Math.max(0, cap - 45) * 0.7);
   club.aiPlaybook = { plays, learning: order[n] ? { id: order[n], progress: Math.round(rng() * 40) } : null };
   return club.aiPlaybook;
 }
 
-/* Each week: sharpen what it knows, learn the next one. */
-function aiPlaybookWeek(rng, league, club) {
+/* A week the coach gave to the playbook (`aiWeekSlot`), on the manager's
+   rules: one play a week, learned at TACTIC_LEARN_RATE or sharpened at
+   TACTIC_SHARP_RATE by the aptitude of the girls who run it, the rest slipping
+   by TACTIC_FADE, and the girls involved learning the idea underneath it. It
+   used to learn one play and sharpen every play it knew every week, alongside
+   a squad session and plan drilling: three weeks' work in one, which no
+   manager could match (development notes R4). Sharpness still stops at the
+   coach's standard. */
+function aiPlaybookWeek(rng, league, club, slot = 'playbook') {
   const pb = aiPlaybookOf(rng, league, club);
+  if (slot !== 'playbook') return;
   const cap = aiPlanCap(club);
-  for (const id of Object.keys(pb.plays)) pb.plays[id] = Math.min(cap, pb.plays[id] + AI_PLAY_SHARPEN * (0.6 + 0.8 * rng()));
-  if (pb.learning) {
-    const t = TACTICS[pb.learning.id];
-    pb.learning.progress += (AI_PLAY_LEARN_RATE * (cap / 82)) / ((t && t.difficulty) || 1) * (0.7 + 0.6 * rng());
+  const known = Object.keys(pb.plays);
+  const dullest = known.reduce((a, b) => (a == null || pb.plays[b] < pb.plays[a] ? b : a), null);
+  /* Learn the next play unless one it knows has gone dull. */
+  const learn = pb.learning && (dullest == null || pb.plays[dullest] >= cap * 0.75 || rng() < 0.4);
+  const id = learn ? pb.learning.id : dullest;
+  const t = id && TACTICS[id];
+  if (!t) return;
+  const apt = tacticAptitude(club, t, null);
+  const jitter = 0.85 + rng() * 0.3;
+  if (learn) {
+    pb.learning.progress += (TACTIC_LEARN_RATE * apt / (t.difficulty || 1)) * jitter;
     if (pb.learning.progress >= 100) {
-      pb.plays[pb.learning.id] = AI_PLAY_START;
-      const next = AI_SET_PLAYS.find((id) => !(id in pb.plays));
+      pb.plays[id] = AI_PLAY_START;
+      const next = AI_SET_PLAYS.find((k) => !(k in pb.plays));
       pb.learning = next ? { id: next, progress: 0 } : null;
     }
+  } else {
+    pb.plays[id] = Math.min(cap, pb.plays[id] + TACTIC_SHARP_RATE * apt * jitter);
   }
+  for (const other of known) if (other !== id) pb.plays[other] = Math.max(TACTIC_FADE_FLOOR, pb.plays[other] - TACTIC_FADE);
+  for (const pos of t.involves || []) {
+    const p = tacticBibHolder(club, pos, null);
+    if (p && club.dev[p.id] && t.teaches) addUnderstandingProgress(p, club.dev[p.id], t.teaches, TACTIC_UNDERSTANDING * apt);
+  }
+}
+
+/* WHAT AN AI COACH DOES WITH HER WEEK. The manager has one slot: a squad
+   session, a week on the team plan, or a week on the playbook. An AI coach
+   now has the same one (development notes R4: her side must make the same
+   choices and compromises). A side that has just changed plan drills it, a
+   careful coach sooner; otherwise she gives about a third of her weeks to the
+   playbook, a careful coach a little more, and the rest to squad sessions.
+   Every girl still gets her own focus every week, as the manager's do. */
+const AI_PLAYBOOK_SHARE = 0.25;
+function aiWeekSlot(rng, league, club) {
+  const q = coachQuality(club.team);
+  const cap = aiPlanCap(club);
+  const now = familiarityOf(planFamiliarities(club.familiarity || {}), club.tactics || DEFAULT_TACTICS);
+  let slot = 'session';
+  if (now < cap - 12 && rng() < 0.4 + 0.5 * q) slot = 'plan';
+  else if (rng() < AI_PLAYBOOK_SHARE + 0.2 * q) slot = 'playbook';
+  club.aiWeek = { seasonNo: league.seasonNo, week: league.week, slot };
+  return slot;
 }
 
 function aiPlaybookSeasonEnd(rng, league, club) {
@@ -2677,6 +2727,14 @@ function assignClubTactics(rng, clubs, seasonNo = 1) {
 /* Progress earned by carrying out an instruction during a match.
    Being stretched — asked for something just beyond her — teaches most.
    Floundering teaches nothing.                                        */
+/* How much a match brief teaches, against a week of training. The session
+   rescale of Dec 2026 multiplied what a concept week teaches (about 2.6 times
+   on average across the concept sessions), which left a full match carrying a
+   stretching brief worth a quarter of a focused week instead of the 0.8 it
+   had been. This puts it back: a brief carried all match, while stretched,
+   teaches about 0.8 of a week with squad session and focus on that concept. */
+const BRIEF_LEARNING = 2.6;
+
 function applyInstructionLearning(rng, match, club, conditionBefore = null, side = 'home') {
   const results = [];
   const durable = match.participation && match.participation[side];
@@ -2730,8 +2788,8 @@ function applyInstructionLearning(rng, match, club, conditionBefore = null, side
       const cond = conditionBefore && conditionBefore[p.id] !== undefined
         ? conditionBefore[p.id] : (club.avail && club.avail[p.id] ? club.avail[p.id].condition : 100);
       const fresh = clamp(cond / 100, 0.5, 1);
-      if (use.outcome === 'stretched') gain = 26 * involvement * rate * fresh / resist;
-      else if (use.outcome === 'executes') gain = 11 * involvement * rate * fresh / resist;
+      if (use.outcome === 'stretched') gain = 26 * BRIEF_LEARNING * involvement * rate * fresh / resist;
+      else if (use.outcome === 'executes') gain = 11 * BRIEF_LEARNING * involvement * rate * fresh / resist;
       else gain = 0;
       if (!gain) {
         results.push({
@@ -7672,7 +7730,7 @@ function simulateAI(rng, homeClub, awayClub) {
     const understanding = best.reduce((sum, p) => sum + Object.values(p.understanding).reduce((x, y) => x + y, 0) / 6, 0) / best.length;
     return skill + understanding * 1.6;
   };
-  const hr = rate(homeClub) * 1.06;  // slight home advantage
+  const hr = rate(homeClub) * 1.02;  // slight home advantage (about half a goal)
   const ar = rate(awayClub);
   const scale = 2.1;
   const hs = Math.max(0, Math.round(hr * scale + (rng() - 0.5) * 16));
@@ -7728,15 +7786,16 @@ function expectedMargin(league, ourId, theirId, atHome) {
      selection, rotation and drilled plays on both sides, which is the league's
      norm. Refitted on 3,937 AI-coached fixtures played by the match engine,
      across eight leagues and three age bands: 5.3 goals of margin per point of
-     squad strength, and 1.5 for playing at home (measured, now that the engine
-     applies a home advantage). This measure of strength explains 85% of the
-     variation in margins; a position-aware one did no better.
+     squad strength, and 0.5 for playing at home (home advantage was cut from
+     1.5 goals to 0.5 in Dec 2026: it should not be major in netball). This
+     measure of strength explains 85% of the variation in margins; a
+     position-aware one did no better.
 
      It was 2.2, fitted to an older engine. Against the current one that
      under-predicted every mismatch by more than half, so a strong squad
      beating a weak one by the expected 16 was scored as 9 goals of good
      coaching, and a weak squad was blamed for losing by what anyone would. */
-  return (strength(us) - strength(them)) * 5.3 + (atHome ? 1.5 : -1.5);
+  return (strength(us) - strength(them)) * 5.3 + (atHome ? 0.5 : -0.5);
 }
 
 
@@ -7906,7 +7965,9 @@ function aiFocusFor(player) {
    at a careless club. */
 function aiTrain(rng, club) {
   const q = coachQuality(club.team);
-  const session = rng() < (1 - q) * 0.25 ? null : AI_SESSIONS[Math.floor(rng() * AI_SESSIONS.length)];
+  /* No squad session in a week she gave to the plan or the playbook. */
+  const elsewhere = club.aiWeek && club.aiWeek.slot && club.aiWeek.slot !== 'session';
+  const session = elsewhere || rng() < (1 - q) * 0.25 ? null : AI_SESSIONS[Math.floor(rng() * AI_SESSIONS.length)];
   for (const p of club.team.players) {
     const dev = club.dev[p.id];
     const av = club.avail[p.id];
@@ -7986,8 +8047,9 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
   // work on their playbooks.
   for (const club of league.clubs) {
     if (club.isPlayer) continue;
-    aiPlanWeek(rng, league, club);
-    aiPlaybookWeek(rng, league, club);
+    const slot = aiWeekSlot(rng, league, club);
+    aiPlanWeek(rng, league, club, slot);
+    aiPlaybookWeek(rng, league, club, slot);
   }
 
   // 1. Availability is decided for every club before anybody trains. This
@@ -8500,6 +8562,7 @@ export {
   ABSENCE_REASONS,
   AGE_BANDS,
   INTEREST_ABSENCE_RATE,
+  BRIEF_LEARNING,
   LIFE_ABSENCE_CHANCE,
   ATTACK_STYLES,
   AWARDS,

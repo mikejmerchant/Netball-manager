@@ -314,7 +314,7 @@ export const HELP_ENTRIES = [
     id: 'coach-stamina', term: 'Coaching stamina', section: 'Coach’s handbook',
     text: [
       'Stamina is lasting all four quarters. The Centre needs it most, because she covers the most court.',
-      'Session: Conditioning. Short sprints and running drills. It is hard work, so the girls are a little more tired that week.',
+      'Session: Conditioning. Short sprints and running drills. It is hard work, so the girls are more tired that week, but the stamina lasts all season and a fit girl tires more slowly in every match.',
       'Rest matters too. See the Fitness page of the Training tab.',
     ],
     see: ['handbook', 'coach-speed', 'conditioning-rest'],

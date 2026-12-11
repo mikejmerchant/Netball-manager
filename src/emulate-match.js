@@ -32,7 +32,7 @@
 import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
-  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf,
+  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf, staminaDrain,
   playersPlayerScore,
 } from './content.js';
 import { POSSESSIONS_PER_QUARTER } from './emulate.js';
@@ -251,7 +251,7 @@ const RECOVERY_PER_QUARTER = 0.22;
    the least), and her stamina how much the running takes out of her. The two
    multiply, so stamina counts for most in the centre. */
 function quarterCost(a, quarter) {
-  const base = FATIGUE_PER_QUARTER * workloadOf(a.pos) * (1.45 - 0.045 * (a.player.attr.stamina || 11));
+  const base = FATIGUE_PER_QUARTER * workloadOf(a.pos) * staminaDrain(a.player.attr.stamina);
   /* The bad habit of fading late: the last quarter costs her more. */
   return quarter === 4 && (a.player.lapses || []).includes('fades_late') ? base * FADES_LATE : base;
 }
