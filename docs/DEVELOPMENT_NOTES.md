@@ -209,6 +209,20 @@ concept in two or three seasons is too quick.
 something between 9 and 11 Dec moved it before the rebalance. Both are noisy
 at 1,500 matches. *Next step:* rerun at 4,000+, then bisect the 9–11 Dec
 commits if it holds.
+*Checked 11 Dec at 4,000 matches:* it doesn't hold. The 1,500-match figures
+were noise. The "change" case is inside the budget at every commit:
+
+| commit | share of the budget |
+|---|---|
+| 2337030 (9 Dec) | 84% |
+| a5b9343 | 83% |
+| 7e02f60 (before the rebalance) | 83% |
+| babcfd3 (after the rebalance) | 77% |
+| 9fd7ede (after R1–R4) | 80% |
+
+Trust from 0.5 to 1 is worth about 0.6 goals a match against 0.75 for 2% of
+ability. **Closed, no fix needed.** Run the trust harness at 4,000 matches
+or more in future; 1,500 is too few for this case.
 
 **R6. Stale texts.** The G3 row in `player-development-plan.html` still says
 "2.7× one squad session" (the test now pins 1.35 × (squadScale + focusScale)
