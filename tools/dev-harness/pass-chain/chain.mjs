@@ -127,7 +127,10 @@ export const P = {
   LAPSE_ATK: 2.2,     // log-odds off when an attacker's habit shows
   LAPSE_DEF: 1.6,     // log-odds on when her marker's does
   REB_K: 0.02,        // rebound chance per point of rebounding difference
+  SHOT_SLOPE: 0.070,  // chance of scoring per point of shooting accuracy, as the live model
 };
+/* For tuning runs: CHAIN_P='{"K_LEAD":0.6}' overrides any setting. */
+if (typeof process !== 'undefined' && process.env.CHAIN_P) Object.assign(P, JSON.parse(process.env.CHAIN_P));
 
 const sig = (x) => 1 / (1 + Math.exp(-x));
 
@@ -327,7 +330,7 @@ export function resolveChain(rng, ctx) {
     * EM.trustConfidence(sh) : 11;
   const pressure = clamp((score(keeper, MARK[shooter], 'C', dsit) - 10) / 18, 0, 0.30);
   const tired = sh ? 0.20 * sh.fatigue : 0;
-  let pGoal = clamp(0.65 + 0.070 * (acc - 10) - pressure - tired + 0.10 * tEdge, 0.15, 0.95);
+  let pGoal = clamp(0.65 + P.SHOT_SLOPE * (acc - 10) - pressure - tired + 0.10 * tEdge, 0.15, 0.95);
   const rushed = !!(sh && (sh.player.lapses || []).includes('rush_shot') && rng() < EM.RUSH_SHOT_RATE);
   if (rushed) pGoal = Math.max(0.1, pGoal - EM.RUSH_SHOT_HIT);
   let made = rng() < pGoal;

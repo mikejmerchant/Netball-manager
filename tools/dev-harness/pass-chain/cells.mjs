@@ -8,6 +8,7 @@ import { playMatchChain } from './chain.mjs';
 
 const [shard, nshards, reps] = process.argv.slice(2, 5).map(Number);
 const model = process.argv[5] === 'live' ? null : playMatchChain;
+const only = process.argv[6] ? new RegExp(process.argv[6]) : null;   // e.g. 'WA:feed|WD:marking'
 const leagues = [101, 202, 303].map((s) => { const L = E.makeLeague(s); for (const c of L.clubs) for (const p of c.team.players) c.avail[p.id].condition = 75; return L; });
 const games = [];
 for (const L of leagues) for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if (i !== j)
@@ -35,6 +36,7 @@ for (const pos of E.POS_ORDER) for (const a of ATTRS) tasks.push({ pos, a });
 for (let t = 0; t < tasks.length; t++) {
   if (t % nshards !== shard) continue;
   const { pos, a } = tasks[t];
+  if (only && !only.test(`${pos}:${a}`)) continue;
   let sum = 0, sum2 = 0, n = 0;
   for (const g of games) {
     const h0 = g.L.clubs[g.i], away = g.L.clubs[g.j], l = lu(h0);
