@@ -123,6 +123,7 @@ import {
 import { recordMatch, seasonHonours, seasonTopScorer, leaders } from './records.js';
 import KitDesigner from './KitDesigner.jsx';
 import PaperPopup, { PressStrip } from './Newspaper.jsx';
+import KitScene from './KitScene.jsx';
 import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
@@ -7243,6 +7244,12 @@ export default function NetballManager() {
              time, with one award to a step so each one lands. */
           const summaryPart = seasonReport && (
                   <div style={{ ...S.panel, border: `1px solid ${bd('#6B5325')}` }}>
+                    {/* Division champions: the squad lifts the trophy, in the club's own kit. */}
+                    {seasonReport.awards.position === 1 && (
+                      <KitScene scene="league-title" kit={kitDesignOf(you)} maxWidth={640}
+                                alt={`${you.name}, division champions, lift the trophy in their own kit.`}
+                                style={{ margin: '0 auto 12px', borderRadius: 4 }} />
+                    )}
                     <h2 style={{ ...S.h, color: fg('#E3C98A') }}>
                       {seasonReport.report.graduated ? 'The team moves up an age group' : 'Season complete'}
                     </h2>

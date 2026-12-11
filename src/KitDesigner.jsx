@@ -3,7 +3,7 @@
    it is given and knows nothing about saving (see ClubEditor in app.jsx,
    which saves each wearable design as it is made). */
 import { useEffect, useRef } from 'react';
-import { DRESS_H, DRESS_W, KIT_PATTERNS, KIT_PRESETS, KIT_SLEEVES, KIT_STYLES, dressPixels } from './kitdesign.js';
+import { DRESS_H, DRESS_W, KIT_PATTERNS, KIT_PRESETS, KIT_SLEEVES, KIT_STYLES, dressPixels, surpriseDesign } from './kitdesign.js';
 import { KIT_SWATCHES, kitsClash } from './kits.js';
 import { fg, bg, bd, fs, ft, ls, tt, lh, dyslexic } from './theme.js';
 import { cols } from './device.js';
@@ -14,8 +14,6 @@ import { cols } from './device.js';
 const LINE = '#3E342A';
 const GOLD = '#C08A3E';
 const mono = "ui-monospace, 'Courier New', monospace";
-const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
-const KIT_NAMES = ['Centre Pass', 'Goal Rush', 'Rebound', 'Court Jester', 'Full Stretch', 'Fast Break', 'Pivot Point', 'Top of the Circle', 'Interceptor', 'Final Whistle'];
 
 /* The dress as crisp pixel art at `cell` screen pixels per dress pixel. */
 export function DressArt({ design, cell = 4, label, fluid = false }) {
@@ -82,18 +80,7 @@ export default function KitDesigner({ d, set, locked, clubName, problem, S }) {
   const patternLabel = KIT_PATTERNS.find((p) => p.id === d.pattern)?.label ?? '';
   const art = { primary: d.primary, accent: d.accent, secondary: d.secondary, pattern: d.pattern, sleeves: d.sleeves, style: d.style, sparkle: d.sparkle, shine: d.shine };
   const apply = (patch) => !locked && set(patch);
-  const surprise = () => {
-    const primary = pickOne(KIT_SWATCHES);
-    let accent = pickOne(KIT_SWATCHES);
-    while (accent === primary) accent = pickOne(KIT_SWATCHES);
-    // Never a trim that vanishes into the main colour: that kit could not be worn.
-    let secondary = pickOne(KIT_SWATCHES);
-    while (!trimShows(primary, secondary)) secondary = pickOne(KIT_SWATCHES);
-    apply({
-      primary, accent, secondary, pattern: pickOne(KIT_PATTERNS).id, sleeves: pickOne(KIT_SLEEVES).id,
-      style: pickOne(KIT_STYLES).id, sparkle: Math.random() < 0.35, kitName: pickOne(KIT_NAMES),
-    });
-  };
+  const surprise = () => apply(surpriseDesign(KIT_SWATCHES, trimShows));
   const panel = (title, children) => (<div style={S.panel}><h2 style={S.h}>{title}</h2>{children}</div>);
 
   return (
