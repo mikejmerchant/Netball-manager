@@ -2,12 +2,14 @@
 
      node tools/scenes/render.mjs [scene] [count] [seed] [out.png]
 
-   scene  a folder in public/scenes (default league-title)
+   scene  a folder in public/scenes (default league-title), or the path of any
+          folder holding base.jpg (or .png, .webp), uv.png and shade.png
    count  how many random kits, side by side (default 4)
    seed   for the random kits, so a set can be drawn again (default: random)
 
    Each kit is what Surprise me in the Kit Room would pick. The picture is
    made by compositeKit (src/scene.js), the same code the game will use. */
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -17,12 +19,14 @@ import { KIT_SWATCHES, kitsClash } from '../../src/kits.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const [scene = 'league-title', countArg = '4', seedArg, outArg] = process.argv.slice(2);
-const dir = path.join(ROOT, 'public', 'scenes', scene);
+const dir = fs.existsSync(scene) && fs.statSync(scene).isDirectory() ? path.resolve(scene) : path.join(ROOT, 'public', 'scenes', scene);
+const baseFile = ['base.jpg', 'base.png', 'base.webp'].find((f) => fs.existsSync(path.join(dir, f)));
+if (!baseFile) { console.error(`No base.jpg, base.png or base.webp in ${dir}`); process.exit(1); }
 const raw = async (file) => {
   const { data, info } = await sharp(path.join(dir, file)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { data, info };
 };
-const [base, uv, shade] = await Promise.all([raw('base.jpg'), raw('uv.png'), raw('shade.png')]);
+const [base, uv, shade] = await Promise.all([raw(baseFile), raw('uv.png'), raw('shade.png')]);
 const { width, height } = base.info;
 
 let a = (Number(seedArg ?? Math.floor(Math.random() * 1e9)) >>> 0) || 1;
@@ -40,6 +44,6 @@ for (let k = 0; k < count; k++) {
   tiles.push({ input: img, left: k * w, top: 0 });
   console.log(`${k + 1}. ${design.kitName}: ${design.pattern}, main ${design.primary}, pattern ${design.accent}, trim ${design.secondary}, ${design.style}${design.sparkle ? ', sparkles' : ''}`);
 }
-const out = outArg || path.join(ROOT, `${scene}-preview.png`);
+const out = outArg || path.join(ROOT, `${path.basename(dir)}-preview.png`);
 await sharp({ create: { width: w * count, height: h, channels: 4, background: '#000' } }).composite(tiles).png().toFile(out);
 console.log('Wrote', out);
