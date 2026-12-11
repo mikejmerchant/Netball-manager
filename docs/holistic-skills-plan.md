@@ -1,6 +1,7 @@
 # Plan: every position needs every skill
 
-A proposal, 11 December 2026, not yet built.
+A proposal, 11 December 2026, not yet built. Revised the same day with
+your decisions (below).
 
 ## The aim
 
@@ -57,65 +58,120 @@ The consequences:
 
 ## The plan
 
-### Phase 1 – engine: a full skill profile for each position
+### Phase 1 – engine: four scenarios for each position
 
-1. **Two roles per position, each over all twelve skills.** *Attack* is how
-   she helps when her side has the ball. *Defence* is how she helps when it
-   doesn't. Shooting and rebounding are zero for WA, C and WD. Rebounding
-   counts in defence for GD and GK, and in attack for GS and GA. A starting
-   set of weights (each role sums to 1) is below. Your netball judgment
-   should set these. The numbers are a first draft.
+How the live engine works now, and where these changes go, is described with
+diagrams in `docs/match-emulation.md`.
 
-   | Attack | shoot | hold | rebd | lead | drive | feed | acc | vision | speed | stam |
-   |---|---|---|---|---|---|---|---|---|---|---|
-   | GS | .30 | .20 | .12 | .10 | .06 | .06 | .06 | .04 | .03 | .03 |
-   | GA | .22 | .06 | .04 | .14 | .12 | .14 | .10 | .10 | .04 | .04 |
-   | WA | | | | .16 | .16 | .20 | .14 | .16 | .10 | .08 |
-   | C | | | | .12 | .12 | .14 | .18 | .20 | .10 | .14 |
-   | WD | | | | .16 | .14 | | .26 | .22 | .12 | .10 |
-   | GD | | | | .15 | | | .30 | .25 | .15 | .15 |
-   | GK | | | | | | | .35 | .30 | .15 | .20 |
+1. **Four scenario profiles per position, over all twelve skills.** Decided:
+   a player's skills count in four situations.
 
-   | Defence | mark | intercept | rebd | hold | vision | speed | stam |
+   - **A**: attacking, her team has the ball (off the ball).
+   - **B**: attacking, she has the ball.
+   - **C**: defending, challenging for the ball.
+   - **D**: defending, not challenging for the ball.
+
+   Shooting and rebounding are zero outside the circle bibs. Each row sums
+   to 1. They are the agreed two-role weights split by scenario. The shot
+   itself stays separate (point 4), so shooting in B is working the shot:
+   turning, choosing and protecting it.
+
+   | A · off the ball | lead | drive | hold | rebd | vision | speed | stam |
    |---|---|---|---|---|---|---|---|
-   | GS | .30 | .30 | | | .15 | .15 | .10 |
-   | GA | .28 | .28 | | | .14 | .16 | .14 |
-   | WA | .28 | .26 | | | .14 | .18 | .14 |
-   | C | .22 | .22 | | | .16 | .16 | .24 |
-   | WD | .26 | .26 | | | .14 | .20 | .14 |
-   | GD | .26 | .26 | .16 | | .10 | .14 | .08 |
-   | GK | .26 | .22 | .22 | .10 | .10 | .10 | |
+   | GS | .20 | .10 | .35 | .20 | .05 | .05 | .05 |
+   | GA | .25 | .20 | .10 | .08 | .15 | .12 | .10 |
+   | WA | .25 | .25 | | | .20 | .15 | .15 |
+   | C | .20 | .20 | | | .20 | .15 | .25 |
+   | WD | .25 | .20 | | | .25 | .15 | .15 |
+   | GD | .30 | .15 | | | .25 | .15 | .15 |
+   | GK | .30 | .10 | | | .30 | .15 | .15 |
 
-2. **All seven players count in both units, weighted by how involved each
-   bib is.** Attack: GS, GA, WA and C at 1, WD at 0.45, GD at 0.25, GK at 0.1.
-   Defence is the mirror: GK, GD, WD and C at 1, WA at 0.45, GA at 0.25, GS at
-   0.1. That's how a WA's marking reaches the result: about 0.45 × 0.28 of a
-   full defender's marking weight. Her attack weight stays the main one.
+   | B · on the ball | shoot | hold | feed | acc | vision |
+   |---|---|---|---|---|---|
+   | GS | .50 | .15 | .10 | .15 | .10 |
+   | GA | .30 | .10 | .25 | .20 | .15 |
+   | WA | | | .35 | .30 | .35 |
+   | C | | | .30 | .35 | .35 |
+   | WD | | | .20 | .45 | .35 |
+   | GD | | | .15 | .50 | .35 |
+   | GK | | | .10 | .55 | .35 |
 
-3. **Make it concave, so a weakness costs more than a strength gains.** A
-   role's strength becomes the weighted geometric mean of her skills, not the
-   plain average. Going from 6 to 7 at a skill her bib needs is then worth
-   about twice going from 14 to 15. Opponents find the weak link, and a
-   rounded player is worth more than a lopsided one with the same total.
-   This is what makes "one focus for ever" stop being optimal: once she's
-   strong at something, her weakest needs become the best return. The
-   curvature (a power mean between geometric and arithmetic) is a tuning
-   setting, `PROFILE_CURVE`.
+   | C · challenging | mark | intercept | speed | rebd |
+   |---|---|---|---|---|
+   | GS | .45 | .40 | .15 | |
+   | GA | .40 | .40 | .20 | |
+   | WA | .40 | .35 | .25 | |
+   | C | .40 | .35 | .25 | |
+   | WD | .40 | .35 | .25 | |
+   | GD | .35 | .30 | .15 | .20 |
+   | GK | .35 | .25 | .10 | .30 |
+
+   | D · not challenging | vision | intercept | mark | speed | stam |
+   |---|---|---|---|---|---|
+   | GS | .35 | .25 | .15 | .15 | .10 |
+   | GA | .30 | .25 | .15 | .15 | .15 |
+   | WA | .30 | .25 | .15 | .15 | .15 |
+   | C | .30 | .20 | .15 | .10 | .25 |
+   | WD | .30 | .25 | .15 | .15 | .15 |
+   | GD | .30 | .25 | .20 | .15 | .10 |
+   | GK | .35 | .25 | .20 | .10 | .10 |
+
+2. **Each possession decides who is in which scenario.** The moment
+   (`readMoment`) already describes the picture. It now also names the
+   **ball chain** (the two or three attacking bibs who handle the ball) and
+   the **challengers** (the defenders contesting it):
+
+   | Picture | Ball chain (B) | Challengers (C) |
+   |---|---|---|
+   | centre pass | C, WA | WD, C |
+   | fronted | WA or C, then GS | GK, GD |
+   | tight one-on-one | GA, WA | GD, WD |
+   | circle packed | WA, GA | GK, GD |
+   | shooter held | C, GA | GK, GD |
+   | open court | two of WA, C, GA, by chance | the defenders matched to them |
+   | after a turnover | the bib that won it (by unit), then a feeder | the nearest two defenders |
+
+   - **Attack strength:** every bib counts, weighted by how much it attacks
+     (GS, GA, WA and C at 1; WD .45; GD .25; GK .1). A bib in the ball chain
+     scores half B and half A; the rest score A.
+   - **Defence strength:** the mirror (GK, GD, WD and C at 1; WA .45; GA .25;
+     GS .1). A challenger scores 60% C and 40% D; the rest score D.
+   - **Turnovers follow the scenario.** When a possession is lost, the kind
+     (intercept, bad pass, held ball) comes from the weakest B skill in the
+     ball chain against the challengers' C. The stats panel and the commentary
+     then name the right girl.
+
+   So a WA's marking counts in D on most possessions, and in C when the ball
+   is lost near her. A GK's passing counts in B when she brings the ball out
+   after a turnover.
+
+3. **Concave, by the weighted geometric mean.** Decided. Each scenario's
+   score is exp(Σ wᵢ · ln skillᵢ), not the plain average. Going from 6 to 7 at
+   a skill her bib needs is worth about twice going from 14 to 15. Opponents
+   find the weak link, and a rounded player beats a lopsided one with the
+   same total. This is also the learning curve: once she's strong at
+   something, her weakest needs become the best return, so a sensible focus
+   needs changing as she develops.
 
 4. **Keep the shot and second chances separate,** as now. They are the
-   shooter's specialist job. Shooting also enters the GS and GA attack
-   profile, through movement and holding.
+   shooter's specialist job, and the keeper's challenge (her C-profile) now
+   sets the shot pressure instead of the whole defence unit.
 
-5. **Recalibrate.** Weighted means keep the strengths on the same scale (an
-   average girl is still about 10–11), but the geometric mean reads slightly
-   lower. Refit `BASE_SHOT` and anything else needed so an AI match stays
-   about 43 goals, home advantage stays about +1.8, and a fully drilled side
-   is still about 7 goals ahead of a raw one. Update the fingerprints.
+5. **Recalibrate.** Geometric means read slightly lower than plain ones, so
+   refit `BASE_SHOT` and the edge divisor. Targets: an AI match stays about 43
+   goals, home advantage about +0.5 (R1), and a fully drilled side about 7
+   goals ahead of a raw one. Update the fingerprints.
+
+`match.js` needs no rework for this. It already reads each player's skills
+for what she is doing at the moment (`docs/match-emulation.md`, last section).
+Two gaps are worth closing so the rehearsal agrees: the carrier's pass should
+read feed and accuracy, and off-ball defenders' help decisions should read
+vision.
 
 ### Phase 2 – one profile everywhere
 
 6. **Put `POS_PROFILE` in `content.js`** as the single source.
-   `positionRating` becomes the profile rating (both roles, mixed by how much
+   `positionRating` becomes the profile rating (all four scenarios, mixed by how much
    the bib attacks and defends), so the lineup screen, "Suits", AI lineups
    and the recap all agree with the engine. `POS_KEY_ATTRS` stays for compact
    displays as "headline skills": the top 3–4 by weight, derived from the
@@ -136,45 +192,39 @@ The consequences:
    skill. The coach's notes get a line too ("At WA her marking lets her
    down"). Nothing hidden is revealed: the profile is public netball
    knowledge, and her ceilings stay hidden.
-10. **Diminishing returns for the same focus week after week.** Uptake from
-    an individual focus drops each consecutive week on the same session
-    (for example 1.0, 0.92, 0.85, 0.78, with a floor of 0.7). It recovers once
-    she does something else. A "routine" girl (`varietyOf`) fades more
-    slowly and a "restless" one faster. The session report says when it
-    happens ("Ava is getting less from passing practice each week"). This
-    reflects the real-life plateau, and with point 3 it means even a
-    sensible focus needs rotating.
-11. **Auto-focus and the AI coach choose by need.** `ownFocusFor` (used when
+10. **Auto-focus and the AI coach choose by need.** `ownFocusFor` (used when
     the manager sets nothing, and by every AI girl) picks the session with
     the largest expected gain for her bib under the profile, not her weakest
     of three key skills. AI squads then develop rounded players, and the
     manager who doesn't manage focus gets a sensible default, not an
     optimal one.
-12. **The squad session gets the same treatment at team level.** The session
+11. **The squad session gets the same treatment at team level.** The session
     report adds the squad's weakest needs, against the profiles of the seven
     who usually start, so the manager can see which squad session the team
     needs now.
 
 ### Phase 4 – refit and prove it
 
-13. **Rerun the training harness** on the new engine. The value matrix should
+12. **Rerun the training harness** on the new engine. The value matrix should
     have no zero cells except shooting and rebounding outside the circle.
     Refit `squadScale` and `focusScale`.
-14. **An acceptance test for "no forever choice".** Simulate a girl whose
+13. **An acceptance test for "no forever choice".** Simulate a girl whose
     manager always gives her the best focus for her bib, for two seasons.
     The best focus must change at least every few weeks (target: 4 or more
     different sessions per season for every bib), and the most-used focus
     must fall well short of all of them. Compare a girl kept on one focus for
     the whole time with one rotated by need: the rotated girl should be
     clearly the better player for her bib (target: +15% or more on profile
-    rating) after a season.
-15. **Unchanged where it should be:** the scoring band, home advantage, the
+    rating) after a season. This is the test that the profile alone works as
+    the learning curve, with no separate "same again" penalty. If it fails,
+    the fix is a steeper profile, not a second mechanism.
+14. **Unchanged where it should be:** the scoring band, home advantage (+0.5), the
     drilling dial, and all tests apart from the fingerprints, which are
     updated with a note.
 
 ### Phase 5 – docs
 
-16. Update `docs/training-audit.md` and the help for each position and for
+15. Update `docs/training-audit.md` and the help for each position and for
     individual focus.
 
 ## What changes for a manager
@@ -190,29 +240,34 @@ The consequences:
 ## What it touches in earlier work
 
 Checked against `player-development-plan.html` (G1–G17) and the training
-rebalance. Items R1–R6 in `DEVELOPMENT_NOTES.md` are breaks already caused by
-the rebalance, and should be settled first.
+rebalance. Items R1–R6 in `DEVELOPMENT_NOTES.md` were breaks caused by the
+rebalance. R1–R4 are now fixed.
 
 | Earlier work | What the profiles do to it | What to do |
 |---|---|---|
 | **G6/P2.3 positional fit** (0.70 + 0.30 × fit; a scrambled seven loses 8.3 goals) | All-round players carry better to another bib, so the cost of playing out of position shrinks | Re-measure the scrambled seven, and widen the fit range if it falls well below 8 |
 | **G8/P3.1 match growth** (85% to key skills, 15% spread; 26.3 a match) | Point 7 spreads it by profile, so most growth would land outside the old key skills | Re-measure `match-growth.mjs`. Keep the total per match, and only change where it lands |
 | **G10/P4.3 ceilings** (stall target 25%, not met) | Ceilings are rolled per skill, not per bib, so there's no clash. Spreading work over about 10 skills delays each ceiling, which should help G10 | Redefine `lifetime.mjs`'s "at ceiling" and "stalled" on profile-weighted skills, and measure |
-| **G16 AI parity** (focus on the weakest key skill; imperfect coaches miss it) | Point 11 changes the rule. The AI coach's "misses the weakest skill" has to be re-expressed against needs | Re-run `ai-parity.mjs`. Keep AI coaches below a plain manager (R4) |
+| **G16 AI parity** (focus on the weakest key skill; imperfect coaches miss it) | Point 11 changes the rule. The AI coach's "misses the weakest skill" has to be re-expressed against needs | Re-run `ai-parity.mjs`. Keep AI coaches below a plain manager (R4 gave them one weekly slot) |
 | **G5/P2.1 Prefers and hidden gems** | Unchanged: they come from aptitude and bib quarters | — |
 | **Player generation** (all twelve skills rolled alike, whatever the bib) | With profiles, a new girl's rating depends on all twelve rolls, so ratings spread more and AI lineups shift | Optional: lean generation towards her bib's profile. Needs no save change |
 | **P5.4 temperament, P2.3 fit** (multiply unit strength) | Still apply, now to the weighted units | One retune with point 5 |
-| **G3 doubling up** and `sessionAppetite` (restless/routine already lose or gain after `SAME_SESSION_WEEKS`) | Point 10 would be a second "same again" mechanism | Build point 10 on `sessionAppetite` and `varietyOf`, not beside it |
-| **Trust budget (T9)** | Any change to unit strength moves it | Re-run after phase 1 (already over, R5) |
-| **Training scales** | All attribute values change | Refit (point 13) |
+| **G3 doubling up** and `sessionAppetite` (restless/routine already lose or gain after `SAME_SESSION_WEEKS`) | Unchanged. The separate staleness penalty was dropped, so there's no second "same again" mechanism | — |
+| **Trust budget (T9)** | Any change to unit strength moves it | Re-run after phase 1 (see R5) |
+| **Training scales** | All attribute values change | Refit (point 12) |
 
-## Decisions for you
+## Decisions
 
-1. **The weights in point 1.** Your netball knowledge should set them. The
-   draft is a starting point.
-2. **How strongly a weakness should hurt** (point 3). I'd start halfway
-   between a plain average and a geometric mean, then tune with the
-   harness.
-3. **Diminishing returns for repeated focus** (point 10). Do you want them,
-   on top of the profile's curvature, or should the profile alone do the
-   work?
+Made on 11 December 2026:
+
+1. **Weights:** the draft weights are right. They now apply across four
+   scenarios (A–D), not two roles (point 1).
+2. **Concavity:** the weighted geometric mean (point 3).
+3. **Diminishing returns for repeated focus:** wanted, as a learning curve,
+   and the profile alone should do it. The separate staleness penalty is
+   dropped. The acceptance test (point 13) checks this.
+
+Still open, for when phase 1 is built:
+
+- The ball-chain and challenger table in point 2 is a first draft from the
+  pictures the engine already has. Your netball judgment should check it.

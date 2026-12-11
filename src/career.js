@@ -904,8 +904,13 @@ function settleClubAvailability(squad, avail) {
    move skills slowly; understanding moves in tiers and needs
    repeated work; lapses can be coached out.
 
-   Calibration target: a season (14 matches) should take a weak
-   player roughly one full tier in a focused area.
+   Calibration: by match value, not by tiers. Every squad session is worth
+   about the same week on the live engine (`squadScale`, below), and so is
+   every focus a girl's bib can use (`focusScale`). Conditioning is the one
+   deliberate exception: it costs that week's match and is worth about twice
+   an ordinary week for good. A focused week on a concept now moves a tier-1
+   girl about 44 points of the 100 to the next tier, and a full match on a
+   stretching brief about 0.7 of that (BRIEF_LEARNING).
    ============================================================ */
 
 /* THE SESSIONS, by the area of the squad each one builds:
@@ -924,7 +929,8 @@ function settleClubAvailability(squad, avail) {
    week's value over the session's own value, measured on the live engine
    with tools/dev-harness/training-value, so every session is now worth
    about the same week, within about a third either way (Composure depends
-   on the squad's habits and is left at 1). It applies to the squad slot.
+   on the squad's habits and is left at 1; Conditioning is fitted to twice
+   the median, see its own note). It applies to the squad slot.
    `focusScale` does the same for a girl's own focus, judged on the girls each
    session is meant for (the bibs where it is worth at least half what it is
    worth to the bib it suits best): shooting practice for a shooter, marking
