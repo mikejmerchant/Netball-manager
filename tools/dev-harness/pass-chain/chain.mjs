@@ -118,13 +118,14 @@ const START_ZONE = { centre: 'mid', back: 'back', mid: 'mid', front: 'front' };
 
 /* Base log-odds of each step coming off between two average sides. */
 export const P = {
-  BASE: { cp: 2.8, back: 2.7, mid: 2.3, front: 1.9, circle: 1.15, keep: 3.3 },
+  BASE: { cp: 2.8, back: 2.7, mid: 2.3, front: 1.8, circle: 1.0, keep: 3.3 },
   LEAD_SCALE: 4,      // points of A-minus-C for one unit of lead
   LEAD_NOISE: 0.6,    // how much each lead varies attempt to attempt: girls moving
-  K_LEAD: 0.4,        // log-odds per unit of the chosen receiver's lead
+  K_LEAD: 0.33,       // log-odds per unit of the chosen receiver's lead
   PASS_SCALE: 4,      // points of B-minus-defence for one unit of pass
-  K_PASS: 0.45,
+  K_PASS: 0.36,
   W_PRESS: 0.55,      // share of the pass defence that is the thrower's own marker
+  K_PRESS: 0.9,       // and her own pull on top: hands over the ball, the lane blocked
   BETA: 1.4,          // how well an average thrower picks the open girl
   BETA_CHOICE: 2.5,   // plus this per unit of ball-choice understanding over average
   /* Working the ball. With no good forward lead, a side may pass back or
@@ -333,7 +334,8 @@ export function resolveChain(rng, ctx) {
     const around = [...new Set([...DEF_IN[where], ...DEF_IN[zone]])].filter((pos) => pos !== marker && pos !== presser && defence[pos]);
     const help = around.length ? around.reduce((t, pos) => t + score(defence[pos], pos, 'C', dsit), 0) / around.length : 10;
     const against = press == null ? help * coverMul : P.W_PRESS * press + (1 - P.W_PRESS) * help * coverMul;
-    let logit = base + P.K_LEAD * lead + P.K_PASS * (score(attack[thrower], thrower, 'B', situation) - against) / P.PASS_SCALE;
+    let logit = base + P.K_LEAD * lead + P.K_PASS * (score(attack[thrower], thrower, 'B', situation) - against) / P.PASS_SCALE
+      - (press == null ? 0 : P.K_PRESS * (press - 10) / P.PASS_SCALE);
     const atkL = habitShows(rng, attack[thrower], ATTACK_LAPSES) || habitShows(rng, attack[receiver], ATTACK_LAPSES);
     const defL = habitShows(rng, defence[marker], DEFENCE_LAPSES)
       || (chain.length === 0 && start !== 'centre' ? habitShows(rng, defence[marker], TRANSITION_LAPSES) : null);

@@ -1,6 +1,6 @@
 # Pass-chain prototype: results
 
-11 December 2026. A measurement prototype; the game doesn't use it. The code
+11 December 2026, version 2 the same day. A measurement prototype; the game doesn't use it. The code
 is in `tools/dev-harness/pass-chain/`, and how the live engine works is in
 `docs/match-emulation.md`.
 
@@ -140,19 +140,103 @@ Marple Meadows in attack
   Aarni (GS) against Esme (GK): received 8 of the 9 passes meant for her
 ```
 
+## Version 2: the WD, a clock, and patient sides
+
+Three changes, made at the user's request:
+
+- **The WD defends the WA's passes as well as her leads.** The girl marking
+  the thrower now defends the pass: she is part of the pass defence
+  (`W_PRESS`) and has her own pull on top (`K_PRESS`: hands over the ball,
+  the lane blocked). So the WD stops the WA from receiving from the C (the
+  lead duel, as before) and also hurries the WA's feeds into the circle.
+  The help defence comes from the zone the ball leaves as well as the zone
+  it enters. That puts the WD in the help on circle feeds, and the GD on
+  the GA's feeds.
+- **A clock.** A quarter lasts 15 minutes. A pass takes 5.5 seconds, a
+  shot 4, a centre pass 12 to set up and other restarts 4. A side that
+  keeps the ball longer gets fewer possessions in a quarter, and so does
+  its opponent.
+- **Patient sides work the ball.** Each side sets a bar: a forward lead
+  below it isn't forced. The ball goes square or back instead, up to 4
+  passes a possession, or out of the circle to be fed again when the
+  shooter's position is poor. The bar rises with how well the side passes
+  (`WORK_SKILL`), and a little with ball-choice understanding. A side that
+  passes well can afford to recycle the ball, and a poor one forces
+  whatever is on. Position in the circle adds to the chance of scoring
+  (`K_POS`).
+
+### Better passing sides keep the ball and get better shots
+
+672 AI matches. Home sides are sorted into thirds by how much better their
+seven players pass than their opponents' (on-ball profile B):
+
+| home side | passes a possession | intercepted | share of the clock on the ball | shot position | passes worked before a shot | shots scored |
+|---|---|---|---|---|---|---|
+| worse passers (−1.7) | 3.8 | 6.4% of passes | 47% | 0.04 | 1.00 | 59% |
+| level | 4.2 | 4.1% | 50% | 0.36 | 1.21 | 67% |
+| better passers (+1.7) | 4.7 | 2.4% | 53% | 0.73 | 1.54 | 72% |
+
+Before the patience bar, this was the wrong way round: better sides had
+better leads, so they had less reason to work the ball. Their chains were
+shorter, 4.1 passes against 4.7.
+
+### The WD now counts
+
+`wd.mjs` plays the same 672 matches twice. The second time, one defender's
+marking, intercepting and speed are each 3 points higher. Pass rates are far
+less noisy than margins:
+
+| defender improved | passes to the WA complete | the WA's feeds into the circle complete | all circle feeds | goals of margin a match |
+|---|---|---|---|---|
+| none | 93.3% | 79.2% | 79.3% | — |
+| **WD** | 92.6% | **72.9%** | 77.3% | **1.00** |
+| C | 92.8% | 76.9% | 78.2% | 0.86 |
+| GD | 92.9% | 77.8% | 77.3% | 2.20 |
+| WA (defending the C) | 92.9% | 78.3% | 78.8% | 0.76 |
+
+Before these changes, the WD was the weakest bib: 0.05 goals for +2
+marking. In this test her first version was worth 0.68 goals, and she took
+1.5 points off the WA's feeds. Now she does the most of any defender to
+stop the WA's feeds, and she is worth more than the C. The GD is still
+worth most, because she marks a shooter.
+
+The cells (`cells.mjs`) are noisier with the clock: the standard error at
+2,016 matches is about 0.07, not 0.03. That's because one changed
+possession now also shifts every later possession's time. Measuring single
+midcourt skills by margin needs about four times the matches now. Pass
+rates, as in `wd.mjs`, are the better instrument.
+
+### Against the targets (672 matches)
+
+| | live | chain v1 | chain v2 |
+|---|---|---|---|
+| goals a match | 43.1 (34–52) | 43.7 (34–53) | 43.1 (32–55) |
+| home edge | +0.35 | +0.21 | +0.66 (noisy) |
+| shooting accuracy | 64% | 64% | 65% |
+| turnovers a side | 22.9 | 22.4 | 24.1 |
+| possessions a side | 56 | 56 | 56.6 (from the clock) |
+| seconds a possession | — | — | 32.5 |
+| drilling dial | 7.0 | 7.5 | 8.0 |
+| strength slope | 4.6 (r² 0.53) | 5.2 (0.62) | 6.8 (0.72); 5.7 on half the sample |
+| time a match | 5 ms | 19 ms | 52 ms |
+
+The strength slope and the spread of scores are wider than live. Skill now
+pays three ways: more passes complete, more possession and better shots.
+Flattening it means turning the duels down (`K_LEAD`, `K_PASS`), which also
+weakens the WD. That is the same shooting–midcourt balance as before, and it
+belongs to the refit.
+
 ## What would be needed to adopt it
 
 1. **Choose the shooting–midcourt balance.** Then fit the duel weights and
    the shot's weight together to the targets: goals, home edge, drilling
    dial, a strength slope of about 5.
-2. **Strengthen the WD:** for example, give her a duel on the opposing
-   WA's centre-pass lead, as in netball, where the WD marks the WA on the
-   centre pass.
-3. **Possession time.** A counter takes less time than a bring-out, so
-   possessions per quarter should come from a clock, not a fixed 28.
-4. **Speed.** 19 ms a match against 5: fine for a weekly league, slow for
+2. ~~Strengthen the WD~~ and ~~possession time~~: done in version 2.
+3. **Flatten the strength slope** to about 5 without losing the WD. One way
+   is to cap how far patience can raise shot position.
+4. **Speed.** 52 ms a match against 5: fine for a weekly league, slow for
    the harnesses. Profile scores can be worked out once a quarter instead
-   of every pass.
+   of every pass; the side's passing level once a match.
 5. **Display.** The highlights can draw the actual chain of passes, and
    the stats can count real feeds, circle entries and intercepts.
 6. **Refit** the training scales, the fingerprint tests and the career's

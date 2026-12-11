@@ -28,5 +28,7 @@ for s in 0 1 2 3; do node tools/dev-harness/pass-chain/cells.mjs $s 4 12 > cells
   passes a possession, intercepts a pass, share of the clock, shot position.
 - `cells.mjs`: paired seeds, as `../training-value/values.mjs`. Pass `live`
   as the fourth argument to measure the live model the same way.
+- `wd.mjs [leagues] [boost] [bib]`: the same matches twice, one defender's
+  marking, intercepting and speed raised: pass rates and margin.
 - `report.mjs`: duels by name, where each side lost the ball, time on the
   ball, and each WD's pressure on the WA's passes.
