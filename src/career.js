@@ -915,7 +915,17 @@ function settleClubAvailability(squad, avail) {
      area 'fitness' — fitness
    `blurb` says what the girls do in the session; `about` explains the part
    of netball it is for, in plain words, for a coach still learning the game.
-   Neither says how the game computes anything. */
+   Neither says how the game computes anything.
+   `squadScale` evens out what a week of each is worth as the squad session
+   (docs/training-audit.md). What the engine rewards differs a great deal: a
+   point of shooting for a shooter is worth five to ten points of anything
+   else, and a tier of understanding takes many weeks. Without it the best
+   week was worth about thirteen times the worst. Each scale is the mean
+   week's value over the session's own value, measured on the live engine
+   with tools/dev-harness/training-value, so every session is now worth
+   about the same week, within about a third either way (Composure depends
+   on the squad's habits and is left at 1). It applies to the squad slot
+   only: a girl's own focus is chosen for her, at the full rate. */
 const TRAINING = {
   /* ---- What each girl can do ---- */
   shooting_drill: {
@@ -923,6 +933,7 @@ const TRAINING = {
     blurb: 'Lots of shots close to the post, then from further out.',
     skills: { shooting: 1.0, holding: 0.3 },
     appliesTo: ['GS', 'GA'],
+    squadScale: 0.33,
     about: 'Only the Goal Shooter and Goal Attack may shoot, and only from inside the circle. Most junior goals come from close to the post. So what matters is a calm, balanced shot, done the same way every time. She also needs the strength to keep her space under the post while the ball comes in.',
   },
   passing_drill: {
@@ -931,6 +942,7 @@ const TRAINING = {
     skills: { accuracy: 0.8, vision: 0.6, feed: 0.4 },
     understanding: 'ballChoice', understandingWeight: 0.6,
     fixes: ['ball_lead', 'flat_pass'], fixWeight: 0.6,
+    squadScale: 0.46,
     about: 'In netball nobody may run with the ball or hold it for more than three seconds. So every attack is a chain of passes. This session works on the pass itself: putting the ball where a team-mate can reach it, and passing into the circle. It also works on the choice. Who is really free? When should she wait? When should she pass back and start again, instead of throwing to the first player she sees?',
   },
   footwork_drill: {
@@ -938,6 +950,7 @@ const TRAINING = {
     blurb: 'Landing, turning on one foot, getting away fast, and timing the run.',
     skills: { speed: 0.7, driving: 0.7, leading: 0.4 },
     understanding: 'leadTiming', understandingWeight: 0.6,
+    squadScale: 2.13,
     about: 'Once a player catches the ball, the foot she lands on must stay still until she passes. Moving it is called stepping, and it gives the ball away. Good landings, quick turns and a fast first step help her get free and keep the ball moving. The lead is the run to get free. Too early, and the defender catches up. Too late, and the passer has run out of time.',
   },
   defensive_drill: {
@@ -946,6 +959,7 @@ const TRAINING = {
     skills: { marking: 0.8, intercepting: 0.8 },
     understanding: 'denyFront', understandingWeight: 0.6,
     fixes: ['loses_mark', 'ball_watch', 'stops_watching'], fixWeight: 0.6,
+    squadScale: 0.85,
     about: 'In netball, defenders may not touch the attacker. Once the attacker has the ball, the defender must stand about a metre away. So good defenders win the ball before it arrives. This session works on three things. Staying with her player instead of watching the ball. Getting in front of an attacker to block the pass. And timing the jump to catch the pass.',
   },
   rebound_drill: {
@@ -953,6 +967,7 @@ const TRAINING = {
     blurb: 'Get between the attacker and the post, then jump for the ball as high as she can.',
     skills: { rebounding: 1.0, holding: 0.3 },
     understanding: 'reboundBox', understandingWeight: 0.6,
+    squadScale: 1.65,
     about: 'When a shot misses, whoever catches the ball off the ring gets the next attack. Boxing out means getting your body between your player and the post as the shot goes up. Rebounding means timing the jump and holding on to the ball with players all around. It matters most for the Goal Keeper and Goal Defence at one end, and the Goal Shooter at the other.',
   },
   composure_work: {
@@ -967,18 +982,21 @@ const TRAINING = {
     label: 'Court spacing', group: 'Team', area: 'team',
     blurb: 'Where to stand so the team stays spread out.',
     understanding: 'spacing',
+    squadScale: 2.99,
     about: 'Each position may only go in some parts of the court, so space is precious. Good spacing means players spread out, so there is always someone free to pass to. Nobody crowds round the ball. Most set plays start from good spacing.',
   },
   circle_work: {
     label: 'Circle craft', group: 'Team', area: 'team',
     blurb: 'Keeping space, turning off a defender, and getting free near the post.',
     understanding: 'circleWork',
+    squadScale: 2.83,
     about: 'The circle is where matches are won. The two shooters move around each other and their defenders. They keep a space, turn off a defender, and get free close to the post. That way, the player passing in always has a safe pass.',
   },
   cover_work: {
     label: 'Defensive cover', group: 'Team', area: 'team',
     blurb: 'Seeing when a team-mate is beaten, and moving across to help.',
     understanding: 'helpCover',
+    squadScale: 4.26,
     about: 'No defender wins every time. Cover means seeing when a team-mate has been beaten, and moving across to close the gap. Everyone else then moves to fill the space she left. Good defending teams move together.',
   },
   transition_work: {
@@ -986,6 +1004,7 @@ const TRAINING = {
     blurb: 'Whistle games: react as soon as the other side gets the ball, then get back and make space.',
     understanding: 'transition', understandingWeight: 0.8,
     fixes: ['slow_recover', 'no_clear', 'drifts', 'fades_late'], fixWeight: 0.7,
+    squadScale: 0.71,
     about: 'When the ball changes sides, every player has to switch from attack to defence, or back again, and get into place. Teams that react first score easy goals when they win the ball. Work rate is everything she does without the ball. She gets back, stays in her area, and moves away after passing to make space. And she still does it in the last quarter.',
   },
 
@@ -998,8 +1017,10 @@ const TRAINING = {
        cost about 1.4 goals in that week's match and 2.3 in all as it wore
        off, against a few hundredths of a goal a match from the stamina: a
        session that lost matches in any career a person would play
-       (docs/training-audit.md). */
-    condCost: 2,
+       (docs/training-audit.md). At 1 it costs about a fifth of a goal in
+       all and pays that back in about half a season. */
+    condCost: 1,
+    squadScale: 2.24,
     about: 'A match is four quarters of short sprints, jumps and turns. Stamina lets a player do in the last quarter what she did in the first. Fitness work is hard, and players feel it a little on match day.',
   },
 };
@@ -1426,7 +1447,10 @@ function trainPlayer(rng, player, dev, avail, teamSession, individual, track = n
        never plays). */
     const aim = drillAim(player, t);
     const relevant = aim > DRILL_OFF_BIB;
-    const base = aim * (key === individual ? 1.35 : 1.0);
+    /* Her own focus counts for more, and doubling up gets the bonus in both
+       slots (decided 3 Dec 2026, plan item G3). The squad slot is evened out
+       by `squadScale` either way, so doubling up cannot get round it. */
+    const base = aim * (key === individual ? 1.35 : 1.0) * (slot === 0 ? (t.squadScale ?? 1) : 1);
     const weight = base * ethic;
     // Tired players get less from a session
     const fresh = clamp(avail.condition / 100, 0.5, 1);

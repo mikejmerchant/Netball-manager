@@ -178,12 +178,17 @@ test('engine fingerprint', () => {
    so a change to how trust plays shows here.
    Updated 9 Dec 2026 for sister bibs (WD-C, C-WA, GA-GS, GD-GK): a girl in a
    sister of her own bib keeps most of her fit and minds it less. Goals per
-   AI match 40.2 -> 40.7. */
+   AI match 40.2 -> 40.7.
+   Updated 11 Dec 2026 for the training rebalance (docs/training-audit.md):
+   spacing, lead timing, circle work and switching count on every possession,
+   and a side miscalls set plays in proportion to how many it knows. Goals per
+   AI match in fresh leagues 43.0 -> 44.7, from AI sides with few plays
+   miscalling less; a side with all five plays is unchanged. */
 const FINGERPRINT = {
-  ab42: { home: 17, away: 16 },
-  bc7: { home: 15, away: 20 },
-  managed7: { home: 16, away: 15 },
-  wary10: { home: 12, away: 17 },
+  ab42: { home: 15, away: 14 },
+  bc7: { home: 19, away: 14 },
+  managed7: { home: 12, away: 12 },
+  wary10: { home: 12, away: 18 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
@@ -208,7 +213,9 @@ test('height is shown as a word for her age', () => {
 /* DOUBLING UP IS DELIBERATE (decided 3 Dec 2026, plan item G3). When a girl's
    individual focus is the same session as the squad session, BOTH slots get the
    ×1.35 focus bonus: 2.7 squad sessions' worth, not 2.35. Keep this unless the
-   decision changes. */
+   decision changes. Since the training rebalance the squad slot also carries
+   the session's squadScale, so the doubled week is 1.35 × (scale + 1) against
+   the scale alone. */
 test('doubling up on one session counts the focus bonus in both slots', () => {
   const L = E.makeLeague(123);
   const club = L.clubs[0];
@@ -227,7 +234,8 @@ test('doubling up on one session counts the focus bonus in both slots', () => {
   const squadOnly = progress('passing_drill', null);
   const doubled = progress('passing_drill', 'passing_drill');
   assert.ok(squadOnly > 0);
-  assert.ok(Math.abs(doubled / squadOnly - 2.7) < 1e-9, `ratio ${doubled / squadOnly}`);
+  const sc = E.TRAINING.passing_drill.squadScale ?? 1;
+  assert.ok(Math.abs(doubled / squadOnly - 1.35 * (sc + 1) / sc) < 1e-9, `ratio ${doubled / squadOnly}`);
 });
 
 /* G1 (fixed). The live match graded briefs with names the career layer never
@@ -840,6 +848,26 @@ test('attitude to bibs: experience, drills and morale follow it', () => {
   };
   const spDrill = gainOf(sp), adDrill = gainOf(ad);
   assert.ok(adDrill > spDrill, 'an adaptable girl commits to a drill for a bib she plays');
+});
+
+/* THE TRAINING REBALANCE (docs/training-audit.md). Cheap guards for the three
+   findings that made some weeks nearly worthless; the measured values come
+   from tools/dev-harness/training-value. */
+test('training rebalance: every concept counts on court, and conditioning does not lose matches', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../src/emulate.js', import.meta.url), 'utf8');
+  /* A concept the live engine never reads makes the session that teaches it
+     a wasted week. Each must be read by name in emulate.js. */
+  for (const k of E.UNDERSTANDING_KEYS) assert.ok(new RegExp(`(\\.|'|\\b)${k}\\b`).test(src.replace(/\/\*[\s\S]*?\*\//g, '')), `${k} is read by the live engine`);
+  /* Conditioning's cost lands on the week's match: about 0.11 goals a point. */
+  assert.ok(E.TRAINING.conditioning.condCost <= 2);
+  /* Every session that builds skills or understanding is evened out for the
+     squad slot (Composure, habits only, depends on the squad). */
+  for (const k of E.TRAINING_KEYS) {
+    const t = E.TRAINING[k];
+    if (k === 'composure_work') continue;
+    assert.ok(t.squadScale > 0, `${k} has a squadScale`);
+  }
 });
 
 /* MATCH-DAY ABSENCES. Even the keenest girl misses the odd match for family

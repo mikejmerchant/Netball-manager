@@ -442,10 +442,10 @@ export const PUTBACK_BOX = 0.3;
    Sized so a tier across the side is worth about what a tier of cover or
    fronting is. Each is measured against an ordinary side (CONCEPT_AVERAGE),
    so an average side neither gains nor loses by it. */
-export const SPACING_EDGE = 0.026;
+export const SPACING_EDGE = 0.032;
 export const LEAD_EDGE = 0.014;
-export const CIRCLE_EDGE = 0.06;
-export const SWITCH_EDGE = 0.026;
+export const CIRCLE_EDGE = 0.2;
+export const SWITCH_EDGE = 0.04;
 const CIRCLE_MOMENTS = { fronted: true, held_shooter: true, packed_circle: true };
 /* What an ordinary side understands of each, measured over the starting
    sevens of generated leagues (mean tier factor), so these four leave the

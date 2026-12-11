@@ -198,3 +198,78 @@ therefore go into making the team worse, and the screens give no warning.
    After any change to the engine or a session, rerun the harness. The
    rebalance is done when every session sits within ±30% of the median for
    generated squads.
+
+## After the rebalance (11 December 2026)
+
+All four recommendations are in, measured with the same harness. The harness
+had a bug in its first run: lineups were cached by club name, and names repeat
+across leagues, so two-thirds of the matches were skipped. It's fixed, and the
+figures below use the full set.
+
+**1. Every concept counts.** Spacing, lead timing, circle work and switching
+now each add an edge on every possession (`conceptEdge` in `emulate.js`). Each
+is measured against an ordinary side (`CONCEPT_AVERAGE`), so scoring holds.
+One tier is now worth:
+
+| | before | after |
+|---|---|---|
+| spacing | +.01 | +.19 |
+| lead timing | +.07 | +.20 |
+| circle work | +.02 | +.20 |
+| switching | 0 | +.20 |
+
+That puts them alongside cover (+.14), rebounding (+.23), fronting (+.36) and
+transition (+.36).
+
+**2. No lone-set-play trap.** A side miscalls in proportion to how many plays
+it knows (`MISCALL_FULL` × plays/5), so a side with all five behaves as
+before. A single learned play against none:
+
+| | before | after |
+|---|---|---|
+| split line | +0.7 | +1.6 |
+| feed the pocket | −1.7 | +0.3 |
+| overload double drive | −1.9 | +0.1 |
+| clear and drive | −2.2 | −0.2 |
+| screen and free | −2.2 | −0.1 |
+
+Goals per AI match in a fresh league rose from 43.0 to 44.7, because AI sides
+with few plays now miscall less.
+
+**3. Conditioning** costs 1 condition instead of 14: about 0.17 goals in all,
+paid back in about half a season.
+
+**4. Squad sessions are evened out.** Each session has a `squadScale`, the
+mean week's value divided by its own, applied to the squad slot only.
+Individual focus keeps its full rate. Doubling up still gets the focus bonus
+in both slots, and the squad slot keeps its scale. One squad week of each,
+in goals per match (×100):
+
+| | before | after, generated squads | after, Bramhall save |
+|---|---|---|---|
+| Shooting practice | 7.98 | 2.63 | 4.30 |
+| Passing and decisions | 5.71 | 2.63 | 4.27 |
+| Court spacing | 0.06 | 2.60 | 4.05 |
+| Rebounding | 1.58 | 2.61 | 3.50 |
+| Conditioning | 1.16 | 2.60 | 3.15 |
+| Footwork and leading | 1.22 | 2.60 | 3.09 |
+| Defensive cover | 0.61 | 2.61 | 2.10 |
+| Work rate / turnover | 3.66 | 2.60 | 1.94 |
+| Circle craft | 0.08 | 2.60 | 1.73 |
+| Marking and fronting | 3.06 | 2.60 | 1.22 |
+| Composure | 2.60 | 2.60 | 0 (no such habits) |
+
+"Before" here is the engine with fixes 1–3 but no scales. The generated
+figures are equal by construction, since the scales were fitted to them. The
+save is the out-of-sample check: there the spread is about 3.5× (best to
+worst, leaving out Composure), against roughly 100× before. What's left is
+the squad itself. A defence that already reads fronting well, or a squad
+without the habits a session fixes, gets less from that session, and the
+session report says so.
+
+Understanding is faster as a result. As the squad session alone, a tier now
+takes about a third as many weeks: spacing tier 1→2 takes about 5 weeks
+instead of 16. `tools/dev-harness/understanding.mjs` shows the paired figures.
+
+Rerun `tools/dev-harness/training-value` after any change to the engine or the
+sessions. `rescale.mjs` prints the scales that would even them out again.

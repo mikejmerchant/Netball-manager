@@ -10,6 +10,7 @@ for s in 0 1 2 3; do node values.mjs $s 4 24 > out.$s.jsonl & done; wait   # ~30
 for s in 0 1 2 3; do node playbook.mjs $s 4 16 > pb.$s.jsonl & done; wait # ~5 min
 node gains.mjs [a-save-file.json]       # expected weekly gains per session -> gains.json
 node analyse.mjs gen team               # or: save team, gen indiv
+node rescale.mjs                        # squadScale that would even the sessions out
 cat pb.*.jsonl                          # playbook: GD with the tactic vs none
 ```
 
@@ -20,5 +21,9 @@ cat pb.*.jsonl                          # playbook: GD with the tactic vs none
 - `gains.mjs`: runs `trainPlayer` for every starter with every roll at its
   expectation (all are linear in the roll) and records progress per currency.
 - `analyse.mjs`: multiplies the two.
+- `rescale.mjs`: each session's value against the median, and the scale that
+  would bring it there. `squadScale` in `career.js` targets the mean.
+- To rerun only some figures: `node values.mjs 0 4 12 '^und:'`, then append
+  the output to the last `out.*.jsonl` (later lines win).
 - `playbook.mjs`: a managed side with one learned tactic against the same side
   with an empty playbook.
