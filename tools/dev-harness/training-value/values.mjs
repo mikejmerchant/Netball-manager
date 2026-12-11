@@ -1,6 +1,7 @@
 /* Match value of each training currency, by paired-seed perturbation.
    Usage: node values.mjs <shard> <nshards> <reps> [id-regex] > out.<shard>.jsonl  (see README.md) */
 import * as E from '../../../src/engine.js';
+import { createMatch, applyLineup, tick, aiBriefsFor } from '../../../src/emulate-match.js';
 
 const [shard, nshards, reps] = process.argv.slice(2, 5).map(Number);
 const only = process.argv[5] ? new RegExp(process.argv[5]) : null;   // e.g. '^und:' to rerun just those
@@ -19,6 +20,27 @@ const lineupOf = new WeakMap();
 const lu = (club) => { if (!lineupOf.has(club)) lineupOf.set(club, E.aiLineup(club.team, club.avail, null)); return lineupOf.get(club); };
 
 const gd = (m) => m.score.home - m.score.away;
+/* The home side plays the lineup it would have picked BEFORE the change, all
+   match. playAIMatch re-picks it, and a girl made better at leading would be
+   moved from WA to GA in place of a better shooter, so the figure measured
+   the reshuffle rather than the skill. A manager picks her own lineup.
+   Otherwise as playAIMatch: AI briefs, every set play at the plan's
+   familiarity. */
+const PLAYS = Object.keys(E.TACTICS).filter((k) => E.TACTICS[k].scope === 'play');
+function playFixed(home, away, seed, lineup) {
+  const plan = home.tactics || E.DEFAULT_TACTICS;
+  const level = Math.round(Math.min(100, Math.max(0, E.familiarityOf(home.familiarity, plan))));
+  const briefs = aiBriefsFor(home.team, lineup, seed >>> 0);
+  const m = createMatch(home.team, away.team, plan, seed, lineup, briefs, away.avail, {
+    headless: true, managedVenue: 'home', managedAvail: home.avail,
+    managedFamiliarity: home.familiarity, opponentFamiliarity: away.familiarity,
+    opponentTactics: away.tactics || E.DEFAULT_TACTICS, opponentPlaybook: null,
+    playbook: { plays: PLAYS, team: [], player: {}, sharpness: Object.fromEntries(PLAYS.map((k) => [k, level])) },
+  });
+  let g = 0;
+  while (!m.finished && g++ < 1e6) { if (m.awaitingLineup) applyLineup(m, lineup, briefs); else tick(m); }
+  return m;
+}
 function run(task) {
   let sum = 0, sum2 = 0, n = 0, dsum = 0;
   for (const g of games) {
@@ -27,7 +49,7 @@ function run(task) {
     const pert = structuredClone(home0);
     const d = task.apply(pert, lu(home0));
     if (!d) continue;
-    const play = (h) => E.playAIMatch(h, structuredClone(away), g.seed);
+    const play = (h) => playFixed(h, structuredClone(away), g.seed, lu(home0));
     const x = gd(play(pert)) - gd(play(base));
     sum += x; sum2 += x * x; n++; dsum += d;
   }

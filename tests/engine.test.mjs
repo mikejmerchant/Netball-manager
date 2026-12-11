@@ -214,8 +214,8 @@ test('height is shown as a word for her age', () => {
    individual focus is the same session as the squad session, BOTH slots get the
    ×1.35 focus bonus: 2.7 squad sessions' worth, not 2.35. Keep this unless the
    decision changes. Since the training rebalance the squad slot also carries
-   the session's squadScale, so the doubled week is 1.35 × (scale + 1) against
-   the scale alone. */
+   the session's squadScale and the focus its focusScale, so the doubled week
+   is 1.35 × (squadScale + focusScale) against the squadScale alone. */
 test('doubling up on one session counts the focus bonus in both slots', () => {
   const L = E.makeLeague(123);
   const club = L.clubs[0];
@@ -234,8 +234,8 @@ test('doubling up on one session counts the focus bonus in both slots', () => {
   const squadOnly = progress('passing_drill', null);
   const doubled = progress('passing_drill', 'passing_drill');
   assert.ok(squadOnly > 0);
-  const sc = E.TRAINING.passing_drill.squadScale ?? 1;
-  assert.ok(Math.abs(doubled / squadOnly - 1.35 * (sc + 1) / sc) < 1e-9, `ratio ${doubled / squadOnly}`);
+  const sc = E.TRAINING.passing_drill.squadScale ?? 1, fc = E.TRAINING.passing_drill.focusScale ?? 1;
+  assert.ok(Math.abs(doubled / squadOnly - 1.35 * (sc + fc) / sc) < 1e-9, `ratio ${doubled / squadOnly}`);
 });
 
 /* G1 (fixed). The live match graded briefs with names the career layer never

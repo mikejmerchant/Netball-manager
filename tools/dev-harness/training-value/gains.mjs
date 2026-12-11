@@ -18,7 +18,7 @@ const UNIT = { denyFront: ['GK', 'GD', 'WD'], helpCover: ['GK', 'GD', 'WD', 'C']
   switching: ['GK', 'GD', 'WD', 'C'], circleWork: ['GS', 'GA'], leadTiming: ['GS', 'GA', 'WA', 'C'] };
 function weekGains(club, session, slot = 'team') {
   const lineup = E.aiLineup(club.team, Object.fromEntries(club.team.players.map((p) => [p.id, { status: 'fit', condition: COND }])), null);
-  const out = { attr: {}, und: {}, lapse: {} };  // attr[pos][a] points; und[k] = gain in unit-mean tierFactor; lapse[pos][l] fraction
+  const out = { attr: {}, und: {}, undPos: {}, lapse: {} };  // undPos[pos][k]: her share of und[k]  // attr[pos][a] points; und[k] = gain in unit-mean tierFactor; lapse[pos][l] fraction
   for (const pos of E.POS_ORDER) {
     const p0 = club.team.players.find((x) => x.id === lineup[pos]); if (!p0) continue;
     const p = structuredClone(p0), dev = structuredClone(club.dev[p0.id] || E.newDevelopment(p0));
@@ -37,6 +37,7 @@ function weekGains(club, session, slot = 'team') {
       const unit = UNIT[k] || E.POS_ORDER;
       if (!unit.includes(pos)) continue;
       out.und[k] = (out.und[k] || 0) + tf / unit.length;
+      (out.undPos[pos] ||= {})[k] = tf / unit.length;
     }
     out.lapse[pos] = {};
     for (const l of before.lapses) {
