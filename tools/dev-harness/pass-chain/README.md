@@ -17,10 +17,16 @@ for s in 0 1 2 3; do node tools/dev-harness/pass-chain/cells.mjs $s 4 12 > cells
 ```
 
 - `chain.mjs`: the model. `P` holds its settings: the base log-odds of each
-  step, and how much the lead duel and the pass duel count.
+  step, how much the lead duel and the pass duel count, the WD's pressure on
+  the thrower (`W_PRESS`), each side's bar for working the ball
+  (`WORK_*`, `SHOT_READY`, `K_POS`) and the clock (`*_SECS`). Override any
+  of them with `CHAIN_P='{"K_LEAD":0.5}'`.
 - `compare.mjs`: goals, home edge, shooting, turnovers, conversion, the
   strength slope and the drilling dial, for either model; plus, for the
-  chain, who receives the ball, where it is lost and where possessions start.
+  chain, who receives the ball, where it is lost, where possessions start,
+  and sides sorted by how much better than their opponents they pass:
+  passes a possession, intercepts a pass, share of the clock, shot position.
 - `cells.mjs`: paired seeds, as `../training-value/values.mjs`. Pass `live`
   as the fourth argument to measure the live model the same way.
-- `report.mjs`: duels by name, and where each side lost the ball.
+- `report.mjs`: duels by name, where each side lost the ball, time on the
+  ball, and each WD's pressure on the WA's passes.

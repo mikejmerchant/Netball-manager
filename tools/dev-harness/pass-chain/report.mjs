@@ -13,6 +13,8 @@ const name = (club, id) => {
   return p ? p.name.split(' ')[0] : '?';
 };
 const clubs = { home, away };
+/* Whose marker a thrower has: the attacking bib each defending bib marks. */
+const MARK_ON = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
 
 console.log(`${home.name} ${m.score.home} – ${m.score.away} ${away.name}\n`);
 for (const side of ['home', 'away']) {
@@ -26,11 +28,26 @@ for (const side of ['home', 'away']) {
     duels[k][c.ok ? 'won' : 'lost']++;
     if (!c.ok) lost[c.step] = (lost[c.step] || 0) + 1;
   }
+  /* The girl on the ball: who pressed the thrower, and what came of it. */
+  const press = {};
+  for (const p of mine) for (const c of p.chain || []) if (c.presserId) {
+    const k = `${c.presserId}|${MARK_ON[c.thrower] || '?'}|${c.step}`;
+    press[k] = press[k] || { n: 0, lost: 0 };
+    press[k].n++; if (!c.ok) press[k].lost++;
+  }
+  const secs = mine.reduce((t, p) => t + (p.secs || 0), 0);
+  const passes = mine.reduce((t, p) => t + (p.chain || []).length, 0);
+  const worked = mine.reduce((t, p) => t + (p.worked || 0), 0);
   const from = (st) => mine.filter((p) => p.start === st);
   const goalsFrom = (st) => from(st).filter((p) => p.outcome === 'goal').length;
   console.log(`${clubs[side].name} in attack`);
   console.log(`  goals from centre passes ${goalsFrom('centre')} of ${from('centre').length}, from the ball won back ${mine.length - from('centre').length ? mine.filter((p) => p.start !== 'centre' && p.outcome === 'goal').length : 0} of ${mine.length - from('centre').length}`);
-  console.log(`  lost the ball: ${Object.entries(lost).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${{ cp: 'off the centre pass', back: 'bringing it out', mid: 'in the centre third', front: 'into the attacking third', circle: 'feeding the circle' }[k]}`).join(', ')}`);
+  console.log(`  lost the ball: ${Object.entries(lost).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${v} ${{ cp: 'off the centre pass', back: 'bringing it out', mid: 'in the centre third', front: 'into the attacking third', circle: 'feeding the circle', keep: 'working the ball' }[k]}`).join(', ')}`);
+  console.log(`  on the ball ${Math.floor(secs / 60)} min ${Math.round(secs % 60)} s over ${mine.length} possessions, ${passes} passes (${worked} spent working the ball or the shooter's position)`);
+  for (const [k, v] of Object.entries(press).filter(([k]) => k.includes('|WD|')).sort((a, b) => b[1].n - a[1].n)) {
+    const [pid, , step] = k.split('|');
+    console.log(`  ${name(clubs[opp], pid)} (WD) pressed the WA on ${v.n} passes ${{ cp: 'at the centre pass', mid: 'in the centre third', front: 'into the attacking third', circle: 'feeding the circle', keep: 'working the ball' }[step] || step}: ${v.lost} lost`);
+  }
   const rows = Object.entries(duels).sort((a, b) => (b[1].won + b[1].lost) - (a[1].won + a[1].lost)).slice(0, 6);
   for (const [k, v] of rows) {
     const [rid, r, mid, mk] = k.split('|');

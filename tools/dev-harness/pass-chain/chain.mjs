@@ -111,23 +111,47 @@ const ROUTE = {
   front: ['circle'],
 };
 const STEP_ZONE = { cp: 'mid', back: 'back', mid: 'mid', front: 'front', circle: 'circle' };
+/* Where the ball is when each kind of possession starts. */
+const START_ZONE = { centre: 'mid', back: 'back', mid: 'mid', front: 'front' };
 
 /* ---- CALIBRATION -------------------------------------------------------- */
 
 /* Base log-odds of each step coming off between two average sides. */
 export const P = {
-  BASE: { cp: 2.8, back: 2.6, mid: 2.2, front: 1.8, circle: 1.15 },
+  BASE: { cp: 2.8, back: 2.7, mid: 2.3, front: 1.9, circle: 1.15, keep: 3.3 },
   LEAD_SCALE: 4,      // points of A-minus-C for one unit of lead
-  K_LEAD: 0.3,       // log-odds per unit of the chosen receiver's lead
-  PASS_SCALE: 4,      // points of B-minus-help for one unit of pass
-  K_PASS: 0.25,
+  LEAD_NOISE: 0.6,    // how much each lead varies attempt to attempt: girls moving
+  K_LEAD: 0.4,        // log-odds per unit of the chosen receiver's lead
+  PASS_SCALE: 4,      // points of B-minus-defence for one unit of pass
+  K_PASS: 0.45,
+  W_PRESS: 0.55,      // share of the pass defence that is the thrower's own marker
   BETA: 1.4,          // how well an average thrower picks the open girl
   BETA_CHOICE: 2.5,   // plus this per unit of ball-choice understanding over average
-  LAPSE_STEP: 0.011,  // chance per step that one habit of one involved girl shows
+  /* Working the ball. With no good forward lead, a side may pass back or
+     square and try again; with a poor position in the circle, a shooter may
+     pass out and be fed again. Better ball choice and composure make it more
+     likely, and better passing makes it safer. */
+  /* Each side sets its own bar: a forward lead below it is not forced. A side
+     that passes well and reads the game sets it higher, because it can afford
+     to recycle the ball safely; a poor side forces whatever is on. */
+  WORK_AT: -0.1,      // an average side's bar, in units of lead
+  WORK_SKILL: 2.5,    // the bar rises this much per unit of the side's passing over average
+  WORK_CHOICE: 0.2,   // and this much per unit of ball-choice understanding over average
+  WORK_K: 2.0,        // how sharply the choice turns on how far the lead is under the bar
+  MAX_WORK: 4,        // passes spent working the ball, a possession
+  SHOT_READY: 0.15,   // the bar for a position in the circle, for an average side
+  K_POS: 0.05,        // chance of scoring per unit of position in the circle
+  LAPSE_STEP: 0.011,  // chance per pass that one habit of one involved girl shows
   LAPSE_ATK: 2.2,     // log-odds off when an attacker's habit shows
   LAPSE_DEF: 1.6,     // log-odds on when her marker's does
   REB_K: 0.02,        // rebound chance per point of rebounding difference
-  SHOT_SLOPE: 0.070,  // chance of scoring per point of shooting accuracy, as the live model
+  SHOT_SLOPE: 0.04,   // chance of scoring per point of shooting accuracy (live: 0.07)
+  /* THE CLOCK, in seconds. A quarter is played until its time runs out. */
+  QUARTER_SECS: 15 * 60,
+  CENTRE_SECS: 12,    // setting up for a centre pass
+  RESTART_SECS: 4,    // picking the ball up after a turnover or rebound
+  PASS_SECS: 5.5,     // a pass, and the lead before it
+  SHOT_SECS: 4,
 };
 /* For tuning runs: CHAIN_P='{"K_LEAD":0.6}' overrides any setting. */
 if (typeof process !== 'undefined' && process.env.CHAIN_P) Object.assign(P, JSON.parse(process.env.CHAIN_P));
@@ -224,6 +248,10 @@ function shockAt(shock, i) {
 
 /* ---- ONE POSSESSION ------------------------------------------------------ */
 
+function gauss(rng) {
+  return Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
+}
+
 function pickOne(rng, items, weights) {
   const total = weights.reduce((a, b) => a + b, 0);
   let r = rng() * total;
@@ -272,53 +300,100 @@ export function resolveChain(rng, ctx) {
 
   const chain = [];
   let thrower = firstThrower;
+  let where = START_ZONE[start];
   let defLapse = null;
+  let worked = 0, position = 0, secs = 0;
+  const choice = (u.ballChoice ?? AVG_GRASP) - AVG_GRASP;
+  const passers = Object.keys(attack).filter((pos) => attack[pos] && PROFILE.B[pos]);
+  const passing = passers.length
+    ? (passers.reduce((t, pos) => t + score(attack[pos], pos, 'B', situation), 0) / passers.length - 10) / P.PASS_SCALE : 0;
+  const bar = P.WORK_SKILL * passing + P.WORK_CHOICE * choice;
+  const beta = P.BETA + P.BETA_CHOICE * choice;
+  const coverMul = 1 + 0.6 * ((du.helpCover ?? AVG_GRASP) - AVG_GRASP);
+  const route = ROUTE[start];
+  let s = 0;
 
-  for (let s = 0; s < ROUTE[start].length; s++) {
-    const step = ROUTE[start][s];
-    const zone = STEP_ZONE[step];
-    let stepLogit = P.BASE[step] + shift;
-
-    /* Who leads for it, and who she is up against. */
+  /* One pass: from where the ball is to a zone, the girls allowed there
+     leading against their markers, the thrower against her own marker and
+     the help. Returns null if it came off, else the turnover. */
+  const pass = (step, zone, base) => {
     const cands = ALLOWED[zone].filter((pos) => pos !== thrower && attack[pos]);
-    if (!cands.length) break;
+    if (!cands.length) return { skip: true };
     const leads = cands.map((pos) => (score(attack[pos], pos, 'A', situation)
-      - score(defence[MARK[pos]], MARK[pos], 'C', dsit)) / P.LEAD_SCALE);
-    const beta = P.BETA + P.BETA_CHOICE * ((u.ballChoice ?? AVG_GRASP) - AVG_GRASP);
+      - score(defence[MARK[pos]], MARK[pos], 'C', dsit)) / P.LEAD_SCALE + P.LEAD_NOISE * gauss(rng));
     const receiver = pickOne(rng, cands, leads.map((l) => Math.exp(beta * l)));
     const lead = leads[cands.indexOf(receiver)];
     const marker = MARK[receiver];
-
-    /* The pass, against the help defenders in that zone. */
-    const helpers = DEF_IN[zone].filter((pos) => pos !== marker && defence[pos]);
-    const help = helpers.length ? helpers.reduce((a, pos) => a + score(defence[pos], pos, 'C', dsit), 0) / helpers.length : 10;
-    const coverMul = 1 + 0.6 * ((du.helpCover ?? AVG_GRASP) - AVG_GRASP);
-    const pass = (score(attack[thrower], thrower, 'B', situation) - help * coverMul) / P.PASS_SCALE;
-    stepLogit += P.K_LEAD * lead + P.K_PASS * pass;
-
-    /* Bad habits of the girls involved. */
+    /* The pass is defended by the thrower's own marker, if she is allowed
+       where the thrower stands (the WD on the WA feeding the circle, the C on
+       the C at the centre pass), and by the other defenders around the ball:
+       in the zone it leaves and the zone it goes to. */
+    const presser = MARK[thrower];
+    const press = DEF_IN[where].includes(presser) && defence[presser] ? score(defence[presser], presser, 'C', dsit) : null;
+    const around = [...new Set([...DEF_IN[where], ...DEF_IN[zone]])].filter((pos) => pos !== marker && pos !== presser && defence[pos]);
+    const help = around.length ? around.reduce((t, pos) => t + score(defence[pos], pos, 'C', dsit), 0) / around.length : 10;
+    const against = press == null ? help * coverMul : P.W_PRESS * press + (1 - P.W_PRESS) * help * coverMul;
+    let logit = base + P.K_LEAD * lead + P.K_PASS * (score(attack[thrower], thrower, 'B', situation) - against) / P.PASS_SCALE;
     const atkL = habitShows(rng, attack[thrower], ATTACK_LAPSES) || habitShows(rng, attack[receiver], ATTACK_LAPSES);
     const defL = habitShows(rng, defence[marker], DEFENCE_LAPSES)
-      || (s === 0 && start !== 'centre' ? habitShows(rng, defence[marker], TRANSITION_LAPSES) : null);
-    if (atkL) stepLogit -= P.LAPSE_ATK;
-    if (defL) { stepLogit += P.LAPSE_DEF; defLapse = { side: 'def', pos: marker, key: defL }; }
+      || (chain.length === 0 && start !== 'centre' ? habitShows(rng, defence[marker], TRANSITION_LAPSES) : null);
+    if (atkL) logit -= P.LAPSE_ATK;
+    if (defL) { logit += P.LAPSE_DEF; defLapse = { side: 'def', pos: marker, key: defL }; }
+    const ok = rng() < sig(logit);
+    secs += P.PASS_SECS;
+    chain.push({ step, zone, thrower, receiver, marker, ok, lead,
+      receiverId: attack[receiver].player.id, markerId: defence[marker] ? defence[marker].player.id : null,
+      presserId: press != null ? defence[presser].player.id : null });
+    if (ok) { thrower = receiver; where = zone; return { lead }; }
+    /* Lost: picked off by her marker, or by the girl on the thrower. */
+    const forced = rng() < clamp(0.45 - 0.25 * lead, 0.15, 0.75);
+    const by = forced ? (press != null && rng() < 0.35 ? presser : marker) : MARK[receiver];
+    let kind = forced ? 'intercept' : pickOne(rng, ['bad_pass', 'held_ball', 'footwork', 'contact', 'offside'], [24, 14, 12, 10, 6]);
+    if (atkL) kind = ATTACK_LAPSES[atkL];
+    return { lost: { kind, atkL, zone, by } };
+  };
+  const turnover = (lost) => ({
+    outcome: 'turnover', turnoverKind: lost.kind, moment: start === 'centre' ? 'centre_pass' : moment, circleMoment: moment,
+    lapse: lost.atkL ? { side: 'atk', pos: thrower, key: lost.atkL } : null,
+    tactic: sel.tactic || (selCP && selCP.tactic), suited: sel.tactic ? sel.suited : !!(selCP && selCP.suited), execution,
+    breakAt: clamp((s + 0.5) / route.length, 0, 1), shooter: null, made: false, chain, secs, worked,
+    /* The other side's ball: where, and in whose hands. */
+    next: { start: LOST_TO[lost.zone], thrower: lost.by },
+  });
+  /* Is the side willing to spend a pass rather than force this one? */
+  const wantsToWork = (quality, at) => worked < P.MAX_WORK
+    && rng() < sig(P.WORK_K * (at + bar - quality));
 
-    const ok = rng() < sig(stepLogit);
-    chain.push({ step, zone, thrower, receiver, marker, ok,
-      receiverId: attack[receiver].player.id, markerId: defence[marker] ? defence[marker].player.id : null });
-    if (!ok) {
-      const forced = rng() < clamp(0.45 - 0.25 * lead, 0.15, 0.75);
-      let kind = forced ? 'intercept' : pickOne(rng, ['bad_pass', 'held_ball', 'footwork', 'contact', 'offside'], [24, 14, 12, 10, 6]);
-      if (atkL) kind = ATTACK_LAPSES[atkL];
-      return {
-        outcome: 'turnover', turnoverKind: kind, moment: start === 'centre' ? 'centre_pass' : moment, circleMoment: moment, lapse: atkL ? { side: 'atk', pos: thrower, key: atkL } : null,
-        tactic: sel.tactic || (selCP && selCP.tactic), suited: sel.tactic ? sel.suited : !!(selCP && selCP.suited), execution, breakAt: (s + 0.5) / ROUTE[start].length,
-        shooter: null, made: false, chain,
-        /* The other side's ball: where, and in whose hands. */
-        next: { start: LOST_TO[zone], thrower: forced ? marker : MARK[receiver] },
-      };
+  while (s < route.length) {
+    const step = route[s];
+    const zone = STEP_ZONE[step];
+    /* How good the best forward option looks right now (the centre pass
+       must go: there is nothing to work it from). */
+    if (step !== 'cp') {
+      const peek = ALLOWED[zone].filter((pos) => pos !== thrower && attack[pos]).map((pos) => (score(attack[pos], pos, 'A', situation)
+        - score(defence[MARK[pos]], MARK[pos], 'C', dsit)) / P.LEAD_SCALE + P.LEAD_NOISE * gauss(rng));
+      const best = peek.length ? Math.max(...peek) : 0;
+      if (wantsToWork(best, P.WORK_AT)) {
+        worked++;
+        const r = pass('keep', where, P.BASE.keep + shift);
+        if (r.lost) return turnover(r.lost);
+        continue;
+      }
     }
-    thrower = receiver;
+    const r = pass(step, zone, P.BASE[step] + shift);
+    if (r.skip) { s++; continue; }
+    if (r.lost) return turnover(r.lost);
+    if (step === 'circle') {
+      position = r.lead;
+      /* A poor position: pass back out to a feeder and be fed again. */
+      if (position < P.SHOT_READY + bar && wantsToWork(position, P.SHOT_READY)) {
+        worked++;
+        const out = pass('keep', 'front', P.BASE.keep + shift);
+        if (out.lost) return turnover(out.lost);
+        continue;   // s still points at the circle
+      }
+    }
+    s++;
   }
 
   /* The shot, by whoever received in the circle. */
@@ -330,7 +405,8 @@ export function resolveChain(rng, ctx) {
     * EM.trustConfidence(sh) : 11;
   const pressure = clamp((score(keeper, MARK[shooter], 'C', dsit) - 10) / 18, 0, 0.30);
   const tired = sh ? 0.20 * sh.fatigue : 0;
-  let pGoal = clamp(0.65 + P.SHOT_SLOPE * (acc - 10) - pressure - tired + 0.10 * tEdge, 0.15, 0.95);
+  let pGoal = clamp(0.65 + P.SHOT_SLOPE * (acc - 10) - pressure - tired + 0.10 * tEdge + P.K_POS * clamp(position, -1.5, 1.5), 0.15, 0.95);
+  secs += P.SHOT_SECS;
   const rushed = !!(sh && (sh.player.lapses || []).includes('rush_shot') && rng() < EM.RUSH_SHOT_RATE);
   if (rushed) pGoal = Math.max(0.1, pGoal - EM.RUSH_SHOT_HIT);
   let made = rng() < pGoal;
@@ -347,7 +423,7 @@ export function resolveChain(rng, ctx) {
   return {
     outcome: made ? 'goal' : 'miss', turnoverKind: null, moment: start === 'centre' ? 'centre_pass' : moment, circleMoment: moment,
     tactic: sel.tactic || (selCP && selCP.tactic), suited: sel.tactic ? sel.suited : !!(selCP && selCP.suited), execution, breakAt: 1, shooter, made, rushed, putback,
-    lapse: defLapse && made ? defLapse : null, chain,
+    lapse: defLapse && made ? defLapse : null, chain, secs, worked, position,
     next: made ? { start: 'centre' } : { start: 'back', thrower: defence.GK ? 'GK' : 'GD' },
   };
 }
@@ -378,13 +454,16 @@ export function playMatchChain(cfg) {
   const homeGap = paper(home) - paper(away);
   let firstCentre = rng() < 0.5 ? 'home' : 'away';
 
+  let gi = 0;
   for (let q = 1; q <= EM.QUARTERS; q++) {
     if (onQuarterEnd && q > 1) onQuarterEnd(q - 1, { home, away });
     let ball = { side: q % 2 === 1 ? firstCentre : other(firstCentre), start: 'centre', thrower: 'C' };
-    for (let i = 0; i < EM.POSSESSIONS_PER_QUARTER * 2; i++) {
+    /* The quarter runs until its clock does. A side that keeps the ball
+       longer uses more of it. */
+    let clock = 0;
+    while (clock < P.QUARTER_SECS) {
       const side = ball.side, opp = other(side);
       const atk = side === 'home' ? home : away, def = side === 'home' ? away : home;
-      const gi = (q - 1) * EM.POSSESSIONS_PER_QUARTER * 2 + i;
       const muddle = (s) => (s === 'home'
         ? Math.max(0, homeHabit - homeFamiliarity) + shockAt(homeShock, gi) * EM.trustSettles(homeTrust)
         : Math.max(0, awayHabit - awayFamiliarity) + shockAt(awayShock, gi));
@@ -392,6 +471,7 @@ export function playMatchChain(cfg) {
       /* Each possession has its own stream, so a change to one girl moves
          the possessions she touches and not the luck of the whole match. */
       const prng = mulberry32((seed ^ Math.imul(gi + 1, 0x9E3779B1)) >>> 0);
+      gi++;
       const p = resolveChain(prng, {
         attack: atk.onCourt, defence: def.onCourt, start: ball.start,
         thrower: ball.start === 'centre' ? 'C' : (atk.onCourt[ball.thrower] ? ball.thrower : Object.keys(atk.onCourt)[0]),
@@ -403,6 +483,8 @@ export function playMatchChain(cfg) {
         atkEmphasis: H ? homeEmphasis : awayEmphasis, defEmphasis: H ? awayEmphasis : homeEmphasis,
         situation: { margin: score[side] - score[opp], gap: H ? homeGap : -homeGap, quarter: q },
       });
+      p.secs += ball.start === 'centre' ? P.CENTRE_SECS : P.RESTART_SECS;
+      clock += p.secs;
       p.quarter = q; p.side = side; p.index = possessions.length; p.start = ball.start;
       p.notability = EM.notability(p);
       if (p.outcome === 'goal') { score[side]++; stats[side].goals++; stats[side].shots++; }
@@ -419,4 +501,15 @@ export function playMatchChain(cfg) {
 
 /* Profile score with no match situation, for strength on paper. */
 function scoreOf(a, pos, k) { return score(a, pos, k, null); }
+/* A side's mean profile score over a lineup, with no fatigue or mood: for
+   harnesses that sort matches by how well each side passes or defends. */
+export function sideProfile(team, lineup, kind) {
+  let t = 0, n = 0;
+  for (const [pos, id] of Object.entries(lineup || {})) {
+    const player = team.players.find((x) => x.id === id);
+    if (!player || !PROFILE[kind][pos]) continue;
+    t += score({ player, fatigue: 0 }, pos, kind, null); n++;
+  }
+  return n ? t / n : 10;
+}
 export { PROFILE, ALLOWED, MARK };
