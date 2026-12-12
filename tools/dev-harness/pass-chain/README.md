@@ -31,6 +31,8 @@ for s in 0 1 2 3; do node tools/dev-harness/pass-chain/cells.mjs $s 4 12 > cells
 - `importance.mjs [leagues] [reps] [live|chain] [bibs]`: one player +2 in
   every skill, by bib: how much each bib matters, and the centre court
   against the shooters.
+- `features.mjs [leagues] [reps] [live|chain] [regex]`: height, each concept
+  and each habit, by paired seeds.
 - `wd.mjs [leagues] [boost] [bib]`: the same matches twice, one defender's
   marking, intercepting and speed raised: pass rates and margin.
 - `report.mjs`: duels by name, where each side lost the ball, time on the

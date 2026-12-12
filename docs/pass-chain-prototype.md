@@ -1,6 +1,6 @@
 # Pass-chain prototype: results
 
-11 December 2026; version 2 the same day, version 3 on 12 December. A measurement prototype; the game doesn't use it. The code
+11 December 2026; version 2 the same day, versions 3 and 4 on 12 December. A measurement prototype; the game doesn't use it. The code
 is in `tools/dev-harness/pass-chain/`, and how the live engine works is in
 `docs/match-emulation.md`.
 
@@ -307,6 +307,87 @@ A better WD still takes about 5 points off the WA's circle feeds (81.9% →
 | drilling dial | 7.0 | 7.8 |
 | strength slope | 4.6 | 6.1 (r² 0.70) |
 
+## Version 4: every player feature through the mechanics
+
+An audit of what the chain reads found three gaps. Height counted for
+nothing: neither the chain nor the live results engine read it, yet the 2D
+match view uses it for blocks and rebounds, and the post-match notes give it
+as a reason a shooter scored freely. Spacing, lead timing and switching were
+flat bonuses copied from the live engine. Four habits were random penalties
+on a pass. Version 4 puts each of them where it acts on a court:
+
+- **Height**, between the two girls in a duel:
+  - the lead into the circle (the high ball over her marker), 0.25 units of
+    lead per 10 cm;
+  - a little elsewhere (0.05);
+  - pressure on the shot (0.03 per 10 cm);
+  - the rebound (0.04 per 10 cm, circle against circle).
+- **Lead timing:** leads fade more slowly while the thrower holds the ball.
+- **Spacing:** the help defence is weaker.
+- **Switching:** after a hold or a recycle, the defence re-marks, so the
+  fresh look is worth less.
+- **Panics on the count:** when pressed, she can't hold. She throws at once
+  to whoever she sees first, and the pass is rushed.
+- **Throws into traffic:** she won't recycle. She forces a poor lead, and a
+  lost ball is more likely to be picked off.
+- **Doesn't clear:** after passing, she and her marker clog the space for the
+  next pass, and her own lead is weaker.
+- **Leads to the ball:** her lead is easier to read and intercept.
+- **Fades in the last quarter:** her marking loosens in the fourth quarter,
+  on top of tiring.
+- **Holding** now counts in the WA's lead as well as the GS's and GA's.
+
+A habit's turnover is put down to the girl who has it, so a report can name
+it honestly. "Drifts" and the defensive and transition habits stay as
+random lapses, as before.
+
+### What each feature is worth
+
+`features.mjs` plays the same 672 matches twice, once with the home side
+changed in one way, and reports the goals of margin gained:
+
+| change | live | chain v4 |
+|---|---|---|
+| GS 10 cm taller | 0 | 0.76 ±0.15 |
+| GA 10 cm taller | 0 | 0.56 |
+| GK 10 cm taller | 0 | 0.48 |
+| GD 10 cm taller | 0 | 0.44 |
+| WA 10 cm taller | 0 | 0.04 (as intended: midcourt is speed and timing) |
+| lead timing, whole side +1 tier | 0.22 ±0.09 | 0.15 ±0.10 |
+| spacing +1 tier | 0.07 | 0.05 |
+| switching +1 tier | 0.29 | 0.16 ±0.14 |
+| ball choice +1 tier | 0.13 | 0.43 ±0.20 |
+| whole side panics on the count | −0.75 ±0.18 | −0.95 ±0.25 |
+| whole side throws into traffic | −0.80 | −0.65 |
+| whole side doesn't clear | −0.72 | −1.15 |
+| whole side leads to the ball | −0.75 | −0.53 |
+| whole side fades in the last quarter | 0 (not in AI matches) | −0.38 ±0.07 |
+
+10 cm is about two standard deviations of height in a U13 squad, worth about
+half of a whole-player +2 at the GS. Height can't be trained, so it shapes
+which girl suits which bib without deciding matches. The concepts were
+scaled back to about their live sizes after a first pass made them three
+times stronger, which would have upset the training balance fitted earlier.
+Ball choice is the strongest: it drives the pick, the decision speed and
+the side's patience.
+
+### Against the targets (672 matches) and the balance
+
+| | live | chain v4 |
+|---|---|---|
+| goals a match | 43.1 | 44.3 (33–56) |
+| home edge | +0.35 | +0.59 |
+| turnovers a side | 22.9 | 23.4 |
+| drilling dial | 7.0 | 8.0 |
+| strength slope | 4.6 | 6.4 (r² 0.69) |
+| centre court ÷ shooters (`importance.mjs`) | 0.35 | 0.85 |
+
+Whole player +2, by bib:
+
+| GS | GA | WA | C | WD | GD | GK |
+|---|---|---|---|---|---|---|
+| 1.46 | 1.11 | 0.55 | 0.91 | 0.72 | 1.41 | 1.21 |
+
 ## What would be needed to adopt it
 
 1. ~~Choose the shooting–midcourt balance~~: version 3 sets the centre
@@ -318,7 +399,9 @@ A better WD still takes about 5 points off the WA's circle feeds (81.9% →
 4. **Speed.** 52 ms a match against 5: fine for a weekly league, slow for
    the harnesses. Profile scores can be worked out once a quarter instead
    of every pass; the side's passing level once a match.
-5. **Display.** The highlights can draw the actual chain of passes, and
+5. **Height in the live engine**, if the chain isn't adopted: the results
+   engine ignores height today, though the notes after a match cite it.
+6. **Display.** The highlights can draw the actual chain of passes, and
    the stats can count real feeds, circle entries and intercepts.
-6. **Refit** the training scales, the fingerprint tests and the career's
+7. **Refit** the training scales, the fingerprint tests and the career's
    expected margin, as for any engine change.

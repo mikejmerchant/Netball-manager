@@ -45,7 +45,7 @@ const PROFILE = {
   A: {
     GS: { leading: 0.20, driving: 0.10, holding: 0.35, vision: 0.05, speed: 0.05, stamina: 0.05 },
     GA: { leading: 0.25, driving: 0.20, holding: 0.10, vision: 0.15, speed: 0.12, stamina: 0.10 },
-    WA: { leading: 0.25, driving: 0.25, vision: 0.20, speed: 0.15, stamina: 0.15 },
+    WA: { leading: 0.25, driving: 0.20, holding: 0.10, vision: 0.20, speed: 0.12, stamina: 0.13 },
     C: { leading: 0.20, driving: 0.20, vision: 0.20, speed: 0.15, stamina: 0.25 },
     WD: { leading: 0.25, driving: 0.20, vision: 0.25, speed: 0.15, stamina: 0.15 },
     GD: { leading: 0.30, driving: 0.15, vision: 0.25, speed: 0.15, stamina: 0.15 },
@@ -80,7 +80,9 @@ function score(agent, pos, kind, sit) {
   let sw = 0, sl = 0;
   for (const [k, x] of Object.entries(w)) { sw += x; sl += x * Math.log(Math.max(SKILL_FLOOR, agent.player.attr[k] || 10)); }
   const mood = sit ? EM.temperamentOnCourt(agent.player, sit.margin, sit.gap, sit.quarter) : 1;
-  return Math.exp(sl / sw) * (1 - 0.35 * (agent.fatigue || 0)) * EM.fitFactor(agent.player, pos) * mood * EM.trustConfidence(agent);
+  /* "Fades in the last quarter": her marking loosens, on top of tiring. */
+  const fades = kind === 'C' && sit && sit.quarter === 4 && (agent.player.lapses || []).includes('fades_late') ? 1 - P.FADES_LATE_MARK : 1;
+  return fades * Math.exp(sl / sw) * (1 - 0.35 * (agent.fatigue || 0)) * EM.fitFactor(agent.player, pos) * mood * EM.trustConfidence(agent);
 }
 
 /* ---- THE COURT ---------------------------------------------------------- */
@@ -127,7 +129,7 @@ export const P = {
   W_PRESS: 0.55,      // share of the pass defence that is the thrower's own marker
   K_PRESS: 0.65,      // and her own pull on top: hands over the ball, the lane blocked
   BETA: 1.4,          // how well an average thrower picks the open girl
-  BETA_CHOICE: 2.5,   // plus this per unit of ball-choice understanding over average
+  BETA_CHOICE: 1.0,   // plus this per unit of ball-choice understanding over average
   /* Working the ball. With no good forward lead, a side may pass back or
      square and try again; with a poor position in the circle, a shooter may
      pass out and be fed again. Better ball choice and composure make it more
@@ -152,13 +154,34 @@ export const P = {
      what that costs: every lead fades while she holds. */
   DEC_BASE: 1.2,      // seconds an average thrower takes over an easy decision
   DEC_K: 0.35,        // faster by this (log) per unit of vision over average
-  DEC_CHOICE: 1.0,    // ball-choice understanding counts as this many units of vision
+  DEC_CHOICE: 0.3,    // ball-choice understanding counts as this many units of vision
   CLEAR: 0.5,         // a lead this good is plainly on: no hesitation
   HESITATE: 0.8,      // seconds more per unit of lead short of that
   FADE: 0.3,          // units of lead lost per second held
   HOLD_AT: -1.0,      // log-odds an average passer holds to let her side move again
   HOLD_K: 1.5,        // more likely per unit of her passing over average
   HOLD_SECS: 2,
+  /* HEIGHT, in units of 10 cm between the two girls in a duel. Height
+     cannot be trained, so each is about what 2-3 points of the matching
+     skill is worth. */
+  H_CIRCLE: 0.25,     // units of lead for a shooter over her marker: the high ball in
+  H_AIR: 0.05,        // the same outside the circle, where speed and timing matter more
+  H_SHOT: 0.03,       // chance off the shot when her marker is taller
+  H_REB: 0.04,        // chance of the rebound, circle against circle
+  /* CONCEPTS, acting through the mechanics rather than as a flat edge. In
+     units of grasp over the league average (about -0.6 to +0.4). */
+  LT_FADE: 0.12,       // lead timing: leads fade this much slower per unit
+  SPACE_HELP: 0.15,    // spacing: help defence this much weaker per unit
+  SWITCH_K: 0.55,      // switching: after a hold or a recycle, leads this much smaller per unit
+  /* HABITS, acting through the mechanics. Chance a habit shows on a pass
+     where it can. */
+  HABIT_RATE: 0.2,
+  NO_CLEAR: 0.6,      // "doesn't clear": units of lead lost on the next look, having just passed,
+  NO_CLEAR_CLOG: 0.3, // and log-odds off the next pass: she and her marker clog the space
+  BALL_LEAD: 0.4,     // "leads to the ball": units of lead lost, and the pass easier to read
+  PANIC: 0.35,        // "panics on the count": log-odds off a pass thrown without looking
+  FLAT_PASS: 0.5,     // "throws into traffic": log-odds off the forced pass
+  FADES_LATE_MARK: 0.06, // "fades in the last quarter": share off her contest in the fourth
   /* THE CLOCK, in seconds. A quarter is played until its time runs out. */
   QUARTER_SECS: 15 * 60,
   CENTRE_SECS: 12,    // setting up for a centre pass
@@ -192,7 +215,11 @@ function routeShift(start, edge) {
 const AVG_GRASP = 0.55;
 const CONCEPT_AVERAGE = { spacing: 0.64, leadTiming: 0.67, circleWork: 0.68, switching: 0.69 };
 const g = (m, k) => (m[k] ?? CONCEPT_AVERAGE[k]) - CONCEPT_AVERAGE[k];
-const ATTACK_LAPSES = { flat_pass: 'intercept', ball_lead: 'intercept', panics: 'bad_pass', no_clear: 'held_ball', drifts: 'bad_pass' };
+const ATTACK_LAPSES = { drifts: 'bad_pass' };
+/* Habits that act through the passing mechanics (see pass, look and holdFor). */
+const HABIT_TURNOVER = { panics: 'bad_pass', flat_pass: 'intercept', no_clear: 'held_ball', ball_lead: 'intercept' };
+const has = (agent, key) => !!(agent && (agent.player.lapses || []).includes(key));
+const tall = (agent) => (agent && agent.player.heightCm) || 160;
 const DEFENCE_LAPSES = { loses_mark: true, ball_watch: true, drifts: true };
 const TRANSITION_LAPSES = { slow_recover: true, stops_watching: true };
 const FRONTABLE = { fronted: true, one_on_one: true, held_shooter: true };
@@ -289,7 +316,8 @@ export function resolveChain(rng, ctx) {
   const planEdge = (fit > 0 ? EM.FIT_EDGE * fit * pullOff(familiarity) : EM.FIT_EDGE * fit * pullOff(defFamiliarity))
     - EM.CONFUSION_EDGE * atkMuddle + EM.CONFUSION_EDGE * defMuddle;
   const transition = start !== 'centre' ? EM.TRANSITION_EDGE * ((u.transition || 0) - (du.transition || 0)) : 0;
-  const concepts = EM.SPACING_EDGE * g(u, 'spacing') + EM.LEAD_EDGE * g(u, 'leadTiming') - EM.SWITCH_EDGE * g(du, 'switching');
+  /* Spacing, lead timing and switching act through the passes (look, pass). */
+  const concepts = 0;
   const roughEdge = 0;   // emphasis reads the unit edge; the chain has none, so its lever is the base
   /* Put on the pass into the circle, the step the whole possession is for. */
   const global = planEdge + transition + concepts + EM.emphasisEdge(atkEmphasis, defEmphasis, roughEdge)
@@ -322,7 +350,9 @@ export function resolveChain(rng, ctx) {
     ? (passers.reduce((t, pos) => t + score(attack[pos], pos, 'B', situation), 0) / passers.length - 10) / P.PASS_SCALE : 0;
   const bar = P.WORK_SKILL * passing + P.WORK_CHOICE * choice;
   const beta = P.BETA + P.BETA_CHOICE * choice;
-  const coverMul = 1 + 0.6 * ((du.helpCover ?? AVG_GRASP) - AVG_GRASP);
+  const coverMul = 1 + 0.6 * ((du.helpCover ?? AVG_GRASP) - AVG_GRASP) - P.SPACE_HELP * g(u, 'spacing');
+  const fade = P.FADE * Math.max(0.2, 1 - P.LT_FADE * g(u, 'leadTiming'));
+  let reset = false, lastThrower = null;
   const route = ROUTE[start];
   let s = 0;
 
@@ -331,8 +361,15 @@ export function resolveChain(rng, ctx) {
      profile A) has good options at once; the noise is girls moving. */
   const look = (zone) => {
     const cands = ALLOWED[zone].filter((pos) => pos !== thrower && attack[pos]);
-    const leads = cands.map((pos) => (score(attack[pos], pos, 'A', situation)
-      - score(defence[MARK[pos]], MARK[pos], 'C', dsit)) / P.LEAD_SCALE + P.LEAD_NOISE * gauss(rng));
+    const leads = cands.map((pos) => {
+      const a = attack[pos], d = defence[MARK[pos]];
+      let l = (score(a, pos, 'A', situation) - score(d, MARK[pos], 'C', dsit)) / P.LEAD_SCALE + P.LEAD_NOISE * gauss(rng);
+      if (d) l += (zone === 'circle' ? P.H_CIRCLE : P.H_AIR) * (tall(a) - tall(d)) / 10;
+      if (reset) l -= P.SWITCH_K * g(du, 'switching');
+      if (pos === lastThrower && has(a, 'no_clear') && rng() < 3 * P.HABIT_RATE) l -= P.NO_CLEAR;
+      if (has(a, 'ball_lead') && rng() < P.HABIT_RATE) l -= P.BALL_LEAD;
+      return l;
+    });
     return { cands, leads, best: leads.length ? Math.max(...leads) : -Infinity };
   };
   /* How long she holds before releasing: quick with vision and ball-choice
@@ -349,9 +386,13 @@ export function resolveChain(rng, ctx) {
   const pass = (step, zone, base, view) => {
     const { cands, leads } = view;
     if (!cands.length) return { skip: true };
-    const hold = step === 'cp' ? P.DEC_BASE : holdFor(view.best);
-    const receiver = pickOne(rng, cands, leads.map((l) => Math.exp(beta * l)));
-    const lead = leads[cands.indexOf(receiver)] - P.FADE * hold;
+    /* "Panics on the count": pressed, she throws the first pass she sees. */
+    const pressed = DEF_IN[where].includes(MARK[thrower]) && defence[MARK[thrower]];
+    const panic = step !== 'cp' && pressed && has(attack[thrower], 'panics') && rng() < 2 * P.HABIT_RATE;
+    const hold = step === 'cp' ? P.DEC_BASE : panic ? 0.3 : holdFor(view.best);
+    const receiver = pickOne(rng, cands, leads.map((l) => Math.exp((panic ? 0 : beta) * l)));
+    const lead = leads[cands.indexOf(receiver)] - fade * hold;
+    const flat = step !== 'keep' && has(attack[thrower], 'flat_pass') && lead < 0 && rng() < 3 * P.HABIT_RATE;
     const marker = MARK[receiver];
     /* The pass is defended by the thrower's own marker, if she is allowed
        where the thrower stands (the WD on the WA feeding the circle, the C on
@@ -364,27 +405,32 @@ export function resolveChain(rng, ctx) {
     const against = press == null ? help * coverMul : P.W_PRESS * press + (1 - P.W_PRESS) * help * coverMul;
     let logit = base + P.K_LEAD * lead + P.K_PASS * (score(attack[thrower], thrower, 'B', situation) - against) / P.PASS_SCALE
       - (press == null ? 0 : P.K_PRESS * (press - 10) / P.PASS_SCALE);
-    const atkL = habitShows(rng, attack[thrower], ATTACK_LAPSES) || habitShows(rng, attack[receiver], ATTACK_LAPSES);
+    if (flat) logit -= P.FLAT_PASS;
+    if (panic) logit -= P.PANIC;
+    const clog = lastThrower && has(attack[lastThrower], 'no_clear') && rng() < 2 * P.HABIT_RATE;
+    if (clog) logit -= P.NO_CLEAR_CLOG;
+    const atkL = (panic && 'panics') || (flat && 'flat_pass') || (clog && 'no_clear')
+      || habitShows(rng, attack[thrower], ATTACK_LAPSES) || habitShows(rng, attack[receiver], ATTACK_LAPSES);
     const defL = habitShows(rng, defence[marker], DEFENCE_LAPSES)
       || (chain.length === 0 && start !== 'centre' ? habitShows(rng, defence[marker], TRANSITION_LAPSES) : null);
-    if (atkL) logit -= P.LAPSE_ATK;
+    if (atkL && ATTACK_LAPSES[atkL]) logit -= P.LAPSE_ATK;
     if (defL) { logit += P.LAPSE_DEF; defLapse = { side: 'def', pos: marker, key: defL }; }
     const ok = rng() < sig(logit);
     secs += P.PASS_SECS + hold;
     chain.push({ step, zone, thrower, receiver, marker, ok, lead, hold,
       receiverId: attack[receiver].player.id, markerId: defence[marker] ? defence[marker].player.id : null,
       presserId: press != null ? defence[presser].player.id : null });
-    if (ok) { thrower = receiver; where = zone; held = false; return { lead }; }
+    if (ok) { lastThrower = thrower; thrower = receiver; where = zone; held = false; reset = step === 'keep'; return { lead }; }
     /* Lost: picked off by her marker, or by the girl on the thrower. */
-    const forced = rng() < clamp(0.45 - 0.25 * lead, 0.15, 0.75);
+    const forced = rng() < clamp(0.45 - 0.25 * lead + (flat || has(attack[receiver], 'ball_lead') ? 0.15 : 0), 0.15, 0.85);
     const by = forced ? (press != null && rng() < 0.35 ? presser : marker) : MARK[receiver];
     let kind = forced ? 'intercept' : pickOne(rng, ['bad_pass', 'held_ball', 'footwork', 'contact', 'offside'], [24, 14, 12, 10, 6]);
-    if (atkL) kind = ATTACK_LAPSES[atkL];
-    return { lost: { kind, atkL, zone, by } };
+    if (atkL) kind = ATTACK_LAPSES[atkL] || HABIT_TURNOVER[atkL];
+    return { lost: { kind, atkL, zone, by, who: clog ? lastThrower : thrower } };
   };
   const turnover = (lost) => ({
     outcome: 'turnover', turnoverKind: lost.kind, moment: start === 'centre' ? 'centre_pass' : moment, circleMoment: moment,
-    lapse: lost.atkL ? { side: 'atk', pos: thrower, key: lost.atkL } : null,
+    lapse: lost.atkL ? { side: 'atk', pos: lost.who, key: lost.atkL } : null,
     tactic: sel.tactic || (selCP && selCP.tactic), suited: sel.tactic ? sel.suited : !!(selCP && selCP.suited), execution,
     breakAt: clamp((s + 0.5) / route.length, 0, 1), shooter: null, made: false, chain, secs, worked, holds,
     /* The other side's ball: where, and in whose hands. */
@@ -394,11 +440,12 @@ export function resolveChain(rng, ctx) {
      seconds) and let her side move again: a fresh look, at a cost in time. */
   let held = false, holds = 0;
   const wantsToHold = () => {
-    if (held || !attack[thrower]) return false;
+    if (held || !attack[thrower] || has(attack[thrower], 'panics')) return false;
     return rng() < sig(P.HOLD_AT + P.HOLD_K * (score(attack[thrower], thrower, 'B', situation) - 10) / P.PASS_SCALE);
   };
   /* Is the side willing to spend a pass rather than force this one? */
   const wantsToWork = (quality, at) => worked < P.MAX_WORK
+    && !(has(attack[thrower], 'flat_pass') && rng() < 3 * P.HABIT_RATE)
     && rng() < sig(P.WORK_K * (at + bar - quality));
 
   while (s < route.length) {
@@ -410,6 +457,7 @@ export function resolveChain(rng, ctx) {
       if (wantsToHold()) {
         held = true; holds++;
         secs += P.HOLD_SECS;
+        reset = true;
         view = look(zone);
       }
       if (view.best < P.WORK_AT + bar && wantsToWork(view.best, P.WORK_AT)) {
@@ -442,7 +490,8 @@ export function resolveChain(rng, ctx) {
   const acc = sh ? (sh.player.attr.shooting * 0.65 + sh.player.attr.accuracy * 0.35) * EM.fitFactor(sh.player, shooter)
     * (situation ? EM.temperamentOnCourt(sh.player, situation.margin, situation.gap, situation.quarter) : 1)
     * EM.trustConfidence(sh) : 11;
-  const pressure = clamp((score(keeper, MARK[shooter], 'C', dsit) - 10) / 18, 0, 0.30);
+  const pressure = clamp((score(keeper, MARK[shooter], 'C', dsit) - 10) / 18
+    + (keeper && sh ? P.H_SHOT * (tall(keeper) - tall(sh)) / 10 : 0), 0, 0.33);
   const tired = sh ? 0.20 * sh.fatigue : 0;
   let pGoal = clamp(0.65 + P.SHOT_SLOPE * (acc - 10) - pressure - tired + 0.10 * tEdge + P.K_POS * clamp(position, -1.5, 1.5), 0.15, 0.95);
   secs += P.SHOT_SECS;
@@ -456,7 +505,9 @@ export function resolveChain(rng, ctx) {
     const reb = (a) => (a ? a.player.attr.rebounding : 10);
     const atk = reb(attack.GS) * 0.65 + reb(attack.GA) * 0.35;
     const def = reb(defence.GK) * 0.6 + reb(defence.GD) * 0.4;
-    const pBack = clamp(EM.PUTBACK_BASE - EM.PUTBACK_BOX * ((du.reboundBox ?? AVG_GRASP) - AVG_GRASP) + P.REB_K * (atk - def), 0.03, 0.4);
+    const hAtk = tall(attack.GS) * 0.65 + tall(attack.GA) * 0.35, hDef = tall(defence.GK) * 0.6 + tall(defence.GD) * 0.4;
+    const pBack = clamp(EM.PUTBACK_BASE - EM.PUTBACK_BOX * ((du.reboundBox ?? AVG_GRASP) - AVG_GRASP) + P.REB_K * (atk - def)
+      + P.H_REB * (hAtk - hDef) / 10, 0.03, 0.4);
     if (rng() < pBack) { putback = rng() < pGoal * 0.9; made = putback; }
   }
   return {
