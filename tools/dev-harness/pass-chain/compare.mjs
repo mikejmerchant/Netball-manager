@@ -49,8 +49,8 @@ function run(name) {
   const t = { shots: 0, goals: 0, turnovers: 0, poss: 0, cp: 0, cpGoals: 0, gain: 0, gainGoals: 0, matches: 0, intercept: 0 };
   const where = {}, touches = {}, starts = {};
   let drill = 0, drillN = 0;
-  const bySkill = [];   // [passing gap, home passes a possession, home intercepts a pass, home share of possessions]
-  let passes = 0, worked = 0, secs = 0;
+  const bySkill = [];   // one row a match, for the home side: see where it is filled
+  let passes = 0, worked = 0, secs = 0, holds = 0;
   const t0 = Date.now();
   for (let s = 1; s <= LEAGUES; s++) {
     const L = E.makeLeague(s * 37);
@@ -63,17 +63,27 @@ function run(name) {
       diffs.push(strength(L.clubs[i]) - strength(L.clubs[j]));
       t.matches++;
       if (model) {
-        const gap = sideProfile(m.homeTeam, m.homeLineup, 'B') - sideProfile(m.awayTeam, m.awayLineup, 'B');
+        /* The ball game: passing (B) and getting clear (A), home against away. */
+        const game = (tm, lu) => (sideProfile(tm, lu, 'B') + sideProfile(tm, lu, 'A')) / 2;
+        const gap = game(m.homeTeam, m.homeLineup) - game(m.awayTeam, m.awayLineup);
         const hp = m.possessions.filter((p) => p.side === 'home');
-        const hpasses = hp.reduce((a, p) => a + (p.chain || []).length, 0);
-        const hInt = hp.filter((p) => p.turnoverKind === 'intercept').length;
+        const passes = hp.flatMap((p) => (p.chain || []).filter((c) => c.step !== 'cp'));
         const shots = hp.filter((p) => p.outcome !== 'turnover');
-        bySkill.push([gap, hpasses / hp.length, hInt / Math.max(1, hpasses), hp.reduce((a, p) => a + (p.secs || 0), 0) / m.possessions.reduce((a, p) => a + (p.secs || 0), 0),
-          mean(shots.map((p) => p.position || 0)), mean(shots.map((p) => p.worked || 0)), shots.filter((p) => p.made).length / Math.max(1, shots.length)]);
+        const direct = shots.filter((p) => !p.worked);
+        bySkill.push([gap,
+          mean(passes.map((c) => c.hold || 0)),
+          hp.filter((p) => p.turnoverKind === 'intercept').length / Math.max(1, passes.length),
+          direct.length / Math.max(1, shots.length),
+          mean(direct.map((p) => p.chain.length)),
+          mean(direct.map((p) => p.secs)),
+          mean(hp.map((p) => (p.worked || 0) + (p.holds || 0))),
+          mean(shots.map((p) => p.position || 0)),
+          shots.filter((p) => p.made).length / Math.max(1, shots.length),
+          shots.length / hp.length]);
       }
       for (const p of m.possessions) {
         t.poss++;
-        passes += (p.chain || []).length; worked += p.worked || 0; secs += p.secs || 0;
+        passes += (p.chain || []).length; worked += p.worked || 0; secs += p.secs || 0; holds += p.holds || 0;
         const cp = p.moment === 'centre_pass';
         if (cp) t.cp++; else t.gain++;
         if (p.outcome === 'goal') { t.goals++; t.shots++; if (p.putback) t.shots++; if (cp) t.cpGoals++; else t.gainGoals++; }
@@ -105,14 +115,16 @@ function run(name) {
     const tt = Object.values(touches).reduce((a, b) => a + b, 0);
     console.log(`passes received      ${['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'].map((b) => `${b} ${(100 * (touches[b] || 0) / tt).toFixed(0)}%`).join('  ')}`);
     const tw = Object.values(where).reduce((a, b) => a + b, 0);
-    console.log(`passes a possession  ${(passes / t.poss).toFixed(2)}   of which working the ball ${(worked / t.poss).toFixed(2)}   seconds a possession ${(secs / t.poss).toFixed(1)}`);
+    console.log(`passes a possession  ${(passes / t.poss).toFixed(2)}   of which recycling ${(worked / t.poss).toFixed(2)}   holds ${(holds / t.poss).toFixed(2)}   seconds a possession ${(secs / t.poss).toFixed(1)}`);
     console.log(`where it was lost    ${['cp', 'back', 'mid', 'front', 'circle', 'keep'].map((k) => `${k} ${(100 * (where[k] || 0) / tw).toFixed(0)}%`).join('  ')}`);
     const ts = Object.values(starts).reduce((a, b) => a + b, 0);
     const sorted = [...bySkill].sort((a, b) => a[0] - b[0]);
     const third = Math.floor(sorted.length / 3);
-    for (const [label, part] of [['worse passers', sorted.slice(0, third)], ['level', sorted.slice(third, 2 * third)], ['better passers', sorted.slice(2 * third)]]) {
+    console.log('home side by ball game (passing and getting clear) against the opponent:');
+    console.log('                 gap  hold a pass  intercepted  shots direct  passes, secs to a direct shot  recycles+holds  shot position  scored  possessions to a shot');
+    for (const [label, part] of [['worse', sorted.slice(0, third)], ['level', sorted.slice(third, 2 * third)], ['better', sorted.slice(2 * third)]]) {
       const avg = (k) => mean(part.map((r) => r[k]));
-      console.log(`  home side ${label.padEnd(15)} passing gap ${avg(0).toFixed(2).padStart(5)}: passes a possession ${avg(1).toFixed(2)}, intercepted ${(100 * avg(2)).toFixed(1)}% of passes, ${(100 * avg(3)).toFixed(0)}% of the clock on the ball, shot position ${avg(4).toFixed(2)}, passes worked before a shot ${avg(5).toFixed(2)}, ${(100 * avg(6)).toFixed(0)}% scored`);
+      console.log(`  ${label.padEnd(8)} ${avg(0).toFixed(2).padStart(6)}  ${avg(1).toFixed(2).padStart(8)} s  ${(100 * avg(2)).toFixed(1).padStart(9)}%  ${(100 * avg(3)).toFixed(0).padStart(10)}%  ${avg(4).toFixed(2).padStart(10)}, ${avg(5).toFixed(1).padStart(4)} s  ${avg(6).toFixed(2).padStart(18)}  ${avg(7).toFixed(2).padStart(13)}  ${(100 * avg(8)).toFixed(0).padStart(5)}%  ${(100 * avg(9)).toFixed(0).padStart(10)}%`);
     }
     console.log(`possession starts    ${Object.entries(starts).map(([k, v]) => `${k} ${(100 * v / ts).toFixed(0)}%`).join('  ')}`);
   }

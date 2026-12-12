@@ -118,14 +118,14 @@ const START_ZONE = { centre: 'mid', back: 'back', mid: 'mid', front: 'front' };
 
 /* Base log-odds of each step coming off between two average sides. */
 export const P = {
-  BASE: { cp: 2.8, back: 2.7, mid: 2.3, front: 1.8, circle: 1.0, keep: 3.3 },
+  BASE: { cp: 3.0, back: 3.1, mid: 2.7, front: 2.2, circle: 1.25, keep: 3.6 },
   LEAD_SCALE: 4,      // points of A-minus-C for one unit of lead
   LEAD_NOISE: 0.6,    // how much each lead varies attempt to attempt: girls moving
   K_LEAD: 0.33,       // log-odds per unit of the chosen receiver's lead
   PASS_SCALE: 4,      // points of B-minus-defence for one unit of pass
   K_PASS: 0.36,
   W_PRESS: 0.55,      // share of the pass defence that is the thrower's own marker
-  K_PRESS: 0.9,       // and her own pull on top: hands over the ball, the lane blocked
+  K_PRESS: 0.65,      // and her own pull on top: hands over the ball, the lane blocked
   BETA: 1.4,          // how well an average thrower picks the open girl
   BETA_CHOICE: 2.5,   // plus this per unit of ball-choice understanding over average
   /* Working the ball. With no good forward lead, a side may pass back or
@@ -141,17 +141,29 @@ export const P = {
   WORK_K: 2.0,        // how sharply the choice turns on how far the lead is under the bar
   MAX_WORK: 4,        // passes spent working the ball, a possession
   SHOT_READY: 0.15,   // the bar for a position in the circle, for an average side
-  K_POS: 0.05,        // chance of scoring per unit of position in the circle
+  K_POS: 0.06,        // chance of scoring per unit of position in the circle
   LAPSE_STEP: 0.011,  // chance per pass that one habit of one involved girl shows
   LAPSE_ATK: 2.2,     // log-odds off when an attacker's habit shows
   LAPSE_DEF: 1.6,     // log-odds on when her marker's does
   REB_K: 0.02,        // rebound chance per point of rebounding difference
-  SHOT_SLOPE: 0.04,   // chance of scoring per point of shooting accuracy (live: 0.07)
+  SHOT_SLOPE: 0.015,  // chance of scoring per point of shooting accuracy (live: 0.07):
+                      // low, so the centre court is worth about what the shooters are
+  /* Timing. How long the thrower holds the ball before releasing it, and
+     what that costs: every lead fades while she holds. */
+  DEC_BASE: 1.2,      // seconds an average thrower takes over an easy decision
+  DEC_K: 0.35,        // faster by this (log) per unit of vision over average
+  DEC_CHOICE: 1.0,    // ball-choice understanding counts as this many units of vision
+  CLEAR: 0.5,         // a lead this good is plainly on: no hesitation
+  HESITATE: 0.8,      // seconds more per unit of lead short of that
+  FADE: 0.3,          // units of lead lost per second held
+  HOLD_AT: -1.0,      // log-odds an average passer holds to let her side move again
+  HOLD_K: 1.5,        // more likely per unit of her passing over average
+  HOLD_SECS: 2,
   /* THE CLOCK, in seconds. A quarter is played until its time runs out. */
   QUARTER_SECS: 15 * 60,
   CENTRE_SECS: 12,    // setting up for a centre pass
   RESTART_SECS: 4,    // picking the ball up after a turnover or rebound
-  PASS_SECS: 5.5,     // a pass, and the lead before it
+  PASS_SECS: 4,       // a pass's lead, flight and landing, besides the hold
   SHOT_SECS: 4,
 };
 /* For tuning runs: CHAIN_P='{"K_LEAD":0.6}' overrides any setting. */
@@ -314,16 +326,32 @@ export function resolveChain(rng, ctx) {
   const route = ROUTE[start];
   let s = 0;
 
-  /* One pass: from where the ball is to a zone, the girls allowed there
-     leading against their markers, the thrower against her own marker and
-     the help. Returns null if it came off, else the turnover. */
-  const pass = (step, zone, base) => {
+  /* What the thrower sees when she lands: each girl allowed in the zone
+     leading against her marker. A side that gets clear well (off-ball
+     profile A) has good options at once; the noise is girls moving. */
+  const look = (zone) => {
     const cands = ALLOWED[zone].filter((pos) => pos !== thrower && attack[pos]);
-    if (!cands.length) return { skip: true };
     const leads = cands.map((pos) => (score(attack[pos], pos, 'A', situation)
       - score(defence[MARK[pos]], MARK[pos], 'C', dsit)) / P.LEAD_SCALE + P.LEAD_NOISE * gauss(rng));
+    return { cands, leads, best: leads.length ? Math.max(...leads) : -Infinity };
+  };
+  /* How long she holds before releasing: quick with vision and ball-choice
+     understanding, slower when nothing is clearly on. Every lead fades while
+     she holds: an early pass meets a receiver still clear of her marker. */
+  const holdFor = (best) => {
+    const t = attack[thrower];
+    const dec = (t ? (t.player.attr.vision * (1 - 0.35 * (t.fatigue || 0)) - 10) / 4 : 0) + P.DEC_CHOICE * choice;
+    return clamp(P.DEC_BASE * Math.exp(-P.DEC_K * dec) + P.HESITATE * Math.max(0, P.CLEAR - best), 0.3, 3);
+  };
+
+  /* One pass: from where the ball is to a zone, on what she sees, the
+     thrower against her own marker and the help. */
+  const pass = (step, zone, base, view) => {
+    const { cands, leads } = view;
+    if (!cands.length) return { skip: true };
+    const hold = step === 'cp' ? P.DEC_BASE : holdFor(view.best);
     const receiver = pickOne(rng, cands, leads.map((l) => Math.exp(beta * l)));
-    const lead = leads[cands.indexOf(receiver)];
+    const lead = leads[cands.indexOf(receiver)] - P.FADE * hold;
     const marker = MARK[receiver];
     /* The pass is defended by the thrower's own marker, if she is allowed
        where the thrower stands (the WD on the WA feeding the circle, the C on
@@ -342,11 +370,11 @@ export function resolveChain(rng, ctx) {
     if (atkL) logit -= P.LAPSE_ATK;
     if (defL) { logit += P.LAPSE_DEF; defLapse = { side: 'def', pos: marker, key: defL }; }
     const ok = rng() < sig(logit);
-    secs += P.PASS_SECS;
-    chain.push({ step, zone, thrower, receiver, marker, ok, lead,
+    secs += P.PASS_SECS + hold;
+    chain.push({ step, zone, thrower, receiver, marker, ok, lead, hold,
       receiverId: attack[receiver].player.id, markerId: defence[marker] ? defence[marker].player.id : null,
       presserId: press != null ? defence[presser].player.id : null });
-    if (ok) { thrower = receiver; where = zone; return { lead }; }
+    if (ok) { thrower = receiver; where = zone; held = false; return { lead }; }
     /* Lost: picked off by her marker, or by the girl on the thrower. */
     const forced = rng() < clamp(0.45 - 0.25 * lead, 0.15, 0.75);
     const by = forced ? (press != null && rng() < 0.35 ? presser : marker) : MARK[receiver];
@@ -358,10 +386,17 @@ export function resolveChain(rng, ctx) {
     outcome: 'turnover', turnoverKind: lost.kind, moment: start === 'centre' ? 'centre_pass' : moment, circleMoment: moment,
     lapse: lost.atkL ? { side: 'atk', pos: thrower, key: lost.atkL } : null,
     tactic: sel.tactic || (selCP && selCP.tactic), suited: sel.tactic ? sel.suited : !!(selCP && selCP.suited), execution,
-    breakAt: clamp((s + 0.5) / route.length, 0, 1), shooter: null, made: false, chain, secs, worked,
+    breakAt: clamp((s + 0.5) / route.length, 0, 1), shooter: null, made: false, chain, secs, worked, holds,
     /* The other side's ball: where, and in whose hands. */
     next: { start: LOST_TO[lost.zone], thrower: lost.by },
   });
+  /* With nothing good on, a fine passer can hold the ball (within her three
+     seconds) and let her side move again: a fresh look, at a cost in time. */
+  let held = false, holds = 0;
+  const wantsToHold = () => {
+    if (held || !attack[thrower]) return false;
+    return rng() < sig(P.HOLD_AT + P.HOLD_K * (score(attack[thrower], thrower, 'B', situation) - 10) / P.PASS_SCALE);
+  };
   /* Is the side willing to spend a pass rather than force this one? */
   const wantsToWork = (quality, at) => worked < P.MAX_WORK
     && rng() < sig(P.WORK_K * (at + bar - quality));
@@ -369,20 +404,22 @@ export function resolveChain(rng, ctx) {
   while (s < route.length) {
     const step = route[s];
     const zone = STEP_ZONE[step];
-    /* How good the best forward option looks right now (the centre pass
-       must go: there is nothing to work it from). */
-    if (step !== 'cp') {
-      const peek = ALLOWED[zone].filter((pos) => pos !== thrower && attack[pos]).map((pos) => (score(attack[pos], pos, 'A', situation)
-        - score(defence[MARK[pos]], MARK[pos], 'C', dsit)) / P.LEAD_SCALE + P.LEAD_NOISE * gauss(rng));
-      const best = peek.length ? Math.max(...peek) : 0;
-      if (wantsToWork(best, P.WORK_AT)) {
+    let view = look(zone);
+    /* The centre pass must go: there is nothing to work it from. */
+    if (step !== 'cp' && view.best < P.WORK_AT + bar) {
+      if (wantsToHold()) {
+        held = true; holds++;
+        secs += P.HOLD_SECS;
+        view = look(zone);
+      }
+      if (view.best < P.WORK_AT + bar && wantsToWork(view.best, P.WORK_AT)) {
         worked++;
-        const r = pass('keep', where, P.BASE.keep + shift);
+        const r = pass('keep', where, P.BASE.keep + shift, look(where));
         if (r.lost) return turnover(r.lost);
         continue;
       }
     }
-    const r = pass(step, zone, P.BASE[step] + shift);
+    const r = pass(step, zone, P.BASE[step] + shift, view);
     if (r.skip) { s++; continue; }
     if (r.lost) return turnover(r.lost);
     if (step === 'circle') {
@@ -390,7 +427,7 @@ export function resolveChain(rng, ctx) {
       /* A poor position: pass back out to a feeder and be fed again. */
       if (position < P.SHOT_READY + bar && wantsToWork(position, P.SHOT_READY)) {
         worked++;
-        const out = pass('keep', 'front', P.BASE.keep + shift);
+        const out = pass('keep', 'front', P.BASE.keep + shift, look('front'));
         if (out.lost) return turnover(out.lost);
         continue;   // s still points at the circle
       }
@@ -425,7 +462,7 @@ export function resolveChain(rng, ctx) {
   return {
     outcome: made ? 'goal' : 'miss', turnoverKind: null, moment: start === 'centre' ? 'centre_pass' : moment, circleMoment: moment,
     tactic: sel.tactic || (selCP && selCP.tactic), suited: sel.tactic ? sel.suited : !!(selCP && selCP.suited), execution, breakAt: 1, shooter, made, rushed, putback,
-    lapse: defLapse && made ? defLapse : null, chain, secs, worked, position,
+    lapse: defLapse && made ? defLapse : null, chain, secs, worked, holds, position,
     next: made ? { start: 'centre' } : { start: 'back', thrower: defence.GK ? 'GK' : 'GD' },
   };
 }

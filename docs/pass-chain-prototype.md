@@ -1,6 +1,6 @@
 # Pass-chain prototype: results
 
-11 December 2026, version 2 the same day. A measurement prototype; the game doesn't use it. The code
+11 December 2026; version 2 the same day, version 3 on 12 December. A measurement prototype; the game doesn't use it. The code
 is in `tools/dev-harness/pass-chain/`, and how the live engine works is in
 `docs/match-emulation.md`.
 
@@ -226,11 +226,92 @@ Flattening it means turning the duels down (`K_LEAD`, `K_PASS`), which also
 weakens the WD. That is the same shooting–midcourt balance as before, and it
 belongs to the refit.
 
+## Version 3: early passes, getting clear, and the balance
+
+Time on the ball is not a mark of a good side. Version 3 models how good
+sides play instead:
+
+- **Early passes.** When the thrower lands, each girl allowed in the next
+  third leads against her marker. That is what the thrower sees. She holds
+  the ball before releasing it: about 1.2 seconds over an easy decision.
+  Vision and ball-choice understanding make that shorter (`DEC_*`), and it
+  grows when nothing is plainly on (`HESITATE`). Every lead fades while she
+  holds (`FADE`). So an early pass meets a receiver who is still clear of
+  her marker, and it is more likely to arrive, with the shooter in a better
+  position.
+- **Getting clear.** A side whose players lead well (off-ball profile A)
+  has good options as soon as the ball lands, so its passers don't hesitate.
+- **A fine passer in a poor side** can hold the ball within her three
+  seconds when nothing is on, and let her side move again: a fresh look, for
+  2 seconds (`HOLD_*`). An average passer does this about one time in four;
+  a good one about three times in five.
+- **Patient build-up**, as before. A good side recycles the ball rather than
+  force a pass into a poor lead.
+
+The ball must be touched in every third, so the shortest route to a shot is
+fixed: three passes from a centre pass, four from defence. Good sides show
+it in time and in what they do when nothing is on, not in fewer passes.
+
+### What a good ball game looks like now (672 matches)
+
+Home sides are sorted into thirds by passing and getting clear (profiles B
+and A) against their opponents:
+
+| | hold a pass | intercepted | direct attacks: passes, seconds to the shot | recycles and holds a possession | shot position | shots scored | possessions that reach a shot |
+|---|---|---|---|---|---|---|---|
+| worse (−1.7) | 1.58 s | 7.9% | 3.28, 30.5 s | 0.75 | −0.26 | 59% | 52% |
+| level | 1.33 s | 5.1% | 3.33, 29.4 s | 0.97 | 0.15 | 63% | 61% |
+| better (+1.7) | 1.15 s | 2.8% | 3.34, 28.3 s | 1.29 | 0.58 | 69% | 69% |
+
+Better sides release sooner, lose the ball less and reach the shot sooner
+when it is on. When it isn't, they recycle the ball more, and their shooters
+end up in better positions.
+
+### The centre court now counts about as much as shooting
+
+`importance.mjs` plays the same 1,344 matches twice. The second time, one
+home player is +2 in every skill. The number is the goals of margin that
+gains, with a standard error of about 0.17:
+
+| bib | live | chain v3 |
+|---|---|---|
+| GS | 2.27 | 1.67 |
+| GA | 1.52 | 1.34 |
+| WA | 0.34 | 0.69 |
+| C | 0.43 | 1.09 |
+| WD | 0.56 | 0.87 |
+| GD | 0.64 | 1.49 |
+| GK | 0.87 | 1.35 |
+| **shooters (GS+GA)** | 3.80 | 3.01 |
+| **centre court (WA+C+WD)** | 1.32 | 2.65 |
+| **centre court ÷ shooters** | **0.35** | **0.88** |
+
+How it got there:
+- shooting accuracy now counts 0.015 a point, against 0.04 in v2 and 0.07
+  live;
+- the shooter's position in the circle counts more (0.06 a unit);
+- the base chance of each pass was raised to keep goals and turnovers.
+
+A better WD still takes about 5 points off the WA's circle feeds (81.9% →
+77.0%), more than a better C (80.2%).
+
+### Against the targets (672 matches)
+
+| | live | chain v3 |
+|---|---|---|
+| goals a match | 43.1 (34–52) | 44.0 (33–55) |
+| home edge | +0.35 | +0.62 (noisy) |
+| shooting accuracy | 64% | 63% |
+| turnovers a side | 22.9 | 22.8 |
+| possessions a side | 56 | 57.1 |
+| drilling dial | 7.0 | 7.8 |
+| strength slope | 4.6 | 6.1 (r² 0.70) |
+
 ## What would be needed to adopt it
 
-1. **Choose the shooting–midcourt balance.** Then fit the duel weights and
-   the shot's weight together to the targets: goals, home edge, drilling
-   dial, a strength slope of about 5.
+1. ~~Choose the shooting–midcourt balance~~: version 3 sets the centre
+   court at about 0.9 of the shooters. Confirm it is wanted, since a great
+   shooter is now worth about two-thirds of what she is live.
 2. ~~Strengthen the WD~~ and ~~possession time~~: done in version 2.
 3. **Flatten the strength slope** to about 5 without losing the WD. One way
    is to cap how far patience can raise shot position.
