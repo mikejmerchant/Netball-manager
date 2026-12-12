@@ -978,6 +978,11 @@ const TAB_NAME = {
   news: 'News', squad: 'Squad', training: 'Training', lineup: 'Line-up', match: 'Match', recap: 'Week review',
   league: 'League', season: 'Season', record: 'Record', replays: 'Replays', club: 'Club', help: 'Help',
 };
+/* A match decided by this many goals or fewer (a draw included) counts as
+   close: the Week review shows the team worn out rather than celebrating or
+   beaten. */
+const CLOSE_MATCH = 3;
+
 const TAB_ICON = {
   news: '🗞️', squad: '👥', training: '🏃', lineup: '📋', match: '🏐', recap: '📰',
   league: '🏆', season: '📅', record: '📖', replays: '🔁', club: '🏠', help: '❓',
@@ -6911,11 +6916,20 @@ export default function NetballManager() {
           {view ? (() => {
             /* The sections, each built once. Classic mode lays them out in two
                columns; dyslexia mode shows them as steps. */
+            /* The team after the final whistle, in the club's kit: worn out
+               after a close one, celebrating a clear win, beaten after a clear
+               defeat. */
+            const close = Math.abs(view.ourScore - view.theirScore) <= CLOSE_MATCH;
+            const afterScene = close ? 'team-exhausted' : view.won ? 'team-celebrates' : 'team-defeated';
+            const afterAlt = close ? `${you.name}, worn out after a close match.`
+              : view.won ? `${you.name} celebrate the win.` : `${you.name} walk off after the defeat.`;
             const resultPart = (
 <div style={{
                   ...S.panel,
                   border: `1px solid ${view.won ? bd('#3E6B3A') : view.drew ? bd('#6B5325') : bd('#7A4234')}`,
                 }}>
+                  <KitScene key={afterScene} scene={afterScene} kit={kitDesignOf(you)} maxWidth={480} alt={afterAlt}
+                            style={{ margin: '0 auto 10px', borderRadius: 4 }} />
                   <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'),
                                 textTransform: tt('uppercase'), marginBottom: 4 }}>
                     {view.atHome ? 'Home' : 'Away'} to {view.opponent}
