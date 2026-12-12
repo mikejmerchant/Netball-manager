@@ -355,27 +355,27 @@ The GA shoots slightly further out on average.
 | | Emulation | Chain | Target |
 |---|---|---|---|
 | **Even, strength 11** | | | |
-| Goals / match | 48.4 | 44.2 | 40–60 |
-| Home margin | 0.6 | 0.4 | about 0 |
-| Shots / side | 35.5 | 33.5 | |
-| Shooting % | 67.9 | 65.8 | about 66 |
-| Turnovers / side | 20.5 | 22.5 | about 20–26 |
+| Goals / match | 48.2 | 44.5 | 40–60 |
+| Home margin | −0.2 | 0.1 | about 0 |
+| Shots / side | 36.0 | 33.7 | |
+| Shooting % | 66.9 | 65.8 | about 66 |
+| Turnovers / side | 20.0 | 22.3 | about 20–26 |
 | Passes / possession | — | 2.8 | 3–5 (junior) |
-| **Stronger home, 13 v 9** — home margin | 19.6 | 24.9 | close to the emulation |
-| **Drilled 90 v raw 10** — home margin | 5.0 | 1.8 | **about 5–7** |
+| **Stronger home, 13 v 9** — home margin | 19.4 | 24.6 | close to the emulation |
+| **Drilled 90 v raw 10** — home margin | 5.3 | 2.8 | **about 5–7** |
 
 Chain turnover kinds: intercept 66% (tipped, lane, contested, and feeds lost), bad pass 22%, footwork 5%, contact 4%, offside 2%.
 
 ### Known gaps, in priority order
 
-1. **The drilling signal is too weak (1.8 against 5.0 goals).** A suited play only frees one receiver at one step. Options:
+1. **The drilling signal is too weak (2.8 against 5.3 goals).** A suited play only frees one receiver at one step. Options:
    - let `execution` also cut the lane read against the play's pass (choreography beats help defence);
    - make a play's last step lead straight to a shot-quality bonus, as `emulate.js` does with `0.10·tacticEdge`.
-2. **Strength is too decisive** (24.9 against 19.6), and a mismatched pair of shooters is punished more than the live engine punishes them (one squad pair: 9.4–19.4 in the chain against 19.1–22.3 live). Every pass compounds the skill gap. `SEP_SLOPE`, `CONTEST_SLOPE` and the circle separation terms are the levers.
+2. **Strength is too decisive** (24.6 against 19.4), and a mismatched pair of shooters is punished more than the live engine punishes them (one squad pair: 9.4–19.4 in the chain against 19.1–22.3 live). Every pass compounds the skill gap. `SEP_SLOPE`, `CONTEST_SLOPE` and the circle separation terms are the levers.
 3. **The style matrix** (§4b): the zone is too strong across the board, and pressure on the feed too weak.
 4. **Possessions are short** (2.8 passes).
 5. **`V_*` are hand-set.** `VALUE_REL` and `STALE` patch the worst consequence. The real fix is to feed the batch's own band-to-goal rates back into the values (value iteration): the natural "Markov chain" step.
-6. **Squads differ between browsers.** This is not a chain issue. `makePlayer` in `career.js` shuffles lapses with `sort(() => rng() − 0.5)`. How many random numbers that uses depends on the JS engine's sort, so the same seed gives different attributes in Node and in Chromium (and possibly in other browsers). The visualiser's seed 2 is balanced in Chromium; seed 7 is not.
+6. *(Fixed on this branch, in its own commit that applies cleanly to `main`.)* Squads used to differ between browsers, because `makePlayer` shuffled lapses with `sort(() => rng() − 0.5)`. Generation now uses a seeded Fisher–Yates shuffle (`shuffled` in `career.js`), so the same seed gives the same players in Node and in every browser. The figures above are on the new squads.
 
 ---
 
