@@ -737,7 +737,7 @@ export function replyToCheckIn(league, club, player, replyId) {
 /* The moment, as the notebook puts it. */
 const WORD_MOMENT = {
   stoodDown: 'A word after standing her down.',
-  dropped: 'A word about being left out of the seven.',
+  dropped: 'A word about her court time.',
   stripped: 'A word after taking the armband.',
 };
 

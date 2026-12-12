@@ -80,10 +80,10 @@ import {
   briefsForPosition,
   isAvailable,
   leagueTable,
-  registrationWindow, standDown, promote, tasterSession, inviteFromTaster, squadProblem,
+  registrationWindow, standDown, promote, canPromote, tasterSession, inviteFromTaster, squadProblem,
   developmentOf, FIRST_TEAM_MIN, FIRST_TEAM_MAX, DEV_PLACES,
-  registeredOf, playUpOptions, callUp, cancelCallUp, isFestivalWeek,
-  devPlacesOf, askForHelper,
+  registeredOf, playUpOptions, callUp, cancelCallUp,
+  devPlacesOf, askForHelper, helperAskBlock,
   lineupProblems,
   lineupValid,
   listSaves,
@@ -107,7 +107,7 @@ import {
   tick,
   captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
-  trustWeek, trustSnapshot, managedSquadWeek, isRegularStarter, trustOnCourt, seasonTrustLines,
+  trustWeek, trustSnapshot, managedSquadWeek, trustOnCourt, seasonTrustLines,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
   TACTICS,
@@ -1247,12 +1247,10 @@ function ClubTable({ you, onOpen, S }) {
   const [show, setShow] = useState('all');   // 'all' | 'first' | 'dev'
   const first = you.team.players;
   const dev = you.development || [];
-  const fest = you.festivalStats || {};
   const stats = you.seasonStats || {};
-  const isDev = (p) => dev.some((d) => d.id === p.id);
   const cond = (p) => (you.avail[p.id] ? you.avail[p.id].condition : 100);
   const mood = (p) => (you.morale && you.morale[p.id] ? you.morale[p.id].value : MORALE_START);
-  const playedOf = (p) => (isDev(p) ? (fest[p.id] && fest[p.id].matches) || 0 : (stats[p.id] && stats[p.id].matches) || 0);
+  const playedOf = (p) => (stats[p.id] && stats[p.id].matches) || 0;
   const valueOf = (p, key) => {
     if (key === 'name') return p.name;
     if (key === 'pos') return POS_ORDER.indexOf(preferredPos(p));
@@ -1266,8 +1264,8 @@ function ClubTable({ you, onOpen, S }) {
     if (key === 'morale') return mood(p);
     if (key === 'condition') return cond(p);
     if (key === 'played') return playedOf(p);
-    if (key === 'goals') return isDev(p) ? (fest[p.id] && fest[p.id].goals) || 0 : (stats[p.id] && stats[p.id].goals) || 0;
-    if (key === 'intercepts') return isDev(p) ? (fest[p.id] && fest[p.id].intercepts) || 0 : (stats[p.id] && stats[p.id].intercepts) || 0;
+    if (key === 'goals') return (stats[p.id] && stats[p.id].goals) || 0;
+    if (key === 'intercepts') return (stats[p.id] && stats[p.id].intercepts) || 0;
     return 0;
   };
   const sorted = (list) => [...list].sort((a, b) => {
@@ -1339,9 +1337,9 @@ function ClubTable({ you, onOpen, S }) {
               {head('lapses', 'Habits', 'Lapses', 'How many bad habits she still has. Training can get rid of them.')}
               {head('morale', 'Mood', 'Mood', 'How happy she is at the club, out of 100.', sep)}
               {head('condition', 'Cond', 'Condition', 'How fresh she is, out of 100. Below about 45 she needs a rest.')}
-              {head('played', 'P', 'Played', 'League matches this season. For the development group, festival matches.')}
-              {head('goals', 'G', 'Goals', 'Goals this season (festival goals for the development group).')}
-              {head('intercepts', 'Int', 'Intercepts', 'Intercepts this season (at festivals for the development group).')}
+              {head('played', 'P', 'Played', 'League matches this season, including any a development player played up for.')}
+              {head('goals', 'G', 'Goals', 'League goals this season.')}
+              {head('intercepts', 'Int', 'Intercepts', 'League intercepts this season.')}
             </tr>
           </thead>
           {groups.map((g) => (
@@ -2514,7 +2512,7 @@ function PlayerPicker({ you, selected, onSelect, S }) {
             <Info title={title} width={240}
                   body={title === 'First team'
                     ? 'The players registered for league matches.'
-                    : 'The players who train together each week and play at festivals.'}
+                    : 'The players who train together each week and play their own games.'}
                   note="Tap a name to see her details.">
               <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{title} · {list.length}</span>
             </Info>
@@ -2774,12 +2772,14 @@ function ClubNotebook({ you, onChange, S }) {
 }
 
 /* A WORD WITH HER (trust plan, phase 3). At the hard moments (stood down,
-   left out after starting regularly, the armband taken) the manager can say
+   short of court time for three matches, the armband taken) the manager can say
    something, with the same five replies as a check-in, or skip it. It does
    not use up her check-in. Nothing here says what she now expects. */
 const WORD_INTRO = {
   stoodDown: (f) => `You have just stood ${f} down. A word with her?`,
-  dropped: (f) => `${f} has started the last three matches and is not in your seven. A word with her?`,
+  dropped: (f, w) => (w && w.why === 'notStarting'
+    ? `${f} has not started any of her last four matches. A word with her?`
+    : `${f} has had less than two quarters a match in her last three. A word with her?`),
   stripped: (f) => `You have just taken the armband from ${f}. A word with her?`,
 };
 function WordWithHer({ word, player, onWord, onSkip, S }) {
@@ -2793,7 +2793,7 @@ function WordWithHer({ word, player, onWord, onSkip, S }) {
       background: bg('#2A2318'), border: `1px solid ${bd('#4A3D2A')}`, color: fg('#EDE2CC'),
       fontSize: fs(12), lineHeight: lh(1.5), ...(dyslexic() ? { maxWidth: '65ch' } : {}),
     }}>
-      🗨️ {WORD_INTRO[word.moment](first)}
+      🗨️ {WORD_INTRO[word.moment](first, word)}
       {!reply && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
           {REPLIES.map((r) => (
@@ -3011,12 +3011,17 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
   const places = devPlacesOf(you);
   const helpers = you.helpers || [];
   const askedThisWindow = you.helperAskKey === `${league.seasonNo}:${league.week}`;
+  /* Asking for a helper: at a window, or whenever the group is full. */
+  const devFull = dev.length >= places;
+  const helperBlock = helperAskBlock(league, you);
+  const canAskHelper = helpers.length < 2 && (win.open || devFull);
   const first = you.team.players;
   const registered = first.filter((p) => !p.playingUp);
+  /* A development girl can be registered at a window, or in any week the
+     first team is short of twelve. */
+  const canReg = !canPromote(league, you);
+  const shortWeek = !win.open && canReg;
   const taster = league.taster && league.taster.key === `${league.seasonNo}:${league.week}` ? league.taster : null;
-  const fest = (you.festivalStats || {});
-  const festivalsThisSeason = (you.festivals || []).filter((f) => f.seasonNo === league.seasonNo);
-  const nextFestival = (() => { for (let w = league.week; w <= league.fixtures.length; w++) if (isFestivalWeek(w)) return w; return null; })();
   const problem = squadProblem(league);
   const mor = (p) => (you.morale && you.morale[p.id] ? you.morale[p.id] : null);
   const keyAvg = (p) => {
@@ -3040,10 +3045,12 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
     <div style={{ ...S.panel, marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
         <h2 style={{ ...S.h, margin: 0 }}>Squads</h2>
-        <span style={{ fontSize: fs(11), color: win.open ? fg('#9FD8A8') : fg('#8A7758') }}>
+        <span style={{ fontSize: fs(11), color: win.open || shortWeek ? fg('#9FD8A8') : fg('#8A7758') }}>
           {win.open
             ? `${win.label} is open this week.`
-            : win.nextWeek
+            : shortWeek
+              ? `The first team has ${registered.length} of ${FIRST_TEAM_MAX}: you can register a development player this week.`
+              : win.nextWeek
               ? `Squads are fixed until the mid-season window in week ${win.nextWeek}.`
               : 'Squads are fixed until pre-season.'}
         </span>
@@ -3084,7 +3091,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                   <button onClick={() => onStandDown(p.id)} style={small(registered.length > FIRST_TEAM_MIN)}
                           title="Move her to the development group">{up("STAND DOWN")}</button>
                 )}
-                {win.open && p.playingUp && (
+                {canReg && p.playingUp && (
                   <button onClick={() => onPromote(p.id)} style={small(registered.length < FIRST_TEAM_MAX)}
                           title="Register her for the first team">{up("REGISTER")}</button>
                 )}
@@ -3097,17 +3104,18 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
           <div style={{ fontSize: fs(10), color: fg('#B39B78'), letterSpacing: ls('1px'), textTransform: tt('uppercase'), marginBottom: 4 }}>
             Development group · {dev.length}/{places}
           </div>
-          {(helpers.length > 0 || win.open) && (
+          {(helpers.length > 0 || canAskHelper) && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: fs(10.5), color: fg('#8A7758'), margin: '0 0 4px' }}>
               <span style={{ flex: 1 }}>
                 {helpers.length
-                  ? `Helping: ${helpers.map((h) => `${h.of.split(' ')[0]}’s ${h.parent}`).join(', ')}`
+                  ? `Helping: ${helpers.map((h) => `${h.of.split(' ')[0]}’s ${h.parent}`).join(', ')}.`
                   : 'No parent helpers yet.'}
+                {devFull && helpers.length < 2 && ' The group is full: a parent helper would make room for two more.'}
               </span>
-              {win.open && helpers.length < 2 && (
-                <button onClick={onAskHelper} disabled={askedThisWindow}
-                        style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10), opacity: askedThisWindow ? 0.35 : 1 }}
-                        title="Ask the parents if anyone can help run the development group">
+              {canAskHelper && (
+                <button onClick={onAskHelper} disabled={!!helperBlock}
+                        style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10), opacity: helperBlock ? 0.35 : 1 }}
+                        title={helperBlock || 'Ask the parents if anyone can help run the development group'}>
                   {askedThisWindow ? up('ASKED') : up('ASK FOR A HELPER')}
                 </button>
               )}
@@ -3126,10 +3134,6 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                   {nameBtn(p)}
                   <span style={{ color: fg('#6B5B42'), marginLeft: 6, fontSize: fs(10) }}>
                     {heightWord(p).toLowerCase()} · {preferredPos(p)} {keyAvg(p)}
-                    {fest[p.id] && fest[p.id].matches > 0 && (
-                      <> · {fest[p.id].matches} fest{fest[p.id].shots ? ` · ${fest[p.id].goals}/${fest[p.id].shots}` : ''}
-                        {fest[p.id].intercepts ? ` · ${fest[p.id].intercepts} int` : ''}</>
-                    )}
                   </span>
                 </span>
                 {mo && (
@@ -3138,7 +3142,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                   </span>
                 )}
                 {talk(p)}
-                {win.open && (
+                {canReg && (
                   <button onClick={() => onPromote(p.id)} style={small(registered.length < FIRST_TEAM_MAX)}
                           title="Register her for the first team">{up("REGISTER")}</button>
                 )}
@@ -3146,28 +3150,8 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
             );
           })}
           <div style={{ fontSize: fs(10), color: fg('#6B5B42'), marginTop: 6, lineHeight: lh(1.45) }}>
-            The group trains every week and finishes with a game.
-            {nextFestival ? ` Next festival: week ${nextFestival}.` : ''}
+            The group trains every week and finishes with a game. They play their own matches away from the league.
           </div>
-          {festivalsThisSeason.length > 0 && (
-            <div style={{ marginTop: 8 }}>
-              <div style={{ fontSize: fs(10), color: fg('#B39B78'), letterSpacing: ls('1px'), textTransform: tt('uppercase'), marginBottom: 3 }}>
-                Festivals this season
-              </div>
-              {festivalsThisSeason.map((f, i) => {
-                const weHome = f.home === you.name;
-                const us = weHome ? f.score.home : f.score.away;
-                const them = weHome ? f.score.away : f.score.home;
-                return (
-                  <div key={i} style={{ fontSize: fs(10.5), color: fg('#C4B49A'), display: 'flex', gap: 6, padding: '2px 0' }}>
-                    <span style={{ color: fg('#6B5B42'), width: wd(34) }}>Wk {f.week}</span>
-                    <span style={{ flex: 1 }}>v {weHome ? f.away : f.home}</span>
-                    <span style={{ color: ac(us > them ? fg('#9FD8A8') : us < them ? fg('#E5A99B') : fg('#E3C98A')) }}>{us}–{them}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </div>
 
         {taster && (
@@ -3858,6 +3842,10 @@ export default function NetballManager() {
     force((n) => n + 1);
   }, [you, opponent]);
 
+  /* A WORD WITH HER, at the hard moments. One entry per girl and moment this
+     week: { id, moment, key, why?, reply?, skipped? }. */
+  const [words, setWords] = useState([]);
+
   const finishWeek = useCallback(() => {
     const mm = matchRef.current;
     if (!mm || !mm.finished || !fixture) return;
@@ -3886,7 +3874,20 @@ export default function NetballManager() {
     const managed = managedMatchSummary(mm);
     const result = managed.result;
     const oppName = opponent ? (opponent.name || opponent.team.name) : 'the opposition';
-    managedSquadWeek(next, you, mm, { playedWeek, playedSeason, oppName, fixtureAvailability, result });
+    const { shortOfTime } = managedSquadWeek(next, you, mm, { playedWeek, playedSeason, oppName, fixtureAvailability, result });
+    /* Short of court time over her last three matches: a word with her this
+       coming week, on the Squad tab and her page. */
+    if (shortOfTime && shortOfTime.length) {
+      const key = `${next.seasonNo}:${next.week}`;
+      setWords((prev) => [...prev.filter((w) => w.key === key && !shortOfTime.some((x) => x.id === w.id && w.moment === 'dropped')),
+        ...shortOfTime.map((x) => ({ id: x.id, moment: 'dropped', key, why: x.why }))]);
+      for (const x of shortOfTime) {
+        const p = squad.find((q) => q.id === x.id);
+        if (p) news.push({ kind: 'morale', text: x.why === 'notStarting'
+          ? `${p.name} has not started any of her last four matches. A word with her?`
+          : `${p.name} has had less than two quarters a match lately. A word with her?` });
+      }
+    }
     // Warn once, clearly, when someone is drifting away
     for (const p of squad) {
       const mor = you.morale[p.id];
@@ -4351,21 +4352,21 @@ export default function NetballManager() {
     setLeague({ ...league });
     force((n) => n + 1);
   }, [league]);
-  /* A WORD WITH HER, at the hard moments. One entry per girl and moment this
-     week: { id, moment, key, reply?, skipped? }. */
-  const [words, setWords] = useState([]);
+  /* A WORD WITH HER: `words` is declared above finishWeek, which offers one. */
   const weekKey = `${league.seasonNo}:${league.week}`;
   const offerWord = useCallback((id, moment) => {
     setWords((prev) => [...prev.filter((w) => w.key === weekKey && !(w.id === id && w.moment === moment)), { id, moment, key: weekKey }]);
   }, [weekKey]);
-  const wordFor = (id, moment) => words.find((w) => w.id === id && w.moment === moment && w.key === weekKey) || null;
   const onWord = useCallback((id, moment, replyId) => {
     const p = [...you.team.players, ...(you.development || [])].find((x) => x.id === id);
     if (!p) return;
     const r = wordWithHer(league, you, p, moment, replyId);
     if (!r.ok) return;
-    setWords((prev) => [...prev.filter((w) => !(w.id === id && w.moment === moment)),
-      { id, moment, key: weekKey, reply: { id: r.id, text: r.text, outcome: r.outcome } }]);
+    setWords((prev) => {
+      const was = prev.find((w) => w.id === id && w.moment === moment) || {};
+      return [...prev.filter((w) => !(w.id === id && w.moment === moment)),
+        { id, moment, key: weekKey, why: was.why, reply: { id: r.id, text: r.text, outcome: r.outcome } }];
+    });
     setLeague({ ...league });
     force((n) => n + 1);
   }, [league, you, weekKey]);
@@ -4507,8 +4508,8 @@ export default function NetballManager() {
   useEffect(() => {
     if (screen !== 'playing') return;
     developmentOf(you);
-    /* Squads for the whole league: AI clubs run development groups and
-       festivals too. Saves from before carry on with it from here. */
+    /* Squads for the whole league: AI clubs run development groups
+       too. Saves from before carry on with it from here. */
     league.squads = true;
     const key = `${league.seasonNo}:${league.week}`;
     if (registrationWindow(league).open && !(league.taster && league.taster.key === key)) {
@@ -4915,7 +4916,7 @@ export default function NetballManager() {
                   {chat && chat.id === selected.id && <ChatBubble chat={chat} onReply={onReply} pinned={pinnedLine(you, chat.id)} S={S} />}
                   <ClubRoles you={you} player={selected} onCaptain={onCaptain} onMentor={onMentor}
                              reply={roleChat && (roleChat.id === selected.id || roleChat.other === selected.id) ? roleChat : null} S={S} />
-                  {wordsShown((w) => w.moment === 'stripped')}
+                  {wordsShown((w) => w.moment === 'stripped' || (w.moment === 'dropped' && w.id === selected.id))}
                   <PositionTalk league={league} player={selected} onTalk={onPositionTalk}
                                 reply={posChat && posChat.id === selected.id ? posChat : null} S={S} />
                   <div style={{ fontSize: fs(11), color: fg('#B39B78'), marginBottom: 12 }}>
@@ -5126,7 +5127,6 @@ export default function NetballManager() {
     const out = av && !isAvailable(av);
     const onAt = POS_ORDER.find((pos) => lineup[pos] === p.id);
     const st = (you.seasonStats || {})[p.id] || {};
-    const fe = (you.festivalStats || {})[p.id] || {};
     const f = isFirst ? recentForm(league, p) : null;
     const squadSession = teamSession && TRAINING[teamSession] ? teamSession : null;
     const own = isFirst ? ownFocusFor(p, squadSession) : null;
@@ -5209,9 +5209,9 @@ export default function NetballManager() {
           </>
         ) : (
           <div style={line}>
-            {fe.matches
-              ? `${fe.matches} festival match${fe.matches === 1 ? '' : 'es'}${fe.shots ? ` · ${fe.goals}/${fe.shots} shooting` : ''}${fe.intercepts ? ` · ${fe.intercepts} intercepts` : ''}`
-              : 'No festival matches yet this season.'}
+            {st.matches
+              ? `Played up in ${st.matches} league match${st.matches === 1 ? '' : 'es'} this season.`
+              : 'Plays her own matches with the development group.'}
           </div>
         )}
       </div>
@@ -5424,7 +5424,7 @@ export default function NetballManager() {
                 border: `1px solid ${squadMsg.bad ? bd('#3E2A22') : bd('#3A3125')}`,
               }}>{squadMsg.text}</div>
             )}
-            {wordsShown((w) => w.moment === 'stoodDown')}
+            {wordsShown((w) => w.moment === 'stoodDown' || w.moment === 'dropped')}
           </>
         )}
 
@@ -5991,15 +5991,10 @@ export default function NetballManager() {
 
         {tab === 'lineup' && !m && !seasonOver && <MatchDayPanel you={you} S={S} />}
         {tab === 'lineup' && !m && !seasonOver && (() => {
-          /* Regular starters, available and not in the seven: a word with her. */
-          const inSeven = new Set(Object.values(lineup).filter(Boolean));
-          const out = you.team.players.filter((p) => you.avail && you.avail[p.id] && isAvailable(you.avail[p.id])
-            && isRegularStarter(you, p) && !inSeven.has(p.id));
-          const shown = out.map((p) => {
-            const w = wordFor(p.id, 'dropped') || { id: p.id, moment: 'dropped', key: weekKey };
-            return w.skipped ? null : <WordWithHer key={p.id} word={w} player={p} onWord={onWord} onSkip={onSkipWord} S={S} />;
-          }).filter(Boolean);
-          return shown.length ? <div style={{ ...S.panel, marginBottom: 12 }}><h2 style={S.h}>Left out</h2>{shown}</div> : null;
+          /* Short of court time over her last three matches (noted after the
+             last match, career.js noteCourtTime): a word with her. */
+          const shown = wordsShown((w) => w.moment === 'dropped').filter(Boolean);
+          return shown.length ? <div style={{ ...S.panel, marginBottom: 12 }}><h2 style={S.h}>Short of court time</h2>{shown}</div> : null;
         })()}
 
         {tab === 'lineup' && (() => {
@@ -7553,33 +7548,24 @@ export default function NetballManager() {
                     {up("ON TO NEXT SEASON →")}
                   </button>
           );
-          /* THE DEVELOPMENT GROUP'S SEASON: its festivals, and each girl's
-             games, honours and progress. At the end of a season, from the copy
+          /* THE DEVELOPMENT GROUP'S SEASON: each girl's honours and
+             progress. At the end of a season, from the copy
              kept with the awards; before then, from the season so far. */
           const devSeason = (seasonReport && seasonReport.awards && seasonReport.awards.development)
             || (league.squads ? {
-              festivals: (you.festivals || []).filter((f) => f.seasonNo === league.seasonNo).map((f) => {
-                const weHome = f.home === you.name;
-                return { week: f.week, opponent: weHome ? f.away : f.home, us: weHome ? f.score.home : f.score.away, them: weHome ? f.score.away : f.score.home };
-              }),
               players: (you.development || []).map((p) => {
-                const st = (you.festivalStats || {})[p.id] || {};
                 const h = (you.devHonours || {})[p.id] || {};
-                return { id: p.id, name: p.name, pos: preferredPos(p), age: p.age ?? 12, matches: st.matches || 0, goals: st.goals || 0,
-                         shots: st.shots || 0, intercepts: st.intercepts || 0, rebounds: st.rebounds || 0, picks: h.session || 0,
-                         potf: h.festival || 0, improvements: (you.dev[p.id] && you.dev[p.id].seasonImprovements) || 0 };
+                return { id: p.id, name: p.name, pos: preferredPos(p), age: p.age ?? 12, picks: h.session || 0,
+                         improvements: (you.dev[p.id] && you.dev[p.id].seasonImprovements) || 0 };
               }),
             } : null);
           const devPart = devSeason && (() => {
-            const { festivals, players } = devSeason;
-            const w = festivals.filter((f) => f.us > f.them).length;
-            const l = festivals.filter((f) => f.us < f.them).length;
-            const d = festivals.length - w - l;
-            const top = (k) => [...players].filter((r) => r[k] > 0).sort((a, b) => b[k] - a[k])[0];
-            const scorer = top('goals'), interceptor = top('intercepts'), picked = top('picks'), festStar = top('potf'), improver = top('improvements');
+            const { players } = devSeason;
+            const top = (k) => [...players].filter((r) => (r[k] || 0) > 0).sort((a, b) => b[k] - a[k])[0];
+            const picked = top('picks'), improver = top('improvements');
             const line = { fontSize: fs(11.5), color: fg('#C4B49A'), lineHeight: lh(1.55), margin: '0 0 4px' };
             const who = (r, what) => <><strong style={{ color: fg('#F5E9D4') }}>{r.name}</strong> {what}</>;
-            const rows = [...players].sort((a, b) => (b.potf * 3 + b.picks) - (a.potf * 3 + a.picks) || b.goals - a.goals);
+            const rows = [...players].sort((a, b) => (b.picks || 0) - (a.picks || 0) || (b.improvements || 0) - (a.improvements || 0));
             return (
               <div style={S.panel}>
                 <h2 style={S.h}>Development group</h2>
@@ -7588,36 +7574,16 @@ export default function NetballManager() {
                 ) : (
                   <>
                     <p style={line}>
-                      {players.length} girl{players.length === 1 ? '' : 's'} in the group.{' '}
-                      {festivals.length
-                        ? <>Festivals: played {festivals.length}, won {w}, drew {d}, lost {l}.</>
-                        : 'No festivals played.'}
+                      {players.length} girl{players.length === 1 ? '' : 's'} in the group.
                     </p>
-                    {festStar && <p style={line}>{who(festStar, `was Player of the festival ${festStar.potf === 1 ? 'once' : `${festStar.potf} times`}.`)}</p>}
                     {picked && <p style={line}>{who(picked, `was the pick of the weekly game ${picked.picks === 1 ? 'once' : `${picked.picks} times`}, more than anyone.`)}</p>}
-                    {scorer && <p style={line}>{who(scorer, `scored the most festival goals: ${scorer.goals}${scorer.shots ? ` from ${scorer.shots} shots` : ''}.`)}</p>}
-                    {interceptor && <p style={line}>{who(interceptor, `made the most festival interceptions: ${interceptor.intercepts}.`)}</p>}
                     {improver && <p style={line}>{who(improver, 'came on the most in training this season.')}</p>}
-                    {festivals.length > 0 && (
-                      <div style={{ margin: '8px 0 10px' }}>
-                        {festivals.map((f, i) => (
-                          <div key={i} style={{ fontSize: fs(10.5), color: fg('#C4B49A'), display: 'flex', gap: 6, padding: '2px 0' }}>
-                            <span style={{ color: fg('#6B5B42'), width: wd(40) }}>Wk {f.week}</span>
-                            <span style={{ flex: 1 }}>v {f.opponent}</span>
-                            <span style={{ color: ac(f.us > f.them ? '#9FD8A8' : f.us < f.them ? '#E5A99B' : '#E3C98A') }}>{f.us}–{f.them}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
                     <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
                       <thead>
                         <tr style={{ color: fg('#7A6849'), fontSize: fs(9), textTransform: tt('uppercase'), letterSpacing: ls('0.6px') }}>
                           <th style={{ textAlign: 'left', padding: '4px 3px' }}>Player</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Festival games' : 'Fest'}</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Goals' : 'Gls'}</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Intercepts' : 'Int'}</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Player of the festival' : 'PotF'}</th>
                           <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Pick of the week' : 'Pick'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Improvements' : 'Impr'}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -7626,11 +7592,8 @@ export default function NetballManager() {
                             <td style={{ padding: '5px 3px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
                               {r.name} <span style={{ color: fg('#6B5B42'), fontSize: fs(9) }}>{r.pos} · {r.age}</span>
                             </td>
-                            <td style={{ padding: '5px 3px', textAlign: 'right', color: fg('#8A7758') }}>{r.matches}</td>
-                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.goals ? fg('#C9E08A') : fg('#5C4E3A') }}>{r.goals}</td>
-                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.intercepts ? fg('#E8C87A') : fg('#5C4E3A') }}>{r.intercepts}</td>
-                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.potf ? fg('#E3C98A') : fg('#5C4E3A'), fontWeight: r.potf ? 700 : 400 }}>{r.potf}</td>
-                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.picks ? fg('#C4B49A') : fg('#5C4E3A') }}>{r.picks}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.picks ? fg('#C4B49A') : fg('#5C4E3A') }}>{r.picks || 0}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.improvements ? fg('#C9E08A') : fg('#5C4E3A') }}>{r.improvements || 0}</td>
                           </tr>
                         ))}
                       </tbody>

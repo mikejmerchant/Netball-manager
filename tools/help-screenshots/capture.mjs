@@ -35,7 +35,7 @@ const URL = process.env.HELP_URL || 'http://localhost:4173';
 const SAVE_KEY = 'netball-manager:save:help';
 fs.mkdirSync(OUT, { recursive: true });
 
-for (const f of ['week4.json', 'season4.json', 'seasonend.json']) {
+for (const f of ['season4.json', 'seasonend.json']) {
   if (!fs.existsSync(path.join(SAVES, f))) {
     console.error(`Missing ${f}. Run: node tools/help-screenshots/make-saves.mjs`);
     process.exit(1);
@@ -422,12 +422,6 @@ try {
   await shot(gridOf(p, 'Manager record'), 'record');
   await button(p, 'CLUB').click(); await p.waitForTimeout(300);
   await shot(gridOf(p, 'Club name'), 'club');
-  await p.close();
-
-  /* ---- Week 4: a festival has been played ------------------------------ */
-  p = await open('week4.json');
-  await button(p, 'SQUAD').click(); await p.waitForTimeout(400);
-  await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-festival');
   await p.close();
 
   /* ---- Season 4 pre-season: arrivals, girls coming up, helpers -------- */
