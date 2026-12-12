@@ -3659,6 +3659,34 @@ function relationsTraining(club, p) {
    null), history (the match's lineupHistory), available, potm, clubQuarters
    (her career quarters for the club, this match included) } */
 const QUARTER_MILESTONE = 50;
+/* PRESSURE MOMENTS (src/emulate.js, matchPressure): possessions with a close
+   score, late. A girl is judged against HERSELF: what she did in them set
+   against the rest of her match. Then a C's twenty passes and a GD's one
+   intercept are each measured against her own normal, and the verdict is
+   about her nerve, not her bib or how good her side is. Her plays are
+   passes + 2 x shots + 3 x balls won; her mistakes are turnovers and
+   penalties. Chance is allowed for: a girl who makes few plays is not
+   called missing for one quiet spell. */
+const PRESSURE_MIN_MOMENTS = 8;   // fewer than this and the match tells us nothing about her nerve
+const PRESSURE_MIN_REST = 10;     // possessions outside them, to know her normal
+
+function pressureVerdict(part) {
+  const c = part && part.clutch;
+  if (!c || c.moments < PRESSURE_MIN_MOMENTS || (c.all || 0) - c.moments < PRESSURE_MIN_REST) return null;
+  const st = part.stats || {};
+  const plays = (x) => (x.passes || 0) + 2 * (x.shots || 0) + 3 * (x.won != null ? x.won : (x.intercepts || 0) + (x.forced || 0));
+  const restN = c.all - c.moments;
+  const rate = Math.max(0, plays(st) - plays(c)) / restN;
+  const errRate = Math.max(0, (st.turnovers || 0) + (st.penalties || 0) - c.errors) / restN;
+  const expected = rate * c.moments, allowed = errRate * c.moments;
+  const acts = plays(c), sd = Math.sqrt(expected);
+  return {
+    moments: c.moments, goals: c.goals, won: c.won,
+    stood: acts >= expected - 0.5 * sd && c.errors <= allowed + 1,
+    wilted: acts < expected - 1.5 * sd - 0.5 || c.errors >= allowed + 2 + Math.sqrt(allowed),
+  };
+}
+
 function noteMatchForCheckIn(mor, p, info) {
   const part = info.part;
   const quarters = part ? part.quarters || 0 : 0;
@@ -3700,6 +3728,7 @@ function noteMatchForCheckIn(mor, p, info) {
         behindQuarters: behindQs.length,
         cameBack: behindQs.length > 0 && info.us >= info.them,
         offBib: isAllRounder(p) ? 0 : byQuarter.filter((b) => b && b !== pref).length,
+        pressure: pressureVerdict(part),
       };
     })(),
   };
@@ -3852,15 +3881,29 @@ function personalityWeek(league, club, p, lm) {
   const result = lm ? (lm.us > lm.them ? 'win' : lm.us < lm.them ? 'loss' : 'draw') : null;
   const close = lm && Math.abs(lm.us - lm.them) <= 3;
 
+  /* How she handled the match's pressure moments (pressureVerdict): what
+     moves her, more than the result. A match with too few of them (or an old
+     save) falls back on the result alone. */
+  const pv = lm && lm.pressure;
+  const stood = !!(pv && pv.stood), wilted = !!(pv && pv.wilted);
   if (t === 'nervy') {
-    if (lm && close && lm.quarters >= 2) a.calm = result === 'loss' ? Math.max(0, a.calm - 0.5) : a.calm + 1;
+    if (pv) {
+      /* Standing up in a close finish is how she gets calmer; a big play in
+         one counts extra. Wilting sets her back a little. */
+      if (stood) a.calm += 1 + (pv.goals + pv.won >= 1 ? 0.5 : 0);
+      else if (wilted) a.calm = Math.max(0, a.calm - 0.5);
+      else if (close) a.calm += result === 'loss' ? 0 : 0.25;
+    } else if (lm && close && lm.quarters >= 2) a.calm = result === 'loss' ? Math.max(0, a.calm - 0.5) : a.calm + 1;
     if (captain) a.calm = Math.max(0, a.calm - 0.3);
   }
   if (t === 'frontrunner' && lm && lm.behindQuarters > 0) {
     if (lm.cameBack) a.grit += 2;
-    else if (result === 'loss') a.scar += lm.behindQuarters >= 2 ? 1.5 : 1;
+    /* Behind and beaten, but she kept doing her job when it was close: grit,
+       and no scar. Wilting in a defeat scars her more. */
+    else if (stood) a.grit += 1;
+    else if (result === 'loss') a.scar += (lm.behindQuarters >= 2 ? 1.5 : 1) + (wilted ? 0.5 : 0);
   }
-  if (t === 'steady') a.lead += (captain ? 1 : 0) + (mentoringWell ? 0.5 : 0);
+  if (t === 'steady') a.lead += (captain ? 1 : 0) + (mentoringWell ? 0.5 : 0) + (stood ? 0.5 : 0);
   if (ethic === 'distracted' || ethic === 'ordinary') {
     a.focus += (mor.value >= 65 && lm && lm.quarters >= 2 ? 0.5 : 0) + (captain || mentee ? 1 : 0);
   }
@@ -8742,7 +8785,7 @@ export {
   trainPlayer,
   understandingRate,
   updateMorale, mateStatus, noteSessionRun, noteMatchForCheckIn,
-  arcOf, arcProgress, recentArcChange, personalityWeek, nudgeArc, settleArc, ARC_NEED,
+  arcOf, arcProgress, recentArcChange, personalityWeek, pressureVerdict, nudgeArc, settleArc, ARC_NEED,
   rivalStatus, captainOf, setCaptain, captainFit, mentorOf, menteeOf, setMentor, mentorQuality,
   mentoringFeel, isJoker, squadMix, relationsFor, relationsTraining,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,

@@ -681,6 +681,21 @@ export function resolvePossession(rng, ctx) {
    Returns 0..1. The caller takes everything above its own threshold, so the
    rule about what is shown lives in one place and can be tuned without
    touching the model. */
+/* PRESSURE: how much a possession weighs. A close score, late: within 4
+   goals counts in full and within 7 by half; the third quarter by half, the
+   fourth in full and its last fifth half as much again. `shareLeft` is how
+   much of the quarter is still to play, 0..1. Shared by the live model (for
+   the record), the pass-chain model (for temperament on court) and the
+   career's weekly personality update (pressure moments). */
+export function matchPressure(margin, quarter, shareLeft = 0.5) {
+  const m = Math.abs(margin);
+  const tight = m <= 4 ? 1 : m <= 7 ? 0.5 : 0;
+  const late = quarter >= 4 ? (shareLeft < 0.2 ? 1.5 : 1) : quarter === 3 ? 0.5 : 0.2;
+  return tight * late;
+}
+/* A pressure moment, for the record and the personality update. */
+export const PRESSURE_MOMENT = 1;
+
 export function notability(p, ctx = {}) {
   if (p.outcome === 'goal') return 1;
   /* A tactic called at the wrong moment and faithfully executed into a

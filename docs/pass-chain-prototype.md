@@ -596,6 +596,48 @@ and shots in pressured moments instead of only the result. A nervy girl who
 keeps taking the ball in close games earns her calm. That belongs to the
 move into `src/`.
 
+## Pressure moments in the weekly personality update
+
+Both engines now mark **pressure moments**: possessions where the score is
+close and the clock is late (`matchPressure` in `src/emulate.js`: within 4
+goals counts fully, within 7 half; Q4 counts fully, the last fifth of Q4
+1.5 times, Q3 half). The chain's composure dial uses the same function, so
+the moments that change how a girl plays are the moments she is judged on.
+
+`creditPossession` (`src/emulate-match.js`) counts, for each girl, every
+possession she is on court for and, for pressure moments, what she did in
+them (passes, shots, goals, balls won, turnovers and penalties). After the
+match `pressureVerdict` (`src/career.js`) sets her plays per pressure moment
+against her plays in the rest of her match, allowing for chance, so a quiet
+GD is not called missing and a busy C is not excused. At least 8 moments
+and 10 other possessions are needed, otherwise there is no verdict.
+
+The weekly update then uses the verdict instead of the bare result:
+
+- **nervy**: stood up, calm +1 (+0.5 with a goal or a ball won); wilted,
+  calm −0.5. A close game with neither verdict still adds 0.25 unless lost.
+- **front-runner behind**: a comeback is still grit +2; standing up in a
+  defeat is grit +1 and no scar; a defeat in which she wilted scars more
+  (+0.5).
+- **steady**: standing up adds 0.5 towards leader, beside captaincy and
+  mentoring.
+
+Verdicts by temperament (12-league seasons, girls with a verdict):
+
+| | live stood | live wilted | chain stood | chain wilted |
+|---|---|---|---|---|
+| steady | 46% | 24% | 57% | 21% |
+| battler | 53% | 21% | 55% | 21% |
+| front-runner | 53% | 25% | 45% | 31% |
+| big game | 44% | 25% | 57% | 16% |
+| leader | 58% | 19% | 55% | 22% |
+| nervy | 52% | 20% | 42% | 20% |
+
+In the chain a nervy girl stands up least often and a front-runner wilts
+most, as their composure dials say. The live engine has no composure dial,
+so there the verdict is mostly noise, and the arcs move at about the old
+pace. That is one more reason to adopt the chain.
+
 ## What would be needed to adopt it
 
 1. ~~Choose the shooting–midcourt balance~~: version 3 sets the centre

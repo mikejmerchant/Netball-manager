@@ -43,7 +43,7 @@ import { POSSESSIONS_PER_QUARTER } from './emulate.js';
    independently. Both are one line. */
 const OPPOSITE = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
 const emptyLineup = () => Object.fromEntries(POS_ORDER.map((p) => [p, null]));
-import { playMatch, notability } from './emulate.js';
+import { playMatch, notability, matchPressure, PRESSURE_MOMENT } from './emulate.js';
 import {
   buildPicture, selectHighlights, COURT, POST, toWorld, breakdownBibs, BLAME, SHOT_TICKS, passPlan,
 } from './picture.js';
@@ -229,7 +229,11 @@ function newParticipant(playerId) {
     forced: 0, shotsFaced: 0, goalsAgainst: 0,
     // Feeds into the circle by the girl she marked (a WD's WA, say).
     feedsAgainst: 0,
-  }, instructions: {} };
+  }, instructions: {},
+  /* What she did in pressure moments (a close score, late: matchPressure):
+     possessions she was on court for, and in them her passes, shots, goals,
+     balls won and mistakes. For the weekly personality update. */
+  clutch: { all: 0, moments: 0, passes: 0, shots: 0, goals: 0, won: 0, errors: 0 } };
 }
 
 /* FATIGUE, which the adapter has to carry because the model reads it and
@@ -1041,6 +1045,54 @@ function creditPossession(m, p) {
   p.credited = true;
   const side = p.side;
   const other = side === 'home' ? 'away' : 'home';
+  /* How much it weighed, from the score before it and how late it came. A
+     model with a clock says how much of the quarter was left; otherwise its
+     place among the quarter's possessions does. */
+  {
+    const inQ = m.possessions.filter((x) => x.quarter === p.quarter);
+    const share = p.left != null ? p.left / QUARTER_CLOCK : 1 - inQ.indexOf(p) / Math.max(1, inQ.length);
+    p.pressure = matchPressure(m.score[side] - m.score[other], p.quarter, share);
+  }
+  /* Every possession she is on court for, so a pressure moment can be set
+     against the rest of her match. */
+  for (const sd of ['home', 'away']) {
+    for (const a of m[sd]) {
+      const e = m.participation[sd][a.player.id];
+      if (e) (e.clutch || (e.clutch = { all: 0, moments: 0, passes: 0, shots: 0, goals: 0, won: 0, errors: 0 })).all++;
+    }
+  }
+  const before = p.pressure >= PRESSURE_MOMENT ? clutchBefore(m) : null;
+  creditPlay(m, p, side, other);
+  if (before) clutchAfter(m, before);
+}
+
+/* A quarter's length in seconds, for a model that keeps a clock. */
+const QUARTER_CLOCK = 900;
+
+/* Each girl on court, before and after a pressure moment is credited: the
+   difference is what she did in it. */
+function clutchBefore(m) {
+  const snap = [];
+  for (const sd of ['home', 'away']) {
+    for (const a of m[sd]) {
+      const e = m.participation[sd][a.player.id];
+      if (e) snap.push([e, { ...e.stats }]);
+    }
+  }
+  return snap;
+}
+function clutchAfter(m, snap) {
+  for (const [e, was] of snap) {
+    const d = (k) => (e.stats[k] || 0) - (was[k] || 0);
+    const c = e.clutch;
+    c.moments++;
+    c.passes += d('passes'); c.shots += d('shots'); c.goals += d('goals');
+    c.won += d('intercepts') + d('forced');
+    c.errors += d('turnovers') + d('penalties');
+  }
+}
+
+function creditPlay(m, p, side, other) {
   const s = m.stats[side];
   const so = m.stats[other];
   const squad = side === 'home' ? m.home : m.away;

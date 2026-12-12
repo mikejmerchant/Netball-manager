@@ -339,13 +339,9 @@ function habitShows(rng, agent, table) {
    squad's mood each week. */
 const CAPTAIN_SQUAD = { leader: 0.3, steady: 0.1, bigGame: 0.1, battler: 0.1, frontrunner: 0.05, nervy: -0.2 };
 
-/* How much the moment weighs: a close score, late. */
+/* How much the moment weighs: a close score, late (shared with the game). */
 function pressureOf(sit) {
-  if (!sit) return 0;
-  const m = Math.abs(sit.margin);
-  const tight = m <= 4 ? 1 : m <= 7 ? 0.5 : 0;
-  const late = sit.quarter === 4 ? (sit.left != null && sit.left < 180 ? 1.5 : 1) : sit.quarter === 3 ? 0.5 : 0.2;
-  return tight * late;
+  return sit ? EM.matchPressure(sit.margin, sit.quarter, sit.left != null ? sit.left / P.QUARTER_SECS : 0.5) : 0;
 }
 
 /* Her dials this possession: composure, appetite, effort and risk. */

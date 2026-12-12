@@ -420,3 +420,33 @@ test('a team with no captain is never worse off for it', () => {
   you.captainId = you.team.players.find((p) => p.hidden.temperament !== 'leader').id;
   assert.equal(E.squadMix(you, 'loss').bickering, before);
 });
+
+/* ---- pressure moments -------------------------------------------------- */
+
+test('pressure verdict: she is judged against the rest of her own match', () => {
+  const part = (clutch, stats) => ({ clutch: { all: 60, moments: 20, shots: 0, goals: 0, won: 0, errors: 0, ...clutch }, stats });
+  // 40 passes in 40 other possessions: 20 in the 20 close-and-late ones is her normal.
+  const kept = E.pressureVerdict(part({ passes: 20 }, { passes: 60, turnovers: 2 }));
+  assert.ok(kept.stood && !kept.wilted);
+  const hid = E.pressureVerdict(part({ passes: 6 }, { passes: 46, turnovers: 2 }));
+  assert.ok(hid.wilted && !hid.stood);
+  const coughed = E.pressureVerdict(part({ passes: 20, errors: 4 }, { passes: 60, turnovers: 4 }));
+  assert.ok(coughed.wilted && !coughed.stood);
+  // A quiet GD is not called missing for doing as little as usual.
+  const gd = E.pressureVerdict(part({ passes: 2, won: 1 }, { passes: 6, intercepts: 2 }));
+  assert.ok(gd.stood);
+  assert.equal(E.pressureVerdict(part({ moments: 3, passes: 3 }, { passes: 60 })), null, 'too few moments');
+});
+
+test('a nervy girl gets calmer by standing up in close finishes, not by wilting in them', () => {
+  const { L, you } = squad(2);
+  const [a, b] = you.team.players;
+  for (const p of [a, b]) { p.hidden.temperament = 'nervy'; p.hidden.arc = null; }
+  const stood = { moments: 20, goals: 0, won: 1, stood: true, wilted: false };
+  const wilted = { moments: 20, goals: 0, won: 0, stood: false, wilted: true };
+  let change = null;
+  for (let w = 1; w <= 6 && !change; w++) { L.week = w; change = E.personalityWeek(L, you, a, close(w, 30, 29, 4, { pressure: stood })); }
+  assert.ok(change && change.from === 'nervy', 'standing up settled her');
+  for (let w = 1; w <= 10; w++) { L.week = w; E.personalityWeek(L, you, b, close(w, 30, 29, 4, { pressure: wilted })); }
+  assert.equal(b.hidden.temperament, 'nervy', 'wilting, even in wins, did not');
+});
