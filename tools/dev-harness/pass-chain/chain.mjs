@@ -118,16 +118,20 @@ const START_ZONE = { centre: 'mid', back: 'back', mid: 'mid', front: 'front' };
 
 /* ---- CALIBRATION -------------------------------------------------------- */
 
-/* Base log-odds of each step coming off between two average sides. */
+/* Base log-odds of each step coming off between two average sides.
+   Every skill effect (the duels, the shot, the rebound, height, patience)
+   was scaled by 0.72 on 12 Dec 2026, so that a point of squad strength is
+   worth about 5 goals of margin, as live (4.6), not 6.4. Scaling them all
+   alike keeps the centre court at 0.85 of the shooters. */
 export const P = {
   BASE: { cp: 3.0, back: 3.1, mid: 2.7, front: 2.2, circle: 1.25, keep: 3.6 },
   LEAD_SCALE: 4,      // points of A-minus-C for one unit of lead
   LEAD_NOISE: 0.6,    // how much each lead varies attempt to attempt: girls moving
-  K_LEAD: 0.33,       // log-odds per unit of the chosen receiver's lead
+  K_LEAD: 0.2376,       // log-odds per unit of the chosen receiver's lead
   PASS_SCALE: 4,      // points of B-minus-defence for one unit of pass
-  K_PASS: 0.36,
+  K_PASS: 0.2592,
   W_PRESS: 0.55,      // share of the pass defence that is the thrower's own marker
-  K_PRESS: 0.65,      // and her own pull on top: hands over the ball, the lane blocked
+  K_PRESS: 0.468,      // and her own pull on top: hands over the ball, the lane blocked
   BETA: 1.4,          // how well an average thrower picks the open girl
   BETA_CHOICE: 1.0,   // plus this per unit of ball-choice understanding over average
   /* Working the ball. With no good forward lead, a side may pass back or
@@ -138,17 +142,19 @@ export const P = {
      that passes well and reads the game sets it higher, because it can afford
      to recycle the ball safely; a poor side forces whatever is on. */
   WORK_AT: -0.1,      // an average side's bar, in units of lead
-  WORK_SKILL: 2.5,    // the bar rises this much per unit of the side's passing over average
+  WORK_SKILL: 1.8,    // the bar rises this much per unit of the side's passing over average
   WORK_CHOICE: 0.2,   // and this much per unit of ball-choice understanding over average
   WORK_K: 2.0,        // how sharply the choice turns on how far the lead is under the bar
   MAX_WORK: 4,        // passes spent working the ball, a possession
   SHOT_READY: 0.15,   // the bar for a position in the circle, for an average side
-  K_POS: 0.06,        // chance of scoring per unit of position in the circle
+  K_POS: 0.0432,        // chance of scoring per unit of position in the circle
   LAPSE_STEP: 0.011,  // chance per pass that one habit of one involved girl shows
   LAPSE_ATK: 2.2,     // log-odds off when an attacker's habit shows
   LAPSE_DEF: 1.6,     // log-odds on when her marker's does
-  REB_K: 0.02,        // rebound chance per point of rebounding difference
-  SHOT_SLOPE: 0.015,  // chance of scoring per point of shooting accuracy (live: 0.07):
+  KEEPER_K: 0.04,     // chance off the shot per point of her marker's contest
+  VENUE_MUL: 1,       // share of the live model's home edge carried over
+  REB_K: 0.0144,        // rebound chance per point of rebounding difference
+  SHOT_SLOPE: 0.0108,  // chance of scoring per point of shooting accuracy (live: 0.07):
                       // low, so the centre court is worth about what the shooters are
   /* Timing. How long the thrower holds the ball before releasing it, and
      what that costs: every lead fades while she holds. */
@@ -164,10 +170,10 @@ export const P = {
   /* HEIGHT, in units of 10 cm between the two girls in a duel. Height
      cannot be trained, so each is about what 2-3 points of the matching
      skill is worth. */
-  H_CIRCLE: 0.25,     // units of lead for a shooter over her marker: the high ball in
-  H_AIR: 0.05,        // the same outside the circle, where speed and timing matter more
-  H_SHOT: 0.03,       // chance off the shot when her marker is taller
-  H_REB: 0.04,        // chance of the rebound, circle against circle
+  H_CIRCLE: 0.18,     // units of lead for a shooter over her marker: the high ball in
+  H_AIR: 0.036,        // the same outside the circle, where speed and timing matter more
+  H_SHOT: 0.0216,       // chance off the shot when her marker is taller
+  H_REB: 0.0288,        // chance of the rebound, circle against circle
   /* CONCEPTS, acting through the mechanics rather than as a flat edge. In
      units of grasp over the league average (about -0.6 to +0.4). */
   LT_FADE: 0.12,       // lead timing: leads fade this much slower per unit
@@ -321,7 +327,7 @@ export function resolveChain(rng, ctx) {
   const roughEdge = 0;   // emphasis reads the unit edge; the chain has none, so its lever is the base
   /* Put on the pass into the circle, the step the whole possession is for. */
   const global = planEdge + transition + concepts + EM.emphasisEdge(atkEmphasis, defEmphasis, roughEdge)
-    + (atVenue ? EM.VENUE_EDGE : 0);
+    + (atVenue ? P.VENUE_MUL * EM.VENUE_EDGE : 0);
 
   /* The pictures and the plays called, decided as the possession starts: the
      centre-pass play for the first pass, a circle play for the pass in. */
@@ -490,7 +496,7 @@ export function resolveChain(rng, ctx) {
   const acc = sh ? (sh.player.attr.shooting * 0.65 + sh.player.attr.accuracy * 0.35) * EM.fitFactor(sh.player, shooter)
     * (situation ? EM.temperamentOnCourt(sh.player, situation.margin, situation.gap, situation.quarter) : 1)
     * EM.trustConfidence(sh) : 11;
-  const pressure = clamp((score(keeper, MARK[shooter], 'C', dsit) - 10) / 18
+  const pressure = clamp((score(keeper, MARK[shooter], 'C', dsit) - 10) * P.KEEPER_K
     + (keeper && sh ? P.H_SHOT * (tall(keeper) - tall(sh)) / 10 : 0), 0, 0.33);
   const tired = sh ? 0.20 * sh.fatigue : 0;
   let pGoal = clamp(0.65 + P.SHOT_SLOPE * (acc - 10) - pressure - tired + 0.10 * tEdge + P.K_POS * clamp(position, -1.5, 1.5), 0.15, 0.95);

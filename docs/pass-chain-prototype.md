@@ -1,6 +1,6 @@
 # Pass-chain prototype: results
 
-11 December 2026; version 2 the same day, versions 3 and 4 on 12 December. A measurement prototype; the game doesn't use it. The code
+11 December 2026; version 2 the same day, versions 3 to 5 on 12 December. A measurement prototype; the game doesn't use it. The code
 is in `tools/dev-harness/pass-chain/`, and how the live engine works is in
 `docs/match-emulation.md`.
 
@@ -388,14 +388,62 @@ Whole player +2, by bib:
 |---|---|---|---|---|---|---|
 | 1.46 | 1.11 | 0.55 | 0.91 | 0.72 | 1.41 | 1.21 |
 
+## Version 5: strength slope and home edge
+
+**The strength slope.** Every skill effect was scaled by 0.72: the lead,
+pass and pressure duels, the shot's slope and the keeper's pressure, shot
+position, the rebound, height and patience. A point of squad strength is now
+worth 4.96 goals of margin, against 6.4 before and 4.6 live. Because all of
+them are scaled alike, the balance stays where it was: the centre court is
+worth 0.86 of the shooters.
+
+| 0.72× | value |
+|---|---|
+| goals a match | 43.8 (80%: 33–55) |
+| turnovers a side | 23.7 |
+| strength slope | 4.96 (r² 0.57) |
+| drilling dial | 8.3 |
+
+Whole player +2, by bib (1,344 matches each, ±0.17):
+
+| GS | GA | WA | C | WD |
+|---|---|---|---|---|
+| 1.15 | 0.96 | 0.62 | 0.67 | 0.53 |
+
+Shooters 2.11, centre court 1.82: a ratio of 0.86. Other scalings tried, on
+12 leagues: 0.85× gave a slope of 5.61, 0.65× gave 4.47.
+
+**The home edge was already right.** `venue.mjs` plays every match twice,
+once with the home side's venue edge and once without. That measures the
+edge itself at **0.54 ±0.09** goals, against the 0.5 target. With no venue
+edge at all, home sides come out level (−0.11), so the model has no hidden
+home bias. The +0.6 to +0.8 that `compare.mjs` reported was noise: at 672
+matches its home edge has a standard error of about 0.3.
+
+**Still open:**
+- The drilling dial, at 8.3 against 7.0 live: the set-play edges were not
+  scaled.
+- Ball choice, now the strongest concept at +0.67 goals a tier: its
+  decision and pick terms were not scaled either.
+
+Height and the other concepts, at the new scale:
+
+| 10 cm taller | goals | concept +1 tier | goals |
+|---|---|---|---|
+| GS | 0.53 | lead timing | 0.25 |
+| GA | 0.48 | spacing | 0.14 |
+| GK | 0.47 | switching | 0.10 |
+| GD | 0.44 | ball choice | 0.67 |
+| WA | −0.08 (nothing) | | |
+
 ## What would be needed to adopt it
 
 1. ~~Choose the shooting–midcourt balance~~: version 3 sets the centre
    court at about 0.9 of the shooters. Confirm it is wanted, since a great
    shooter is now worth about two-thirds of what she is live.
 2. ~~Strengthen the WD~~ and ~~possession time~~: done in version 2.
-3. **Flatten the strength slope** to about 5 without losing the WD. One way
-   is to cap how far patience can raise shot position.
+3. ~~Flatten the strength slope~~ and ~~check the home edge~~: version 5.
+   Still open: the drilling dial (8.3) and ball choice's strength.
 4. **Speed.** 52 ms a match against 5: fine for a weekly league, slow for
    the harnesses. Profile scores can be worked out once a quarter instead
    of every pass; the side's passing level once a match.
