@@ -692,11 +692,34 @@ On 12 leagues (672 matches):
 | strength slope | 4.68 (r² 0.53) | 5.74 (r² 0.66) |
 | drilling dial | 6.93 | 8.11 |
 
+- **The whole chain on court** (12 Dec 2026). `buildPicture` draws a chain
+  possession pass by pass, from where the ball was won. The receiver leads
+  into the zone, fast if she won her lead and slow if not. The thrower holds
+  for her decision time, and the side moves up behind the ball. A recycle
+  goes back out, and a lost pass is drawn where it was lost. Checked on
+  15,013 drawn passes: none crosses a whole third, the ball never jumps, the
+  median pass is 6.5 m, and a highlight lasts 64 ticks against 77 for the
+  set-play picture (`tests/chain-picture.test.mjs`).
+- **Both sides' morale** (12 Dec 2026). Every girl's state of mind was
+  already worked out on both sides, but only the managed side's morale was
+  passed in, so an opponent's low morale never cost her side anything (and
+  neither side's did in AI fixtures). `clubMorale` now passes both.
+  Measured on 336 paired fixtures, the side that changes is the side
+  affected, by the same amount either way round within the noise:
+
+  | whole side | home side changed | away side changed |
+  |---|---|---|
+  | nervy | −1.29 | +1.43 |
+  | leader | +1.37 | −0.97 |
+  | battler (168) | +0.54 | −0.49 |
+  | front-runner (168) | −0.55 | +1.10 |
+  | morale 20 (168) | −0.96 | +1.69 |
+
+  (Home margin, against both sides steady; standard error about 0.3 at 336
+  fixtures and 0.45 at 168.)
+
 Left for later:
 
-- **Draw the whole chain.** The court draws the chain's feeder and the
-  chain's breakdown, but the passes before them still follow the set play's
-  pattern, not the chain's route up the court.
 - **Report the chain.** The stats could show circle entries, where each side
   lost the ball, and the duels by name (as `report.mjs` does).
 
@@ -710,7 +733,7 @@ Left for later:
    ~~The drilling dial and ball choice~~: version 6.
 4. ~~Speed~~: profile scores cached, 11 ms a match.
 5. ~~Height in the live engine~~: done in both engines.
-6. **Display.** ~~Real feeds and intercepts in the stats~~; the court
-   draws the real feeder and breakdown, but not yet the whole chain.
+6. ~~Display~~: real feeds and intercepts in the stats, and the whole chain
+   on court.
 7. ~~Refit~~ the training scales, the fingerprint tests and the career's
    expected margin.

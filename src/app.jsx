@@ -109,7 +109,7 @@ import {
   turnover,
   captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
-  trustWeek, trustSnapshot, managedSquadWeek, isRegularStarter, trustOnCourt, seasonTrustLines,
+  trustWeek, trustSnapshot, managedSquadWeek, isRegularStarter, trustOnCourt, clubMorale, seasonTrustLines,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
   TACTICS,
@@ -3719,9 +3719,10 @@ export default function NetballManager() {
         kits: fixtureKits,
         // Each girl's trust in you, which she carries onto court (trust plan P5).
         trust: trustOnCourt(you),
-        // The armbands, and each girl's morale (read by the pass-chain model only).
+        // The armbands, and each girl's morale, on both sides (the match engine reads them).
         captains: { home: you.captainId || null, away: opponent.captainId || undefined },
-        morale: Object.fromEntries(Object.entries(you.morale || {}).map(([id, v]) => [id, v && v.value])),
+        morale: clubMorale(you),
+        awayMorale: clubMorale(opponent),
       },
     ];
     setMatchError(null);

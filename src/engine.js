@@ -372,7 +372,7 @@ export {
    simulation is exactly the right tool. */
 export {
   snapshot, applyLineup, centrePass, changeTactics, createMatch, tick, circleMoment,
-  playAIMatch, clubPlaybook, startFatigue, aiCaptain,
+  playAIMatch, clubPlaybook, startFatigue, aiCaptain, clubMorale,
 } from './emulate-match.js';
 
 /* AI-v-AI fixtures are played by the same engine as the manager's match.

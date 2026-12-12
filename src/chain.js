@@ -670,7 +670,7 @@ export function playMatchChain(cfg) {
     homeFamiliarity = 0.5, awayFamiliarity = 0.5, homeUnderstanding = {}, awayUnderstanding = {},
     homeHabits = null, awayHabits = null, homeTeamTactics = null, awayTeamTactics = null,
     homePlan = null, awayPlan = null, homeHabit = 0, awayHabit = 0, homeShock = null, awayShock = null,
-    homeTrust = null, homeCaptain = null, awayCaptain = null, homeMorale = null, homeEmphasis = null, awayEmphasis = null, onQuarterEnd = null, venue = null,
+    homeTrust = null, homeCaptain = null, awayCaptain = null, homeMorale = null, awayMorale = null, homeEmphasis = null, awayEmphasis = null, onQuarterEnd = null, venue = null,
   } = cfg;
   const rng = mulberry32(seed >>> 0);
   const score = { home: 0, away: 0 };
@@ -725,7 +725,7 @@ export function playMatchChain(cfg) {
           run: streak.side === side ? streak.n : -streak.n,
           errs: new Set([...errs].filter(([, at]) => gi - at <= 6).map(([id]) => id)), duels,
           captain: H ? homeCaptain : awayCaptain, oppCaptain: H ? awayCaptain : homeCaptain,
-          morale: H ? homeMorale : null, oppMorale: H ? null : homeMorale,
+          morale: H ? homeMorale : awayMorale, oppMorale: H ? awayMorale : homeMorale,
         },
       });
       quarterStart = false;
