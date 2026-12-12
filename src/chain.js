@@ -238,8 +238,7 @@ export const P = {
   PASS_SECS: 4,       // a pass's lead, flight and landing, besides the hold
   SHOT_SECS: 4,
 };
-/* For tuning runs: CHAIN_P='{"K_LEAD":0.6}' overrides any setting. */
-if (typeof process !== 'undefined' && process.env.CHAIN_P) Object.assign(P, JSON.parse(process.env.CHAIN_P));
+/* Tuning runs override these with CHAIN_P (tools/dev-harness/pass-chain/chain.mjs). */
 
 const sig = (x) => 1 / (1 + Math.exp(-x));
 
