@@ -26,6 +26,16 @@
                        a travelling landing, contact, a player over a line. The
                        other side then breaks the other way with the ball.
 
+   A POSSESSION FROM THE PASS-CHAIN ENGINE (chain.js, the live engine since
+   12 Dec 2026) replaces 1 and 2 with the chain itself: it starts where the
+   ball was won (a centre pass, a rebound or interception in defence, a turn
+   over in the middle or in their third), and every pass is drawn as played.
+   The receiver leads into the zone the pass goes to, quickly if she won her
+   lead and slowly if her marker stayed with her. The thrower holds the ball
+   for as long as she took to decide, and the rest of the side moves up
+   behind the ball. A recycle comes back out of the circle, and a lost pass
+   stops where it was lost. The finish (3) is the same, on the chain's girls.
+
    All fourteen players are drawn every frame. The defenders chase rather than
    mirror: each one is pulled toward a goal-side spot on her opponent and closes
    only part of the gap each tick, so a sharp lead visibly gets an attacker
@@ -136,6 +146,54 @@ const SET_DEF_GS = [7.8, 8.0];
 
 /* The attacking-third shape a pattern starts from. */
 const OPENING = { GS: [7.6, 27.4], GA: [10.4, 25.2], WA: [4.8, 25.6], C: [7.6, 23.0] };
+
+/* ---- the chain's court ------------------------------------------------- */
+
+/* Where a possession from the chain engine starts: `start` is its
+   `p.start`, read from the attacking side's point of view. */
+const CHAIN_START_ZONE = { centre: 'mid', back: 'back', mid: 'mid', front: 'front' };
+const START_CUE = {
+  back: (b) => `Ball won back — [att ${b}] brings it out`,
+  mid: (b) => `Turned over in the middle — [att ${b}] has it`,
+  front: (b) => `Won back in their third — [att ${b}] goes for goal`,
+};
+
+/* The side's shape while the ball is in each zone: up behind it, the
+   shooters waiting ahead, the keeper at home. `legalise` keeps each girl in
+   her own areas, so a spot here may be a little outside them. x is for the
+   left-hand picture; `mx` mirrors it. */
+const SHAPE = {
+  back: {
+    GS: [8.0, 21.6], GA: [10.6, 15.4], WA: [4.2, 14.2], C: [7.4, 11.4],
+    WD: [11.9, 7.8], GD: [4.4, 5.6], GK: [7.6, 2.6],
+  },
+  mid: {
+    GS: [8.2, 24.4], GA: [11.0, 19.6], WA: [3.6, 19.0], C: [8.4, 15.4],
+    WD: [12.0, 12.0], GD: [4.6, 9.8], GK: [7.4, 6.0],
+  },
+  front: {
+    GS: [8.4, 27.6], GA: [10.8, 23.8], WA: [3.2, 24.2], C: [8.6, 21.0],
+    WD: [11.8, 16.8], GD: [5.0, 14.6], GK: [7.6, 8.8],
+  },
+};
+
+/* Where she leads to, to take a pass into each zone. 'keep' is the ball
+   back out of the circle to start again. A girl not listed for a zone uses
+   the shape's spot. */
+const LEAD_SPOT = {
+  back: { GK: [5.8, 3.4], GD: [10.6, 5.8], WD: [3.4, 8.6], C: [9.6, 9.4] },
+  mid: { GD: [4.2, 11.6], WD: [11.6, 13.6], C: [7.2, 16.4], WA: [3.0, 18.6], GA: [11.4, 18.8] },
+  front: { GA: [11.2, 22.6], WA: [2.8, 23.8], C: [8.6, 21.6], GS: [8.0, 24.8] },
+  circle: { GS: [8.2, 28.4], GA: [5.2, 27.0] },
+  keep: { GA: [12.0, 23.4], WA: [3.0, 22.6], C: [7.0, 21.4], GS: [9.4, 25.0] },
+};
+function chainSpot(zone, bib, i, rng) {
+  const spot = (LEAD_SPOT[zone] && LEAD_SPOT[zone][bib]) || (SHAPE[zone] || SHAPE.mid)[bib] || [W / 2, L / 2];
+  /* A little different every time, and the second lead of a possession
+     comes from the other side of her marker. */
+  const flip = i % 2 ? -1 : 1;
+  return [clamp(spot[0] + flip * (rng() - 0.5) * 2.4, 0.6, W - 0.6), spot[1] + (rng() - 0.5) * 1.6];
+}
 
 /* Named end points a script step can aim at. Kept small on purpose: a picture
    needs to be legible, not accurate. */
@@ -265,6 +323,8 @@ function scriptPlan(p) {
    attacking bib at fault, if anybody is. */
 export function breakdownBibs(p) {
   if (!p || p.outcome !== 'turnover') return null;
+  const cb = chainBreakdown(p);
+  if (cb) return cb;
   const sp = scriptPlan(p);
   const kind = BREAKDOWNS[p.turnoverKind] ? p.turnoverKind : 'bad_pass';
   /* Lost to a girl's bad habit: she is the one who lost it, whatever the
@@ -279,6 +339,22 @@ export function breakdownBibs(p) {
   return { kind, culprit, winner: OPP[culprit], target: sp.target };
 }
 
+/* The pass-chain engine (chain.js) records who really threw the ball that
+   was lost, to whom, and who came away with it, so the possession answers
+   for itself. `holder` is the girl with the ball when it went: the picture
+   moves the ball to her first. A pass picked off is the defence being good,
+   so nobody is the culprit; for everything else the girl on the ball is,
+   unless a bad habit names someone else. */
+function chainBreakdown(p) {
+  const last = p.chain && p.chain[p.chain.length - 1];
+  if (!last || last.ok) return null;
+  const kind = BREAKDOWNS[p.turnoverKind] ? p.turnoverKind : 'bad_pass';
+  const holder = last.thrower;
+  const winner = (p.next && p.next.thrower) || OPP[last.receiver];
+  const culprit = p.lapse && p.lapse.side === 'atk' ? p.lapse.pos : kind === 'intercept' ? null : holder;
+  return { kind, culprit, winner, target: last.receiver, holder };
+}
+
 /* ---- WHO PASSED, AND WHO FED THE SHOOTER -------------------------------- */
 
 /* The passes `buildPicture` draws, read from the possession alone, so a
@@ -288,6 +364,14 @@ export function breakdownBibs(p) {
    caught. Mirrors the picture's own order: centre pass, the ball into the
    third, the pattern's passes up to the break, and the ball into the shooter. */
 export function passPlan(p) {
+  /* The chain engine's own passes, when it played the possession. */
+  if (p.chain && p.chain.length) {
+    const completed = p.chain.filter((c) => c.ok).map((c) => [c.thrower, c.receiver]);
+    const last = p.chain[p.chain.length - 1];
+    const failed = last.ok ? null : [last.thrower, last.receiver];
+    const feeder = p.shooter && last.ok && last.receiver === p.shooter && last.thrower !== p.shooter ? last.thrower : null;
+    return { completed, failed, feeder, shooter: p.shooter };
+  }
   const sp = scriptPlan(p);
   const F = sp.first;
   const R1 = F === 'WA' ? 'GA' : 'WA';
@@ -388,8 +472,12 @@ export function buildPicture(p, opts = {}) {
   const jit = () => (rng() - 0.5) * 2 * slop;
 
   const events = [];
-  const ballPlan = [{ kind: 'hold', t0: 0, key: 'att:C' }];
+  /* A possession from the pass-chain engine (chain.js) is drawn pass by pass,
+     as it was played; one without a chain is drawn from its set play. */
+  const chain = p.chain && p.chain.length ? p.chain : null;
+  const ballPlan = [{ kind: 'hold', t0: 0, key: `att:${chain ? chain[0].thrower : 'C'}` }];
   const wp = { GS: [], GA: [], WA: [], C: [], WD: [], GD: [] };
+  if (chain) wp.GK = [];   // the keeper brings the ball out too
   const defGsWp = [];
   const overrides = Object.fromEntries(BIBS.map((b) => [b, []]));
 
@@ -404,54 +492,121 @@ export function buildPicture(p, opts = {}) {
     return t + fl;
   };
 
-  /* 1. CENTRE PASS --------------------------------------------------------- */
-  events.push({ t: 0, kind: 'setup', cue: script.label === 'Open play' ? 'Centre pass' : `${script.label}` });
-  events.push({ t: T_WHISTLE, kind: 'whistle', note: 'centre pass', cue: 'Whistle — centre pass' });
-  go(R1, T_WHISTLE, mx(R1 === 'WA' ? [W / 2 - 3.6, 18.0] : [W / 2 + 3.4, 18.4]), 4);
-  pass(T_CENTRE, 'C', R1, 'centre pass', { cue: `[att C] finds [att ${R1}] on the lead` });
-  go('C', T_CENTRE + 1, mx([W / 2 + 0.8, 21.9]), 7);
-  if (F !== 'C') go(F, 8, mx(F === 'WA' ? [W / 2 - 3.0, 22.6] : [W / 2 + 3.0, 22.4]), 6);
-  let lastCatch = pass(T_SECOND, R1, F, 'into the attacking third', {
-    cue: `[att ${R1}] moves it on to [att ${F}]`,
-  });
-
-  go('GS', T_WHISTLE, mx([W / 2 + 0.6, 25.4]), 8);
-  go('GS', 13, mx(OPENING.GS), 6);
-  if (R1 !== 'GA' && F !== 'GA') {
-    go('GA', T_WHISTLE + 1, mx([W / 2 + 3.0, 23.2]), 8);
-    go('GA', 14, mx(OPENING.GA), 6);
-  }
-  go(R1, T_SECOND + 2, mx(OPENING[R1]), 7);
-  if (F !== 'C') go('C', T_SECOND + 1, mx(OPENING.C), 6);
-
-  /* The back line comes up behind the play and keeps offering. */
-  go('WD', T_WHISTLE, mx([W / 2 + 3.2, 13.8]), 8);
-  go('WD', 18, mx([W / 2 + 3.6, 18.8]), 9);
-  go('WD', 34, mx([W / 2 + 1.4, 19.6]), 10);
-  go('GD', T_WHISTLE + 1, mx([W / 2 - 2.8, 12.2]), 8);
-  go('GD', 21, mx([W / 2 - 1.6, 17.0]), 9);
-  go('GD', 38, mx([W / 2 - 3.2, 18.4]), 10);
-
-  /* Their shooter waits at the far end for a turnover. */
-  defGsWp.push({ t: 8, to: mx([W / 2 - 1.0, 9.4]), dur: 10 });
-  defGsWp.push({ t: 32, to: mx([W / 2 + 1.4, 8.8]), dur: 12 });
-
-  /* 2. THE PATTERN --------------------------------------------------------- */
-  let holder = F;
-  let lastBeat = P0;
-  const beatT = (at) => Math.round(P0 + (at + lag) * P_SPAN);
-  for (const b of script.beats) {
-    if (b.at > cut) break;
-    const t = Math.max(beatT(b.at), b.pass ? lastCatch + 1 : 0);
-    lastBeat = Math.max(lastBeat, t);
-    if (b.pos) {
-      const spot = resolveSpot(b.to, side);
-      go(b.pos, t, [spot[0] + jit(), spot[1] + jit()], 8);
-      events.push({ t, kind: 'move', pos: b.pos, note: b.note, cue: b.note });
+  let holder, lastCatch, lastBeat;
+  let stop = false;
+  const startAt = {};
+  if (chain) {
+    /* THE CHAIN. Each pass as it was played: the receiver leads into the zone
+       the pass goes to (a sharp lead quickly, a smothered one slowly, so her
+       marker stays with her), the thrower holds the ball for as long as she
+       took to decide, and everyone else shifts up the court behind the ball.
+       A recycle comes back out of the circle; a lost pass stops where it was
+       lost, and the finish below draws how. */
+    const startZone = CHAIN_START_ZONE[p.start] || 'mid';
+    const first = chain[0].thrower;
+    for (const pos of Object.keys(wp)) {
+      startAt[pos] = p.start === 'centre' && SET_ATT[pos] ? mx(SET_ATT[pos]) : mx(SHAPE[startZone][pos]);
     }
-    if (b.pass) {
-      lastCatch = pass(t, b.pass[0], b.pass[1], b.note, { cue: b.note });
-      holder = b.pass[1];
+    if (p.start !== 'centre') startAt[first] = mx(chainSpot(startZone, first, 0, rng));
+    else startAt.GK = mx(SHAPE.back.GK);
+    if (p.start === 'centre') {
+      events.push({ t: 0, kind: 'setup', cue: script.label === 'Open play' ? 'Centre pass' : `${script.label}` });
+      events.push({ t: T_WHISTLE, kind: 'whistle', note: 'centre pass', cue: 'Whistle — centre pass' });
+    } else {
+      events.push({ t: 0, kind: 'setup', cue: START_CUE[p.start] ? START_CUE[p.start](first) : `[att ${first}] has it` });
+    }
+    holder = first;
+    lastCatch = p.start === 'centre' ? T_CENTRE - 1 : 2;
+    lastBeat = lastCatch;
+    let zoneNow = startZone;
+    chain.forEach((c, i) => {
+      if (stop) return;
+      const think = clamp(Math.round(2 + 3 * (c.hold || 0)), 2, 12);
+      const dur = c.lead > 0.4 ? 4 : c.lead < -0.4 ? 9 : 6;
+      /* She breaks on the whistle at a centre pass, otherwise as soon as the
+         last pass is caught; the ball goes once she is nearly there. */
+      const leadT = i === 0 && p.start === 'centre' ? T_WHISTLE : lastCatch + 1;
+      const throwT = Math.max(i === 0 && p.start === 'centre' ? T_CENTRE : lastCatch + think, leadT + dur - FLIGHT + 1);
+      const spot = chainSpot(c.step === 'keep' && c.zone === 'front' ? 'keep' : c.step === 'cp' ? 'mid' : c.zone, c.receiver, i, rng);
+      if (wp[c.receiver]) go(c.receiver, leadT, mx([spot[0] + jit() * 0.3, spot[1] + jit() * 0.3]), dur);
+      /* The rest of the side moves up behind the ball (or back, for a recycle). */
+      const shape = SHAPE[c.zone === 'circle' ? 'front' : c.zone] || SHAPE.mid;
+      if (c.zone !== zoneNow || i === 0) {
+        for (const pos of Object.keys(wp)) {
+          if (pos === holder || pos === c.receiver) continue;
+          go(pos, lastCatch + 1, mx(shape[pos]), 9);
+        }
+        zoneNow = c.zone;
+      }
+      if (c.hold > 1.6 && i > 0) {
+        events.push({ t: lastCatch + 2, kind: 'pressure', cue: `[att ${holder}] holds it — nothing on yet` });
+      }
+      if (!c.ok) {
+        /* Lost: the finish draws this pass and what became of it. */
+        lastBeat = Math.max(lastBeat, throwT - 2);
+        stop = true;
+        return;
+      }
+      const cue = c.step === 'cp' ? `[att ${c.thrower}] finds [att ${c.receiver}] on the lead`
+        : c.step === 'keep' ? `Back out to [att ${c.receiver}] — start again`
+          : c.panic ? `[att ${c.thrower}] gets rid of it — to [att ${c.receiver}]`
+            : c.zone === 'circle' ? `Into the circle — [att ${c.receiver}]`
+              : c.lead > 0.6 ? `[att ${c.receiver}] gets clear — [att ${c.thrower}] finds her`
+                : `[att ${c.thrower}] to [att ${c.receiver}]`;
+      lastCatch = pass(throwT, c.thrower, c.receiver, c.step === 'cp' ? 'centre pass' : c.step, { cue });
+      lastBeat = lastCatch;
+      holder = c.receiver;
+    });
+  } else {
+    /* 1. CENTRE PASS --------------------------------------------------------- */
+    events.push({ t: 0, kind: 'setup', cue: script.label === 'Open play' ? 'Centre pass' : `${script.label}` });
+    events.push({ t: T_WHISTLE, kind: 'whistle', note: 'centre pass', cue: 'Whistle — centre pass' });
+    go(R1, T_WHISTLE, mx(R1 === 'WA' ? [W / 2 - 3.6, 18.0] : [W / 2 + 3.4, 18.4]), 4);
+    pass(T_CENTRE, 'C', R1, 'centre pass', { cue: `[att C] finds [att ${R1}] on the lead` });
+    go('C', T_CENTRE + 1, mx([W / 2 + 0.8, 21.9]), 7);
+    if (F !== 'C') go(F, 8, mx(F === 'WA' ? [W / 2 - 3.0, 22.6] : [W / 2 + 3.0, 22.4]), 6);
+    lastCatch = pass(T_SECOND, R1, F, 'into the attacking third', {
+      cue: `[att ${R1}] moves it on to [att ${F}]`,
+    });
+
+    go('GS', T_WHISTLE, mx([W / 2 + 0.6, 25.4]), 8);
+    go('GS', 13, mx(OPENING.GS), 6);
+    if (R1 !== 'GA' && F !== 'GA') {
+      go('GA', T_WHISTLE + 1, mx([W / 2 + 3.0, 23.2]), 8);
+      go('GA', 14, mx(OPENING.GA), 6);
+    }
+    go(R1, T_SECOND + 2, mx(OPENING[R1]), 7);
+    if (F !== 'C') go('C', T_SECOND + 1, mx(OPENING.C), 6);
+
+    /* The back line comes up behind the play and keeps offering. */
+    go('WD', T_WHISTLE, mx([W / 2 + 3.2, 13.8]), 8);
+    go('WD', 18, mx([W / 2 + 3.6, 18.8]), 9);
+    go('WD', 34, mx([W / 2 + 1.4, 19.6]), 10);
+    go('GD', T_WHISTLE + 1, mx([W / 2 - 2.8, 12.2]), 8);
+    go('GD', 21, mx([W / 2 - 1.6, 17.0]), 9);
+    go('GD', 38, mx([W / 2 - 3.2, 18.4]), 10);
+
+    /* Their shooter waits at the far end for a turnover. */
+    defGsWp.push({ t: 8, to: mx([W / 2 - 1.0, 9.4]), dur: 10 });
+    defGsWp.push({ t: 32, to: mx([W / 2 + 1.4, 8.8]), dur: 12 });
+
+    /* 2. THE PATTERN --------------------------------------------------------- */
+    holder = F;
+    lastBeat = P0;
+    const beatT = (at) => Math.round(P0 + (at + lag) * P_SPAN);
+    for (const b of script.beats) {
+      if (b.at > cut) break;
+      const t = Math.max(beatT(b.at), b.pass ? lastCatch + 1 : 0);
+      lastBeat = Math.max(lastBeat, t);
+      if (b.pos) {
+        const spot = resolveSpot(b.to, side);
+        go(b.pos, t, [spot[0] + jit(), spot[1] + jit()], 8);
+        events.push({ t, kind: 'move', pos: b.pos, note: b.note, cue: b.note });
+      }
+      if (b.pass) {
+        lastCatch = pass(t, b.pass[0], b.pass[1], b.note, { cue: b.note });
+        holder = b.pass[1];
+      }
     }
   }
 
@@ -479,6 +634,12 @@ export function buildPicture(p, opts = {}) {
   let shotInfo = null;
   if (p.outcome !== 'turnover') {
     const shooter = sp.shooter;
+    /* The girl who really fed her, when the engine says. */
+    const feeder = p.chain ? passPlan(p).feeder : null;
+    if (feeder && holder !== feeder && holder !== shooter && wp[feeder]) {
+      lastCatch = pass(Math.max(lastCatch + 2, lastBeat + 1), holder, feeder, 'to the feeder', { cue: `Out to [att ${feeder}]` });
+      holder = feeder;
+    }
     if (holder !== shooter) {
       lastCatch = pass(Math.max(lastCatch + 2, lastBeat + 1), holder, shooter, 'into the shooter', {
         cue: 'Into the circle',
@@ -557,8 +718,14 @@ export function buildPicture(p, opts = {}) {
     }
   } else {
     const bb = breakdownBibs(p);
-    const H = holder;
-    const tT = Math.max(Math.round(P0 + cut * P_SPAN), lastCatch + 2, lastBeat + 2);
+    let H = holder;
+    /* The chain names who had the ball: get it to her first. */
+    if (bb.holder && bb.holder !== H && BIBS.includes(bb.holder)) {
+      lastCatch = pass(Math.max(lastCatch + 2, lastBeat + 1), H, bb.holder, 'moved on', { cue: `To [att ${bb.holder}]` });
+      H = bb.holder; holder = H;
+    }
+    const X = bb.culprit && wp[bb.culprit] ? bb.culprit : null;   // the girl penalised, drawn doing it
+    const tT = chain ? Math.max(lastCatch + 2, lastBeat + 2) : Math.max(Math.round(P0 + cut * P_SPAN), lastCatch + 2, lastBeat + 2);
     const winner = bb.winner;
     const R = bb.target;
     const note = BREAKDOWNS[bb.kind];
@@ -580,53 +747,59 @@ export function buildPicture(p, opts = {}) {
         break;
       }
       case 'held_ball': {
-        const tH = H === 'C' ? tT : pass(tT, H, 'C', 'back to C', { cue: 'Back to [att C]' });
-        overrides.C.push({
+        const c = X || 'C';
+        const tH = H === c ? tT : pass(tT, H, c, `back to ${c}`, { cue: `Back to [att ${c}]` });
+        overrides[OPP[c]].push({
           t0: tH - 1, dur: 3,
-          to: (ctx) => { const c = ctx.att('C', tH); const u = unit(sub(TOP, c)); return [c[0] + u[0] * 0.95, c[1] + u[1] * 0.95]; },
+          to: (ctx) => { const q = ctx.att(c, tH); const u = unit(sub(TOP, q)); return [q[0] + u[0] * 0.95, q[1] + u[1] * 0.95]; },
         });
-        events.push({ t: tH + 1, kind: 'pressure', cue: '[att C] looks for an option — nobody is free' });
+        events.push({ t: tH + 1, kind: 'pressure', cue: `[att ${c}] looks for an option — nobody is free` });
         events.push({
           t: tH + 6, kind: 'turnover', turnoverKind: bb.kind, by: winner,
           note, cue: 'WHISTLE — held ball, over three seconds. Free pass.',
         });
-        tWin = pass(tH + 7, 'att:C', 'def:C', 'free pass', { flight: 2 });
+        tWin = pass(tH + 7, `att:${c}`, `def:${winner}`, 'free pass', { flight: 4 });
         break;
       }
       case 'footwork': {
-        const tH = H === 'WA' ? tT : pass(tT, H, 'WA', 'to WA', { cue: 'To [att WA]' });
-        go('WA', tH + 1, (cur) => [cur[0] + 0.7 * s, cur[1] + 1.3], 2, { travel: true });
+        const c = X || 'WA';
+        const tH = H === c ? tT : pass(tT, H, c, `to ${c}`, { cue: `To [att ${c}]` });
+        go(c, tH + 1, (cur) => [cur[0] + 0.7 * s, cur[1] + 1.3], 2, { travel: true });
         events.push({
           t: tH + 3, kind: 'turnover', turnoverKind: bb.kind, by: winner,
-          note, cue: 'WHISTLE — stepping. [att WA] moved her landing foot. Free pass.',
+          note, cue: `WHISTLE — stepping. [att ${c}] moved her landing foot. Free pass.`,
         });
-        tWin = pass(tH + 5, 'att:WA', 'def:WD', 'free pass', { flight: 2 });
+        tWin = pass(tH + 5, `att:${c}`, `def:${winner}`, 'free pass', { flight: 4 });
         break;
       }
       case 'contact': {
-        go('GA', tT, (cur) => { const u = unit(sub(TOP, cur)); return [cur[0] + u[0] * 2.0, cur[1] + u[1] * 2.0]; }, 3);
-        overrides.GD.push({
+        const c = X || 'GA', d = OPP[c];
+        go(c, tT, (cur) => { const u = unit(sub(TOP, cur)); return [cur[0] + u[0] * 2.0, cur[1] + u[1] * 2.0]; }, 3);
+        overrides[d].push({
           t0: tT + 1, dur: 2,
-          to: (ctx) => { const g = ctx.att('GA', tT + 3); return [g[0] + 0.3, g[1] + 0.35]; },
+          to: (ctx) => { const g = ctx.att(c, tT + 3); return [g[0] + 0.3, g[1] + 0.35]; },
         });
         events.push({
           t: tT + 3, kind: 'turnover', turnoverKind: bb.kind, by: winner,
-          note, cue: 'WHISTLE — contact, [att GA] into [def GD]. Penalty pass.',
+          note, cue: `WHISTLE — contact, [att ${c}] into [def ${d}]. Penalty pass.`,
         });
-        tWin = pass(tT + 5, `att:${H}`, 'def:GD', 'penalty pass', { flight: 3 });
+        tWin = pass(tT + 5, `att:${H}`, `def:${winner}`, 'penalty pass', { flight: 3 });
         break;
       }
       case 'offside': {
-        go('WD', tT - 3, (cur) => [cur[0], 2 * THIRD + 1.3], 4, { free: true });
+        const c = X || 'WD';
+        /* The WD over the transverse line, as before; anyone else a stride
+           into a third or a circle she may not enter. */
+        go(c, tT - 3, c === 'WD' ? (cur) => [cur[0], 2 * THIRD + 1.3] : (cur) => [cur[0], Math.min(L - 0.5, cur[1] + 2.5)], 4, { free: true });
         events.push({
           t: tT + 1, kind: 'turnover', turnoverKind: bb.kind, by: winner,
-          note, cue: 'WHISTLE — offside, [att WD] over the transverse line. Free pass.',
+          note, cue: `WHISTLE — offside, [att ${c}] ${c === 'WD' ? 'over the transverse line' : 'where she may not go'}. Free pass.`,
         });
-        tWin = pass(tT + 3, `att:${H}`, 'def:WA', 'free pass', { flight: 3 });
+        tWin = pass(tT + 3, `att:${H}`, `def:${winner}`, 'free pass', { flight: 3 });
         break;
       }
       default: { /* bad_pass */
-        go(R, tT + 1, (cur) => [cur[0] < W / 2 ? cur[0] - 2.2 : cur[0] + 2.2, cur[1] + 0.6], 4);
+        if (wp[R]) go(R, tT + 1, (cur) => [cur[0] < W / 2 ? cur[0] - 2.2 : cur[0] + 2.2, cur[1] + 0.6], 4);   // the GK has no run
         const outPt = (ctx) => {
           const a = ctx.att(H, tT);
           const r = ctx.att(R, tT + 4);
@@ -656,7 +829,7 @@ export function buildPicture(p, opts = {}) {
   const { items: ballItems, holders } = holdersOf(ballPlan, D);
   const att = {};
   for (const pos of Object.keys(wp)) {
-    att[pos] = runWaypoints('att', pos, mx(SET_ATT[pos]), wp[pos], D,
+    att[pos] = runWaypoints('att', pos, startAt[pos] || mx(SET_ATT[pos]), wp[pos], D,
       (t) => holders[t] === `att:${pos}`);
   }
   const defGs = runWaypoints('def', 'GS', mx(SET_DEF_GS), defGsWp, D);
@@ -666,7 +839,7 @@ export function buildPicture(p, opts = {}) {
      arrives late. On the ball she closes to the legal 0.9 m. */
   const SHADOW = { GK: 'GS', GD: 'GA', WD: 'WA', C: 'C', WA: 'WD', GA: 'GD' };
   const def = Object.fromEntries(BIBS.map((b) => [b, []]));
-  const attGK = [];
+  const attGK = chain ? [...att.GK] : [];
   const at = (arr, t) => arr[clamp(t, 0, arr.length - 1)];
   const ctx = {
     att: (pos, t) => at(pos === 'GK' ? attGK : att[pos], t),
@@ -678,9 +851,9 @@ export function buildPicture(p, opts = {}) {
     for (const pos of BIBS) {
       let desired;
       let k = 0.4;
-      if (pos === 'GS') { desired = defGs[t]; k = 1; }
+      if (pos === 'GS' && !chain) { desired = defGs[t]; k = 1; }
       else {
-        const tgt = SHADOW[pos];
+        const tgt = chain && pos === 'GS' ? 'GK' : SHADOW[pos];
         const A = att[tgt][t];
         const onBall = holders[t] === `att:${tgt}`;
         const g = onBall ? 0.95 : gap;
@@ -701,13 +874,15 @@ export function buildPicture(p, opts = {}) {
       }
       def[pos].push(q);
     }
-    /* Our keeper stands between their waiting shooter and our post. */
+    /* Our keeper stands between their waiting shooter and our post (unless
+       the chain has her in the play, when she has her own track). */
+    if (chain) continue;
     const G = def.GS[t];
     const u = unit(sub(BOTTOM, G));
     const want = legalise('att', 'GK', [G[0] + u[0] * 1.0, G[1] + u[1] * 1.0]);
     attGK.push(t ? lerp2(attGK[t - 1], want, 0.4) : want);
   }
-  att.GK = attGK;
+  if (!chain) att.GK = attGK;
 
   /* ---- LIFE: nobody off the ball stands still --------------------------- */
 

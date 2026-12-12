@@ -178,12 +178,33 @@ test('engine fingerprint', () => {
    so a change to how trust plays shows here.
    Updated 9 Dec 2026 for sister bibs (WD-C, C-WA, GA-GS, GD-GK): a girl in a
    sister of her own bib keeps most of her fit and minds it less. Goals per
-   AI match 40.2 -> 40.7. */
+   AI match 40.2 -> 40.7.
+   Updated 11 Dec 2026 for the training rebalance (docs/training-audit.md):
+   spacing, lead timing, circle work and switching count on every possession,
+   and a side miscalls set plays in proportion to how many it knows. Goals per
+   AI match in fresh leagues 43.0 -> 44.7, from AI sides with few plays
+   miscalling less; a side with all five plays is unchanged.
+   Updated 11 Dec 2026 for the R-fixes (docs/DEVELOPMENT_NOTES.md): home
+   advantage cut from +1.5 goals to +0.5 (VENUE_EDGE 0.016), stamina twice as
+   steep in how fast a girl tires (staminaDrain); all four are home sides, so
+   all four move. Goals per AI match 43.5 -> 42.6.
+   Updated 12 Dec 2026: height counts in the circle (HEIGHT_FEED, HEIGHT_SHOT,
+   HEIGHT_REB in src/emulate.js): the high ball in, a hand up at the shot,
+   the rebound. 10 cm on a GS is worth about 0.2 goals a match. Goals per AI
+   match 43.1 -> 43.0; strength slope 4.64 -> 4.68.
+   Updated 12 Dec 2026: the pass-chain engine (src/chain.js) is the match
+   engine. A possession is a chain of passes between named girls, not one
+   roll, so every result moves. Goals per AI match 43.0 -> 43.5; strength
+   slope 4.68 -> 5.74 (docs/pass-chain-prototype.md).
+   Updated again the same day: patience pays (a side recycles when starting
+   again is likelier to get the ball through), the thrower's passing counts
+   against the girl pressing her, and marking's share of a contest was
+   trimmed, with everything rescaled for goals 43.4, slope 5.79. */
 const FINGERPRINT = {
-  ab42: { home: 17, away: 16 },
-  bc7: { home: 15, away: 20 },
-  managed7: { home: 16, away: 15 },
-  wary10: { home: 12, away: 17 },
+  ab42: { home: 13, away: 19 },
+  bc7: { home: 16, away: 25 },
+  managed7: { home: 9, away: 22 },
+  wary10: { home: 12, away: 20 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
@@ -192,7 +213,7 @@ test('centre court tires fastest, and stamina matters most there', () => {
   const mean = E.POS_ORDER.reduce((a, p) => a + w[p], 0) / E.POS_ORDER.length;
   assert.ok(Math.abs(mean - 1) < 0.03, `average workload ${mean.toFixed(3)} stays about 1`);
   // A fit and an unfit girl: the gap between them is widest at C.
-  const cost = (pos, stamina) => E.workloadOf(pos) * (1.45 - 0.045 * stamina);
+  const cost = (pos, stamina) => E.workloadOf(pos) * E.staminaDrain(stamina);
   assert.ok(cost('C', 6) - cost('C', 18) > cost('GK', 6) - cost('GK', 18));
   assert.ok(E.workloadAcross({ C: 2, GK: 2 }) === (w.C + w.GK) / 2);
 });
@@ -208,7 +229,9 @@ test('height is shown as a word for her age', () => {
 /* DOUBLING UP IS DELIBERATE (decided 3 Dec 2026, plan item G3). When a girl's
    individual focus is the same session as the squad session, BOTH slots get the
    ×1.35 focus bonus: 2.7 squad sessions' worth, not 2.35. Keep this unless the
-   decision changes. */
+   decision changes. Since the training rebalance the squad slot also carries
+   the session's squadScale and the focus its focusScale, so the doubled week
+   is 1.35 × (squadScale + focusScale) against the squadScale alone. */
 test('doubling up on one session counts the focus bonus in both slots', () => {
   const L = E.makeLeague(123);
   const club = L.clubs[0];
@@ -227,7 +250,8 @@ test('doubling up on one session counts the focus bonus in both slots', () => {
   const squadOnly = progress('passing_drill', null);
   const doubled = progress('passing_drill', 'passing_drill');
   assert.ok(squadOnly > 0);
-  assert.ok(Math.abs(doubled / squadOnly - 2.7) < 1e-9, `ratio ${doubled / squadOnly}`);
+  const sc = E.TRAINING.passing_drill.squadScale ?? 1, fc = E.TRAINING.passing_drill.focusScale ?? 1;
+  assert.ok(Math.abs(doubled / squadOnly - 1.35 * (sc + fc) / sc) < 1e-9, `ratio ${doubled / squadOnly}`);
 });
 
 /* G1 (fixed). The live match graded briefs with names the career layer never
@@ -840,6 +864,72 @@ test('attitude to bibs: experience, drills and morale follow it', () => {
   };
   const spDrill = gainOf(sp), adDrill = gainOf(ad);
   assert.ok(adDrill > spDrill, 'an adaptable girl commits to a drill for a bib she plays');
+});
+
+/* THE TRAINING REBALANCE (docs/training-audit.md). Cheap guards for the three
+   findings that made some weeks nearly worthless; the measured values come
+   from tools/dev-harness/training-value. */
+test('training rebalance: every concept counts on court, and conditioning is a trade-off', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync(new URL('../src/emulate.js', import.meta.url), 'utf8');
+  /* A concept the live engine never reads makes the session that teaches it
+     a wasted week. Each must be read by name in emulate.js. */
+  for (const k of E.UNDERSTANDING_KEYS) assert.ok(new RegExp(`(\\.|'|\\b)${k}\\b`).test(src.replace(/\/\*[\s\S]*?\*\//g, '')), `${k} is read by the live engine`);
+  /* Conditioning costs that week's match something real (about 0.09 goals a
+     point of condition), but not so much it can never pay back: at 14 it lost
+     about 2.3 goals in all. And stamina is worth paying for: a fit girl's
+     quarter costs well under an unfit girl's, average unchanged. */
+  const cc = E.TRAINING.conditioning.condCost;
+  assert.ok(cc >= 4 && cc <= 8, 'conditioning tires her, within reason');
+  assert.ok(Math.abs(E.staminaDrain(11) - 0.955) < 1e-9, 'an average side tires as before');
+  assert.ok(E.staminaDrain(17) / E.staminaDrain(5) < 0.4, 'a very fit girl tires at well under half the rate of an unfit one');
+  /* Every session that builds skills or understanding is evened out for the
+     squad slot (Composure, habits only, depends on the squad). */
+  for (const k of E.TRAINING_KEYS) {
+    const t = E.TRAINING[k];
+    /* Her own focus is evened out too, raised by at most three times. */
+    assert.ok(t.focusScale > 0 && t.focusScale <= 3, `${k} has a focusScale within limits`);
+    if (k === 'composure_work') continue;
+    assert.ok(t.squadScale > 0, `${k} has a squadScale`);
+  }
+});
+
+/* MATCH-DAY ABSENCES. Even the keenest girl misses the odd match for family
+   or illness; the less interested miss a good deal more, with flimsier
+   reasons; and family and illness are never held against her. */
+test('absences: life gets in the way of everybody, interest decides the rest', () => {
+  const rng = E.mulberry32(21);
+  const girl = (ethic, reliability) => ({ id: ethic, name: 'Girl', age: 13,
+    hidden: { application: { ethic, training: 1, reliability } } });
+  const rate = (p, n = 20000) => {
+    let out = 0, life = 0;
+    for (let i = 0; i < n; i++) {
+      const avail = { [p.id]: E.newAvailability() }, devs = { [p.id]: {} };
+      /* Plenty of fit team-mates keep the short-side rescue out of it. */
+      const squad = [p, ...Array.from({ length: 14 }, (_, k) => ({ id: `f${k}`, name: 'F', age: 13,
+        hidden: { application: { ethic: 'dedicated', training: 1, reliability: 1 } } }))];
+      for (const q of squad.slice(1)) avail[q.id] = E.newAvailability();
+      E.prepareClubAvailability(rng, squad, avail, 12, devs);
+      if (avail[p.id].reason === 'absent') { out++; if (avail[p.id].excuseCat === 'life') life++; }
+    }
+    return { out: out / n, life: life / n };
+  };
+  const keen = rate(girl('dedicated', 1));
+  assert.ok(keen.out > 0.02 && keen.out < 0.045, `a fully reliable girl still misses ${keen.out}`);
+  assert.equal(keen.out, keen.life, 'and only ever for family or illness');
+  const flaky = rate(girl('distracted', 0.6));
+  assert.ok(flaky.out > 0.12 && flaky.out < 0.2, `a distracted girl misses ${flaky.out}`);
+  for (const t of E.ABSENCE_EXCUSES.life) assert.ok(!/\{/.test(t));
+  assert.ok(E.ABSENCE_CATEGORY_LABEL.life);
+
+  /* The scouting notes do not count family and illness against her. */
+  const p = girl('dedicated', 0.97);
+  const texts = (dev) => E.coachNotes(p, { seasonsTrained: 1, log: [], ...dev }, null).map((n) => n.text).join(' ');
+  const unlucky = texts({ missedMatches: 5, absenceCats: { genuine: 1, drama: 0, absurd: 0, life: 4 } });
+  assert.ok(!unlucky.includes('Hard to pin down'), unlucky);
+  assert.ok(unlucky.includes('Unlucky rather than unreliable'), unlucky);
+  const flakyNotes = texts({ missedMatches: 5, absenceCats: { genuine: 0, drama: 3, absurd: 2, life: 0 } });
+  assert.ok(flakyNotes.includes('Hard to pin down') && flakyNotes.includes('harder to believe'), flakyNotes);
 });
 
 /* TIRED ARRIVALS. Now and then a girl turns up less recovered than the week

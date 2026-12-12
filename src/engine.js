@@ -20,7 +20,7 @@ export {
   POS_CLUSTER,
   POS_INDEX,
   POS_KEY_ATTRS,
-  POSITION_WORKLOAD, workloadOf, workloadAcross,
+  POSITION_WORKLOAD, workloadOf, workloadAcross, staminaDrain, STAMINA_SLOPE,
   POS_ORDER,
   TACTICS,
   TACTIC_SHARP,
@@ -158,6 +158,9 @@ export {
   ABSENCE_EXCUSES,
   ABSENCE_REASONS,
   AGE_BANDS,
+  INTEREST_ABSENCE_RATE,
+  BRIEF_LEARNING,
+  LIFE_ABSENCE_CHANCE,
   ATTACK_STYLES,
   AWARDS,
   CLUB_BLURB,
@@ -336,7 +339,7 @@ export {
   trainPlayer,
   understandingRate,
   updateMorale, mateStatus, noteSessionRun, noteMatchForCheckIn,
-  arcOf, arcProgress, recentArcChange, personalityWeek, nudgeArc, settleArc, ARC_NEED,
+  arcOf, arcProgress, recentArcChange, personalityWeek, pressureVerdict, nudgeArc, settleArc, ARC_NEED,
   rivalStatus, captainOf, setCaptain, captainFit, mentorOf, menteeOf, setMentor, mentorQuality,
   mentoringFeel, isJoker, squadMix, relationsFor, relationsTraining,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
@@ -369,7 +372,7 @@ export {
    simulation is exactly the right tool. */
 export {
   snapshot, applyLineup, centrePass, changeTactics, createMatch, tick, circleMoment,
-  playAIMatch, clubPlaybook, startFatigue,
+  playAIMatch, clubPlaybook, startFatigue, aiCaptain, clubMorale,
 } from './emulate-match.js';
 
 /* AI-v-AI fixtures are played by the same engine as the manager's match.

@@ -126,6 +126,116 @@ step). There are now 39.
 
 ---
 
+## Training rebalance (added 11 Dec 2026)
+
+Checked against `player-development-plan.html` and the notes above after
+the training rebalance (`docs/training-audit.md`). Before and after are
+commits 7e02f60 and 1d62e0c, measured with the existing harnesses.
+
+**R1. Goals per AI match moved above the plan's target.** 40.9 → 43.5, with
+80% of matches between 35 and 52 (was 33–50); home edge 1.36 → 1.48. That's
+560 matches, 10 fresh leagues. The rise comes from sides with few set plays
+miscalling less. The plan's rule is an average of about 42 with 80% between
+34 and 50–52. *Fix:* trim `BASE_SHOT` (0.555) until the average is about 42,
+then update the fingerprints.
+*Decided 11 Dec:* keep the goals. Home advantage should not be major in
+netball, so it was cut from +1.5 to +0.5 goals (`VENUE_EDGE` 0.041 → 0.016;
+`expectedMargin` ±0.5; the quick AI simulation ×1.02). Goals per AI match are
+now 42.6, with 80% between 34 and 52. **Fixed.**
+
+**R2. Briefs no longer keep pace with sessions (reverses P3.2).** It was
+decided on 3 Dec that a full-match brief is worth about 0.8 of a focused week
+of sessions. With `squadScale`/`focusScale`, a focused week on spacing (squad
+and focus) moves a tier-1 girl 44 points against 11.6 for the brief, so a
+brief is worth about 0.26 of a week (`tools/dev-harness/understanding.mjs`).
+*Decide:* accept it, raise brief learning to match, or cap the understanding
+sessions' scales.
+*Decided 11 Dec:* raise brief learning. `BRIEF_LEARNING` = 2.6 multiplies
+both brief gains, so a full match on a stretching brief is worth about 0.7 of
+a focused spacing week (`understanding.mjs` now prints the ratio), and more
+of a week on concepts whose sessions carry smaller scales. **Fixed.**
+
+**R3. Conditioning reversed a decision (G17).** The plan kept the 14-point
+cost as "a real trade-off for the manager to discover". The audit measured it
+as a net loss of about 2.3 goals for about 0.015 a match of stamina, so it was
+cut to 1. *Decide:* confirm, or restore a real trade-off by a different route,
+for example a bigger stamina payoff.
+*Decided 11 Dec:* restore a real trade-off, with a bigger stamina payoff.
+`staminaDrain` (content.js) makes stamina twice as steep in how fast a girl
+tires, in the match and in her week, and is unchanged at stamina 11 so an
+average side tires as before. A stamina point is now worth about 1.4× what it
+was. The session costs 6 condition (about 0.5 goals that week, 0.85 in all)
+and its scales are fitted to about twice the median session. It pays back its
+own cost in about nine matches and passes an ordinary session after about a
+season. A test pins the cost at 4–8 and the steepness. **Fixed.**
+
+**R4. AI clubs have closed most of the gap to a plain manager (G16).** It was
+scaled back on 4 Dec so that AI coaches sit below a plain manager.
+`ai-parity.mjs 4`, per girl per season, attribute points and understanding
+tiers:
+
+| | before | after |
+|---|---|---|
+| plain manager | 2.3 / 0.31 | 2.5 / 0.48 |
+| careful AI | 1.7 / 0.23 | 2.4 / 0.44 |
+| careless AI | 1.5 / 0.06 | 1.9 / 0.22 |
+
+Understanding rises 55% at your club and about 90% at AI clubs. *Fix:*
+retune the AI coach standard, or the understanding scales (see R2).
+*Decided 11 Dec:* AI sides must make the same choices as a manager. An AI
+coach now has one weekly slot (`aiWeekSlot`): a squad session, a week on the
+plan (`PLAN_DRILL_AMOUNT`) or a week on the playbook (one play, learned or
+sharpened at the manager's rates, the rest slipping). It used to get all
+three every week. Plan growth from *playing* stays, as the manager's does.
+AI playbooks now grow by about 0.4 plays a season, not 1.0. After this and
+R2, `ai-parity.mjs 4`:
+
+| | attribute points | understanding tiers |
+|---|---|---|
+| plain manager | 2.4 | 1.37 |
+| careful AI | 2.4 | 1.16 |
+| careless AI | 1.9 | 0.71 |
+
+AI coaches no longer out-learn the manager. **Fixed.** Note that
+understanding now grows about three times as fast per season everywhere,
+because both sessions (the rebalance) and briefs (R2) were raised. The
+manager here briefs all seven every match, the most a manager can.
+Ceilings on each concept will bind sooner. *Watch:* whether three tiers in a
+concept in two or three seasons is too quick.
+
+**R5. The trust budget's "change" case is over (T9), and it already was.**
+`trust-on-court.mjs --matches 1500`: habits 68% → 58% (fine); plan change
+111% → 131%. It was already over at 7e02f60, against 85% on 9 Dec, so
+something between 9 and 11 Dec moved it before the rebalance. Both are noisy
+at 1,500 matches. *Next step:* rerun at 4,000+, then bisect the 9–11 Dec
+commits if it holds.
+*Checked 11 Dec at 4,000 matches:* it doesn't hold. The 1,500-match figures
+were noise. The "change" case is inside the budget at every commit:
+
+| commit | share of the budget |
+|---|---|
+| 2337030 (9 Dec) | 84% |
+| a5b9343 | 83% |
+| 7e02f60 (before the rebalance) | 83% |
+| babcfd3 (after the rebalance) | 77% |
+| 9fd7ede (after R1–R4) | 80% |
+
+Trust from 0.5 to 1 is worth about 0.6 goals a match against 0.75 for 2% of
+ability. **Closed, no fix needed.** Run the trust harness at 4,000 matches
+or more in future; 1,500 is too few for this case.
+
+**R6. Stale texts.** The G3 row in `player-development-plan.html` still says
+"2.7× one squad session" (the test now pins 1.35 × (squadScale + focusScale)
+/ squadScale). The TRAINING header in `career.js` still gives the old
+calibration target ("a season … one full tier in a focused area").
+**Fixed 11 Dec:** both rewritten.
+
+Unchanged: `lifetime.mjs` (ceilings still decide the long run: 74% of key
+attributes at the ceiling by 15–16, 82% stalled), match growth (training
+only), save format.
+
+---
+
 ## Closed
 
 - *9 Dec 2026.* T5: one heard event a week went to the first news to reach

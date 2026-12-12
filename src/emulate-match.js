@@ -6,11 +6,12 @@
    underneath it to change, so none of it does.
 
    This module exposes the same functions with the same signatures, backed by
-   `emulate.js` and `picture.js` instead of the simulation.
+   the match engine (`chain.js`, with `emulate.js` for the shared rules) and
+   `picture.js` instead of the simulation.
 
    HOW A MATCH RUNS HERE. The whole thing is resolved the instant it is
-   created — `playMatch` is probability, not physics, so 112 possessions take
-   under a millisecond. What remains is playback: the highlights are replayed as
+   created — the engine is probability, not physics, so a match takes
+   about ten milliseconds. What remains is playback: the highlights are replayed as
    animation and the rest is skipped, with the clock jumping over them. That is
    what was asked for — everything that leads to a goal, enough breakdowns to
    show why a tactic is failing, and none of the uneventful middle.
@@ -32,7 +33,7 @@
 import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
-  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf,
+  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf, staminaDrain,
   playersPlayerScore,
 } from './content.js';
 import { POSSESSIONS_PER_QUARTER } from './emulate.js';
@@ -43,7 +44,10 @@ import { POSSESSIONS_PER_QUARTER } from './emulate.js';
    independently. Both are one line. */
 const OPPOSITE = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
 const emptyLineup = () => Object.fromEntries(POS_ORDER.map((p) => [p, null]));
-import { playMatch, notability } from './emulate.js';
+import { notability, matchPressure, PRESSURE_MOMENT } from './emulate.js';
+/* The match engine (src/chain.js). `matchModel` can swap in another, such as
+   the classic one-roll `playMatch` in emulate.js. */
+import { playMatchChain } from './chain.js';
 import {
   buildPicture, selectHighlights, COURT, POST, toWorld, breakdownBibs, BLAME, SHOT_TICKS, passPlan,
 } from './picture.js';
@@ -189,12 +193,16 @@ function aiLineup(team, avail, quartersPlayed) {
 
 /* The defending concepts are read from the girls who do the defending: the
    circle defenders and WD for fronting, those plus C for cover, the circle
-   defenders for boxing out. Everything else, transition included, from all
-   seven. */
+   defenders for boxing out; switching from the four who defend. Circle work
+   from the shooters and lead timing from the four who lead. Everything else,
+   spacing and transition included, from all seven. */
 const CONCEPT_UNIT = {
   denyFront: ['GK', 'GD', 'WD'],
   helpCover: ['GK', 'GD', 'WD', 'C'],
   reboundBox: ['GK', 'GD'],
+  switching: ['GK', 'GD', 'WD', 'C'],
+  circleWork: ['GS', 'GA'],
+  leadTiming: ['GS', 'GA', 'WA', 'C'],
 };
 function meanUnderstanding(team, lineup) {
   const byId = new Map(team.players.map((p) => [p.id, p]));
@@ -225,7 +233,11 @@ function newParticipant(playerId) {
     forced: 0, shotsFaced: 0, goalsAgainst: 0,
     // Feeds into the circle by the girl she marked (a WD's WA, say).
     feedsAgainst: 0,
-  }, instructions: {} };
+  }, instructions: {},
+  /* What she did in pressure moments (a close score, late: matchPressure):
+     possessions she was on court for, and in them her passes, shots, goals,
+     balls won and mistakes. For the weekly personality update. */
+  clutch: { all: 0, moments: 0, passes: 0, shots: 0, goals: 0, won: 0, errors: 0 } };
 }
 
 /* FATIGUE, which the adapter has to carry because the model reads it and
@@ -247,7 +259,7 @@ const RECOVERY_PER_QUARTER = 0.22;
    the least), and her stamina how much the running takes out of her. The two
    multiply, so stamina counts for most in the centre. */
 function quarterCost(a, quarter) {
-  const base = FATIGUE_PER_QUARTER * workloadOf(a.pos) * (1.45 - 0.045 * (a.player.attr.stamina || 11));
+  const base = FATIGUE_PER_QUARTER * workloadOf(a.pos) * staminaDrain(a.player.attr.stamina);
   /* The bad habit of fading late: the last quarter costs her more. */
   return quarter === 4 && (a.player.lapses || []).includes('fades_late') ? base * FADES_LATE : base;
 }
@@ -433,7 +445,9 @@ function resolveRest(m) {
   );
   const trusting = m.home.filter((a) => a.trust != null);
   const homeTrust = trusting.length ? trusting.reduce((t, a) => t + a.trust, 0) / trusting.length : null;
-  const full = playMatch({
+  /* A harness may swap the possession model (tools/dev-harness/pass-chain);
+     the game never does. */
+  const full = (m.matchModel || playMatchChain)({
     seed: (m.seed + m.resolveCount * 7919) >>> 0,
     home: { onCourt: onCourt(m.home) },
     away: { onCourt: onCourt(m.away) },
@@ -447,6 +461,7 @@ function resolveRest(m) {
     homeHabit: m.homeHabit || 0, awayHabit: m.awayHabit || 0,
     homeShock: m.shock && m.shock.home, awayShock: m.shock && m.shock.away,
     homeTrust,
+    homeCaptain: m.homeCaptain || null, awayCaptain: m.awayCaptain || null, homeMorale: m.morale || null, awayMorale: m.awayMorale || null,
     homeEmphasis: emphasisOf(m.tactics), awayEmphasis: null,
     /* The managed side is always `home` in this object, so the side playing
        on its own court is `away` when she has travelled. */
@@ -651,6 +666,7 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     seed: seed >>> 0,
     rng: mulberry32(seed >>> 0),
     resolveCount: 0,
+    matchModel: o.matchModel || null,
     homeTeam: managedTeam, awayTeam: opponentTeam,
     homeLineup: managedLineup, awayLineup: awayLu,
     homeAvail: null, awayAvail: opponentAvail,
@@ -662,6 +678,15 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     /* Each managed girl's trust in the coach (career.js, trustOnCourt): a
        plain map of id to 0..1. Absent for AI clubs: they play at neutral. */
     trust: o.trust || null,
+    /* Each side's captain (an id, or null if none was named) and each side's
+       girls' morale (id to 0..100; `clubMorale` makes one from a club). The
+       match engine (chain.js) reads both for both sides; the classic one
+       reads neither. An AI side's captain, if not given, is its most
+       experienced girl on the sheet. */
+    homeCaptain: o.captains && o.captains.home !== undefined ? o.captains.home : null,
+    awayCaptain: o.captains && o.captains.away !== undefined ? o.captains.away : aiCaptain(opponentTeam, awayLu),
+    morale: o.morale || null,
+    awayMorale: o.awayMorale || null,
     homeTeamTactics: pb.team || [],
     homePlays: pb.plays || [],
     homeSharpness: pb.sharpness || {},
@@ -887,7 +912,26 @@ export function clubPlaybook(club) {
   return { plays: Object.keys(pb.plays), sharpness: { ...pb.plays } };
 }
 
-export function playAIMatch(homeClub, awayClub, seed) {
+/* An AI side's captain: the girl on the sheet with most quarters played, so
+   the choice never peeks at anything hidden. Null if the sheet is empty. */
+export function aiCaptain(team, lineup) {
+  let best = null, most = -1;
+  for (const id of Object.values(lineup || {})) {
+    const p = team.players.find((x) => x.id === id);
+    if (!p) continue;
+    const q = Object.values(p.bibQuarters || {}).reduce((t, x) => t + x, 0);
+    if (q > most) { most = q; best = p.id; }
+  }
+  return best;
+}
+
+/* A club's girls' morale as the match engine reads it: id to 0..100. */
+export function clubMorale(club) {
+  if (!club || !club.morale) return null;
+  return Object.fromEntries(Object.entries(club.morale).map(([id, v]) => [id, v && v.value]));
+}
+
+export function playAIMatch(homeClub, awayClub, seed, devOpts = {}) {
   const plan = (c) => c.tactics || DEFAULT_TACTICS;
   const fam = familiarityFraction(homeClub.familiarity, plan(homeClub));
   const level = Math.round(fam * 100);
@@ -897,8 +941,15 @@ export function playAIMatch(homeClub, awayClub, seed) {
   const m = createMatch(homeClub.team, awayClub.team, plan(homeClub), seed, lineup, briefs,
     awayClub.avail, {
       headless: true,
+      matchModel: devOpts.matchModel || null,
       managedVenue: 'home',
       managedAvail: homeClub.avail,
+      captains: {
+        home: homeClub.captainId || aiCaptain(homeClub.team, lineup),
+        away: awayClub.captainId || undefined,
+      },
+      morale: devOpts.morale || clubMorale(homeClub),
+      awayMorale: devOpts.awayMorale || clubMorale(awayClub),
       managedFamiliarity: homeClub.familiarity,
       opponentFamiliarity: awayClub.familiarity,
       opponentTactics: plan(awayClub),
@@ -1007,6 +1058,54 @@ function creditPossession(m, p) {
   p.credited = true;
   const side = p.side;
   const other = side === 'home' ? 'away' : 'home';
+  /* How much it weighed, from the score before it and how late it came. A
+     model with a clock says how much of the quarter was left; otherwise its
+     place among the quarter's possessions does. */
+  {
+    const inQ = m.possessions.filter((x) => x.quarter === p.quarter);
+    const share = p.left != null ? p.left / QUARTER_CLOCK : 1 - inQ.indexOf(p) / Math.max(1, inQ.length);
+    p.pressure = matchPressure(m.score[side] - m.score[other], p.quarter, share);
+  }
+  /* Every possession she is on court for, so a pressure moment can be set
+     against the rest of her match. */
+  for (const sd of ['home', 'away']) {
+    for (const a of m[sd]) {
+      const e = m.participation[sd][a.player.id];
+      if (e) (e.clutch || (e.clutch = { all: 0, moments: 0, passes: 0, shots: 0, goals: 0, won: 0, errors: 0 })).all++;
+    }
+  }
+  const before = p.pressure >= PRESSURE_MOMENT ? clutchBefore(m) : null;
+  creditPlay(m, p, side, other);
+  if (before) clutchAfter(m, before);
+}
+
+/* A quarter's length in seconds, for a model that keeps a clock. */
+const QUARTER_CLOCK = 900;
+
+/* Each girl on court, before and after a pressure moment is credited: the
+   difference is what she did in it. */
+function clutchBefore(m) {
+  const snap = [];
+  for (const sd of ['home', 'away']) {
+    for (const a of m[sd]) {
+      const e = m.participation[sd][a.player.id];
+      if (e) snap.push([e, { ...e.stats }]);
+    }
+  }
+  return snap;
+}
+function clutchAfter(m, snap) {
+  for (const [e, was] of snap) {
+    const d = (k) => (e.stats[k] || 0) - (was[k] || 0);
+    const c = e.clutch;
+    c.moments++;
+    c.passes += d('passes'); c.shots += d('shots'); c.goals += d('goals');
+    c.won += d('intercepts') + d('forced');
+    c.errors += d('turnovers') + d('penalties');
+  }
+}
+
+function creditPlay(m, p, side, other) {
   const s = m.stats[side];
   const so = m.stats[other];
   const squad = side === 'home' ? m.home : m.away;
@@ -1055,7 +1154,9 @@ function creditPossession(m, p) {
        interception or a bad pass is the defence being good. The bib most
        likely responsible carries it. */
     /* A girl whose bad habit cost the ball carries the penalty for it. */
-    const bib = p.lapse && BLAME[p.turnoverKind] ? p.lapse.pos : BLAME[p.turnoverKind];
+    /* The engine's own culprit (breakdownBibs reads the chain): the girl on
+       the ball, or whoever's bad habit cost it. */
+    const bib = BLAME[p.turnoverKind] ? ((breakdownBibs(p) || {}).culprit || BLAME[p.turnoverKind]) : null;
     if (bib) {
       s.penalties++;
       const a = squad.find((x) => x.pos === bib);

@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How a match is decided</title>
+<meta name="claude:search" content="An illustrated explainer of how a netball management game's match engine decides each possession. A possession calculator lets you change unit strengths, the picture on court, set plays and venue and watch the chance of a shot and a goal move. Diagrams show the match lifecycle, the alternation of possessions, the steps of one possession, fatigue, and four skill scenarios for attack and defence.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0c1a2b);--ink:light-dark(#13212f,#e8eef5);--soft:light-dark(#4a5b6c,#a9b8c8);
+--court:light-dark(#1d4e89,#173f70);--court2:light-dark(#2a64a8,#22568f);--line:light-dark(#d8e1ea,#26384c);
+--panel:light-dark(#eef3f8,#13253a);--hot:#ff6b4a;--good:light-dark(#1f8a5b,#4fd39a);--bad:light-dark(#c2412d,#ff8a73)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed",Barlow,sans-serif;line-height:1.05;margin:0 0 .4em}
+h1{font-size:clamp(36px,6vw,52px)}h2{font-size:clamp(28px,4vw,38px)}h3{font-size:22px}
+p{max-width:68ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--court);color:#fff}
+.hero p{color:#dfe9f5}
+.hero .out p{color:inherit}
+.nav{display:flex;gap:18px;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);font-weight:600}
+.nav a{flex:none;color:var(--ink);text-decoration:none}.nav a:hover{color:var(--hot)}
+.lab{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:28px;margin-top:22px}
+@media(max-width:820px){.lab{grid-template-columns:minmax(0,1fr)}}
+.ctl{background:rgba(255,255,255,.08);border-radius:14px;padding:18px}
+.ctl label{display:block;font-weight:600;margin:12px 0 4px;color:#fff}
+.ctl label span{float:right;font-variant-numeric:tabular-nums;color:#ffd2c7}
+input[type=range]{width:100%;height:32px;accent-color:var(--hot)}
+select{width:100%;font:16px Barlow,sans-serif;padding:10px;border-radius:8px;border:0;background:#fff;color:#13212f;min-height:44px}
+.chk{display:flex;align-items:center;gap:10px;margin-top:14px;font-weight:600;min-height:44px}
+.chk input{width:22px;height:22px;accent-color:var(--hot)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.out{background:#fff;color:#13212f;border-radius:14px;padding:20px}
+:root[data-theme=dark] .out{background:#0f2238;color:#e8eef5}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .out{background:#0f2238;color:#e8eef5}}
+.big{display:flex;gap:22px;flex-wrap:wrap;margin-bottom:14px}
+.big div{font-family:"Barlow Condensed",sans-serif;font-size:44px;line-height:1}
+.big small{display:block;font:500 14px Barlow,sans-serif;color:inherit;opacity:.75;margin-top:4px}
+.row{display:grid;grid-template-columns:9.5em minmax(0,1fr) 4.2em;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+.track{position:relative;height:18px;background:rgba(127,140,160,.18);border-radius:4px}
+.track i{position:absolute;top:0;bottom:0;border-radius:4px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.split{display:flex;height:34px;border-radius:8px;overflow:hidden;margin:8px 0 4px;font-weight:600;font-size:14px;color:#fff}
+.split b{display:flex;align-items:center;justify-content:center;white-space:nowrap;overflow:hidden}
+.note{font-size:14px;opacity:.8;margin-top:10px}
+figure{margin:22px 0}figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:15px;color:var(--soft);margin-top:8px;max-width:75ch}
+.diag{overflow-x:auto}.diag svg{min-width:640px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}
+.scroll{overflow-x:auto}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:24px}
+.card{background:var(--panel);border-radius:12px;padding:18px}
+.sc{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px;margin-top:16px}
+.sc div{border-radius:12px;padding:16px;color:#fff}
+.sc h3{margin-bottom:6px}
+.sc p{margin:0;font-size:15px}
+code{font-size:.92em;overflow-wrap:anywhere}
+footer{border-top:1px solid var(--line);color:var(--soft);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}.row{grid-template-columns:7.5em minmax(0,1fr) 3.6em}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band hero">
+<div class="wrap">
+<h1>How a match is decided</h1>
+<p>A match is 112 possessions: four quarters of 14 a side. Each one asks a single question: did the attacking side work the ball to a shot, and did it go in? The engine settles every possession before anything is drawn. Try one below.</p>
+
+<div class="lab">
+<div class="ctl">
+<label for="a">Attack unit strength <span id="av"></span></label>
+<input id="a" type="range" min="6" max="16" step="0.5" value="11">
+<label for="d">Defence unit strength <span id="dv"></span></label>
+<input id="d" type="range" min="6" max="16" step="0.5" value="11">
+<label for="pic">The picture on court</label>
+<select id="pic">
+<option value="centre_pass">Centre pass</option>
+<option value="fronted">Shooter fronted</option>
+<option value="one_on_one">Tight one-on-one</option>
+<option value="packed_circle">Circle packed</option>
+<option value="held_shooter">Shooter held</option>
+<option value="open" selected>Open court</option>
+</select>
+<label for="f">Plan familiarity <span id="fv"></span></label>
+<input id="f" type="range" min="0" max="100" step="1" value="70">
+<label for="n">Set plays known <span id="nv"></span></label>
+<input id="n" type="range" min="0" max="5" step="1" value="3">
+<label for="s">Sharpness of those plays <span id="sv"></span></label>
+<input id="s" type="range" min="0" max="100" step="1" value="60">
+<label for="acc">Shooter's accuracy <span id="accv"></span></label>
+<input id="acc" type="range" min="6" max="18" step="0.5" value="11">
+<div class="chk"><input id="home" type="checkbox"><label for="home" style="margin:0">Playing at home</label></div>
+</div>
+
+<div class="out" aria-live="polite">
+<div class="big">
+<div id="ps">–<small>chance of reaching a shot</small></div>
+<div id="pg">–<small>chance the shot goes in</small></div>
+<div id="gm">–<small>goals a match, this picture every time</small></div>
+</div>
+<h3>What adds up to the chance of a shot</h3>
+<div id="bars"></div>
+<h3 style="margin-top:16px">How this possession ends</h3>
+<div class="split" id="split"></div>
+<p class="note">A simplified version of <code>resolvePossession</code>: average understanding, no bad habits, no player habits, plan fit or emphasis. The set play is its expected value over the chance of calling the right one, a wrong one or none.</p>
+</div>
+</div>
+</div>
+</section>
+
+<nav class="nav" aria-label="Sections">
+<a href="#lifecycle">The match</a><a href="#ball">Who has the ball</a><a href="#possession">One possession</a><a href="#shot">The shot</a><a href="#fatigue">Fatigue</a><a href="#after">Afterwards</a><a href="#scenarios">Four scenarios</a>
+</nav>
+
+<section class="band" id="lifecycle">
+<div class="wrap">
+<h2>Decided first, then watched</h2>
+<p>When a match is created, <code>playMatch</code> rolls all 112 possessions from the seed. The timeline turns the notable ones into animated highlights and skips the rest. At each quarter break, or when you change tactics, the rest of the match is rolled again with the new seven, their fatigue and the new plan. What has already been played is kept, so your decisions change what happens next, never what already happened.</p>
+<figure class="diag">
+<svg viewBox="0 0 960 250" role="img" aria-label="Match lifecycle: create the match, roll every possession, build the timeline, watch highlights and skips, at the hooter re-roll the rest with the new line-up, then hand the result to the career layer.">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+<g font-size="14" text-anchor="middle" fill="currentColor">
+<g stroke="currentColor" fill="none" stroke-width="1.5">
+<rect x="10" y="30" width="150" height="56" rx="10"/>
+<rect x="200" y="30" width="170" height="56" rx="10"/>
+<rect x="410" y="30" width="150" height="56" rx="10"/>
+<rect x="600" y="30" width="150" height="56" rx="10" stroke="#ff6b4a" stroke-width="2.5"/>
+<rect x="790" y="30" width="160" height="56" rx="10"/>
+<rect x="600" y="170" width="150" height="56" rx="10"/>
+<rect x="790" y="170" width="160" height="56" rx="10"/>
+<line x1="160" y1="58" x2="198" y2="58" marker-end="url(#ar)"/>
+<line x1="370" y1="58" x2="408" y2="58" marker-end="url(#ar)"/>
+<line x1="560" y1="58" x2="598" y2="58" marker-end="url(#ar)"/>
+<line x1="750" y1="58" x2="788" y2="58" marker-end="url(#ar)"/>
+<line x1="870" y1="86" x2="870" y2="168" marker-end="url(#ar)"/>
+<line x1="790" y1="198" x2="752" y2="198" marker-end="url(#ar)"/>
+<path d="M600 198 H285 V88" marker-end="url(#ar)"/>
+<path d="M650 86 q-25 25 0 40 q25 -15 0 -40" />
+</g>
+<text x="85" y="55">createMatch</text><text x="85" y="73" font-size="12" opacity=".75">line-ups, plans</text>
+<text x="285" y="55">playMatch</text><text x="285" y="73" font-size="12" opacity=".75">all 112 from the seed</text>
+<text x="485" y="55">buildTimeline</text><text x="485" y="73" font-size="12" opacity=".75">highlights + skips</text>
+<text x="675" y="55">tick</text><text x="675" y="73" font-size="12" opacity=".75">what you watch</text>
+<text x="870" y="55">endQuarter</text><text x="870" y="73" font-size="12" opacity=".75">bank fatigue</text>
+<text x="675" y="194">resolveRest</text><text x="675" y="212" font-size="12" opacity=".75">re-roll what's left</text>
+<text x="870" y="194">your line-up</text><text x="870" y="212" font-size="12" opacity=".75">or a tactics change</text>
+<text x="700" y="126" font-size="12" opacity=".75">each highlight</text>
+<text x="440" y="190" font-size="12" opacity=".75">played possessions are kept</text>
+</g>
+</svg>
+<figcaption>After the fourth quarter the match writes a participation ledger, and the career layer turns it into growth, learning, plan familiarity and next week's condition.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band" id="ball" style="background:var(--panel)">
+<div class="wrap">
+<h2>Possessions come in pairs</h2>
+<p>The side holding the centre attacks from the centre pass. The other side then attacks from a turnover, which stands in for winning the ball back somewhere. After a goal, the side that conceded takes the next centre, as in netball. The first centre is a coin toss. Both sides get the same number of attempts. What separates them is what they do with them.</p>
+<figure class="diag">
+<svg viewBox="0 0 960 150" role="img" aria-label="Possessions alternate: home attacks from the centre pass, away from a turnover; after a home goal, away takes the next centre.">
+<g font-size="13" text-anchor="middle">
+<g id="pairs"></g>
+</g>
+</svg>
+<figcaption>Coral is home, blue is away. A solid block is a centre pass, an outlined one is a turnover. A dot marks a goal: the conceding side takes the next centre.</figcaption>
+</figure>
+</div>
+</section>
+
+<section class="band" id="possession">
+<div class="wrap">
+<h2>One possession, in eight steps</h2>
+<figure class="diag">
+<svg viewBox="0 0 960 330" role="img" aria-label="One possession: unit strengths, read the picture, call a set play, add up the chance of a shot, a bad habit may show, roll for a shot, the shooter's chance, and the rebound.">
+<g font-size="14" text-anchor="middle" fill="currentColor">
+<g stroke="currentColor" fill="none" stroke-width="1.5">
+<rect x="10" y="20" width="210" height="70" rx="10"/>
+<rect x="250" y="20" width="210" height="70" rx="10"/>
+<rect x="490" y="20" width="210" height="70" rx="10"/>
+<rect x="730" y="20" width="220" height="70" rx="10" stroke="#ff6b4a" stroke-width="2.5"/>
+<rect x="730" y="130" width="220" height="70" rx="10"/>
+<rect x="490" y="130" width="210" height="70" rx="10"/>
+<rect x="250" y="130" width="210" height="70" rx="10"/>
+<rect x="10" y="130" width="210" height="70" rx="10"/>
+<line x1="220" y1="55" x2="248" y2="55" marker-end="url(#ar)"/>
+<line x1="460" y1="55" x2="488" y2="55" marker-end="url(#ar)"/>
+<line x1="700" y1="55" x2="728" y2="55" marker-end="url(#ar)"/>
+<line x1="840" y1="90" x2="840" y2="128" marker-end="url(#ar)"/>
+<line x1="730" y1="165" x2="702" y2="165" marker-end="url(#ar)"/>
+<line x1="490" y1="165" x2="462" y2="165" marker-end="url(#ar)"/>
+<line x1="250" y1="165" x2="222" y2="165" marker-end="url(#ar)"/>
+<line x1="595" y1="200" x2="595" y2="258" marker-end="url(#ar)"/>
+<line x1="355" y1="200" x2="355" y2="258" marker-end="url(#ar)"/>
+<line x1="115" y1="200" x2="115" y2="258" marker-end="url(#ar)"/>
+</g>
+<text x="115" y="48">1 · Unit strengths</text><text x="115" y="68" font-size="12" opacity=".75">attack GS GA WA C</text><text x="115" y="83" font-size="12" opacity=".75">defence GK GD WD C</text>
+<text x="355" y="48">2 · Read the picture</text><text x="355" y="68" font-size="12" opacity=".75">sharper defence,</text><text x="355" y="83" font-size="12" opacity=".75">more awkward pictures</text>
+<text x="595" y="48">3 · Call a set play?</text><text x="595" y="68" font-size="12" opacity=".75">right, wrong or none:</text><text x="595" y="83" font-size="12" opacity=".75">familiarity decides</text>
+<text x="840" y="48">4 · Chance of a shot</text><text x="840" y="68" font-size="12" opacity=".75">everything adds up</text><text x="840" y="83" font-size="12" opacity=".75">here, 0.12 to 0.94</text>
+<text x="840" y="158">5 · A bad habit?</text><text x="840" y="178" font-size="12" opacity=".75">about 2% each,</text><text x="840" y="193" font-size="12" opacity=".75">−0.40 or +0.32</text>
+<text x="595" y="158">6 · Roll</text><text x="595" y="178" font-size="12" opacity=".75">against the chance</text><text x="595" y="193" font-size="12" opacity=".75">of a shot</text>
+<text x="355" y="158">7 · The shot</text><text x="355" y="178" font-size="12" opacity=".75">GS 62%, GA 38%,</text><text x="355" y="193" font-size="12" opacity=".75">her accuracy</text>
+<text x="115" y="158">8 · The rebound</text><text x="115" y="178" font-size="12" opacity=".75">attack wins ~16%</text><text x="115" y="193" font-size="12" opacity=".75">less vs boxing out</text>
+<text x="595" y="285" fill="#c2412d" font-weight="600">Turnover</text><text x="595" y="303" font-size="12" opacity=".75">intercept, bad pass, held ball…</text>
+<text x="355" y="285" font-weight="600">Goal</text><text x="355" y="303" font-size="12" opacity=".75">or a miss</text>
+<text x="115" y="285" font-weight="600">Putback</text><text x="115" y="303" font-size="12" opacity=".75">at 90% of her rate</text>
+</g>
+</svg>
+<figcaption>Steps 1–4 set one number, the chance of reaching a shot. Everything a coach does before the match ends up there, or in the shot itself.</figcaption>
+</figure>
+
+<div class="grid2">
+<div class="card">
+<h3>1 · Where skills count</h3>
+<p>A unit's strength is the average over its bibs of: mean of her key skills × (1 − 0.35 × fatigue) × positional fit (0.70–1.0) × temperament (0.82–1.18) × trust (±1%, managed side only). The edge is the difference divided by 22.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Bib</th><th>Skills that count</th></tr></thead><tbody id="keys"></tbody></table></div>
+</div>
+<div class="card">
+<h3>2 · The picture</h3>
+<p>A centre pass is always a centre pass. Otherwise a picture is drawn, and a sharp defence draws far more of the awkward ones. A defence that understands fronting turns a few more into a fronted shooter.</p>
+<div id="moments"></div>
+</div>
+</div>
+
+<div class="grid2" style="margin-top:24px">
+<div class="card">
+<h3>3 · What drilling buys</h3>
+<p>The plan's familiarity acts in one place: which play is called. If the play this picture wants is in her playbook, the side reads it with probability 0.18 + 0.62 × familiarity + 0.20 × ball choice. If not, it miscalls with probability 0.55 × plays known ÷ 5, or calls nothing.</p>
+<p>How well a play is run: execution = 0.35 + 0.45 × sharpness + 0.20 × understanding of its concept. The right play adds 0.34 × execution, less a little against good cover. A wrong play costs 0.16 × (0.4 + 0.6 × execution). Running the wrong pattern faithfully is worse than running it raggedly.</p>
+</div>
+<div class="card">
+<h3>4 · Everything else that adds up</h3>
+<div class="scroll"><table class="stack"><thead><tr><th>Term</th><th>What it reads</th><th>Size</th></tr></thead><tbody id="terms"></tbody></table></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="shot" style="background:var(--panel)">
+<div class="wrap">
+<h2>The shot and the rebound</h2>
+<div class="grid2">
+<div>
+<p>The GS takes about 62% of the shots and the GA 38%. Her accuracy is shooting × 0.65 + accuracy × 0.35, scaled by fit, temperament and trust.</p>
+<p><b>pGoal</b> = 0.65 + 0.07 × (accuracy − 10) − keeper pressure (up to 0.30, from the defence unit) − 0.20 × her fatigue + a tenth of the set play's edge. That's about two in three for an average junior shooter. A rushed shot, a bad habit, takes 0.22 off on 30% of her shots.</p>
+<p>After a miss the attack wins its own rebound about 16% of the time, more with a good GS rebounder and less against a defence that boxes out. A putback goes in at 90% of her usual rate.</p>
+</div>
+<figure>
+<svg id="acc" viewBox="0 0 460 240" role="img" aria-label="The chance of scoring rises by 7 points for every point of accuracy, from about 30% at 5 to about 95% at 15 and above, before keeper pressure."></svg>
+<figcaption>The chance a shot goes in, by the shooter's accuracy, against an average keeper (coral) and a strong one (blue).</figcaption>
+</figure>
+</div>
+</div>
+</section>
+
+<section class="band" id="fatigue">
+<div class="wrap">
+<h2>Fatigue: stamina now pays</h2>
+<div class="grid2">
+<div>
+<p>A girl starts the match as tired as she arrives: anything below condition 92 becomes starting fatigue. Each quarter on court adds 0.30 × her bib's workload × her stamina drain, rising smoothly through the quarter. A quarter on the bench gives back 0.22, never below part of her starting fatigue.</p>
+<p>Fatigue takes up to 35% off her share of her unit's strength, and 0.20 × fatigue off a shooter's chance. Since this week's fix, stamina drain is twice as steep: an average side tires as before, but a fit C really does last.</p>
+</div>
+<div>
+<h3>How much a quarter costs, by bib and stamina</h3>
+<div id="fat"></div>
+<p class="note">Each bar is one quarter's fatigue: 0.30 × workload × stamina drain.</p>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band" id="after" style="background:var(--panel)">
+<div class="wrap">
+<h2>Afterwards</h2>
+<p>The match keeps a ledger: who played which bib for how many quarters, and which brief each carried and whether it stretched her. The career layer reads it for match growth, brief learning (2.6× since this week), plan familiarity from playing the plan, and the condition each girl takes into next week. Credit for passes, assists, intercepts and rebounds is shared out for the stats panel and the awards. It never changes the result.</p>
+<p>The older physics simulation, <code>match.js</code>, moves fourteen girls and a ball around a court, and each girl reads her own skills for what she is doing at that moment: whoever marks reads marking, whoever leads reads leading and speed. It was too slow and noisy to calibrate as the live engine, and now only plays the rehearsal on the training screen.</p>
+</div>
+</section>
+
+<section class="band hero" id="scenarios">
+<div class="wrap">
+<h2>Where the four scenarios would live</h2>
+<p>Today a skill counts only if it is one of the three or four key skills of her bib, so 53 of the 84 bib-and-skill pairs do nothing. The holistic skills plan gives every bib a profile in four scenarios. On each possession, the picture decides who is in which.</p>
+<div class="sc">
+<div style="background:#2a64a8"><h3>A · Attacking, off the ball</h3><p>Leading, driving, speed, stamina, vision; holding and rebounding in the circle. Every attacker who isn't handling it.</p></div>
+<div style="background:#ff6b4a"><h3>B · Attacking, on the ball</h3><p>Feed, accuracy, vision; shooting and holding in the circle. The ball chain: C then WA from a centre pass, a feeder then GS when the shooter is fronted.</p></div>
+<div style="background:#0f2f57"><h3>C · Defending, challenging</h3><p>Marking, intercepting, speed; rebounding in the circle. The challengers: GK and GD on a fronted shooter, WD and C on a centre pass.</p></div>
+<div style="background:#3b4f66"><h3>D · Defending, not challenging</h3><p>Vision, intercepting, marking, speed, stamina. Everyone else in defence, reading the play and in place to help.</p></div>
+</div>
+<figure class="diag" style="color:#fff">
+<svg viewBox="0 0 960 230" role="img" aria-label="Scenario A and B feed attack strength, C and D feed defence strength; the difference sets the chance of a shot. B in the circle and C from the keeper also set the shot itself.">
+<g font-size="14" text-anchor="middle" fill="currentColor">
+<g stroke="currentColor" fill="none" stroke-width="1.5">
+<rect x="20" y="20" width="160" height="50" rx="10"/><rect x="20" y="90" width="160" height="50" rx="10" stroke="#ff6b4a" stroke-width="2.5"/>
+<rect x="780" y="20" width="160" height="50" rx="10"/><rect x="780" y="90" width="160" height="50" rx="10"/>
+<rect x="260" y="55" width="160" height="50" rx="10"/><rect x="540" y="55" width="160" height="50" rx="10"/>
+<rect x="390" y="160" width="180" height="50" rx="10"/>
+<line x1="180" y1="45" x2="258" y2="72" marker-end="url(#ar)"/><line x1="180" y1="115" x2="258" y2="90" marker-end="url(#ar)"/>
+<line x1="780" y1="45" x2="702" y2="72" marker-end="url(#ar)"/><line x1="780" y1="115" x2="702" y2="90" marker-end="url(#ar)"/>
+<line x1="420" y1="80" x2="538" y2="80" marker-end="url(#ar)" stroke-dasharray="5 4"/>
+<path d="M100 140 V185 H388" marker-end="url(#ar)"/>
+<path d="M940 45 H952 V185 H572" marker-end="url(#ar)"/>
+</g>
+<text x="100" y="50">A · off the ball</text><text x="100" y="120">B · on the ball</text>
+<text x="860" y="50">C · challenging</text><text x="860" y="120">D · not challenging</text>
+<text x="340" y="85">attack strength</text><text x="620" y="85">defence strength</text>
+<text x="480" y="72" font-size="12">edge → shot</text>
+<text x="480" y="190">the shot itself</text>
+<text x="240" y="178" font-size="12">shooting in the circle</text>
+<text x="735" y="178" font-size="12">keeper's challenge</text>
+</g>
+</svg>
+<figcaption style="color:#dfe9f5">Each bib counts in both units, weighted by how much it attacks or defends. In the ball chain her score is half B and half A; a challenger's is 60% C and 40% D. Each scenario uses the weighted geometric mean, so a weakness costs more than a strength gains.</figcaption>
+</figure>
+<p>So a WA's marking counts in D on most possessions, and in C when the ball is lost near her. A GK's passing counts in B when she brings the ball out. The skill that matters most changes with the picture, which is what makes the match itself ask for rounded players. The plan is in <code>docs/holistic-skills-plan.md</code>, and nothing in this section is built yet.</p>
+</div>
+</section>
+
+<footer class="band"><div class="wrap">Netball Manager, live engine as of 11 December 2026: <code>src/emulate.js</code> and <code>src/emulate-match.js</code>. Every number here is the engine's own constant.</div></footer>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const WANTS = { centre_pass: 1, fronted: 1, one_on_one: 1, packed_circle: 1, held_shooter: 1, open: 0 };
+const FRONTABLE = { fronted: 1, one_on_one: 1, held_shooter: 1 };
+
+function model() {
+  const a = +$('a').value, d = +$('d').value, pic = $('pic').value, f = +$('f').value / 100;
+  const n = +$('n').value, s = +$('s').value / 100, acc = +$('acc').value, home = $('home').checked;
+  const grasp = 0.65;
+  const have = WANTS[pic] ? n / 5 : 0;
+  const read = clamp(0.18 + 0.62 * f + 0.20 * grasp, 0, 0.95);
+  const right = have * read;
+  const miscall = 0.55 * Math.min(1, n / 5);
+  const wrong = (1 - right) * miscall * (WANTS[pic] && n ? (n - 1) / n : 1) * (n ? 1 : 0);
+  const exec = 0.35 + 0.45 * s + 0.20 * grasp;
+  const play = right * 0.34 * exec - wrong * 0.16 * (0.4 + 0.6 * exec);
+  const edge = 0.55 * (a - d) / 22;
+  const venue = home ? 0.016 : 0;
+  const raw = 0.555 + edge + play + venue;
+  const pShot = clamp(raw, 0.12, 0.94);
+  const pressure = clamp((d - 10) / 18, 0, 0.30);
+  const pGoal = clamp(0.65 + 0.07 * (acc - 10) - pressure + 0.1 * play, 0.15, 0.95);
+  const back = 0.16 * 0.9 * pGoal;
+  const goal = pShot * (pGoal + (1 - pGoal) * back);
+  return { pShot, pGoal, goal, miss: pShot - goal, turn: 1 - pShot, parts: [
+    ['Base', 0.555], ['Unit edge', edge], ['Set play', play], ['Home', venue]],
+    right, wrong, frontable: FRONTABLE[pic] };
+}
+
+function pct(x) { return Math.round(x * 100) + '%'; }
+function signed(x) { return (x >= 0 ? '+' : '−') + Math.abs(x).toFixed(3); }
+
+function render() {
+  $('av').textContent = $('a').value; $('dv').textContent = $('d').value;
+  $('fv').textContent = $('f').value; $('nv').textContent = $('n').value;
+  $('sv').textContent = $('s').value; $('accv').textContent = $('acc').value;
+  const m = model();
+  $('ps').firstChild.nodeValue = pct(m.pShot);
+  $('pg').firstChild.nodeValue = pct(m.pGoal);
+  $('gm').firstChild.nodeValue = (56 * m.goal).toFixed(1);
+  const scale = 0.7;
+  $('bars').innerHTML = m.parts.map(([k, v], i) => {
+    const w = Math.abs(v) / scale * 100;
+    const left = i === 0 ? 0 : (v >= 0 ? 0.555 / scale * 100 : (0.555 + v) / scale * 100);
+    const col = i === 0 ? 'var(--court2)' : v >= 0 ? 'var(--good)' : 'var(--bad)';
+    return `<div class="row"><span>${k}</span><div class="track"><i style="left:${clamp(left, 0, 100)}%;width:${clamp(w, 0, 100)}%;background:${col}"></i></div><span class="num">${i === 0 ? v.toFixed(3) : signed(v)}</span></div>`;
+  }).join('') + `<div class="row"><span><b>Chance of a shot</b></span><div class="track"><i style="left:0;width:${m.pShot / scale * 100}%;background:#ff6b4a"></i></div><span class="num"><b>${m.pShot.toFixed(3)}</b></span></div>`
+    + `<p class="note">Right play called ${pct(m.right)} of the time, a wrong one ${pct(m.wrong)}.${m.frontable ? ' A defence that fronts well would take a little more off here.' : ''}</p>`;
+  const seg = [['Turnover', m.turn, '#c2412d'], ['Goal', m.goal, '#1f8a5b'], ['Miss', m.miss, '#6b7d90']];
+  $('split').innerHTML = seg.map(([k, v, c]) => `<b style="width:${v * 100}%;background:${c}" title="${k} ${pct(v)}">${v > 0.12 ? k + ' ' + pct(v) : ''}</b>`).join('');
+}
+['a', 'd', 'pic', 'f', 'n', 's', 'acc', 'home'].forEach((id) => $(id).addEventListener('input', render));
+render();
+
+/* Possession pairs. */
+const seq = [['H', 'c', 1], ['A', 't', 0], ['A', 'c', 0], ['H', 't', 1], ['A', 'c', 1], ['H', 't', 0], ['H', 'c', 0], ['A', 't', 0], ['H', 'c', 1], ['A', 't', 1], ['H', 'c', 0], ['A', 't', 0]];
+const W = 70, G = 8;
+$('pairs').innerHTML = seq.map(([side, kind, goal], i) => {
+  const x = 12 + i * (W + G), col = side === 'H' ? '#ff6b4a' : '#2a64a8';
+  return `<rect x="${x}" y="40" width="${W}" height="44" rx="8" fill="${kind === 'c' ? col : 'none'}" stroke="${col}" stroke-width="2.5"/>`
+    + `<text x="${x + W / 2}" y="67" fill="${kind === 'c' ? '#fff' : col}" font-weight="600">${side === 'H' ? 'Home' : 'Away'}</text>`
+    + `<text x="${x + W / 2}" y="108" fill="currentColor" font-size="12" opacity=".75">${kind === 'c' ? 'centre' : 'turnover'}</text>`
+    + (goal ? `<circle cx="${x + W / 2}" cy="26" r="6" fill="${col}"/>` : '')
+    + (i % 2 === 1 ? `<line x1="${x + W + G / 2}" y1="34" x2="${x + W + G / 2}" y2="118" stroke="currentColor" opacity=".3"/>` : '');
+}).join('');
+
+/* Key skills. */
+const KEYS = [['GS', 'shooting, holding, rebounding'], ['GA', 'shooting, leading, feed, driving'], ['WA', 'leading, feed, vision, driving'],
+  ['C', 'vision, stamina, accuracy'], ['WD', 'marking, intercepting, speed'], ['GD', 'marking, intercepting, rebounding'], ['GK', 'marking, rebounding, intercepting']];
+$('keys').innerHTML = KEYS.map(([b, k]) => `<tr><td><b>${b}</b></td><td>${k}</td></tr>`).join('');
+
+/* Pictures, as bars: average defence and sharp defence. */
+const MOM = [['Shooter fronted', 14, 30], ['Tight one-on-one', 16, 24], ['Circle packed', 10, 14], ['Shooter held', 8, 10], ['Open court', 52, 22]];
+$('moments').innerHTML = MOM.map(([k, avg, sharp]) => `<div class="row"><span>${k}</span><div class="track"><i style="left:0;width:${avg / 0.6}%;background:var(--court2);height:50%"></i><i style="left:0;top:50%;width:${sharp / 0.6}%;background:#ff6b4a;height:50%"></i></div><span class="num">${avg}→${sharp}%</span></div>`).join('')
+  + '<p class="note">Blue: an average defence. Coral: a sharp one.</p>';
+
+const TERMS = [['Player habits, team tactics', 'hold, front cut, roll off, give and go; channelling, circle rotation', '+0.01 to +0.05 each'],
+  ['Plan', 'attacking style against defending style, if drilled enough; confusion', 'about ±2.5 goals a match at the extremes'],
+  ['Fronting', "defence's grasp of fronting, when the shooter is marked tight", 'mostly cancelled by the right play'],
+  ['Transition', "both sides' grasp, after a turnover only", '±0.055 × the gap'],
+  ['Concepts', 'spacing, lead timing, circle work; their switching', 'a few hundredths each'],
+  ['Emphasis', 'attack or defence from the sideline', 'small, costs at the other end'],
+  ['Home', 'playing at your own court', '+0.016, about half a goal']];
+$('terms').innerHTML = TERMS.map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('');
+
+/* Fatigue per quarter. */
+const WL = { C: 1.27, WA: 1.12, GA: 0.97, GS: 0.82 };
+const drain = (st) => Math.max(0.3, 0.955 - 0.09 * (st - 11));
+const rows = [];
+for (const [bib, w] of Object.entries(WL)) for (const st of [6, 11, 16]) rows.push([bib, st, 0.30 * w * drain(st)]);
+$('fat').innerHTML = rows.map(([b, st, v]) => `<div class="row"><span>${b}, stamina ${st}</span><div class="track"><i style="left:0;width:${v / 0.55 * 100}%;background:${st === 6 ? 'var(--bad)' : st === 11 ? 'var(--court2)' : 'var(--good)'}"></i></div><span class="num">${v.toFixed(2)}</span></div>`).join('');
+
+/* Accuracy curve. */
+const svg = $('acc');
+function draw() {
+  const X = (a) => 40 + (a - 5) / 13 * 400, Y = (p) => 210 - p * 190;
+  const line = (pr) => Array.from({ length: 27 }, (_, i) => { const a = 5 + i * 0.5; return `${X(a)},${Y(clamp(0.65 + 0.07 * (a - 10) - pr, 0.15, 0.95))}`; }).join(' ');
+  let g = `<g stroke="currentColor" opacity=".25">${[0.25, 0.5, 0.75, 1].map((p) => `<line x1="40" x2="440" y1="${Y(p)}" y2="${Y(p)}"/>`).join('')}</g>`;
+  g += `<g fill="currentColor" font-size="12">${[0.25, 0.5, 0.75, 1].map((p) => `<text x="34" y="${Y(p) + 4}" text-anchor="end">${p * 100}%</text>`).join('')}`;
+  g += [5, 8, 11, 14, 17].map((a) => `<text x="${X(a)}" y="228" text-anchor="middle">${a}</text>`).join('') + '</g>';
+  g += `<polyline fill="none" stroke="#ff6b4a" stroke-width="3" points="${line(0)}"/>`;
+  g += `<polyline fill="none" stroke="#2a64a8" stroke-width="3" points="${line(0.17)}"/>`;
+  g += `<text x="${X(12.5)}" y="${Y(0.88)}" fill="#ff6b4a" font-size="13" font-weight="600">average keeper</text>`;
+  g += `<text x="${X(14)}" y="${Y(0.56)}" fill="#2a64a8" font-size="13" font-weight="600">strong keeper</text>`;
+  svg.innerHTML = g;
+}
+draw();
+}
+</script>
+</body>
+</html>

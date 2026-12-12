@@ -109,7 +109,7 @@ import {
   turnover,
   captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
-  trustWeek, trustSnapshot, managedSquadWeek, isRegularStarter, trustOnCourt, seasonTrustLines,
+  trustWeek, trustSnapshot, managedSquadWeek, isRegularStarter, trustOnCourt, clubMorale, seasonTrustLines,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
   TACTICS,
@@ -3719,6 +3719,10 @@ export default function NetballManager() {
         kits: fixtureKits,
         // Each girl's trust in you, which she carries onto court (trust plan P5).
         trust: trustOnCourt(you),
+        // The armbands, and each girl's morale, on both sides (the match engine reads them).
+        captains: { home: you.captainId || null, away: opponent.captainId || undefined },
+        morale: clubMorale(you),
+        awayMorale: clubMorale(opponent),
       },
     ];
     setMatchError(null);
@@ -5580,7 +5584,7 @@ export default function NetballManager() {
             {n.kind === 'out' && n.cat && (
               <span style={{
                 display: 'block', fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase'),
-                color: ac(n.cat === 'genuine' ? fg('#6B7A5B') : n.cat === 'drama' ? fg('#7A6B4B') : fg('#7A5B4B')),
+                color: ac(n.cat === 'genuine' || n.cat === 'life' ? fg('#6B7A5B') : n.cat === 'drama' ? fg('#7A6B4B') : fg('#7A5B4B')),
                 marginTop: 2,
               }}>
                 {ABSENCE_CATEGORY_LABEL[n.cat]}

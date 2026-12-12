@@ -1622,17 +1622,38 @@ function workloadAcross(positions) {
   return q ? w / q : 1;
 }
 
+/* WHAT RUNNING TAKES OUT OF HER, by stamina: the multiplier on a quarter's
+   fatigue in the match and on the condition it costs her week. Read by both,
+   so a fit girl is fresher late in a match and arrives fresher next Saturday.
+
+   It was 1.45 - 0.045 * stamina, which moved a quarter's cost by only about
+   a third between an unfit girl and a very fit one, so stamina was worth a
+   few hundredths of a goal a point and fitness work never paid for the
+   tiredness it costs (docs/training-audit.md, development notes R3). Now
+   twice as steep, and still 0.955 at stamina 11, so an average side tires
+   exactly as before and only the gap between fit and unfit grew. */
+const STAMINA_MID = 11;
+const STAMINA_SLOPE = 0.09;
+function staminaDrain(stamina) {
+  const s = typeof stamina === 'number' ? stamina : STAMINA_MID;
+  return Math.max(0.3, 0.955 - STAMINA_SLOPE * (s - STAMINA_MID));
+}
+
 /* PLAYERS' PLAYER OF THE MATCH: how she looked to the other team.
 
    It used to be what she did, raw: intercepts and rebounds counted most, and
    the GK and GD win nearly all of those just by where they stand, so the
    other team chose a GK almost half the time and a C about once a season.
    Now it is mostly how far she stood out against an ordinary match in her
-   own bib (the BIB_DAY table: the mean and spread of ppomImpact for a girl
-   who plays a whole match there, measured over 3,200 simulated matches,
-   9 Dec 2026), plus a little of the raw impact (PPOM_RAW_SHARE), because the
-   other team really does notice whoever took the ball off them. Every bib
-   wins it now: the circle defenders and shooters a little more often.
+   own bib (the BIB_DAY table: a typical score and spread of ppomImpact in
+   that bib), plus a little of the raw impact (PPOM_RAW_SHARE), because the
+   other team really does notice whoever took the ball off them. Refitted for
+   the pass-chain engine on 12 Dec 2026, crediting its real passes. The
+   spreads were measured on girls who played a whole match. The typical
+   scores were then set so the award lands 13-16% on each bib over 960
+   matches (the C 12.7%), and 11% on the WD, whose work shows least in the
+   numbers; reset again once patience paid and marking was trimmed. The
+   circle defenders and shooters win it a little more often.
 
    The impact itself counts what an opponent feels: the ball taken off her
    (intercepts, rebounds), being made to give it away (forced), feeds and
@@ -1645,9 +1666,9 @@ function ppomImpact(st, quarters) {
     + perQ(st.forced) * 2.5 + perQ(st.passes) * 0.12 - perQ(st.turnovers) * 1.0;
 }
 const BIB_DAY = {
-  GS: { mean: 14.18, sd: 4.56 }, GA: { mean: 5.95, sd: 3.47 }, WA: { mean: 12.75, sd: 5.69 },
-  C: { mean: 3.65, sd: 1.91 }, WD: { mean: 2.98, sd: 3.93 }, GD: { mean: 10.47, sd: 5.60 },
-  GK: { mean: 16.36, sd: 6.61 },
+  GS: { mean: 11.34, sd: 4.11 }, GA: { mean: 9.58, sd: 4.99 }, WA: { mean: 7.78, sd: 3.02 },
+  C: { mean: 12.51, sd: 4.21 }, WD: { mean: 2.69, sd: 3.18 }, GD: { mean: 15.12, sd: 5.06 },
+  GK: { mean: 13.38, sd: 5.13 },
 };
 const BIB_DAY_ALL = Object.values(BIB_DAY).reduce((t, b) => t + b.mean, 0) / 7;
 const PPOM_RAW_SHARE = 0.3;
@@ -1717,7 +1738,7 @@ export {
   POS_CLUSTER,
   POS_INDEX,
   POS_KEY_ATTRS,
-  POSITION_WORKLOAD, workloadOf, workloadAcross,
+  POSITION_WORKLOAD, workloadOf, workloadAcross, staminaDrain, STAMINA_SLOPE,
   POS_ORDER,
   TACTICS,
   TACTIC_SHARP,

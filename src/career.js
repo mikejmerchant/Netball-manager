@@ -16,7 +16,7 @@ import {
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
   tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
   suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf, bibEffort,
-  workloadAcross, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf, attitudeToBibs, isAllRounder,
+  workloadAcross, staminaDrain, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf, attitudeToBibs, isAllRounder,
   playersPlayerScore,
 } from './content.js';
 
@@ -600,6 +600,26 @@ const ABSENCE_EXCUSES = {
     'lost her left shoe on Wednesday and refuses to play with asymmetrical footwear',
     'is on a mission to find a lost salt shaker she dropped in 2022',
   ],
+  /* Life getting in the way. Anybody, however keen, misses the odd match for
+     these, and they say nothing about how much she wants to play: they are
+     rolled for every girl alike (LIFE_ABSENCE_CHANCE), not from her
+     reliability, and the scouting notes do not hold them against her. */
+  life: [
+    'has a stomach bug and has been told in no uncertain terms to stay at home',
+    'has tonsillitis and a doctor\u2019s note to prove it',
+    'has caught the bug that is going round school and is tucked up on the sofa',
+    'is running a temperature and her mum has said no, and meant it',
+    'is at her cousin\u2019s wedding, in a dress she describes as "a lot of tulle"',
+    'is at her grandma\u2019s eightieth birthday, which has been in the diary since March',
+    'has a family christening and has been told netball can wait one week',
+    'is at a family funeral. The team have sent a card',
+    'is away at her sister\u2019s gymnastics competition, holding the banner',
+    'is at a family reunion two hundred miles away and sends her love',
+    'is helping the family move house and is somewhere under a pile of boxes',
+    'has a music exam that was booked months ago and cannot be moved',
+    'is on a school trip her mum paid for back in September',
+    'is visiting her grandad, who is on the mend and asked after the team',
+  ],
 };
 
 
@@ -607,8 +627,25 @@ const ABSENCE_CATEGORY_LABEL = {
   genuine: 'These things happen',
   drama:   'A crisis, apparently',
   absurd:  'Make of it what you will',
+  life:    'Can\u2019t be helped',
 };
 
+
+/* MATCH-DAY ABSENCES: HOW OFTEN.
+   Two separate rolls each week for every fit girl:
+   - LIFE_ABSENCE_CHANCE: family and illness. The same for everybody, so even
+     the keenest girl misses about one match in thirty.
+   - (1 - reliability) * INTEREST_ABSENCE_RATE: she would rather be elsewhere.
+     About 1-4% a week for an ordinary girl, 10-13% for a distracted one.
+   For a typical squad of twelve that is somewhere near one absence a week. */
+const LIFE_ABSENCE_CHANCE = 0.03;
+const INTEREST_ABSENCE_RATE = 0.30;
+
+/* A reason that has nothing to do with how keen she is. */
+function lifeExcuse(rng) {
+  const list = ABSENCE_EXCUSES.life;
+  return { cat: 'life', text: list[Math.floor(rng() * list.length)] };
+}
 
 /* Pick a category, weighted by how dedicated she is. */
 function absenceExcuse(rng, player) {
@@ -735,7 +772,7 @@ const CONDITION_RECOVERY = 0.6;
 /* `positions` ({ pos: quarters }) weights it by the bibs she played: a match
    at C takes more out of her week than one at GK (workloadAcross). */
 function conditionCost(p, positions) {
-  return 11 * workloadAcross(positions) * (1.45 - 0.045 * ((p.attr && p.attr.stamina) || 10));
+  return 11 * workloadAcross(positions) * staminaDrain(p.attr && p.attr.stamina);
 }
 
 /* Roll only NEW availability events for the coming fixture. Existing absences
@@ -758,17 +795,17 @@ function prepareClubAvailability(rng, squad, avail, weekNo, devs, skipPlayerIds 
     av.condition = Math.min(100, av.condition + CONDITION_RECOVERY * (100 - av.condition));
 
     const reliability = p.hidden ? p.hidden.application.reliability : 0.88;
-    const unavailableChance = (1 - reliability) * 0.22;
-    if (rng() < unavailableChance) {
-      const ex = absenceExcuse(rng, p);
+    const lifeRoll = rng() < LIFE_ABSENCE_CHANCE;
+    if (lifeRoll || rng() < (1 - reliability) * INTEREST_ABSENCE_RATE) {
+      const ex = lifeRoll ? lifeExcuse(rng) : absenceExcuse(rng, p);
       av.status = 'out'; av.reason = 'absent';
       av.matchesOut = 1;
       av.excuse = ex.text;
       av.excuseCat = ex.cat;
       if (dev) {
         dev.missedMatches = (dev.missedMatches || 0) + 1;
-        dev.absenceCats = dev.absenceCats || { genuine: 0, drama: 0, absurd: 0 };
-        dev.absenceCats[ex.cat] += 1;
+        dev.absenceCats = dev.absenceCats || { genuine: 0, drama: 0, absurd: 0, life: 0 };
+        dev.absenceCats[ex.cat] = (dev.absenceCats[ex.cat] || 0) + 1;
       }
       events.push({ player: p, kind: 'out', cat: ex.cat, text: `${p.name} ${ex.text}.` });
       continue;
@@ -811,9 +848,11 @@ function prepareClubAvailability(rng, squad, avail, weekNo, devs, skipPlayerIds 
     const recoverable = squad
       .filter((p) => !isAvailable(avail[p.id]))
       .sort((a, b) => {
+        /* Family and illness last: those are the hardest to talk round. */
         const rank = (x) => {
-          const reason = avail[x.id].reason;
-          return reason === 'knock' ? 0 : (reason === 'absent' || reason === 'holiday') ? 1 : 2;
+          const av = avail[x.id];
+          if (av.reason === 'absent' && av.excuseCat === 'life') return 2;
+          return av.reason === 'knock' ? 0 : (av.reason === 'absent' || av.reason === 'holiday') ? 1 : 3;
         };
         return rank(a) - rank(b);
       });
@@ -822,11 +861,14 @@ function prepareClubAvailability(rng, squad, avail, weekNo, devs, skipPlayerIds 
       const av = avail[p.id];
       if (av.reason === 'suspended') continue;
       const was = av.reason === 'knock' ? av.knock : null;
+      const life = av.reason === 'absent' && av.excuseCat === 'life';
       av.status = 'fit'; av.reason = null; av.matchesOut = 0;
       av.excuse = null; av.excuseCat = null;
       events.push({
         player: p, kind: 'return',
-        text: `${p.name} has been talked round — the side was short${was ? ` (${was})` : ''}.`,
+        text: life
+          ? `${p.name} has moved heaven and earth to be there — the side was short.`
+          : `${p.name} has been talked round — the side was short${was ? ` (${was})` : ''}.`,
       });
     }
   }
@@ -862,8 +904,13 @@ function settleClubAvailability(squad, avail) {
    move skills slowly; understanding moves in tiers and needs
    repeated work; lapses can be coached out.
 
-   Calibration target: a season (14 matches) should take a weak
-   player roughly one full tier in a focused area.
+   Calibration: by match value, not by tiers. Every squad session is worth
+   about the same week on the live engine (`squadScale`, below), and so is
+   every focus a girl's bib can use (`focusScale`). Conditioning is the one
+   deliberate exception: it costs that week's match and is worth about twice
+   an ordinary week for good. A focused week on a concept now moves a tier-1
+   girl about 44 points of the 100 to the next tier, and a full match on a
+   stretching brief about 0.7 of that (BRIEF_LEARNING).
    ============================================================ */
 
 /* THE SESSIONS, by the area of the squad each one builds:
@@ -873,7 +920,24 @@ function settleClubAvailability(squad, avail) {
      area 'fitness' — fitness
    `blurb` says what the girls do in the session; `about` explains the part
    of netball it is for, in plain words, for a coach still learning the game.
-   Neither says how the game computes anything. */
+   Neither says how the game computes anything.
+   `squadScale` evens out what a week of each is worth as the squad session
+   (docs/training-audit.md). What the engine rewards differs a great deal: a
+   point of shooting for a shooter is worth five to ten points of anything
+   else, and a tier of understanding takes many weeks. Without it the best
+   week was worth about thirteen times the worst. Each scale is the mean
+   week's value over the session's own value, measured on the live engine
+   with tools/dev-harness/training-value, so every session is now worth
+   about the same week, within about a third either way (Composure depends
+   on the squad's habits and is left at 1; Conditioning is fitted to twice
+   the median, see its own note). It applies to the squad slot.
+   `focusScale` does the same for a girl's own focus, judged on the girls each
+   session is meant for (the bibs where it is worth at least half what it is
+   worth to the bib it suits best): shooting practice for a shooter, marking
+   for a defender. Shooting was worth six times the next choice to a GS.
+   Raised by at most three times: spacing and cover reach the side only
+   through the average of the seven, and one girl's ceiling stops her long
+   before her own focus could match the rest. */
 const TRAINING = {
   /* ---- What each girl can do ---- */
   shooting_drill: {
@@ -881,6 +945,8 @@ const TRAINING = {
     blurb: 'Lots of shots close to the post, then from further out.',
     skills: { shooting: 1.0, holding: 0.3 },
     appliesTo: ['GS', 'GA'],
+    squadScale: 0.4,
+    focusScale: 0.25,
     about: 'Only the Goal Shooter and Goal Attack may shoot, and only from inside the circle. Most junior goals come from close to the post. So what matters is a calm, balanced shot, done the same way every time. She also needs the strength to keep her space under the post while the ball comes in.',
   },
   passing_drill: {
@@ -889,6 +955,8 @@ const TRAINING = {
     skills: { accuracy: 0.8, vision: 0.6, feed: 0.4 },
     understanding: 'ballChoice', understandingWeight: 0.6,
     fixes: ['ball_lead', 'flat_pass'], fixWeight: 0.6,
+    squadScale: 0.51,
+    focusScale: 0.57,
     about: 'In netball nobody may run with the ball or hold it for more than three seconds. So every attack is a chain of passes. This session works on the pass itself: putting the ball where a team-mate can reach it, and passing into the circle. It also works on the choice. Who is really free? When should she wait? When should she pass back and start again, instead of throwing to the first player she sees?',
   },
   footwork_drill: {
@@ -896,6 +964,8 @@ const TRAINING = {
     blurb: 'Landing, turning on one foot, getting away fast, and timing the run.',
     skills: { speed: 0.7, driving: 0.7, leading: 0.4 },
     understanding: 'leadTiming', understandingWeight: 0.6,
+    squadScale: 2.27,
+    focusScale: 2.19,
     about: 'Once a player catches the ball, the foot she lands on must stay still until she passes. Moving it is called stepping, and it gives the ball away. Good landings, quick turns and a fast first step help her get free and keep the ball moving. The lead is the run to get free. Too early, and the defender catches up. Too late, and the passer has run out of time.',
   },
   defensive_drill: {
@@ -904,6 +974,8 @@ const TRAINING = {
     skills: { marking: 0.8, intercepting: 0.8 },
     understanding: 'denyFront', understandingWeight: 0.6,
     fixes: ['loses_mark', 'ball_watch', 'stops_watching'], fixWeight: 0.6,
+    squadScale: 1.4,
+    focusScale: 1.57,
     about: 'In netball, defenders may not touch the attacker. Once the attacker has the ball, the defender must stand about a metre away. So good defenders win the ball before it arrives. This session works on three things. Staying with her player instead of watching the ball. Getting in front of an attacker to block the pass. And timing the jump to catch the pass.',
   },
   rebound_drill: {
@@ -911,12 +983,15 @@ const TRAINING = {
     blurb: 'Get between the attacker and the post, then jump for the ball as high as she can.',
     skills: { rebounding: 1.0, holding: 0.3 },
     understanding: 'reboundBox', understandingWeight: 0.6,
+    squadScale: 1.94,
+    focusScale: 1.81,
     about: 'When a shot misses, whoever catches the ball off the ring gets the next attack. Boxing out means getting your body between your player and the post as the shot goes up. Rebounding means timing the jump and holding on to the ball with players all around. It matters most for the Goal Keeper and Goal Defence at one end, and the Goal Shooter at the other.',
   },
   composure_work: {
     label: 'Composure', group: 'Players', area: 'player',
     blurb: 'Staying calm with the ball and before a shot.',
     fixes: ['rush_shot', 'panics'],
+    focusScale: 0.92,
     about: 'Pressure makes young players hurry. They throw a pass too soon because of the three-second count, or rush a shot with a hand in their face. Composure means using the time the rules allow, getting her feet set, and making the simple choice.',
   },
 
@@ -925,18 +1000,24 @@ const TRAINING = {
     label: 'Court spacing', group: 'Team', area: 'team',
     blurb: 'Where to stand so the team stays spread out.',
     understanding: 'spacing',
+    squadScale: 3.11,
+    focusScale: 3.0,
     about: 'Each position may only go in some parts of the court, so space is precious. Good spacing means players spread out, so there is always someone free to pass to. Nobody crowds round the ball. Most set plays start from good spacing.',
   },
   circle_work: {
     label: 'Circle craft', group: 'Team', area: 'team',
     blurb: 'Keeping space, turning off a defender, and getting free near the post.',
     understanding: 'circleWork',
+    squadScale: 2.95,
+    focusScale: 1.83,
     about: 'The circle is where matches are won. The two shooters move around each other and their defenders. They keep a space, turn off a defender, and get free close to the post. That way, the player passing in always has a safe pass.',
   },
   cover_work: {
     label: 'Defensive cover', group: 'Team', area: 'team',
     blurb: 'Seeing when a team-mate is beaten, and moving across to help.',
     understanding: 'helpCover',
+    squadScale: 2.07,
+    focusScale: 2.57,
     about: 'No defender wins every time. Cover means seeing when a team-mate has been beaten, and moving across to close the gap. Everyone else then moves to fill the space she left. Good defending teams move together.',
   },
   transition_work: {
@@ -944,16 +1025,33 @@ const TRAINING = {
     blurb: 'Whistle games: react as soon as the other side gets the ball, then get back and make space.',
     understanding: 'transition', understandingWeight: 0.8,
     fixes: ['slow_recover', 'no_clear', 'drifts', 'fades_late'], fixWeight: 0.7,
+    squadScale: 0.84,
+    focusScale: 1.7,
     about: 'When the ball changes sides, every player has to switch from attack to defence, or back again, and get into place. Teams that react first score easy goals when they win the ball. Work rate is everything she does without the ball. She gets back, stays in her area, and moves away after passing to make space. And she still does it in the last quarter.',
   },
 
   /* ---- Fitness ---- */
   conditioning: {
     label: 'Conditioning', group: 'Fitness', area: 'fitness',
-    blurb: 'Short sprints and running drills. Tiring now, useful in the last quarter.',
+    blurb: 'Short sprints and running drills. Tiring this week, but it pays off over a season.',
     skills: { stamina: 1.0, speed: 0.3 },
-    condCost: 14,
-    about: 'A match is four quarters of short sprints, jumps and turns. Stamina lets a player do in the last quarter what she did in the first. Fitness work is hard. Players feel it for a few days afterwards.',
+    /* The trade-off (development notes R3). The session takes 6 condition
+       off her before Saturday: about half a goal in that week's match and
+       0.85 in all as it wears off. In return its stamina is worth about
+       twice an ordinary week's training for good, now that stamina sets how
+       fast she tires (`staminaDrain` in content.js), so it pays back its own
+       tiredness in about nine matches and passes an ordinary session after
+       about a season. A week before a big match, it is the wrong choice; at
+       the start of a season, the right one.
+
+       It cost 14 at first, which lost about 2.3 goals for a few hundredths
+       of a goal a match from the stamina, and then 1, which made it free
+       (docs/training-audit.md). Both scales are fitted to twice the median
+       session: the focus one sits at the cap of 3, about 1.9 times. */
+    condCost: 6,
+    squadScale: 2.77,
+    focusScale: 3.0,
+    about: 'A match is four quarters of short sprints, jumps and turns. Stamina lets a player do in the last quarter what she did in the first. Fitness work is hard: players feel it on match day that week, and the stamina lasts all season.',
   },
 };
 
@@ -1379,7 +1477,11 @@ function trainPlayer(rng, player, dev, avail, teamSession, individual, track = n
        never plays). */
     const aim = drillAim(player, t);
     const relevant = aim > DRILL_OFF_BIB;
-    const base = aim * (key === individual ? 1.35 : 1.0);
+    /* Her own focus counts for more, and doubling up gets the bonus in both
+       slots (decided 3 Dec 2026, plan item G3). Each slot is evened out by its
+       own scale (`squadScale`, `focusScale`), so doubling up cannot get round
+       either. */
+    const base = aim * (key === individual ? 1.35 : 1.0) * (slot === 0 ? (t.squadScale ?? 1) : (t.focusScale ?? 1));
     const weight = base * ethic;
     // Tired players get less from a session
     const fresh = clamp(avail.condition / 100, 0.5, 1);
@@ -2467,14 +2569,18 @@ function aiChangePlan(rng, league, club, both, start) {
   club.planChanged = { seasonNo: league.seasonNo, week: league.week };
 }
 
-/* Each week: the coach drills the current plan, and a side on a bad run may
-   change it. */
-function aiPlanWeek(rng, league, club) {
+/* Each week: the side settles into its plan by playing it, the coach drills
+   it if she gave the week to it, and a side on a bad run may change it.
+   AI_PLAN_GROWTH is what playing the plan teaches, every week, as
+   `planMatchGain` gives the manager's side after each match; it is not a
+   week's training. Drilling it is (`aiWeekSlot`), at the manager's rate. */
+function aiPlanWeek(rng, league, club, slot = null) {
   const cap = aiPlanCap(club);
   const plan = club.tactics || DEFAULT_TACTICS;
   club.familiarity = planFamiliarities(club.familiarity || {});
   const now = familiarityOf(club.familiarity, plan);
-  if (now < cap) drillTactic(club.familiarity, plan, Math.min(AI_PLAN_GROWTH, cap - now));
+  const grow = AI_PLAN_GROWTH + (slot === 'plan' ? PLAN_DRILL_AMOUNT + rng() * 4 : 0);
+  if (now < cap) drillTactic(club.familiarity, plan, Math.min(grow, cap - now));
   if (league.week < 5) return;
   const last = club.planChanged;
   if (last && last.seasonNo === league.seasonNo && league.week - last.week < AI_PLAN_COOLDOWN) return;
@@ -2491,41 +2597,80 @@ function aiPlanWeek(rng, league, club) {
    none: about four goals a match she could do nothing about. Now each AI club
    has its own playbook (`club.aiPlaybook`: the set plays it knows and how
    sharp each is, and the one it is learning) and builds it the way the
-   manager does, only part-time, because an AI coach spends most weeks on
-   other things: about one new play a season, coming on faster for a better
-   coach. A play it knows gets sharper week by week, and everything fades a
-   little over the summer. A career that began before this gives each side a
-   playbook to suit how far into the career it is. */
+   manager does, in the weeks it gives to the playbook (`aiWeekSlot`, about a
+   third of them): about one new play every two or three seasons, a little
+   faster for a better coach. A play gets sharper in the weeks it is drilled,
+   the others slip, and everything fades a little over the summer. A club met
+   partway through a career gets a playbook to suit how far into it it is. */
 const AI_SET_PLAYS = ['split_line', 'clear_and_drive', 'feed_the_pocket', 'overload_double_drive', 'screen_and_free'];
-const AI_PLAY_LEARN_RATE = 9;     // progress a week at an average coach (the manager's full-time rate is 15)
-const AI_PLAY_SHARPEN = 5;        // sharpness a week on a play it knows, up to its coach's standard
 const AI_PLAY_START = 40;         // sharpness when first learned
 
 function aiPlaybookOf(rng, league, club) {
   if (club.aiPlaybook) return club.aiPlaybook;
   const cap = aiPlanCap(club);
   const order = [...AI_SET_PLAYS].sort(() => rng() - 0.5);
-  const n = clamp(Math.round(1 + (cap >= 82 ? 1 : 0) + ((league.seasonNo || 1) - 1) * 1.2), 1, AI_SET_PLAYS.length);
+  const n = clamp(Math.round(1 + (cap >= 82 ? 1 : 0) + ((league.seasonNo || 1) - 1) * 0.4), 1, AI_SET_PLAYS.length);
   const plays = {};
   for (const id of order.slice(0, n)) plays[id] = Math.round(45 + rng() * Math.max(0, cap - 45) * 0.7);
   club.aiPlaybook = { plays, learning: order[n] ? { id: order[n], progress: Math.round(rng() * 40) } : null };
   return club.aiPlaybook;
 }
 
-/* Each week: sharpen what it knows, learn the next one. */
-function aiPlaybookWeek(rng, league, club) {
+/* A week the coach gave to the playbook (`aiWeekSlot`), on the manager's
+   rules: one play a week, learned at TACTIC_LEARN_RATE or sharpened at
+   TACTIC_SHARP_RATE by the aptitude of the girls who run it, the rest slipping
+   by TACTIC_FADE, and the girls involved learning the idea underneath it. It
+   used to learn one play and sharpen every play it knew every week, alongside
+   a squad session and plan drilling: three weeks' work in one, which no
+   manager could match (development notes R4). Sharpness still stops at the
+   coach's standard. */
+function aiPlaybookWeek(rng, league, club, slot = 'playbook') {
   const pb = aiPlaybookOf(rng, league, club);
+  if (slot !== 'playbook') return;
   const cap = aiPlanCap(club);
-  for (const id of Object.keys(pb.plays)) pb.plays[id] = Math.min(cap, pb.plays[id] + AI_PLAY_SHARPEN * (0.6 + 0.8 * rng()));
-  if (pb.learning) {
-    const t = TACTICS[pb.learning.id];
-    pb.learning.progress += (AI_PLAY_LEARN_RATE * (cap / 82)) / ((t && t.difficulty) || 1) * (0.7 + 0.6 * rng());
+  const known = Object.keys(pb.plays);
+  const dullest = known.reduce((a, b) => (a == null || pb.plays[b] < pb.plays[a] ? b : a), null);
+  /* Learn the next play unless one it knows has gone dull. */
+  const learn = pb.learning && (dullest == null || pb.plays[dullest] >= cap * 0.75 || rng() < 0.4);
+  const id = learn ? pb.learning.id : dullest;
+  const t = id && TACTICS[id];
+  if (!t) return;
+  const apt = tacticAptitude(club, t, null);
+  const jitter = 0.85 + rng() * 0.3;
+  if (learn) {
+    pb.learning.progress += (TACTIC_LEARN_RATE * apt / (t.difficulty || 1)) * jitter;
     if (pb.learning.progress >= 100) {
-      pb.plays[pb.learning.id] = AI_PLAY_START;
-      const next = AI_SET_PLAYS.find((id) => !(id in pb.plays));
+      pb.plays[id] = AI_PLAY_START;
+      const next = AI_SET_PLAYS.find((k) => !(k in pb.plays));
       pb.learning = next ? { id: next, progress: 0 } : null;
     }
+  } else {
+    pb.plays[id] = Math.min(cap, pb.plays[id] + TACTIC_SHARP_RATE * apt * jitter);
   }
+  for (const other of known) if (other !== id) pb.plays[other] = Math.max(TACTIC_FADE_FLOOR, pb.plays[other] - TACTIC_FADE);
+  for (const pos of t.involves || []) {
+    const p = tacticBibHolder(club, pos, null);
+    if (p && club.dev[p.id] && t.teaches) addUnderstandingProgress(p, club.dev[p.id], t.teaches, TACTIC_UNDERSTANDING * apt);
+  }
+}
+
+/* WHAT AN AI COACH DOES WITH HER WEEK. The manager has one slot: a squad
+   session, a week on the team plan, or a week on the playbook. An AI coach
+   now has the same one (development notes R4: her side must make the same
+   choices and compromises). A side that has just changed plan drills it, a
+   careful coach sooner; otherwise she gives about a third of her weeks to the
+   playbook, a careful coach a little more, and the rest to squad sessions.
+   Every girl still gets her own focus every week, as the manager's do. */
+const AI_PLAYBOOK_SHARE = 0.25;
+function aiWeekSlot(rng, league, club) {
+  const q = coachQuality(club.team);
+  const cap = aiPlanCap(club);
+  const now = familiarityOf(planFamiliarities(club.familiarity || {}), club.tactics || DEFAULT_TACTICS);
+  let slot = 'session';
+  if (now < cap - 12 && rng() < 0.4 + 0.5 * q) slot = 'plan';
+  else if (rng() < AI_PLAYBOOK_SHARE + 0.2 * q) slot = 'playbook';
+  club.aiWeek = { seasonNo: league.seasonNo, week: league.week, slot };
+  return slot;
 }
 
 function aiPlaybookSeasonEnd(rng, league, club) {
@@ -2588,6 +2733,14 @@ function assignClubTactics(rng, clubs, seasonNo = 1) {
 /* Progress earned by carrying out an instruction during a match.
    Being stretched — asked for something just beyond her — teaches most.
    Floundering teaches nothing.                                        */
+/* How much a match brief teaches, against a week of training. The session
+   rescale of Dec 2026 multiplied what a concept week teaches (about 2.6 times
+   on average across the concept sessions), which left a full match carrying a
+   stretching brief worth a quarter of a focused week instead of the 0.8 it
+   had been. This puts it back: a brief carried all match, while stretched,
+   teaches about 0.8 of a week with squad session and focus on that concept. */
+const BRIEF_LEARNING = 2.6;
+
 function applyInstructionLearning(rng, match, club, conditionBefore = null, side = 'home') {
   const results = [];
   const durable = match.participation && match.participation[side];
@@ -2641,8 +2794,8 @@ function applyInstructionLearning(rng, match, club, conditionBefore = null, side
       const cond = conditionBefore && conditionBefore[p.id] !== undefined
         ? conditionBefore[p.id] : (club.avail && club.avail[p.id] ? club.avail[p.id].condition : 100);
       const fresh = clamp(cond / 100, 0.5, 1);
-      if (use.outcome === 'stretched') gain = 26 * involvement * rate * fresh / resist;
-      else if (use.outcome === 'executes') gain = 11 * involvement * rate * fresh / resist;
+      if (use.outcome === 'stretched') gain = 26 * BRIEF_LEARNING * involvement * rate * fresh / resist;
+      else if (use.outcome === 'executes') gain = 11 * BRIEF_LEARNING * involvement * rate * fresh / resist;
       else gain = 0;
       if (!gain) {
         results.push({
@@ -3506,6 +3659,34 @@ function relationsTraining(club, p) {
    null), history (the match's lineupHistory), available, potm, clubQuarters
    (her career quarters for the club, this match included) } */
 const QUARTER_MILESTONE = 50;
+/* PRESSURE MOMENTS (src/emulate.js, matchPressure): possessions with a close
+   score, late. A girl is judged against HERSELF: what she did in them set
+   against the rest of her match. Then a C's twenty passes and a GD's one
+   intercept are each measured against her own normal, and the verdict is
+   about her nerve, not her bib or how good her side is. Her plays are
+   passes + 2 x shots + 3 x balls won; her mistakes are turnovers and
+   penalties. Chance is allowed for: a girl who makes few plays is not
+   called missing for one quiet spell. */
+const PRESSURE_MIN_MOMENTS = 8;   // fewer than this and the match tells us nothing about her nerve
+const PRESSURE_MIN_REST = 10;     // possessions outside them, to know her normal
+
+function pressureVerdict(part) {
+  const c = part && part.clutch;
+  if (!c || c.moments < PRESSURE_MIN_MOMENTS || (c.all || 0) - c.moments < PRESSURE_MIN_REST) return null;
+  const st = part.stats || {};
+  const plays = (x) => (x.passes || 0) + 2 * (x.shots || 0) + 3 * (x.won != null ? x.won : (x.intercepts || 0) + (x.forced || 0));
+  const restN = c.all - c.moments;
+  const rate = Math.max(0, plays(st) - plays(c)) / restN;
+  const errRate = Math.max(0, (st.turnovers || 0) + (st.penalties || 0) - c.errors) / restN;
+  const expected = rate * c.moments, allowed = errRate * c.moments;
+  const acts = plays(c), sd = Math.sqrt(expected);
+  return {
+    moments: c.moments, goals: c.goals, won: c.won,
+    stood: acts >= expected - 0.5 * sd && c.errors <= allowed + 1,
+    wilted: acts < expected - 1.5 * sd - 0.5 || c.errors >= allowed + 2 + Math.sqrt(allowed),
+  };
+}
+
 function noteMatchForCheckIn(mor, p, info) {
   const part = info.part;
   const quarters = part ? part.quarters || 0 : 0;
@@ -3547,6 +3728,7 @@ function noteMatchForCheckIn(mor, p, info) {
         behindQuarters: behindQs.length,
         cameBack: behindQs.length > 0 && info.us >= info.them,
         offBib: isAllRounder(p) ? 0 : byQuarter.filter((b) => b && b !== pref).length,
+        pressure: pressureVerdict(part),
       };
     })(),
   };
@@ -3699,15 +3881,29 @@ function personalityWeek(league, club, p, lm) {
   const result = lm ? (lm.us > lm.them ? 'win' : lm.us < lm.them ? 'loss' : 'draw') : null;
   const close = lm && Math.abs(lm.us - lm.them) <= 3;
 
+  /* How she handled the match's pressure moments (pressureVerdict): what
+     moves her, more than the result. A match with too few of them (or an old
+     save) falls back on the result alone. */
+  const pv = lm && lm.pressure;
+  const stood = !!(pv && pv.stood), wilted = !!(pv && pv.wilted);
   if (t === 'nervy') {
-    if (lm && close && lm.quarters >= 2) a.calm = result === 'loss' ? Math.max(0, a.calm - 0.5) : a.calm + 1;
+    if (pv) {
+      /* Standing up in a close finish is how she gets calmer; a big play in
+         one counts extra. Wilting sets her back a little. */
+      if (stood) a.calm += 1 + (pv.goals + pv.won >= 1 ? 0.5 : 0);
+      else if (wilted) a.calm = Math.max(0, a.calm - 0.5);
+      else if (close) a.calm += result === 'loss' ? 0 : 0.25;
+    } else if (lm && close && lm.quarters >= 2) a.calm = result === 'loss' ? Math.max(0, a.calm - 0.5) : a.calm + 1;
     if (captain) a.calm = Math.max(0, a.calm - 0.3);
   }
   if (t === 'frontrunner' && lm && lm.behindQuarters > 0) {
     if (lm.cameBack) a.grit += 2;
-    else if (result === 'loss') a.scar += lm.behindQuarters >= 2 ? 1.5 : 1;
+    /* Behind and beaten, but she kept doing her job when it was close: grit,
+       and no scar. Wilting in a defeat scars her more. */
+    else if (stood) a.grit += 1;
+    else if (result === 'loss') a.scar += (lm.behindQuarters >= 2 ? 1.5 : 1) + (wilted ? 0.5 : 0);
   }
-  if (t === 'steady') a.lead += (captain ? 1 : 0) + (mentoringWell ? 0.5 : 0);
+  if (t === 'steady') a.lead += (captain ? 1 : 0) + (mentoringWell ? 0.5 : 0) + (stood ? 0.5 : 0);
   if (ethic === 'distracted' || ethic === 'ordinary') {
     a.focus += (mor.value >= 65 && lm && lm.quarters >= 2 ? 0.5 : 0) + (captain || mentee ? 1 : 0);
   }
@@ -7583,7 +7779,7 @@ function simulateAI(rng, homeClub, awayClub) {
     const understanding = best.reduce((sum, p) => sum + Object.values(p.understanding).reduce((x, y) => x + y, 0) / 6, 0) / best.length;
     return skill + understanding * 1.6;
   };
-  const hr = rate(homeClub) * 1.06;  // slight home advantage
+  const hr = rate(homeClub) * 1.02;  // slight home advantage (about half a goal)
   const ar = rate(awayClub);
   const scale = 2.1;
   const hs = Math.max(0, Math.round(hr * scale + (rng() - 0.5) * 16));
@@ -7639,15 +7835,22 @@ function expectedMargin(league, ourId, theirId, atHome) {
      selection, rotation and drilled plays on both sides, which is the league's
      norm. Refitted on 3,937 AI-coached fixtures played by the match engine,
      across eight leagues and three age bands: 5.3 goals of margin per point of
-     squad strength, and 1.5 for playing at home (measured, now that the engine
-     applies a home advantage). This measure of strength explains 85% of the
-     variation in margins; a position-aware one did no better.
+     squad strength, and 0.5 for playing at home (home advantage was cut from
+     1.5 goals to 0.5 in Dec 2026: it should not be major in netball). This
+     measure of strength explains 85% of the variation in margins; a
+     position-aware one did no better.
 
      It was 2.2, fitted to an older engine. Against the current one that
      under-predicted every mismatch by more than half, so a strong squad
      beating a weak one by the expected 16 was scored as 9 goals of good
-     coaching, and a weak squad was blamed for losing by what anyone would. */
-  return (strength(us) - strength(them)) * 5.3 + (atHome ? 1.5 : -1.5);
+     coaching, and a weak squad was blamed for losing by what anyone would.
+
+     6.5 since the pass-chain engine went live (12 Dec 2026). On the same 672
+     fresh-league fixtures it gives 5.74 goals a point where the classic
+     engine gave 4.68, so the 5.3 fitted across all three age bands was
+     scaled by the same 1.23. Strength also explains more of the margin now
+     (r² 0.66, was 0.53): the better squad wins more reliably. */
+  return (strength(us) - strength(them)) * 6.5 + (atHome ? 0.5 : -0.5);
 }
 
 
@@ -7817,7 +8020,9 @@ function aiFocusFor(player) {
    at a careless club. */
 function aiTrain(rng, club) {
   const q = coachQuality(club.team);
-  const session = rng() < (1 - q) * 0.25 ? null : AI_SESSIONS[Math.floor(rng() * AI_SESSIONS.length)];
+  /* No squad session in a week she gave to the plan or the playbook. */
+  const elsewhere = club.aiWeek && club.aiWeek.slot && club.aiWeek.slot !== 'session';
+  const session = elsewhere || rng() < (1 - q) * 0.25 ? null : AI_SESSIONS[Math.floor(rng() * AI_SESSIONS.length)];
   for (const p of club.team.players) {
     const dev = club.dev[p.id];
     const av = club.avail[p.id];
@@ -7897,8 +8102,9 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
   // work on their playbooks.
   for (const club of league.clubs) {
     if (club.isPlayer) continue;
-    aiPlanWeek(rng, league, club);
-    aiPlaybookWeek(rng, league, club);
+    const slot = aiWeekSlot(rng, league, club);
+    aiPlanWeek(rng, league, club, slot);
+    aiPlaybookWeek(rng, league, club, slot);
   }
 
   // 1. Availability is decided for every club before anybody trains. This
@@ -8203,17 +8409,20 @@ function coachNotes(player, dev, avail) {
 
   // Attendance, from the record rather than the hidden trait
   const missed = dev.missedMatches || 0;
-  if (missed >= 4) notes.push({ tone: 'bad', text: `Hard to pin down — unavailable ${missed} times.` });
+  const cats = dev.absenceCats;
+  /* Family and illness are not held against her: only the rest count
+     towards "hard to pin down". */
+  const doubtful = missed - ((cats && cats.life) || 0);
+  if (doubtful >= 4) notes.push({ tone: 'bad', text: `Hard to pin down — unavailable ${missed} times.` });
   else if (missed >= 2) notes.push({ tone: 'flat', text: 'Has missed a few matches.' });
   else if (seasons >= 1 && missed === 0) notes.push({ tone: 'good', text: 'Has not missed a match.' });
 
   // What sort of excuses does she give? Enough of them and a pattern shows.
-  const cats = dev.absenceCats;
   if (cats && missed >= 3) {
     const flaky = (cats.drama || 0) + (cats.absurd || 0);
     if (flaky >= missed * 0.7) {
       notes.push({ tone: 'bad', text: 'Her reasons for missing matches are getting harder to believe.' });
-    } else if ((cats.genuine || 0) >= missed * 0.7) {
+    } else if ((cats.genuine || 0) + (cats.life || 0) >= missed * 0.7) {
       notes.push({ tone: 'flat', text: 'Unlucky rather than unreliable — her excuses check out.' });
     }
   }
@@ -8407,6 +8616,9 @@ export {
   ABSENCE_EXCUSES,
   ABSENCE_REASONS,
   AGE_BANDS,
+  INTEREST_ABSENCE_RATE,
+  BRIEF_LEARNING,
+  LIFE_ABSENCE_CHANCE,
   ATTACK_STYLES,
   AWARDS,
   CLUB_BLURB,
@@ -8579,7 +8791,7 @@ export {
   trainPlayer,
   understandingRate,
   updateMorale, mateStatus, noteSessionRun, noteMatchForCheckIn,
-  arcOf, arcProgress, recentArcChange, personalityWeek, nudgeArc, settleArc, ARC_NEED,
+  arcOf, arcProgress, recentArcChange, personalityWeek, pressureVerdict, nudgeArc, settleArc, ARC_NEED,
   rivalStatus, captainOf, setCaptain, captainFit, mentorOf, menteeOf, setMentor, mentorQuality,
   mentoringFeel, isJoker, squadMix, relationsFor, relationsTraining,
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,

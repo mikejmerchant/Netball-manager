@@ -90,9 +90,11 @@ export const POSSESSIONS_PER_QUARTER = 14;
    counted against the manager by 1.5 goals and every away one for her.
 
    Applied as a little more chance of working the ball to a shot, which is
-   where crowd, court and no travel would show. Fitted: 0.041 gives the home
-   side +1.5 goals against a neutral venue, averaged over 1,500 matches. */
-export const VENUE_EDGE = 0.041;
+   where crowd, court and no travel would show. It was 0.041 (+1.5 goals),
+   cut in Dec 2026 because home advantage should not be major in netball:
+   0.016 gives the home side about +0.5 goals, measured over 560 AI fixtures
+   with every pairing played both ways. */
+export const VENUE_EDGE = 0.016;
 
 /* ---- STRENGTH ----------------------------------------------------------- */
 
@@ -274,6 +276,8 @@ function readMoment(rng, startType, defenceStrength, front = 0) {
    and binding it to how often a play fires erased it (+3.6 to +0.2). Selection
    is the lever that survives, because it changes the quality of an attempt
    without changing the number of them. */
+export const MISCALL_FULL = 0.55;
+const MISCALL_SET = 5;
 function selectTactic(rng, moment, repertoire, familiarity, understanding) {
   const wants = MOMENTS[moment].wants;
   const have = wants && repertoire.includes(wants);
@@ -283,8 +287,13 @@ function selectTactic(rng, moment, repertoire, familiarity, understanding) {
   if (have && rng() < read) return { tactic: wants, suited: true };
   /* Called something, and it is not the something this moment wanted. A raw
      side does this a lot; it is not a penalty for trying, it is the cost of not
-     being able to read. */
-  if (repertoire.length && rng() < 0.55) {
+     being able to read. How often depends on how many plays she has to
+     mistake the moment for: MISCALL_FULL with a full set of five, a fifth of
+     that with one. It used to be MISCALL_FULL whatever she knew, so a side
+     with one play called it at the wrong moment far more often than the
+     right one, and learning a first set play cost about two goals a match
+     (docs/training-audit.md). */
+  if (repertoire.length && rng() < MISCALL_FULL * Math.min(1, repertoire.length / MISCALL_SET)) {
     const pick = repertoire[Math.floor(rng() * repertoire.length)];
     return { tactic: pick, suited: pick === wants };
   }
@@ -417,8 +426,60 @@ const AVERAGE_GRASP = 0.55;
 export const FRONT_EDGE = 0.36;
 export const COVER_DAMP = 0.38;
 export const TRANSITION_EDGE = 0.055;
+/* HEIGHT, in the circle only: the high ball in over the marker, a hand up at
+   the shot, and the rebound. Per 10 cm between the girls, about two
+   standard deviations of an under-13 squad. Height cannot be trained, so it
+   is sized to tilt a duel, not decide a match: 10 cm at a circle bib is
+   worth 0.1-0.3 goals a match (about 2-3 points of rebounding), against 2.3
+   for a whole-player +2 at the GS. Midcourt height counts for nothing; there
+   it is speed and timing. Measured with
+   tools/dev-harness/pass-chain/features.mjs 3 8 live 'cm'. */
+export const HEIGHT_FEED = 0.009;   // chance of reaching a shot, shooters against their markers
+export const HEIGHT_SHOT = 0.018;   // chance off the shot when her marker is taller
+export const HEIGHT_REB = 0.045;    // chance of the attack's own rebound, circle against circle
+const cm = (a) => (a && a.player.heightCm) || 160;
+/* The circle's height, shooters against their markers, weighted by how often
+   each shoots or is fed (the GS about three shots in five). */
+function circleHeightGap(attack, defence) {
+  return (0.62 * (cm(attack.GS) - cm(defence.GK)) + 0.38 * (cm(attack.GA) - cm(defence.GD))) / 10;
+}
+function reboundHeightGap(attack, defence) {
+  return ((0.65 * cm(attack.GS) + 0.35 * cm(attack.GA)) - (0.6 * cm(defence.GK) + 0.4 * cm(defence.GD))) / 10;
+}
+
 export const PUTBACK_BASE = 0.16;
 export const PUTBACK_BOX = 0.3;
+
+/* THE ATTACK'S OWN CONCEPTS, and switching. These four used to count only
+   through a called set play that teaches them (switching not at all), so a
+   week of Court spacing or Circle craft was worth almost nothing on court
+   (docs/training-audit.md). Now each counts on every possession, measured
+   against an ordinary side like the defending concepts, so an average side
+   is unchanged:
+     spacing (all seven)          a spread side finds a free pass more often
+     lead timing (GS GA WA C)     the lead arrives when the passer is ready
+     circle work (GS GA)          the shooters work free in a crowded circle:
+                                  fronted, held or packed
+     switching (GK GD WD C)       a defence that hands players over cleanly
+                                  leaves fewer gaps
+   Sized so a tier across the side is worth about what a tier of cover or
+   fronting is. Each is measured against an ordinary side (CONCEPT_AVERAGE),
+   so an average side neither gains nor loses by it. */
+export const SPACING_EDGE = 0.032;
+export const LEAD_EDGE = 0.014;
+export const CIRCLE_EDGE = 0.2;
+export const SWITCH_EDGE = 0.04;
+const CIRCLE_MOMENTS = { fronted: true, held_shooter: true, packed_circle: true };
+/* What an ordinary side understands of each, measured over the starting
+   sevens of generated leagues (mean tier factor), so these four leave the
+   league's scoring where it was. */
+const CONCEPT_AVERAGE = { spacing: 0.64, leadTiming: 0.67, circleWork: 0.68, switching: 0.69 };
+function conceptEdge(moment, u, du) {
+  const g = (m, k) => (m[k] ?? CONCEPT_AVERAGE[k]) - CONCEPT_AVERAGE[k];
+  return SPACING_EDGE * g(u, 'spacing') + LEAD_EDGE * g(u, 'leadTiming')
+    + (CIRCLE_MOMENTS[moment] ? CIRCLE_EDGE * g(u, 'circleWork') : 0)
+    - SWITCH_EDGE * g(du, 'switching');
+}
 
 /* The chance of working the ball to a shot, all else even. Was 0.50 while
    every AI side knew all five set plays from its first match; raised when
@@ -534,8 +595,10 @@ export function resolvePossession(rng, ctx) {
   const transition = startType === 'turnover'
     ? TRANSITION_EDGE * ((understanding.transition || 0) - (du.transition || 0)) : 0;
   let pShot = clamp(BASE_SHOT + 0.55 * edge + tacticEdge + standing + planEdge + fronting + transition
+    + conceptEdge(moment, understanding, du)
     + emphasisEdge(atkEmphasis, defEmphasis, edge)
-    + (atVenue ? VENUE_EDGE : 0), 0.12, 0.94);
+    + (atVenue ? VENUE_EDGE : 0)
+    + HEIGHT_FEED * circleHeightGap(attack, defence), 0.12, 0.94);
 
   /* A bad habit, if one shows. */
   const lapse = drawLapse(rng, attack, defence, startType);
@@ -572,7 +635,8 @@ export function resolvePossession(rng, ctx) {
     * (situation ? temperamentOnCourt(sh.player, situation.margin, situation.gap, situation.quarter) : 1)
     * trustConfidence(sh) : 11;
   /* Under pressure from the keeper, and tired legs late on. */
-  const pressure = clamp((dStr - 10) / 18, 0, 0.30);
+  const marker = defence[shooter === 'GA' ? 'GD' : 'GK'];
+  const pressure = clamp((dStr - 10) / 18 + (sh && marker ? HEIGHT_SHOT * (cm(marker) - cm(sh)) / 10 : 0), 0, 0.33);
   const tired = sh ? 0.20 * sh.fatigue : 0;
   /* About two in three for an average junior shooter, more for a good one.
      Was 0.325 + 0.040 per point, capped at 0.88; see POSSESSIONS_PER_QUARTER
@@ -591,7 +655,8 @@ export function resolvePossession(rng, ctx) {
   let putback = false;
   if (!made) {
     const gs = attack.GS ? attack.GS.player.attr.rebounding : 10;
-    const pBack = clamp(PUTBACK_BASE - PUTBACK_BOX * ((du.reboundBox ?? AVERAGE_GRASP) - AVERAGE_GRASP) + 0.012 * (gs - 10), 0.03, 0.4);
+    const pBack = clamp(PUTBACK_BASE - PUTBACK_BOX * ((du.reboundBox ?? AVERAGE_GRASP) - AVERAGE_GRASP) + 0.012 * (gs - 10)
+      + HEIGHT_REB * reboundHeightGap(attack, defence), 0.03, 0.4);
     if (rng() < pBack) {
       putback = rng() < pGoal * 0.9;
       made = putback;
@@ -616,6 +681,21 @@ export function resolvePossession(rng, ctx) {
    Returns 0..1. The caller takes everything above its own threshold, so the
    rule about what is shown lives in one place and can be tuned without
    touching the model. */
+/* PRESSURE: how much a possession weighs. A close score, late: within 4
+   goals counts in full and within 7 by half; the third quarter by half, the
+   fourth in full and its last fifth half as much again. `shareLeft` is how
+   much of the quarter is still to play, 0..1. Shared by the live model (for
+   the record), the pass-chain model (for temperament on court) and the
+   career's weekly personality update (pressure moments). */
+export function matchPressure(margin, quarter, shareLeft = 0.5) {
+  const m = Math.abs(margin);
+  const tight = m <= 4 ? 1 : m <= 7 ? 0.5 : 0;
+  const late = quarter >= 4 ? (shareLeft < 0.2 ? 1.5 : 1) : quarter === 3 ? 0.5 : 0.2;
+  return tight * late;
+}
+/* A pressure moment, for the record and the personality update. */
+export const PRESSURE_MOMENT = 1;
+
 export function notability(p, ctx = {}) {
   if (p.outcome === 'goal') return 1;
   /* A tactic called at the wrong moment and faithfully executed into a
