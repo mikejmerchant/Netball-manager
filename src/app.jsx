@@ -6928,8 +6928,6 @@ export default function NetballManager() {
                   ...S.panel,
                   border: `1px solid ${view.won ? bd('#3E6B3A') : view.drew ? bd('#6B5325') : bd('#7A4234')}`,
                 }}>
-                  <KitScene key={afterScene} scene={afterScene} kit={kitDesignOf(you)} maxWidth={480} alt={afterAlt}
-                            style={{ margin: '0 auto 10px', borderRadius: 4 }} />
                   <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'),
                                 textTransform: tt('uppercase'), marginBottom: 4 }}>
                     {view.atHome ? 'Home' : 'Away'} to {view.opponent}
@@ -6961,6 +6959,8 @@ export default function NetballManager() {
                     <span><strong style={{ color: fg('#E8DCC6') }}>{view.stats.intercepts}</strong> interceptions</span>
                     <span><strong style={{ color: fg('#E8DCC6') }}>{view.stats.turnovers}</strong> turnovers</span>
                   </div>
+                  <KitScene key={afterScene} scene={afterScene} kit={kitDesignOf(you)} maxWidth={480} alt={afterAlt}
+                            style={{ margin: '12px auto 0', borderRadius: 4 }} />
                 </div>
 );
             /* The other team's two awards: their Players' Player of the Match,
