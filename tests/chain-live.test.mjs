@@ -145,3 +145,39 @@ test('the sideline notices how girls are playing, not only the scoresheet', () =
   }
   assert.ok(told >= breaks / 3, `tells at ${told} of ${breaks} breaks`);
 });
+
+test('the picture draws the real passes end to end: every catch where the chain put it, the ball always with its holder', () => {
+  const BAND_Y = [[0, 5.5], [0, 10.17], [10.17, 20.33], [20.33, 30.5], [25, 30.5]];
+  let catches = 0;
+  for (let s = 1; s <= 4; s++) {
+    const L = E.makeLeague(s);
+    const m = E.playAIMatch(L.clubs[0], L.clubs[1], s);
+    for (const p of m.possessions) {
+      assert.ok(p.real && p.real.route && p.real.route.length, 'each possession carries its route');
+      const pic = buildPicture(p, { seed: 1 });
+      assert.ok(pic.real, 'drawn from the real passes');
+      assert.ok(pic.duration > 0 && pic.duration < 400, `duration ${pic.duration}`);
+      for (const f of pic.frames) {
+        if (!f.holder || f.flight) continue;
+        const [tm, b] = f.holder.split(':');
+        const q = f[tm][b];
+        assert.ok(Math.hypot(q[0] - f.ball[0], q[1] - f.ball[1]) < 0.6, 'ball with its holder');
+      }
+      let ti = 0;
+      const sent = pic.events.filter(e => e.kind === 'pass' && e.to && e.to.startsWith('att:'));
+      for (const r of p.real.route.filter(r => r.k === 'pass')) {
+        const e = sent.find(e => e.from === `att:${r.from}` && e.to === `att:${r.to}` && e.t >= ti);
+        if (!e) continue;
+        ti = e.t + 1;
+        const f = pic.frames.find((f, t) => t > e.t && f.holder === `att:${r.to}`);
+        if (!f) continue;
+        const y = f.att[r.to][1];
+        const [lo, hi] = BAND_Y[r.toBand];
+        assert.ok(y >= lo - 1 && y <= hi + 1, `${r.to} caught at y=${y.toFixed(1)}, band ${r.toBand}`);
+        catches++;
+      }
+      if (p.outcome === 'goal' || p.outcome === 'miss') assert.ok(pic.shot, 'a shot is drawn');
+    }
+  }
+  assert.ok(catches > 300, `checked ${catches} catches`);
+});

@@ -1,17 +1,9 @@
 /* ============================================================
    NETBALL MANAGER — ENGINE
-   A façade. The engine now lives in content.js, match.js and career.js.
-
-   Split from a single engine.js at step 12. The three files concatenate back
-   into one, in the order content, match, career, and tools/bundle.mjs does
-   exactly that for the browser build. tests/concat.mjs proves the two forms
-   agree. Nothing here was rewritten: units were moved whole, in their original
-   relative order, and the pinned fingerprint is the acceptance test.
+   A façade over the game's modules: content.js (players, tactics, the
+   tables), court.js (the court's measurements), career.js (training,
+   selection, the season) and emulate-match.js (the match).
    ============================================================ */
-
-/* Concatenation order for the single-file build, in one place so that
-   tools/bundle.mjs and tests/concat.mjs cannot disagree about it. */
-export const PARTS = ['content.js', 'match.js', 'career.js'];
 
 export {
   DEFAULT_TACTICS,
@@ -58,100 +50,9 @@ export {
 } from './content.js';
 
 export {
-  AWAY_POST,
-  BELIEF_STATS,
-  BODY_CLEAR,
-  BODY_R,
-  BODY_SEE,
-  CIRCLE_R,
-  COURT_L,
-  COURT_W,
-  EXECUTION,
-  FATIGUE_CLIFF,
-  FEED_OPEN_HOLD,
-  HOME_POST,
-  LAYER5,
-  MARK_DIST,
-  MAX_MOMENTS,
-  OCCUPANCY,
-  OPPOSITE,
-  PERCEPTION,
-  POSITIONS,
-  SET_PLAYS,
-  SIDE_EPSILON,
-  SNAP_BUFFER,
-  SNAP_EVERY,
-  TACTIC_KEYS,
-  THIRD,
-  TICK,
-  aiLineup,
-  analyseMoment,
-  anticipationOf,
-  assignedMark,
-  attentionOf,
-  attrOf,
-  baseTarget,
-  believedPos,
-  blockPressure,
-  bumpStat,
-  captureMoment,
-  chooseOption,
-  circleCount,
-  courtSide,
-  cueThresholdOf,
-  dist,
-  eff,
-  execOf,
-  executionQuality,
-  feedChanceOpen,
-  findOutOfPosition,
-  flipWidth,
-  goal,
-  handAxis,
-  handEdge,
-  handMatchup,
-  handShotEdge,
-  handSign,
-  handoverActive,
-  hasWeak,
-  homeBase,
-  inOwnAttackCircle,
-  initAgents,
-  instructionEffect,
-  isLegalPoint,
-  laneRisk,
-  latencyOf,
-  leadershipBonus,
-  legalRange,
-  markerFor,
-  markerOf,
-  mirror,
-  oppModelFor,
-  oppOf,
-  playById,
-  playTriggers,
-  recordDefShape,
-  registerPlay,
-  resolvePoint,
-  shotContester,
-  shouldShoot,
-  standoffOf,
-  startPlay,
-  stepMovement,
-  stepSetPlays,
-  teamOf,
-  teamTactic,
-  temperamentFactor,
-  thirdOf,
-  threatLevel,
-  tierOf,
-  trackCapacityOf,
-  trackedSet,
-  tryShot,
-  turnover,
-  uf,
-  updateMood,
-} from './match.js';
+  AWAY_POST, CIRCLE_R, COURT_L, COURT_W, FATIGUE_CLIFF, HOME_POST, OPPOSITE,
+  POSITIONS, TACTIC_KEYS, THIRD, TICK, dist,
+} from './court.js';
 
 export {
   ABSENCE_CATEGORY_LABEL,
@@ -310,6 +211,7 @@ export {
   recapScenario,
   recordResult,
   rehearseTactic,
+  aiLineup,
   reviveLeague,
   rollApplication,
   rollAvailability,
@@ -352,21 +254,17 @@ export {
 
 /* ---- THE MATCH ENGINE ---------------------------------------------------
 
-   These seven come from the EMULATION branch, not the simulation.
-
-   The simulation built netball from the bottom up and did not produce netball:
+   The match comes from emulate-match.js. The old spatial simulation
+   (match.js) was retired once the court picture drew the pass chain's real
+   passes: it built netball from the bottom up and did not produce netball:
    measured with the scenario harness, free play already put an attacker in the
    pocket in 100% of possessions without being told to, every set play that
    fired cost its side between 7 and 35 points of shot rate, and the whole
    drilling signal was one global multiplier on ability.
 
    `emulate-match.js` resolves a match from the management state and replays
-   the highlights. It exposes the same seven functions with the same
-   signatures, so `app.jsx` and `match-worker.js` drive it unchanged.
-
-   `match.js` is still here and still passes its own tests. The training-screen
-   rehearsal in `career.js` still uses it, which is the one place a scripted
-   simulation is exactly the right tool. */
+   the highlights. The training-screen rehearsal runs set plays with the
+   interpreter kept from the simulation, in set-plays.js. */
 export {
   snapshot, applyLineup, centrePass, changeTactics, createMatch, tick, circleMoment,
   playAIMatch, clubPlaybook, startFatigue,
@@ -374,8 +272,8 @@ export {
 } from './emulate-match.js';
 
 /* AI-v-AI fixtures are played by the same engine as the manager's match.
-   Registered here because career.js may not import the emulation branch:
-   it has to stay concatenable with content.js and match.js. */
+   Registered here so that career.js does not depend on the match engine: on
+   its own it falls back to the quick formula in simulateAI. */
 import { registerMatchEngine as registerAIEngine } from './career.js';
 import { playAIMatch as playAIFixture } from './emulate-match.js';
 registerAIEngine({ playAIMatch: playAIFixture });

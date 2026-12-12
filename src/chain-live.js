@@ -255,7 +255,61 @@ export function digest(p) {
     winner: p.outcome === 'turnover' ? winner : null,
     target: p.outcome === 'turnover' ? (target || (culprit ? culprit : null)) : null,
   };
+  p.real.route = routeOf(trace);
   p.tells = tells;
   delete p.chain;
   return p;
+}
+
+/* THE ROUTE: the possession as the court saw it, for the picture
+   (picture.js `buildChainPicture`). Small on purpose. Bands are the chain's,
+   in the attacking side's frame: 0 its own circle, 1 its defensive third,
+   2 the centre third, 3 its attacking third, 4 the circle it shoots at.
+     { k: 'start', type: 'centre' | 'turnover' | 'rebound', who, band }
+     { k: 'hold', who }                      half a second with the ball
+     { k: 'pass', from, to, fromBand, toBand, via: 'pass' | 'clear' | 'feed', lob, sep }
+     { k: 'catch', who, band }
+     { k: 'penalty', by }                     contact by the defender `by`
+     { k: 'shot', who, range }  { k: 'goal' }  { k: 'miss' }
+     { k: 'putback', who }                    the attack wins its own rebound
+     { k: 'rebound', by }                     the defence takes it
+     { k: 'lost', state, how, kind, by, who, band }
+   `by` is always a bib of the defending side, `who` of the attack. */
+const START_TYPE = { START_CENTRE: 'centre', START_TURNOVER: 'turnover', START_REBOUND: 'rebound' };
+export function routeOf(trace) {
+  const route = [];
+  let pass = null;
+  let putback = null;
+  for (const st of trace) {
+    const s = st.to;
+    if (putback && st.carrier) { putback.who = st.carrier; putback = null; }
+    if (pass && !TURNOVER_STATES.has(s) && s !== 'FLIGHT' && s !== 'ARRIVE' && s !== 'PENALTY' && !PASS_STATES.has(s)) {
+      route.push({ k: 'catch', who: pass.to, band: pass.toBand });
+      pass = null;
+    }
+    if (START_TYPE[s]) route.push({ k: 'start', type: START_TYPE[s], who: st.carrier, band: st.ball });
+    else if (CHOOSE_STATES.has(s) && st.decision === 'hold') route.push({ k: 'hold', who: st.carrier });
+    else if (PASS_STATES.has(s)) {
+      pass = {
+        k: 'pass', from: st.carrier, to: st.receiver, fromBand: st.ball, toBand: st.band,
+        via: s === 'FEED' ? 'feed' : s === 'CLEAR' ? 'clear' : 'pass', lob: !!st.lob, sep: null,
+      };
+      route.push(pass);
+    } else if (s === 'ARRIVE' && pass) pass.sep = st.sep;
+    else if (s === 'PENALTY') route.push({ k: 'penalty', by: st.offender });
+    else if (s === 'SHOOT') route.push({ k: 'shot', who: st.shooter, range: st.range });
+    else if (s === 'GOAL') route.push({ k: 'goal' });
+    else if (s === 'MISS') route.push({ k: 'miss' });
+    else if (s === 'PUTBACK') { putback = { k: 'putback', who: null }; route.push(putback); }
+    else if (s === 'DEF_REBOUND') route.push({ k: 'rebound', by: st.winner || 'GK' });
+    else if (TURNOVER_STATES.has(s)) {
+      route.push({
+        k: 'lost', state: s, how: st.how || null, kind: st.kind, by: st.winner,
+        who: pass ? (s === 'DROPPED' || st.how === 'dropped' || st.how === 'stepped' ? pass.to : pass.from) : st.carrier,
+        band: pass ? pass.toBand : st.ball,
+      });
+      pass = null;
+    }
+  }
+  return route;
 }

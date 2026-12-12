@@ -52,15 +52,17 @@ That also removes the trap from last time: the worker needed its own copy of
 the engine beside the artifact, and leaving it out failed the build with
 *Could not resolve entry module "src/match-worker.js"*.
 
-## The two engines
+## The engines
 
 | file | what |
 |---|---|
-| `src/emulate.js` | the possession model — management state in, outcomes out |
-| `src/picture.js` | choreography — an outcome in, a watchable picture out |
-| `src/emulate-match.js` | the adapter: the emulation wearing the simulation's interface |
-| `src/match.js` | the simulation. Still drives the training-screen rehearsal |
-| `src/engine.js` | the façade. Re-exports the match functions from the emulation |
+| `src/emulate.js` | the possession model — management state in, outcomes out (the older engine, still selectable in Options) |
+| `src/picture.js` | choreography — a possession in, a watchable picture out (the real passes, for the pass chain) |
+| `src/emulate-match.js` | the adapter: runs either engine behind the interface the UI and worker drive |
+| `src/chain.js`, `src/chain-live.js` | the pass-chain engine (the default): every pass of a possession, decided and explained |
+| `src/set-plays.js` | the set-play interpreter the training-screen rehearsal runs |
+| `src/court.js` | the court's measurements and position rules |
+| `src/engine.js` | the façade. Re-exports the match functions from the adapter |
 
 The swap happens in `engine.js` alone, so `app.jsx` and `match-worker.js` drive
 the new engine unchanged.
