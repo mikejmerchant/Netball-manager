@@ -116,6 +116,7 @@ export const K = {
   LAPSE_RATE: 0.022,
   /* Temperament: 1 = exactly the live engine's factors, 0 = off. */
   TEMPER: 1.0,
+  MUDDLE_COH: 1.2,
   /* The team plan, scaled by how well drilled the side is in it. */
   PATIENT_WAIT: 0.03, PATIENT_SAFE: 0.25, PATIENT_SHOW: 0.4,
   FAST_FORWARD: 0.03, FAST_HURRY: 0.04, FAST_RUN: 0.15, FAST_TRANSITION: 1.2, FAST_WILD: 1.6,
@@ -249,6 +250,7 @@ export const K_INFO = {
   V_REF: info('The best shot value of an average pair of shooters at average separation. A side above it values the ball more, below it less (with VALUE_REL).', CHOOSES),
   STALE: info('Each pass that goes round the attacking third instead of into the circle takes this share off the value of keeping it there: the defence settles, and the feed has to go in sooner or later.', ['A_CHOOSE', 'A_SCAN', 'CAUGHT']),
   INS_SAFE_GO: info('"Take the safe ball": taken off her threshold, so she takes the simple pass that is on instead of holding for something better.', CHOOSES),
+  MUDDLE_COH: info('Muddle (a change of plan mid-match, or a plan the side does not know as well as its old one) takes this much off cohesion, a unit of muddle at a time, until the side settles. Only the live game has muddle; the visualiser never sets it.', ['READ']),
   TEMPER: info('How far temperament moves her from 1: 1 is exactly the live engine (battler, frontrunner, nervy, big-game, leader, by score, quarter and who is the underdog), 0 switches it off. Scales every skill she uses, attacking or defending, and the shooter\'s accuracy.', [...SCANS, ...CHOOSES, 'READ', 'CLEAR', 'RELEASE', 'FEED', 'FLIGHT', 'ARRIVE', 'CAUGHT', 'SHOOT', 'MISS']),
   INS_WAIT: info('"Wait for the better ball": added to her threshold.', CHOOSES),
   INS_EARLY: info('"Throw it early": she passes to where the receiver will be: separation used for the pass up by this (logit). Floundering, she throws to where the receiver is not.', CHOOSES),
@@ -324,7 +326,7 @@ function unitPaper(on, positions) {
     const keys = POS_KEY_ATTRS[pos];
     let s = 0;
     for (const k of keys) s += a.player.attr[k] || 10;
-    sum += (s / keys.length) * (1 - 0.35 * (a.fatigue || 0)) * fitFactor(a.player, pos) * trustConfidence(a);
+    sum += (s / keys.length) * (1 - 0.35 * (a.fatigue || 0)) * fitOf(a, pos) * trustConfidence(a);
     n++;
   }
   return n ? sum / n : 11;
@@ -333,11 +335,20 @@ export const paperStrength = (on) => (unitPaper(on, ATK_UNIT) + unitPaper(on, DE
 
 /* Skill k of agent a, 0..1, with fatigue, bib fit, temperament and trust.
    `situation` is HER side's (use `mirror` for a defender). */
+/* Bib fit is asked for on every read of every skill and cannot change
+   within a possession, so it is kept per agent (the agent objects are made
+   afresh for each match roll). */
+const FIT = new WeakMap();
+function fitOf(a, pos) {
+  let m = FIT.get(a);
+  if (!m) { m = {}; FIT.set(a, m); }
+  return m[pos] ?? (m[pos] = fitFactor(a.player, pos));
+}
 export function eff(a, k, pos, situation) {
   if (!a) return 0.5;
   const raw = (a.player.attr?.[k] ?? 10) / 20;
   const fade = PHYSICAL.has(k) ? 0.35 : k === 'vision' ? MENTAL_FADE[a.player.hidden?.temperament || 'steady'] ?? 0.05 : 0.15;
-  return clamp(raw * (1 - fade * (a.fatigue || 0)) * fitFactor(a.player, pos) * moodOf(a.player, situation) * trustConfidence(a), 0, 1.2);
+  return clamp(raw * (1 - fade * (a.fatigue || 0)) * fitOf(a, pos) * moodOf(a.player, situation) * trustConfidence(a), 0, 1.2);
 }
 
 /* Understanding tier of agent a in concept k, 0..1, fading like the head. */
@@ -899,6 +910,10 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     habits = null, team = null, situation = null, defUnderstanding = null,
     atkPlan = null, defPlan = null, defFamiliarity = 0.5, atkEmphasis = null, defEmphasis = null,
     instructions = {}, defInstructions = {}, explain = false, atVenue = false,
+    atkMuddle = 0, defMuddle = 0,
+    /* The live game reads only what the sideline could see from the trace,
+       so it skips the per-candidate breakdowns the visualiser draws. */
+    lean = false,
   } = ctx;
   const defU = defUnderstanding || {};
   const trace = [];
@@ -914,7 +929,10 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     attack, defence, situation, defU, habits, team, sharpness,
     atkPlan, defPlan, atkEmphasis, defEmphasis,
     atkPull: pullOf(familiarity), defPull: pullOf(defFamiliarity),
-    coh: cohesionOf(familiarity), dcoh: cohesionOf(defFamiliarity),
+    /* A side muddled by a change of plan (or playing away from the plan it
+       knows best) plays as a less familiar one until it settles. */
+    coh: clamp(cohesionOf(familiarity) - K.MUDDLE_COH * atkMuddle, -1.25, 1),
+    dcoh: clamp(cohesionOf(defFamiliarity) - K.MUDDLE_COH * defMuddle, -1.25, 1),
     ins: instructions || {}, defIns: defInstructions || {},
     carrier: start.carrier || 'C', ball: start.band ?? 2,
     bands: {}, held: 0, clock: 0, passes: 0, width: 1,
@@ -1011,9 +1029,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       if (!legalPass(S.ball, band)) continue;
       if (centreFirst && band !== 2) continue;
       const sp = separation(rng, S, bib, band);
-      const cand = { bib, band, sep: sp.s, z: sp.z, terms: sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
+      const cand = { bib, band, sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
       /* What drilling added to her separation: every term it owns. */
-      cand.zDrill = sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
+      cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
       if (explain) {
         /* Her separation without temperament (hers and her marker's), on
            the same moment's noise. */
@@ -1022,7 +1040,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       }
       cands.push(cand);
     }
-    const scanView = {
+    const scanView = lean ? { held: S.held } : {
       held: S.held, bands: { ...S.bands },
       candidates: cands.map((c) => ({
         bib: c.bib, band: c.band, sep: +c.sep.toFixed(3), terms: c.terms,

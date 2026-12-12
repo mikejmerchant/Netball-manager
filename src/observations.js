@@ -34,6 +34,104 @@ export const TRUST_NO = [
   '{n} has drifted away from what you asked of her.',
   '{n} has not looked over at the bench all quarter.',
 ];
+/* THE TELLS: what the pass-chain engine noticed about how a girl is playing
+   (chain-live.js `digest`), as the person with the notebook would put it.
+   A hint, never the mechanism: no traits, no numbers, nothing the game keeps
+   hidden. Each rule needs `min` sightings in the quarter just played. */
+export const OUR_TELLS = [
+  { tag: 'dawdle', min: 2, tone: 'warn', w: 4.2, lines: [
+    '{n} is holding the ball like it owes her money.',
+    '{n} keeps looking at the ball as if it might pass itself.',
+    '{n} is taking the full three seconds every time, and looking for a fourth.',
+  ] },
+  { tag: 'misread', min: 2, tone: 'warn', w: 3.8, lines: [
+    '{n} keeps throwing the hard pass when there is an easy one on. Somebody over the other side is waving both arms.',
+    '{n} has her eyes on one girl only. The rest of the team has stopped waving.',
+  ] },
+  { tag: 'left_behind', min: 3, tone: 'warn', w: 4.4, lines: [
+    '{n} keeps arriving just after the ball has gone. She is marking where her girl used to be.',
+    '{n}’s girl is getting free a lot. {n} looks like she is chasing a bus.',
+  ] },
+  { tag: 'fumble', min: 1, tone: 'warn', w: 3.4, lines: [
+    '{n} spilled a clean one. Her hands seem to have gone to the canteen.',
+    '{n} dropped a ball nobody was near. She is shaking her fingers out.',
+  ] },
+  { tag: 'rushed', min: 2, tone: 'warn', w: 3.6, lines: [
+    '{n} is snatching at her shots, as if the post might move.',
+    '{n} is shooting before she has landed. Somebody tell her the post is not going anywhere.',
+  ] },
+  { tag: 'down:nervy', min: 2, tone: 'warn', w: 4.0, lines: [
+    '{n} has gone very quiet since it got close. Short, careful passes, and a lot of looking at the scoreboard.',
+    '{n} is chewing her bib between centre passes.',
+  ] },
+  { tag: 'down:frontrunner', min: 2, tone: 'warn', w: 4.0, lines: [
+    '{n}’s head has dropped since we fell behind. She needs a lift.',
+    '{n} is trudging back to her spot after every goal against.',
+  ] },
+  { tag: 'down:bigGame', min: 2, tone: 'warn', w: 3.2, lines: [
+    '{n} is playing like this one is already won. It isn’t.',
+    '{n} has the look of someone thinking about what is for tea.',
+  ] },
+  { tag: 'wrong_play', min: 3, tone: 'warn', w: 3.5, lines: [
+    'We keep running the move from training whether it is on or not, and they are waiting for it. {n} looked over at the bench after the last one.',
+    'The set move keeps going in where they are ready for it. {n} shrugged at the last one.',
+  ] },
+  { tag: 'free', min: 3, tone: 'good', w: 3.4, lines: [
+    '{n} keeps popping up free. Her marker is seeing a lot of the back of her bib.',
+    '{n} is getting loose so often their bench has started pointing at her.',
+  ] },
+  { tag: 'crowd_catch', min: 2, tone: 'good', w: 3.0, lines: [
+    '{n} is pulling the ball out of crowds like it is the last biscuit in the tin.',
+    '{n} has caught a couple she had no business catching.',
+  ] },
+  { tag: 'play_ran', min: 2, tone: 'good', w: 3.3, lines: [
+    'The move you have been drilling came off again, {n} right in the middle of it. It looked like training, in the good way.',
+    '{n} and the others ran the set piece like they had done it a hundred times. They have.',
+  ] },
+  { tag: 'long_shot', min: 2, tone: 'info', w: 2.6, lines: [
+    '{n} is shooting from so far out she should be paying rent there.',
+    '{n} has a go from anywhere. Brave, at least.',
+  ] },
+  { tag: 'up:battler', min: 2, tone: 'good', w: 3.6, lines: [
+    'We are behind and {n} has decided this is personal.',
+    '{n} has her sleeves rolled up. She is not having this scoreline.',
+  ] },
+  { tag: 'up:leader', min: 2, tone: 'good', w: 3.5, lines: [
+    '{n} has not stopped talking since it got tight, and the others are listening.',
+    '{n} is pointing everybody into place. She has the whistle in her voice.',
+  ] },
+  { tag: 'up:frontrunner', min: 2, tone: 'good', w: 2.8, lines: [
+    '{n} is loving it now we are in front. Maybe a little too much.',
+    '{n} is playing with a grin on her face.',
+  ] },
+  { tag: 'up:bigGame', min: 2, tone: 'good', w: 3.4, lines: [
+    '{n} looks made for this sort of match. Nobody told her they are supposed to be better than us.',
+    '{n} is playing like the scouts are in.',
+  ] },
+];
+/* The other side's: chances for us, said as such. */
+export const THEIR_TELLS = [
+  { tag: 'dawdle', min: 2, tone: 'info', w: 3.3, lines: [
+    '{n} holds onto it forever. {m} could get a hand up and see if she panics.',
+    '{n} likes a long look before she lets it go. A bit more pressure from {m} might pay.',
+  ] },
+  { tag: 'down:nervy', min: 2, tone: 'info', w: 3.2, lines: [
+    '{n} looks rattled now it is tight. {m} should make her play the next one.',
+  ] },
+  { tag: 'down:frontrunner', min: 2, tone: 'info', w: 3.0, lines: [
+    '{n}’s head has gone down. {m} can keep the pressure on her.',
+  ] },
+  { tag: 'fumble', min: 2, tone: 'info', w: 2.8, lines: [
+    '{n} is dropping things. {m} should make her catch the hard ones.',
+  ] },
+];
+
+/* The tells of the quarter just played, if the engine left any. */
+function latestTells(m) {
+  const qs = Object.keys(m.tells || {}).map(Number).filter((q) => q <= (m.quarter || 4));
+  return qs.length ? m.tells[Math.max(...qs)] : null;
+}
+
 /* Deterministic: the same girl in the same break gets the same line. */
 function pickLine(list, p, m) {
   let h = 0;
@@ -177,6 +275,13 @@ export function quarterObservations(m) {
     }
   }
 
+  /* The tells: at most two, one per girl and one per kind, for girls nobody
+     has said anything about yet. One always makes the final list if there
+     is one, so the sideline notices how they are playing, not only the
+     scoresheet. */
+  const told = tellNotes(m, ours, theirs, notes);
+  for (const t of told) notes.push(t);
+
   /* Trust (trust plan, phase 5): a girl with a brief who trusts the coach
      does what she was asked; one who does not, when it is beyond her, does
      her own thing. What a watcher sees, never the word. At most one. */
@@ -198,14 +303,52 @@ export function quarterObservations(m) {
      list of compliments in the same words is not, and nor is a list of tired
      girls. */
   const seen = new Set();
-  return notes
+  const kept = notes
     .sort((a, b) => b.weight - a.weight)
     .filter((n) => {
       const once = n.tone === 'good' || n.kind === 'tired' || n.kind === 'penalties';
       if (once && seen.has(n.kind)) return false;
       seen.add(n.kind);
       return true;
-    })
-    .slice(0, MAX_NOTES)
-    .map(({ tone, text, who }) => ({ tone, text, who }));
+    });
+  const out = kept.slice(0, MAX_NOTES);
+  const tell = kept.find((n) => n.tell);
+  if (tell && !out.includes(tell)) out[out.length - 1] = tell;
+  return out.map(({ tone, text, who }) => ({ tone, text, who }));
 }
+
+function tellNotes(m, ours, theirs, notes) {
+  const tq = latestTells(m);
+  if (!tq) return [];
+  const cands = [];
+  /* `us` is the girl of ours the note is for: herself, or for one of
+     theirs, the girl marking her. */
+  const look = (squad, book, rules, label, usOf) => {
+    for (const pos of POS_ORDER) {
+      const p = squad[pos];
+      const us = p && usOf(pos, p);
+      const t = p && book && book[p.id];
+      if (!t || !us || notes.some((n) => n.who === us.id)) continue;
+      for (const r of rules) {
+        const n = t[r.tag] || 0;
+        if (n >= r.min) cands.push({ p, us, r, n, name: label(pos, p) });
+      }
+    }
+  };
+  look(ours, tq.home, OUR_TELLS, (pos, p) => p.name, (pos, p) => p);
+  look(theirs, tq.away, THEIR_TELLS, (pos, p) => `Their ${POS_NAME[pos]} ${p.name}`, (pos) => ours[OPPOSITE[pos]]);
+  cands.sort((a, b) => (b.r.w + 0.15 * b.n) - (a.r.w + 0.15 * a.n));
+  const out = [];
+  const who = new Set(), tags = new Set();
+  for (const c of cands) {
+    if (out.length >= 2 || who.has(c.us.id) || tags.has(c.r.tag)) continue;
+    who.add(c.us.id); tags.add(c.r.tag);
+    const line = pickLine(c.r.lines, c.p, m);
+    /* The first mention is the label ("Their keeper Jo"), any later one just
+       her name. */
+    const text = line.replace('{n}', c.name).replace(/\{n\}/g, c.p.name).replace(/\{m\}/g, c.us.name);
+    out.push({ who: c.us.id, weight: c.r.w + 0.15 * c.n, tone: c.r.tone, text, kind: `tell:${c.r.tag}`, tell: true });
+  }
+  return out;
+}
+

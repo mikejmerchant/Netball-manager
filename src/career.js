@@ -6429,7 +6429,7 @@ function buildRecap(rng, match, club, opponent) {
   let oppChoice = ppomId ? played.find((e) => e.player.id === ppomId) || null : null;
   if (!oppChoice && played.length) {
     oppChoice = played
-      .map((e) => ({ e, sc: playersPlayerScore(e.stats, e.quarters, e.positions) }))
+      .map((e) => ({ e, sc: playersPlayerScore(e.stats, e.quarters, e.positions, match.engine) }))
       .sort((x, y) => y.sc - x.sc)[0].e;
   }
 

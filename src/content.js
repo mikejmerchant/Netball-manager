@@ -1649,16 +1649,25 @@ const BIB_DAY = {
   C: { mean: 3.65, sd: 1.91 }, WD: { mean: 2.98, sd: 3.93 }, GD: { mean: 10.47, sd: 5.60 },
   GK: { mean: 16.36, sd: 6.61 },
 };
+/* The same, for the pass-chain engine (chain-live.js), which credits every
+   real pass, catch and steal: the C and WD are in it all match, and the GS
+   shoots more and passes less. Measured over 1,440 matches, 12 Dec 2026. */
+const BIB_DAY_CHAIN = {
+  GS: { mean: 9.70, sd: 3.13 }, GA: { mean: 11.71, sd: 5.85 }, WA: { mean: 11.50, sd: 6.04 },
+  C: { mean: 9.08, sd: 5.87 }, WD: { mean: 8.13, sd: 5.34 }, GD: { mean: 11.25, sd: 6.04 },
+  GK: { mean: 14.33, sd: 5.56 },
+};
 const BIB_DAY_ALL = Object.values(BIB_DAY).reduce((t, b) => t + b.mean, 0) / 7;
 const PPOM_RAW_SHARE = 0.3;
 /* `positions` is { bib: quarters }: a girl who moved is judged against the
    bibs she wore, in proportion. A girl who played a quarter or two counts
    for less, as she was seen for less. */
-function playersPlayerScore(st, quarters, positions) {
-  const bibs = Object.entries(positions || {}).filter(([p, q]) => BIB_DAY[p] && q > 0);
+function playersPlayerScore(st, quarters, positions, engine) {
+  const day = engine === 'chain' ? BIB_DAY_CHAIN : BIB_DAY;
+  const bibs = Object.entries(positions || {}).filter(([p, q]) => day[p] && q > 0);
   const total = bibs.reduce((t, [, q]) => t + q, 0);
-  const mean = total ? bibs.reduce((t, [p, q]) => t + q * BIB_DAY[p].mean, 0) / total : BIB_DAY_ALL;
-  const sd = total ? bibs.reduce((t, [p, q]) => t + q * BIB_DAY[p].sd, 0) / total : 4.5;
+  const mean = total ? bibs.reduce((t, [p, q]) => t + q * day[p].mean, 0) / total : BIB_DAY_ALL;
+  const sd = total ? bibs.reduce((t, [p, q]) => t + q * day[p].sd, 0) / total : 4.5;
   const impact = ppomImpact(st || {}, quarters);
   return ((impact - mean) / sd + PPOM_RAW_SHARE * impact / BIB_DAY_ALL) * Math.min(1, (quarters || 0) / 3);
 }

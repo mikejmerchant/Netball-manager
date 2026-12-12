@@ -148,16 +148,25 @@ test('new girls usually suit their own bib best', () => {
 /* FINGERPRINT. Pins exact results, so any change to the engine's behaviour
    fails here. That is the point: if the change was intended, update these
    numbers in the same commit and say why in the message. */
-test('engine fingerprint', () => {
+const fingerprint = () => {
   const L = E.makeLeague(123);
   const [a, b, c] = L.clubs;
-  const got = {
+  return {
     ab42: E.playAIMatch(a, b, 42).score,
     bc7: E.playAIMatch(b, c, 7).score,
     managed7: playManaged(a, b, 7).m.score,
     wary10: playManaged(a, b, 10, Object.fromEntries(a.team.players.map((p) => [p.id, 0]))).m.score,
   };
-  assert.deepEqual(got, FINGERPRINT);
+};
+/* Under each engine the manager can choose (the options panel). */
+const withEngine = (engine, fn) => {
+  const was = E.matchEngine();
+  E.setMatchEngine(engine);
+  try { return fn(); } finally { E.setMatchEngine(was); }
+};
+test('engine fingerprint', () => {
+  assert.deepEqual(withEngine('emulate', fingerprint), FINGERPRINT);
+  assert.deepEqual(withEngine('chain', fingerprint), CHAIN_FINGERPRINT);
 });
 
 /* Updated for development plan phase 2 (3 Dec 2026): new aptitude rolls,
@@ -189,6 +198,14 @@ const FINGERPRINT = {
   bc7: { home: 27, away: 11 },
   managed7: { home: 19, away: 14 },
   wary10: { home: 14, away: 17 },
+};
+/* The same four matches under the pass-chain engine (chain.js through
+   chain-live.js), the default since 12 Dec 2026. */
+const CHAIN_FINGERPRINT = {
+  ab42: { home: 23, away: 24 },
+  bc7: { home: 25, away: 16 },
+  managed7: { home: 19, away: 18 },
+  wary10: { home: 12, away: 17 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

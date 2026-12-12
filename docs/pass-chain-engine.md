@@ -540,6 +540,19 @@ At the designer's request, the chain now weights things differently from the liv
 5. **Picture from the chain:** give `picture.js` the real passes (`chain` RELEASE/CAUGHT steps) in place of `passPlan`'s invented ones. Commentary can then name *why*: "free because her lead timing beat the fronting".
 6. **Then, optionally, AI fixtures** can use it too. They already run the emulation, so there is no speed problem to solve.
 
+### Live (12 Dec 2026)
+
+Steps 4 to 6 are done, behind an option. **Options** in the game's header chooses the match engine: the state machine (`chain`, the default) or the possession emulation the game launched with (`emulate`). A match keeps the engine it started with; the choice applies from the next match, for the AI's fixtures too (`setMatchEngine` in `emulate-match.js`, stored in the browser by `src/options.js`).
+
+- **`src/chain-live.js`** puts `resolveChain` behind `playMatch`'s door: the same config and return shape, possession numbers and notability, muddle (a change of plan, a plan the side knows less well than its old one) taken off cohesion (`K.MUDDLE_COH`), and the coach's trust settling it. A re-roll (a change of plan, a quarter break) starts from what really happened (`past`): the real score, the real side in possession, the real restart. A match nobody watches is rolled one quarter at a time (`untilQuarter`), as it is rolled again at every break.
+- **What really happened.** Each trace is digested into `p.real` (completed passes, the lost pass, the feeder, who was at fault, who won it) and dropped. `passPlan` and `breakdownBibs` read it, so the stats and the commentary name the girl who did it. The picture still draws the attacking-third choreography, but now shows the real feeder, the real thrower of a lost pass and the real offender when she can be on that part of the court; a breakdown the engine puts elsewhere (a clear pressed in defence) is drawn with the nearest girl it can show, and credited to the real one.
+- **Tells.** The digest also leaves a few sideline-level tells per possession (`p.tells`): held it an age, free, left behind, the wrong option, a fumble, a catch out of a crowd, a long or rushed shot, the drilled move coming off or the wrong move called, and temperament when it moved a girl who was in the thick of it. The adapter counts them per quarter and girl (`m.tells`); `observations.js` turns them into at most two quarter-break notes (`OUR_TELLS`, `THEIR_TELLS`), and the commentary adds an occasional phrase (`FLAVOUR`). Never a number or the mechanism: a test holds every line to that.
+- **Stats.** Passing is real now, so the quarter report shows passes per girl and the share of passes that found a teammate. The players' player award has its own baseline per bib for this engine (`BIB_DAY_CHAIN`), as every girl's numbers differ.
+- **Speed.** About 55 ms an AI fixture against 7 ms for the emulation (bib fit cached per agent, a lean trace with no per-candidate breakdowns). A league week is about a third of a second.
+- **Fingerprints.** `tests/engine.test.mjs` pins both engines.
+
+Still to do: a picture drawn from the real passes end to end, including the defensive and centre thirds.
+
 ## 10. Questions for the designer
 
 - Should **personality affect fatigue** beyond the head (for example, a battler's legs fading less)? The prototype only fades vision and understanding by temperament.

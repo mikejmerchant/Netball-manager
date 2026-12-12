@@ -370,6 +370,7 @@ export {
 export {
   snapshot, applyLineup, centrePass, changeTactics, createMatch, tick, circleMoment,
   playAIMatch, clubPlaybook, startFatigue,
+  setMatchEngine, matchEngine, MATCH_ENGINES,
 } from './emulate-match.js';
 
 /* AI-v-AI fixtures are played by the same engine as the manager's match.

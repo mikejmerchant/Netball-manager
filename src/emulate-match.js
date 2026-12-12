@@ -44,6 +44,7 @@ import { POSSESSIONS_PER_QUARTER } from './emulate.js';
 const OPPOSITE = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
 const emptyLineup = () => Object.fromEntries(POS_ORDER.map((p) => [p, null]));
 import { playMatch, notability } from './emulate.js';
+import { playChainLive } from './chain-live.js';
 import {
   buildPicture, selectHighlights, COURT, POST, toWorld, breakdownBibs, BLAME, SHOT_TICKS, passPlan,
 } from './picture.js';
@@ -433,7 +434,10 @@ function resolveRest(m) {
   );
   const trusting = m.home.filter((a) => a.trust != null);
   const homeTrust = trusting.length ? trusting.reduce((t, a) => t + a.trust, 0) / trusting.length : null;
-  const full = playMatch({
+  /* What has already been played stays played. */
+  const keep = m.possessions.filter((p) => p.quarter < m.quarter || p.credited);
+  const play = m.engine === 'emulate' ? playMatch : playChainLive;
+  const full = play({
     seed: (m.seed + m.resolveCount * 7919) >>> 0,
     home: { onCourt: onCourt(m.home) },
     away: { onCourt: onCourt(m.away) },
@@ -448,6 +452,11 @@ function resolveRest(m) {
     homeShock: m.shock && m.shock.home, awayShock: m.shock && m.shock.away,
     homeTrust,
     homeEmphasis: emphasisOf(m.tactics), awayEmphasis: null,
+    /* Each girl's brief. Only the chain plays them out pass by pass. */
+    homeInstructions: m.instructions || {}, awayInstructions: m.awayInstructions || {},
+    /* The chain starts the re-roll from the real score; emulate ignores it. */
+    past: m.engine === 'emulate' ? undefined : keep,
+    untilQuarter: m.headless ? m.quarter : undefined,
     /* The managed side is always `home` in this object, so the side playing
        on its own court is `away` when she has travelled. */
     venue: m.managedVenue === 'away' ? 'away' : 'home',
@@ -459,7 +468,6 @@ function resolveRest(m) {
      credited. A tactics change mid-quarter used to throw those away and
      replace them with a fresh, uncredited roll, so their goals were counted a
      second time when the new ones were played. */
-  const keep = m.possessions.filter((p) => p.quarter < m.quarter || p.credited);
   const doneNow = keep.filter((p) => p.quarter === m.quarter).length;
   const nowRest = full.possessions.filter((p) => p.quarter === m.quarter).slice(doneNow);
   const later = full.possessions.filter((p) => p.quarter > m.quarter);
@@ -640,6 +648,19 @@ function paintFrame(m, seg) {
 
 /* ---- THE PUBLIC INTERFACE ----------------------------------------------- */
 
+/* WHICH ENGINE PLAYS THE MATCH. 'chain' is the pass-chain state machine
+   (chain.js, through chain-live.js): every pass, catch and choice played
+   out. 'emulate' is the possession emulation (emulate.js) the game shipped
+   with. A match keeps the engine it started with; `setMatchEngine` sets the
+   default for matches created after it, the AI's fixtures included. */
+export const MATCH_ENGINES = ['chain', 'emulate'];
+let DEFAULT_ENGINE = 'chain';
+export function setMatchEngine(engine) {
+  if (MATCH_ENGINES.includes(engine)) DEFAULT_ENGINE = engine;
+  return DEFAULT_ENGINE;
+}
+export const matchEngine = () => DEFAULT_ENGINE;
+
 export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLineup,
   instructions, opponentAvail, opts) {
   const o = opts || {};
@@ -648,6 +669,7 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
   const plan = tactics || DEFAULT_TACTICS;
 
   const m = {
+    engine: MATCH_ENGINES.includes(o.engine) ? o.engine : DEFAULT_ENGINE,
     seed: seed >>> 0,
     rng: mulberry32(seed >>> 0),
     resolveCount: 0,
@@ -740,8 +762,6 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
        manager never saw her own defenders win a ball. */
     maxAwayStops: 4,
     cue: null, segSecs: 0, segDt: 0, blendFrom: null,
-    /* Marks this as the emulation engine, for anything that wants to know. */
-    engine: 'emulation',
     headless: !!o.headless,
     /* What each side wears, decided before the whistle with any clash
        resolved: { home: {primary, secondary}, away: {...} }, where `home` is
@@ -1055,7 +1075,9 @@ function creditPossession(m, p) {
        interception or a bad pass is the defence being good. The bib most
        likely responsible carries it. */
     /* A girl whose bad habit cost the ball carries the penalty for it. */
-    const bib = p.lapse && BLAME[p.turnoverKind] ? p.lapse.pos : BLAME[p.turnoverKind];
+    const bib = !BLAME[p.turnoverKind] ? null
+      : p.real ? (breakdownBibs(p) || {}).culprit || BLAME[p.turnoverKind]
+        : p.lapse ? p.lapse.pos : BLAME[p.turnoverKind];
     if (bib) {
       s.penalties++;
       const a = squad.find((x) => x.pos === bib);
@@ -1110,6 +1132,26 @@ function creditPossession(m, p) {
     const bib = breakdownBibs(p)?.winner || (p.index % 2 ? 'GD' : 'WD');
     const e = partOf(other, them, bib);
     if (e) e.stats.intercepts++;
+  }
+  tallyTells(m, p, squad, them);
+}
+
+/* WHAT THE SIDELINE NOTICED. The pass-chain engine leaves a few tells on each
+   possession (chain-live.js `digest`): she held it an age, she was free all
+   day, her head went down. Counted per quarter and per girl, by player id,
+   for the quarter-break notes (observations.js) and nothing else. */
+function tallyTells(m, p, squad, them) {
+  if (!p.tells || !p.tells.length) return;
+  const q = p.quarter;
+  const book = m.tells || (m.tells = {});
+  const quarter = book[q] || (book[q] = { home: {}, away: {} });
+  const other = p.side === 'home' ? 'away' : 'home';
+  for (const [s, bib, tag] of p.tells) {
+    const side = s === 'atk' ? p.side : other;
+    const a = (s === 'atk' ? squad : them).find((x) => x.pos === bib);
+    if (!a) continue;
+    const mine = quarter[side][a.player.id] || (quarter[side][a.player.id] = {});
+    mine[tag] = (mine[tag] || 0) + 1;
   }
 }
 
@@ -1261,6 +1303,51 @@ function ritual(m, text, kind = 'whistle', side = null) {
    reads the same way twice and nothing here touches the model's rng. */
 const pickBy = (p, list) => list[((p.index * 2654435761) >>> 0) % list.length];
 
+/* A touch of colour from what the sideline would have seen (the pass-chain
+   engine's tells, chain-live.js): the move from training coming off, the
+   shooter all alone, the ball held an age. Never the mechanism; at most one
+   phrase, about half the time it could be said and each kind once a
+   quarter, so it stays a remark and not a running report. */
+const FLAVOUR = {
+  goal: [
+    ['play_ran', 'shooter', ['straight off the training paddock', 'just like Tuesday night', 'textbook stuff']],
+    ['free', 'shooter', ['she was all on her own', 'nobody within a mile of her']],
+    ['crowd_catch', 'shooter', ['plucked out of a crowd first', 'she had no right to catch that']],
+    ['long_shot', 'shooter', ['from way out', 'from the next postcode']],
+    ['up:battler', 'shooter', ['she wanted that one', 'and she is not finished yet']],
+    ['up:leader', 'shooter', ['and she tells everyone where to stand for the centre pass', 'she is running this team now']],
+    ['up:bigGame', 'shooter', ['she is loving this', 'big stage, no nerves']],
+  ],
+  miss: [
+    ['long_shot', 'shooter', ['a hopeful one from distance', 'ambitious']],
+    ['down:nervy', 'shooter', ['a nervy one', 'she looked at the bench first']],
+  ],
+  turnover: [
+    ['wrong_play', null, ['they were waiting for that', 'they had seen that move coming']],
+    ['dawdle', 'culprit', ['after holding it an age', 'she looked at it for a long time first']],
+    ['misread', 'passer', ['there was a girl free on the other side', 'the easy ball was on']],
+    ['down:nervy', 'culprit', ['a nervy moment']],
+    ['down:frontrunner', 'culprit', ['her shoulders have dropped']],
+  ],
+};
+function flavourOf(m, p) {
+  if (!p.tells || !p.tells.length || ((p.index * 2246822519) >>> 0) % 2) return null;
+  const said = m.flavourSaid || (m.flavourSaid = {});
+  const rules = FLAVOUR[p.outcome] || [];
+  const real = p.real || {};
+  const bibOf = { shooter: p.shooter, culprit: real.culprit, passer: real.failed && real.failed[0] };
+  for (const [tag, role, lines] of rules) {
+    const bib = role ? bibOf[role] : null;
+    const key = `${p.quarter}:${tag}`;
+    if (said[key]) continue;
+    if (p.tells.some(([s, b, t]) => s === 'atk' && t === tag && (!role || b === bib))) {
+      said[key] = true;
+      return pickBy(p, lines);
+    }
+  }
+  return null;
+}
+
 function recordEvent(m, p) {
   const side = p.side;
   const other = side === 'home' ? 'away' : 'home';
@@ -1309,7 +1396,10 @@ function recordEvent(m, p) {
           : `INTERCEPT — ${who(m, other, winner)} picks off the pass to ${agentAt(m, side, bb.target)?.player.name || bb.target}`;
         break;
       case 'bad_pass':
-        text = `${who(m, side, culprit)}'s pass sails out of court — throw-in to ${teamName(m, other)}`;
+        /* The chain knows when the pass was fine and the catch was not. */
+        text = p.real && p.real.failed && culprit && culprit === p.real.failed[1]
+          ? `${who(m, side, culprit)} spills the catch — ${teamName(m, other)} pounce`
+          : `${who(m, side, culprit)}'s pass sails out of court — throw-in to ${teamName(m, other)}`;
         break;
       case 'held_ball':
         text = `Whistle: held ball — ${who(m, side, culprit)} over three seconds. Free pass`;
@@ -1329,6 +1419,8 @@ function recordEvent(m, p) {
     if (label) text += ` · ${label} broke down`;
   }
 
+  const colour = flavourOf(m, p);
+  if (colour) text += ` — ${colour}`;
   pushEvent(m, {
     side: gainer, attacking: side, kind: p.outcome, text,
     tactic: p.tactic, suited: p.suited,
@@ -1443,7 +1535,7 @@ function awardMatchAwards(m) {
     if (!entries.length) continue;
     let pp = null;
     for (const e of entries) {
-      const sc = playersPlayerScore(e.stats, e.quarters, e.positions);
+      const sc = playersPlayerScore(e.stats, e.quarters, e.positions, m.engine);
       if (!pp || sc > pp.sc) pp = { e, sc };
     }
     m.awards[side].ppom = award(side, pp.e, teamOf(other).name);
