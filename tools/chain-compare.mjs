@@ -38,8 +38,8 @@ function run(label, mk) {
   const ps = acc.chain.flatMap((m) => m.possessions);
   console.log(`  chain passes / possession    ${(ps.reduce((s, p) => s + p.passes, 0) / ps.length).toFixed(2)}`);
   console.log(`  chain seconds / possession   ${(ps.reduce((s, p) => s + p.seconds, 0) / ps.length).toFixed(1)}`);
-  const held = ps.flatMap((p) => p.chain.filter((t) => t.to === 'CHOOSE' && t.decision !== 'hold')).length;
-  const holds = ps.flatMap((p) => p.chain.filter((t) => t.to === 'HOLD')).length;
+  const held = ps.flatMap((p) => p.chain.filter((t) => (t.to.endsWith('_CHOOSE') || t.to === 'CIRCLE') && t.decision !== 'hold')).length;
+  const holds = ps.flatMap((p) => p.chain.filter((t) => t.to.endsWith('_HOLD'))).length;
   console.log(`  chain holds per release      ${(holds / Math.max(1, held)).toFixed(2)}`);
 }
 

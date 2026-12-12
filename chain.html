@@ -4,13 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Pass-chain state machine</title>
-  <meta name="claude:search" content="An interactive visualiser for a prototype netball match engine that resolves each possession as a chain of passes. Step through a possession on a state-machine graph and a five-band court, inspect the probabilities behind each pass, and run batches to see how often each transition is taken." />
+  <meta name="claude:search" content="An interactive visualiser for a prototype netball match engine that resolves each possession as a chain of passes, laid out in swimlanes for the defensive third, centre third, attacking third and shooting circle. Step through a possession, inspect the probabilities and the constants behind each state, set team plans and player instructions, and run batches to see how often each transition is taken." />
   <style>
     :root {
       color-scheme: light;
       --bg: #f6f5f1; --panel: #ffffff; --ink: #1d2330; --muted: #6b7280; --line: #d9d6cc;
       --home: #1f6fb2; --away: #c2410c; --accent: #7c3aed; --good: #15803d; --bad: #b91c1c; --warn: #b45309;
       --start: #e0ecff; --step: #ffffff; --turnover: #fde2e2; --goal: #dcfce7;
+      --laneD: #eef4fb; --laneC: #f4f1fb; --laneA: #fbf3ea; --laneCircle: #edf7ee; --lanePass: #f3f3f1;
     }
     * { box-sizing: border-box; }
     body { margin: 0; font: 14px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; color: var(--ink); background: var(--bg); }
@@ -19,26 +20,30 @@
     label { display: flex; flex-direction: column; font-size: 11px; color: var(--muted); gap: 2px; }
     input, select, button { font: inherit; }
     input[type=number] { width: 72px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 4px; }
-    select { padding: 3px 5px; border: 1px solid var(--line); border-radius: 4px; }
+    select { padding: 3px 5px; border: 1px solid var(--line); border-radius: 4px; max-width: 100%; }
     button { padding: 5px 11px; border: 1px solid var(--line); border-radius: 5px; background: #fff; cursor: pointer; }
     button:hover { border-color: var(--accent); }
     button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-    .group { display: flex; gap: 8px; align-items: end; padding-right: 14px; border-right: 1px solid var(--line); }
+    .group { display: flex; gap: 8px; align-items: end; padding-right: 14px; border-right: 1px solid var(--line); flex-wrap: wrap; }
     .group:last-child { border-right: 0; }
-    main { display: grid; grid-template-columns: minmax(0, 1fr) 420px; gap: 14px; padding: 14px 18px; }
+    main { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 14px; padding: 14px 18px; }
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
     .card h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 8px; }
-    #graph svg { width: 100%; height: auto; display: block; }
+    .card h2 span { text-transform: none; letter-spacing: 0; }
+    #graphWrap { overflow-x: auto; }
+    #graphSvg { display: block; min-width: 1150px; width: 100%; height: auto; }
     .node rect { stroke: #8b8676; stroke-width: 1; rx: 7; cursor: pointer; }
-    .node text { font-size: 11.5px; pointer-events: none; }
-    .node .count { font-size: 10px; fill: var(--muted); }
+    .node text { font-size: 10.5px; pointer-events: none; }
+    .node .count { font-size: 9.5px; fill: var(--muted); }
     .node.current rect { stroke: var(--accent); stroke-width: 3; }
     .node.visited rect { stroke: var(--accent); stroke-width: 1.6; }
-    .node.selected rect { stroke-dasharray: 4 2; }
+    .node.selected rect { stroke: #111; stroke-width: 2.4; stroke-dasharray: 5 3; }
     .edge { fill: none; stroke: #b9b4a5; }
     .edge.visited { stroke: var(--accent); opacity: .55; }
     .edge.current { stroke: var(--accent); opacity: 1; }
-    .elabel { font-size: 10px; fill: #57534e; paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+    .edge.fromSel { stroke: #111; opacity: .8; }
+    .elabel { pointer-events: none; font-size: 9.5px; fill: #57534e; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+    .lanelabel { font-size: 11px; font-weight: 600; fill: #57534e; letter-spacing: .03em; }
     #below { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 14px; }
     #court svg { width: 100%; height: auto; }
     table { border-collapse: collapse; width: 100%; font-size: 12px; }
@@ -52,9 +57,9 @@
     .bar > span { display: block; height: 100%; background: var(--home); }
     .stack { display: flex; height: 18px; border-radius: 4px; overflow: hidden; margin: 6px 0; }
     .stack span { display: block; height: 100%; }
-    .legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--muted); }
+    .legend { display: flex; flex-wrap: wrap; gap: 8px; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
     .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
-    #log { max-height: 340px; overflow: auto; }
+    #log { max-height: 320px; overflow: auto; }
     .muted { color: var(--muted); }
     .kv { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; font-size: 12.5px; }
     .kv b { font-weight: 600; }
@@ -63,26 +68,53 @@
     .terms { font-size: 11px; margin: 3px 0 4px 10px; }
     .terms td { padding: 1px 4px; border: 0; }
     .pos { color: var(--good); } .neg { color: var(--bad); }
-    #consts { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px 12px; }
-    #consts label { flex-direction: row; justify-content: space-between; align-items: center; font-size: 11px; }
-    #consts input { width: 70px; }
     .stepper { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
     .pill { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; background: #eee; }
     .pill.goal { background: var(--goal); color: var(--good); }
     .pill.turnover { background: var(--turnover); color: var(--bad); }
     .pill.miss { background: #fef3c7; color: var(--warn); }
-    @media (max-width: 1100px) { main { grid-template-columns: 1fr; } #below { grid-template-columns: 1fr; } }
+    .pill.executes { background: #dcfce7; color: var(--good); }
+    .pill.stretched { background: #fef3c7; color: var(--warn); }
+    .pill.flounders { background: #fde2e2; color: var(--bad); }
+
+    /* Constants, grouped, each with a tooltip. */
+    #consts h3 { font-size: 11.5px; margin: 10px 0 4px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+    #consts h3:first-child { margin-top: 0; }
+    .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 4px 12px; }
+    .const { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 2px 5px; border-radius: 4px; font-size: 11px; color: var(--ink); flex-direction: row; }
+    .const input { width: 68px; }
+    .const .nm { cursor: help; border-bottom: 1px dotted #aaa; }
+    .const.used { background: #fff7d6; outline: 1px solid #e9c546; }
+    .const.used .nm { font-weight: 700; }
+    .const .tip { display: none; position: absolute; z-index: 10; left: 0; top: 100%; margin-top: 4px; width: 280px; background: #1d2330; color: #fff; padding: 7px 9px; border-radius: 6px; font-size: 11.5px; line-height: 1.35; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+    .const:hover .tip, .const:focus-within .tip { display: block; }
+    .tip .st { display: block; margin-top: 4px; color: #c4b5fd; font-size: 10.5px; }
+    #constNote { font-size: 12px; margin-bottom: 6px; }
+
+    /* Considered-in-this-state panel. */
+    .reads { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; font-size: 12px; margin: 4px 0 8px; }
+    .reads b { color: var(--muted); font-weight: 600; }
+    .chips span { display: inline-block; background: #f1f0ea; border-radius: 4px; padding: 0 5px; margin: 0 3px 3px 0; }
+    .kchips span { display: inline-block; background: #fff7d6; border: 1px solid #e9c546; border-radius: 4px; padding: 0 5px; margin: 0 3px 3px 0; cursor: help; font-family: ui-monospace, monospace; font-size: 11px; }
+
+    /* Settings. */
+    .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .sides h3 { margin: 0 0 6px; font-size: 13px; }
+    .sides h3.home { color: var(--home); } .sides h3.away { color: var(--away); }
+    .plan { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .ins td { padding: 2px 4px; }
+    .ins select { width: 100%; font-size: 12px; }
+    @media (max-width: 1100px) { main { grid-template-columns: 1fr; } #below, .sides { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
   <header>
     <h1>Pass-chain state machine</h1>
     <div class="group">
-      <label>Squad seed <input id="seed" type="number" value="7" /></label>
+      <label>Squad seed <input id="seed" type="number" value="2" /></label>
       <label>Home strength <input id="homeStr" type="number" value="11" min="4" max="18" /></label>
       <label>Away strength <input id="awayStr" type="number" value="11" min="4" max="18" /></label>
       <label>Fatigue <input id="fatigue" type="number" value="0.15" step="0.05" min="0" max="1" /></label>
-      <label>Home drilling % <input id="drill" type="number" value="55" min="0" max="100" /></label>
     </div>
     <div class="group">
       <label>Start
@@ -107,20 +139,20 @@
   <main>
     <div>
       <div class="card" id="graph">
-        <h2>State machine <span class="muted" id="graphNote" style="text-transform:none;letter-spacing:0"></span></h2>
+        <h2>State machine <span class="muted" id="graphNote"></span></h2>
         <div class="legend">
           <span><i style="background:var(--start)"></i>start</span>
           <span><i style="background:var(--step);border:1px solid #aaa"></i>step</span>
           <span><i style="background:var(--turnover)"></i>turnover</span>
           <span><i style="background:var(--goal)"></i>goal</span>
           <span><i style="background:var(--accent)"></i>this possession's path</span>
-          <span>Edge labels: share of leaving that state, from the batch. Click a state for what it does.</span>
+          <span>Click a state to see what it reads and light up its constants. Edge labels: share of leaving that state, from the batch.</span>
         </div>
-        <svg id="graphSvg"></svg>
+        <div id="graphWrap"><svg id="graphSvg"></svg></div>
       </div>
       <div id="below">
         <div class="card" id="court">
-          <h2>Court <span class="muted" style="text-transform:none;letter-spacing:0">(attacking left to right; blue attacks)</span></h2>
+          <h2>Court <span class="muted">(attacking left to right; blue attacks)</span></h2>
           <svg id="courtSvg" viewBox="0 0 620 300"></svg>
         </div>
         <div class="card">
@@ -129,7 +161,16 @@
         </div>
       </div>
       <div class="card" style="margin-top:14px">
-        <h2>Constants (src/chain.js · K): edit to re-run</h2>
+        <h2>Team plans and player instructions <span class="muted">(blue attacks in single possessions and batches; both sides in a match)</span></h2>
+        <div class="sides">
+          <div><h3 class="home">Home (blue)</h3><div class="plan" id="planHome"></div><table class="ins" id="insHome"></table></div>
+          <div><h3 class="away">Away (orange)</h3><div class="plan" id="planAway"></div><table class="ins" id="insAway"></table></div>
+        </div>
+        <p class="muted" style="font-size:12px;margin:8px 0 0">An instruction is graded against the player's understanding: <span class="pill executes">executes</span> pulls in full, <span class="pill stretched">stretched</span> pulls by half, <span class="pill flounders">flounders</span> pulls the wrong way. Higher rungs pull harder. In the live game today, instructions change only what a player learns; here they change the match.</p>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h2>Constants (src/chain.js · K) <span class="muted">hover or focus a name for what it does; edit to re-run</span></h2>
+        <div id="constNote" class="muted"></div>
         <div id="consts"></div>
       </div>
     </div>
@@ -138,10 +179,10 @@
       <div class="card">
         <h2>This possession</h2>
         <div class="stepper">
-          <button id="first">⏮</button>
+          <button id="first" aria-label="First step">⏮</button>
           <button id="prev">◀ Step</button>
           <button id="next">Step ▶</button>
-          <button id="last">⏭</button>
+          <button id="last" aria-label="Last step">⏭</button>
           <span id="stepInfo" class="muted"></span>
         </div>
         <div id="inspector"></div>
