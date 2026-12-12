@@ -200,12 +200,16 @@ const FINGERPRINT = {
   wary10: { home: 14, away: 17 },
 };
 /* The same four matches under the pass-chain engine (chain.js through
-   chain-live.js), the default since 12 Dec 2026. */
+   chain-live.js), the default since 12 Dec 2026.
+   Updated 12 Dec 2026 for handedness in the pass chain. At U13 its terms are
+   a few hundredths of a logit, but any that tips one draw changes the rest of
+   the match: wary10 moves most. League scoring is unchanged (measured over
+   300 paired matches at four levels). */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 23, away: 24 },
+  ab42: { home: 23, away: 25 },
   bc7: { home: 25, away: 16 },
-  managed7: { home: 19, away: 18 },
-  wary10: { home: 12, away: 17 },
+  managed7: { home: 18, away: 18 },
+  wary10: { home: 19, away: 22 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

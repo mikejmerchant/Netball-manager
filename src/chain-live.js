@@ -37,6 +37,9 @@ const MOOD_SHOWS = 0.045;
 /* A free girl, and a girl caught in a crowd, by separation at the catch. */
 const FREE_SEP = 0.78;
 const CROWD_SEP = 0.3;
+/* A lead to her strong side worth this much separation (logit) is one the
+   sideline can see: a left-hander, at a level where hands matter (U17 up). */
+const HAND_SHOWS = 0.12;
 /* She chose an option this much worse than the best one she could have had. */
 const MISREAD = 0.12;
 /* Two half-seconds or more with the ball and no pass. */
@@ -183,6 +186,7 @@ export function digest(p) {
     if (s === 'ARRIVE' && pending) {
       pending.sep = st.sep;
       if (st.sep >= FREE_SEP) { tell('atk', pending.to, 'free'); tell('def', OPPOSITE[pending.to], 'left_behind'); }
+      if (st.sep >= 0.6 && (st.hand || 0) >= HAND_SHOWS) tell('atk', pending.to, 'lefty');
       continue;
     }
     if (s === 'SHOOT') {
