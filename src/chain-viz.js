@@ -7,9 +7,9 @@
 import {
   STATES, EDGES, K, K_INFO, BANDS, OPPOSITE, ATTACK_BIBS, LEGAL, INS_EFFECT, ZONES,
   constantsOf, insPull, resolveChain, playChainMatch,
-  TEMPERAMENTS, moodOf, mirror, paperStrength,
+  TEMPERAMENTS, moodOf, mirror, paperStrength, cohesionOf, PLAY_SCRIPTS,
 } from './chain.js';
-import { squad, PLAYS } from './chain-fixtures.js';
+import { squad, PLAYS, HABITS, TEAM_TACTICS } from './chain-fixtures.js';
 import { mulberry32, INSTRUCTIONS } from './content.js';
 import { MOMENTS } from './emulate.js';
 
@@ -23,8 +23,8 @@ const ui = {
   poss: null, step: 0, possCount: 0,
   heat: null, selected: null,
   plan: {
-    home: { attackStyle: 'patient', defenceStyle: 'oneOnOne', emphasis: '', drill: 55 },
-    away: { attackStyle: 'patient', defenceStyle: 'oneOnOne', emphasis: '', drill: 55 },
+    home: { attackStyle: 'patient', defenceStyle: 'oneOnOne', emphasis: '', fam: 55, sharp: 55, playbook: true },
+    away: { attackStyle: 'patient', defenceStyle: 'oneOnOne', emphasis: '', fam: 55, sharp: 55, playbook: true },
   },
   ins: { home: {}, away: {} },
 };
@@ -50,7 +50,9 @@ const planOf = (side) => {
   const p = ui.plan[side];
   return (p.attackStyle || p.defenceStyle) ? { attackStyle: p.attackStyle || null, defenceStyle: p.defenceStyle || null } : null;
 };
-const sharpOf = (v) => Object.fromEntries(PLAYS.map((k) => [k, v]));
+const sharpOf = (v) => Object.fromEntries([...PLAYS, ...Object.values(HABITS), ...TEAM_TACTICS].map((k) => [k, v]));
+const habitsOf = (side) => (ui.plan[side].playbook ? HABITS : null);
+const teamOf = (side) => (ui.plan[side].playbook ? TEAM_TACTICS : null);
 const insOf = (side) => Object.fromEntries(Object.entries(ui.ins[side]).filter(([, v]) => v));
 
 /* Single possessions and batches: blue (home) attacks, orange defends. If a
@@ -59,9 +61,10 @@ const insOf = (side) => Object.fromEntries(Object.entries(ui.ins[side]).filter((
 function homeCtx() {
   const [a, d] = ui.swapped ? ['away', 'home'] : ['home', 'away'];
   return {
-    attack: ui.home.onCourt, defence: ui.away.onCourt, repertoire: PLAYS, familiarity: ui.plan[a].drill / 100,
-    understanding: ui.home.understanding, sharpness: sharpOf(ui.plan[a].drill), defUnderstanding: ui.away.understanding,
-    atkPlan: planOf(a), defPlan: planOf(d), defFamiliarity: ui.plan[d].drill / 100,
+    attack: ui.home.onCourt, defence: ui.away.onCourt, repertoire: PLAYS, familiarity: ui.plan[a].fam / 100,
+    understanding: ui.home.understanding, sharpness: sharpOf(ui.plan[a].sharp), defUnderstanding: ui.away.understanding,
+    habits: habitsOf(a), team: teamOf(a),
+    atkPlan: planOf(a), defPlan: planOf(d), defFamiliarity: ui.plan[d].fam / 100,
     atkEmphasis: ui.plan[a].emphasis || null, defEmphasis: ui.plan[d].emphasis || null,
     instructions: insOf(a), defInstructions: insOf(d),
     situation: situationNow(), explain: true,
@@ -168,8 +171,9 @@ function matchCfg() {
     home: { onCourt: ui.home.onCourt }, away: { onCourt: ui.away.onCourt },
     homeUnderstanding: ui.home.understanding, awayUnderstanding: ui.away.understanding,
     homeRepertoire: PLAYS, awayRepertoire: PLAYS,
-    homeSharpness: sharpOf(ui.plan.home.drill), awaySharpness: sharpOf(ui.plan.away.drill),
-    homeFamiliarity: ui.plan.home.drill / 100, awayFamiliarity: ui.plan.away.drill / 100,
+    homeSharpness: sharpOf(ui.plan.home.sharp), awaySharpness: sharpOf(ui.plan.away.sharp),
+    homeFamiliarity: ui.plan.home.fam / 100, awayFamiliarity: ui.plan.away.fam / 100,
+    homeHabits: habitsOf('home'), awayHabits: habitsOf('away'), homeTeamTactics: teamOf('home'), awayTeamTactics: teamOf('away'),
     homePlan: planOf('home'), awayPlan: planOf('away'),
     homeEmphasis: ui.plan.home.emphasis || null, awayEmphasis: ui.plan.away.emphasis || null,
     homeInstructions: insOf('home'), awayInstructions: insOf('away'),
@@ -492,12 +496,13 @@ function oddsStack(t) {
 
 function candidatesTable(t) {
   if (!t.candidates?.length) return '<p class="muted">No legal receiver.</p>';
-  const ex = t.candidates[0].sep0 != null;
-  return `<table><tr><th>Bib</th><th>Player</th><th>Band</th><th>Separation</th>${ex ? '<th title="Her temperament factor / her marker\'s, and her separation had neither been moved">Temperament</th>' : ''}</tr>${t.candidates.map((c) => `
+  const ex = t.candidates[0].sep0 != null, exD = t.candidates[0].sepD0 != null;
+  return `<div style="overflow-x:auto"><table><tr><th>Bib</th><th>Player</th><th>Band</th><th>Separation</th>${ex ? '<th title="Her temperament factor / her marker\'s, and her separation had neither been moved">Temperament</th>' : ''}${exD ? '<th title="Her separation with no drilling on either side (no play, habits, team tactics or cohesion). ◆: the set play\'s next receiver.">Drilling</th>' : ''}</tr>${t.candidates.map((c) => `
     <tr><td>${c.bib}</td><td>${esc(nameOf(c.bib))}<br><span class="muted">marked by ${OPPOSITE[c.bib]} ${esc(nameOf(OPPOSITE[c.bib], 'away'))}</span></td><td>${c.band}</td>
     <td><div class="bar"><span style="width:${100 * c.sep}%"></span></div>${c.sep.toFixed(2)}
     <details><summary>why</summary>${termsTable(c.terms)}</details></td>
-    ${ex ? `<td>${moodPill(c.mood)} v ${moodPill(c.markerMood, 'def')}<br><span class="muted">without: ${c.sep0.toFixed(2)}</span> ${delta(c.sep - c.sep0)}</td>` : ''}</tr>`).join('')}</table>`;
+    ${ex ? `<td>${moodPill(c.mood)} v ${moodPill(c.markerMood, 'def')}<br><span class="muted">without: ${c.sep0.toFixed(2)}</span> ${delta(c.sep - c.sep0)}</td>` : ''}
+    ${exD ? `<td>${c.onScript ? '<span class="drillc" title="the play\'s next receiver">◆ play</span><br>' : ''}<span class="muted">without: ${c.sepD0.toFixed(2)}</span> ${delta(c.sep - c.sepD0)}</td>` : ''}</tr>`).join('')}</table</div>`;
 }
 
 function chooseHtml(t) {
@@ -509,14 +514,16 @@ function chooseHtml(t) {
     ${t.brief ? `<b>Her brief</b><span>${esc(t.brief)}</span>` : ''}
     ${t.lapse ? `<b>Habit shows</b><span class="neg">${esc(t.lapse)}</span>` : ''}
     <b>Decision</b><span><b>${esc(t.decision)}</b></span></div>
-    ${chooseTemper(t)}
-    <table style="margin-top:6px"><tr><th></th><th>To</th><th>Band</th><th>Sep.</th><th>P(caught)<br>/ P(goal)</th><th>True value</th><th>As she sees it</th>${t.noTemper ? '<th title="The same option valued with nobody\'s temperament: true value, and P(caught)/P(goal)">Without temperament</th>' : ''}</tr>
+    ${chooseTemper(t)}${drillChoose(t)}
+    <div style="overflow-x:auto"><table style="margin-top:6px"><tr><th></th><th>To</th><th>Band</th><th>Sep.</th><th>P(caught)<br>/ P(goal)</th><th>True value</th><th>As she sees it</th>${t.noTemper ? '<th title="The same option valued with nobody\'s temperament: true value, and P(caught)/P(goal)">Without temperament</th>' : ''}${t.noDrill ? '<th title="The same option with no drilling on either side: true value, and P(caught)/P(goal)">Without drilling</th>' : ''}</tr>
     ${t.options.map((o) => {
       const n = t.noTemper?.options[o.kind === 'shoot' ? 'shoot' : o.bib];
+      const nd = t.noDrill?.options[o.kind === 'shoot' ? 'shoot' : o.bib];
       return `<tr class="${(t.chosen === o.bib && o.kind !== 'shoot') || (t.decision === 'shoot' && o.kind === 'shoot') ? 'chosen' : ''}">
       <td>${o.kind}${o.feedType ? ` <span class="muted">(${o.feedType})</span>` : ''}</td><td>${o.bib}</td><td>${o.band}</td><td>${o.sep ?? '—'}</td><td>${o.pArrive}</td><td>${o.ev}</td><td>${o.seen}</td>
-      ${t.noTemper ? `<td>${n ? `${n.ev} ${delta(o.ev - n.ev, 3)}<br><span class="muted">P ${n.pArrive}</span>` : '<span class="muted">not seen</span>'}</td>` : ''}</tr>`;
-    }).join('')}</table>
+      ${t.noTemper ? `<td>${n ? `${n.ev} ${delta(o.ev - n.ev, 3)}<br><span class="muted">P ${n.pArrive}</span>` : '<span class="muted">not seen</span>'}</td>` : ''}
+      ${t.noDrill ? `<td>${nd ? `${nd.ev} ${delta(o.ev - nd.ev, 3)}<br><span class="muted">P ${nd.pArrive}</span>` : '<span class="muted">not seen</span>'}</td>` : ''}</tr>`;
+    }).join('')}</table></div>
     <p class="muted" style="font-size:12px">Value = P(caught) × value of the ball there − P(lost) × value to the other side of having it there (a feed is valued by the shot it should lead to). "As she sees it" weights the loss by her loss weight, adds the fast plan's forward bonus, her misjudgement (less with vision) and, for a drilled side, a pull towards the play's receiver.</p>`;
 }
 
@@ -566,7 +573,7 @@ function renderStepDetail(t) {
       break;
     case 'RELEASE': case 'CLEAR': case 'FEED':
       h += `<div class="kv"><b>${t.kind === 'feed' ? 'Feed' : t.kind === 'clear' ? 'Clear' : 'Pass'}</b><span>${t.carrier} → ${t.receiver} (${BANDS[t.band]})${t.feedType ? `, a <b>${t.feedType}</b> feed` : ''}${t.lob && !t.feedType ? ', a lob' : ''}</span>
-        <b>Help in the lane</b><span>${t.helpers.length ? t.helpers.map(([b, p]) => `${b} ${pct(p)}`).join(', ') : 'nobody'}</span></div>${oddsStack(t)}${passTemper(t)}`;
+        <b>Help in the lane</b><span>${t.helpers.length ? t.helpers.map(([b, p]) => `${b} ${pct(p)}`).join(', ') : 'nobody'}</span></div>${oddsStack(t)}${passTemper(t)}${drillPass(t)}`;
       break;
     case 'FEED_LOST':
       h += `<div class="kv"><b>How</b><span>${esc(t.how)}</span><b>Won by</b><span>${t.winner} ${esc(nameOf(t.winner, 'away'))}</span></div>`;
@@ -582,7 +589,7 @@ function renderStepDetail(t) {
       break;
     case 'SHOOT':
       h += `<div class="kv"><b>Shooter</b><span>${t.shooter} ${esc(nameOf(t.shooter))}, ${t.range} range</span><b>P(goal)</b><span>${t.pGoal}${t.rushed ? ' <span class="neg">(rushed it)</span>' : ''}</span>
-        <b>Defender's pressure</b><span>−${t.press}</span></div>${shootTemper(t)}`;
+        <b>Defender's pressure</b><span>−${t.press}</span></div>${shootTemper(t)}${drillShoot(t)}`;
       break;
     case 'MISS':
       h += `<div class="kv"><b>P(attack rebounds)</b><span>${t.pBack}</span></div>`;
@@ -629,7 +636,7 @@ function logNote(t) {
 function renderLog() {
   const el = $('log');
   if (!ui.poss) { el.innerHTML = ''; return; }
-  el.innerHTML = `<table>${ui.poss.chain.map((t, i) => `<tr class="clickable ${i === ui.step ? 'active' : ''}" data-i="${i}"><td>${i}</td><td>${t.t}s</td><td>${esc(STATES[t.to].label)}</td><td>${tempMark(t)}</td><td class="muted">${esc(logNote(t))}</td></tr>`).join('')}</table>`;
+  el.innerHTML = `<table>${ui.poss.chain.map((t, i) => `<tr class="clickable ${i === ui.step ? 'active' : ''}" data-i="${i}"><td>${i}</td><td>${t.t}s</td><td>${esc(STATES[t.to].label)}</td><td>${tempMark(t)}${drillMark(t)}</td><td class="muted">${esc(logNote(t))}</td></tr>`).join('')}</table>`;
   el.querySelectorAll('tr[data-i]').forEach((tr) => tr.addEventListener('click', () => { ui.step = +tr.dataset.i; ui.selected = null; renderAll(); }));
   const active = el.querySelector('tr.active');
   if (active) active.scrollIntoView({ block: 'nearest' });
@@ -685,9 +692,13 @@ function renderPlans() {
     el.innerHTML = `<label>Attacking plan<select data-f="attackStyle">${opts(ATTACK_STYLES, p.attackStyle)}</select></label>
       <label>Defensive plan<select data-f="defenceStyle">${opts(DEFENCE_STYLES, p.defenceStyle)}</select></label>
       <label>Emphasis<select data-f="emphasis">${opts(EMPHASES, p.emphasis)}</select></label>
-      <label title="Familiarity with the plan and sharpness of the set plays, 0-100. Plans pull 30% at 30 or less, in full from 90.">Drilling %<input type="number" min="0" max="100" step="5" data-f="drill" value="${p.drill}"></label>`;
+      <label title="Plan familiarity, 0-100: how well they know their plan and each other's runs. It decides how often they call the right play, how far the plan pulls (30% at 30 or less, in full from 90) and their cohesion on every pass, in attack and defence (0 at 55).">Familiarity %<input type="number" min="0" max="100" step="5" data-f="fam" value="${p.fam}"></label>
+      <label title="Sharpness of the set plays, habits and team tactics, 0-100: how well they run them once called.">Sharpness %<input type="number" min="0" max="100" step="5" data-f="sharp" value="${p.sharp}"></label>
+      <label title="Habits on four bibs (GS the hold, GA roll off, WA front cut, C give and go) and both team tactics (channelling, circle rotation), on top of the five set plays." style="flex-direction:row;align-items:center;gap:4px"><input type="checkbox" data-f="playbook"${p.playbook ? ' checked' : ''}>habits + team tactics</label>`;
     el.querySelectorAll('[data-f]').forEach((inp) => inp.addEventListener('change', () => {
-      p[inp.dataset.f] = inp.dataset.f === 'drill' ? Math.max(0, Math.min(100, +inp.value || 0)) : inp.value;
+      const f = inp.dataset.f;
+      p[f] = f === 'fam' || f === 'sharp' ? Math.max(0, Math.min(100, +inp.value || 0)) : f === 'playbook' ? inp.checked : inp.value;
+      ui.drillImpact = null;
       ui.heat = null; rerunSame();
     }));
   }
@@ -1073,10 +1084,213 @@ function renderTemper() {
   if (tl) tl.querySelectorAll('.tcol').forEach((r) => r.addEventListener('click', () => openMatchPossession(+r.dataset.i)));
 }
 
+/* ---- drilling on court -------------------------------------------------- */
+
+/* Drilling, as the chain has it: plan familiarity (cohesion on every pass,
+   in attack and defence, and calling the right play) and sharpness (how well
+   a called play, habit or team tactic is run). This section shows the
+   coefficients, the play being run in this possession, what each step would
+   have been without any drilling, and what drilling is worth over a batch
+   or a run of matches. */
+
+const pullOfFam = (f) => 0.3 + 0.7 * Math.min(1, Math.max(0, (f - 0.3) / 0.6));
+const readOf2 = (f, ballChoice) => Math.min(0.95, Math.max(0, 0.18 + 0.62 * f + 0.20 * ballChoice));
+const signedN = (x, d = 2) => `${x >= 0 ? '+' : ''}${(+x).toFixed(d)}`;
+const dDelta = (d, places = 3) => (Math.abs(d) < 0.5 * 10 ** -places ? '' : `<span class="${d > 0 ? 'pos' : 'neg'}" style="font-size:11px">(${signedN(d, places)})</span>`);
+const cohPill = (c) => `<span class="mood" style="background:${moodColour(1 + 0.15 * c)};${Math.abs(c) > 0.45 ? 'color:#fff' : ''}" title="cohesion ${signedN(c)}">${signedN(c)}</span>`;
+
+function drillSideRows(side) {
+  const p = ui.plan[side];
+  const [blue, orange] = realTeams();
+  const team = side === 'home' ? blue : orange;
+  const f = p.fam / 100, c = cohesionOf(f), s = p.sharp / 100;
+  const bc = team.understanding.ballChoice ?? 0.4;
+  const gr = [team.understanding.spacing ?? 0.4, team.understanding.circleWork ?? 0.4, team.understanding.leadTiming ?? 0.4];
+  const ex = gr.map((g) => Math.min(1, 0.35 + 0.45 * s + 0.20 * g));
+  return { f, c, s, read: readOf2(f, bc), pull: pullOfFam(f), exLo: Math.min(...ex), exHi: Math.max(...ex), playbook: p.playbook };
+}
+
+function drillRulesHtml() {
+  const H = drillSideRows('home'), A = drillSideRows('away');
+  const row = (label, fh, fa, note) => `<tr><td>${label}</td><td>${fh}</td><td>${fa}</td><td class="muted">${note}</td></tr>`;
+  const eff = (k, c, f) => f(c, K[k]);
+  return `<table class="rules"><tr><th></th><th style="color:var(--home)">Blue</th><th style="color:var(--away)">Orange</th><th>How it is used</th></tr>
+    ${row('<b>Plan familiarity</b>', `${Math.round(H.f * 100)}`, `${Math.round(A.f * 100)}`, 'Set on the team plans card. Carries most of drilling.')}
+    ${row('Cohesion', cohPill(H.c), cohPill(A.c), '(familiarity − 55) ÷ 45: 0 for an average side, +0.78 at 90, −1 at 10.')}
+    ${row('Calls the right play', pct(H.read), pct(A.read), '0.18 + 0.62 × familiarity + 0.20 × ball-choice understanding, when the moment wants a play it knows.')}
+    ${row('Plan pull', pct(H.pull), pct(A.pull), 'How far a team plan takes effect: 30% at 30 or less, in full from 90.')}
+    ${row('<b>Play sharpness</b>', `${Math.round(H.s * 100)}`, `${Math.round(A.s * 100)}`, 'Set plays, habits and team tactics alike.')}
+    ${row('Execution of a play', `${H.exLo.toFixed(2)}–${H.exHi.toFixed(2)}`, `${A.exLo.toFixed(2)}–${A.exHi.toFixed(2)}`, '0.35 + 0.45 × sharpness + 0.20 × grasp of the play\'s concept.')}
+    ${row('Habits + team tactics', H.playbook ? 'yes' : 'no', A.playbook ? 'yes' : 'no', 'Always on, never mis-called; worth more the sharper they are.')}
+    </table>
+    <div class="tgrid" style="margin-top:8px"><div>
+    <h3 class="sub">Cohesion, on every pass <span class="muted">(familiarity)</span></h3>
+    <table class="rules"><tr><th>Effect</th><th>Coefficient</th><th style="color:var(--home)">Blue</th><th style="color:var(--away)">Orange</th></tr>
+      <tr><td>Attack: every receiver's separation (knows the runs)</td><td>COH_SEP ${K.COH_SEP} × cohesion, logit</td><td>${signedN(eff('COH_SEP', H.c, (c, k) => k * c), 3)}</td><td>${signedN(eff('COH_SEP', A.c, (c, k) => k * c), 3)}</td></tr>
+      <tr><td>Attack: wayward, dropped, stepped, offside, contact</td><td>× (1 − COH_ERR ${K.COH_ERR} × cohesion)</td><td>×${(1 - K.COH_ERR * H.c).toFixed(3)}</td><td>×${(1 - K.COH_ERR * A.c).toFixed(3)}</td></tr>
+      <tr><td>Attack: misjudging an option</td><td>× (1 − COH_READ ${K.COH_READ} × cohesion)</td><td>×${(1 - K.COH_READ * H.c).toFixed(3)}</td><td>×${(1 - K.COH_READ * A.c).toFixed(3)}</td></tr>
+      <tr><td>Defence: every marker's denial (switches, talk)</td><td>DCOH_SEP ${K.DCOH_SEP} × cohesion, logit</td><td>${signedN(-K.DCOH_SEP * H.c, 3)}</td><td>${signedN(-K.DCOH_SEP * A.c, 3)}</td></tr>
+      <tr><td>Defence: help defenders reading the lanes</td><td>× (1 + DCOH_LANE ${K.DCOH_LANE} × cohesion)</td><td>×${(1 + K.DCOH_LANE * H.c).toFixed(3)}</td><td>×${(1 + K.DCOH_LANE * A.c).toFixed(3)}</td></tr>
+      <tr><td>Defence: recognising a set play</td><td>× (1 − DCOH_PLAY ${K.DCOH_PLAY} × cohesion⁺)</td><td>×${(1 - K.DCOH_PLAY * Math.max(0, H.c)).toFixed(3)}</td><td>×${(1 - K.DCOH_PLAY * Math.max(0, A.c)).toFixed(3)}</td></tr>
+    </table><p class="muted" style="font-size:11.5px;margin:4px 0 0">The defence columns are what that side does when defending: blue's cohesion acts on orange's possessions.</p></div>
+    <div><h3 class="sub">Set plays, through the possession <span class="muted">(familiarity picks, sharpness runs)</span></h3>
+    <table class="rules"><tr><th>Effect</th><th>Coefficient</th></tr>
+      <tr><td>The play's next receiver is freed</td><td>PLAY_SUITED ${K.PLAY_SUITED} × execution × PLAY_FADE ${K.PLAY_FADE}<sup>step</sup></td></tr>
+      <tr><td>Its scripted pass is harder to read</td><td>tip and lanes × (1 − PLAY_LANE ${K.PLAY_LANE} × execution)</td></tr>
+      <tr><td>A play run to its end improves the shot</td><td>P(goal) + PLAY_SHOT ${K.PLAY_SHOT} × execution</td></tr>
+      <tr><td>The drilled carrier looks for the script</td><td>PLAY_PULL ${K.PLAY_PULL} × familiarity on her perceived value</td></tr>
+      <tr><td>The wrong play, run faithfully</td><td>everyone else −PLAY_UNSUITED ${K.PLAY_UNSUITED} × (0.4 + 0.6 × execution)</td></tr>
+    </table>
+    <p class="muted" style="font-size:11.5px;margin:4px 0 0">Scripts: ${Object.entries(PLAY_SCRIPTS).map(([k, v]) => `${esc(k.replace(/_/g, ' '))} ${v.map((x) => x.bib).join('→')}`).join('; ')}.</p></div></div>`;
+}
+
+/* The play in this possession and how far it got. */
+function drillPossHtml() {
+  const r = ui.poss?.chain.find((t) => t.to === 'READ');
+  if (!r?.drill) return '';
+  const d = r.drill;
+  const reached = Math.max(0, ...ui.poss.chain.filter((t) => t.to === 'CAUGHT').map((t) => t.playStep || 0));
+  const upTo = Math.max(0, ...ui.poss.chain.slice(0, ui.step + 1).filter((t) => t.to === 'CAUGHT').map((t) => t.playStep || 0));
+  const chips = d.script.map((b, i) => `<span class="schip ${i < upTo ? 'done' : i === upTo && r.suited ? 'next' : ''}">${b}</span>`).join('<span class="muted">→</span>');
+  return `<h3 class="sub">This possession <span class="muted">attack familiarity ${Math.round(d.familiarity * 100)} (cohesion ${signedN(d.coh)}), defence ${Math.round(d.defFamiliarity * 100)} (cohesion ${signedN(d.dcoh)})</span></h3>
+    <div class="kv"><b>Play called</b><span>${r.tactic ? `${esc(r.tactic.replace(/_/g, ' '))} — ${r.suited ? '<span class="pos">suits the moment</span>' : '<span class="neg">wrong for the moment</span>'}, execution ${r.execution}${d.sharp != null ? ` (sharpness ${Math.round(d.sharp * 100)})` : ''}` : 'none'}</span>
+    ${r.tactic ? `<b>Script</b><span>${chips} ${r.suited ? `<span class="muted">reached step ${reached} of ${d.script.length}${reached >= d.script.length ? ': run to its end, so the shot gets PLAY_SHOT' : ''}</span>` : ''}</span>` : ''}
+    <b>Habits</b><span>${d.habits ? Object.entries(d.habits).map(([b, h]) => `${b} ${esc(h.replace(/_/g, ' '))}`).join(', ') : 'none'}</span>
+    <b>Team tactics</b><span>${d.team?.length ? d.team.map((x) => esc(x.replace(/_/g, ' '))).join(', ') : 'none'}</span></div>`;
+}
+
+/* ---- per step ---- */
+
+function drillChoose(t) {
+  const n = t.noDrill;
+  let h = `<div class="temper drill"><b>Drilling in this step</b> cohesion ${cohPill(t.coh ?? 0)}${t.script ? ` · play step ${t.script.step + 1} of ${t.script.of}${t.script.next ? `, looking for <b>${t.script.next}</b>` : ', run to its end'}` : ''}`;
+  if (!n) return `${h}</div>`;
+  const changed = decisionKey(t.decision) !== decisionKey(n.decision);
+  h += `<div class="kv"><b>Decision</b><span><b>${esc(t.decision)}</b> with drilling, <b>${esc(n.decision)}</b> without</span>
+    <b>Value of keeping it</b><span>${t.holdValue} with, ${n.holdValue} without ${dDelta(t.holdValue - n.holdValue)}</span></div>
+    ${changed ? '<div class="drillc" style="font-size:12px"><b>◆ Drilling changed what she did here.</b></div>' : '<div class="muted" style="font-size:12px">Same decision without drilling; it changed only the odds.</div>'}
+    <div class="muted" style="font-size:11.5px">"Without": no play, habits or team tactics, and no cohesion on either side; the same girls, moment and misjudgements.</div></div>`;
+  return h;
+}
+
+function drillPass(t) {
+  if (t.coh == null) return '';
+  return `<div class="temper drill"><b>Drilling in this step</b>
+    <div class="kv"><b>Cohesion</b><span>attack ${cohPill(t.coh)} · defence ${cohPill(t.dcoh)}</span>
+    <b>On the script</b><span>${t.onScript ? `<span class="drillc">◆ yes: the play's pass, its tip and lanes read × ${(1 - K.PLAY_LANE * (ui.poss.chain.find((x) => x.to === 'READ')?.execution || 0)).toFixed(2)}</span>` : 'no'}</span>
+    ${t.caughtD0 != null ? `<b>P(caught)</b><span>${t.caught} with, ${t.caughtD0} without ${dDelta(t.caught - t.caughtD0)}</span>` : ''}</div></div>`;
+}
+
+function drillShoot(t) {
+  const play = Math.max(0, (t.playBonus || 0) - (t.venue ? K.VENUE_EDGE : 0));
+  return `<div class="temper drill"><b>Drilling in this step</b>
+    <div class="kv"><b>Play run to its end</b><span>${play ? `<span class="drillc">◆ yes: P(goal) +${play.toFixed(3)}</span>` : 'no'}</span>
+    ${t.pGoalD0 != null ? `<b>P(goal)</b><span>${t.pGoal} with, ${t.pGoalD0} without ${dDelta(t.pGoal - t.pGoalD0)}</span>` : ''}</div></div>`;
+}
+
+function drillMark(t) {
+  const changed = t.noDrill && decisionKey(t.decision) !== decisionKey(t.noDrill.decision);
+  const script = t.onScript || (t.to === 'SHOOT' && (t.playBonus || 0) - (t.venue ? K.VENUE_EDGE : 0) > 1e-6);
+  if (!changed && !script) return '';
+  return `<span class="tmark drillc" title="${script ? 'the set play at work here' : ''}${script && changed ? '; ' : ''}${changed ? 'without drilling she would have chosen differently' : ''}">${script ? '◆' : ''}${changed ? '<b>≠</b>' : ''}</span>`;
+}
+
+/* ---- what drilling is worth ---- */
+
+function emptyDrill() { return { n: 0, goals: 0, turnovers: 0, shots: 0, passes: 0, kinds: {}, called: 0, suited: 0, done: 0, scripted: 0 }; }
+function addDrill(st, p) {
+  st.n++; st.passes += p.passes;
+  if (p.outcome === 'goal') st.goals++;
+  if (p.outcome === 'turnover') { st.turnovers++; st.kinds[p.turnoverKind] = (st.kinds[p.turnoverKind] || 0) + 1; }
+  const r = p.chain.find((t) => t.to === 'READ');
+  if (r?.tactic) st.called++;
+  if (r?.suited) {
+    st.suited++;
+    const reached = Math.max(0, ...p.chain.filter((t) => t.to === 'CAUGHT').map((t) => t.playStep || 0));
+    if (reached >= (r.drill?.script.length || 99)) st.done++;
+  }
+  for (const t of p.chain) { if (t.to === 'SHOOT') st.shots++; if (t.onScript) st.scripted++; }
+}
+
+/* Blue as set against blue at another drilling level (orange unchanged). */
+function withBlue(level, fn) {
+  const keep = { ...ui.plan.home };
+  if (level) Object.assign(ui.plan.home, level);
+  try { return fn(); } finally { Object.assign(ui.plan.home, keep); }
+}
+const RAW = { fam: 10, sharp: 10 };
+
+function runDrillBatch() {
+  const n = Math.max(4000, Math.min(50000, +$('batchN').value || 4000));
+  const starts = [{ type: 'centre' }, { type: 'turnover', band: 1, carrier: 'GD' }, { type: 'turnover', band: 2, carrier: 'WD' },
+    { type: 'turnover', band: 3, carrier: 'WA' }, { type: 'rebound', band: 0, carrier: 'GK' }];
+  const run = () => {
+    const ctx = { ...homeCtx(), explain: false };
+    const rng = mulberry32((readCfg().seed * 31337) >>> 0);
+    const st = emptyDrill();
+    for (let i = 0; i < n; i++) addDrill(st, resolveChain(rng, ctx, i % 2 === 0 ? starts[0] : starts[1 + (i >> 1) % 4]));
+    return st;
+  };
+  const on = withBlue(null, run), off = withBlue(RAW, run);
+  ui.drillImpact = { kind: 'batch', on, off, label: `${n.toLocaleString()} possessions, blue attacking: blue as set (familiarity ${ui.plan.home.fam}, sharpness ${ui.plan.home.sharp}) v blue raw (10, 10); orange defends as set` };
+  renderDrill();
+}
+
+function runDrillMatches() {
+  const M = 40, c = readCfg();
+  const run = () => {
+    const cfg = { ...matchCfg(), explain: false };
+    const tot = { home: 0, away: 0, st: emptyDrill(), stA: emptyDrill() };
+    for (let i = 0; i < M; i++) {
+      const m = playChainMatch(cfg, mulberry32((c.seed * 92821 + i * 7) >>> 0));
+      tot.home += m.score.home; tot.away += m.score.away;
+      for (const p of m.possessions) addDrill(p.side === 'home' ? tot.st : tot.stA, p);
+    }
+    return tot;
+  };
+  const on = withBlue(null, run), off = withBlue(RAW, run);
+  ui.drillImpact = { kind: 'match', on, off, M, label: `${M} matches: blue as set (familiarity ${ui.plan.home.fam}, sharpness ${ui.plan.home.sharp}) v blue raw (10, 10), orange as set` };
+  renderDrill();
+}
+
+function drillImpactHtml() {
+  const I = ui.drillImpact;
+  if (!I) return '<p class="muted" style="font-size:12px">Compare blue as set on the team plans card against the same blue raw (familiarity 10, sharpness 10): same squads, situation and seed.</p>';
+  const r = (x, n) => (n ? x / n : 0);
+  const on = I.kind === 'match' ? I.on.st : I.on, off = I.kind === 'match' ? I.off.st : I.off;
+  let h = `<p style="font-size:12px;margin:6px 0"><b>${esc(I.label)}.</b> Each cell: <b>as set</b> <span class="muted">v raw</span>, then the difference in points.</p>`;
+  if (I.kind === 'match') {
+    const n2 = (x) => x.toFixed(1);
+    h += `<table class="cmpt"><tr><th>Per match</th><th>As set v raw</th></tr>
+      <tr><td>Blue goals</td>${cmpCell(I.on.home / I.M, I.off.home / I.M, n2, 1, 1)}</tr><tr><td>Orange goals</td>${cmpCell(I.on.away / I.M, I.off.away / I.M, n2, 1, 1)}</tr>
+      <tr><td><b>Blue margin</b></td>${cmpCell((I.on.home - I.on.away) / I.M, (I.off.home - I.off.away) / I.M, n2, 1, 1)}</tr></table>
+      <p class="muted" style="font-size:11.5px">Orange's possessions change too: blue's familiarity is blue's defensive cohesion.</p>`;
+  }
+  const kinds = [...new Set([...Object.keys(on.kinds), ...Object.keys(off.kinds)])].sort();
+  h += `<h3 class="sub">Blue in possession</h3><table class="cmpt"><tr><th></th><th>As set v raw</th></tr>
+    <tr><td>Goal, per possession</td>${cmpCell(r(on.goals, on.n), r(off.goals, off.n))}</tr>
+    <tr><td>Turnover, per possession</td>${cmpCell(r(on.turnovers, on.n), r(off.turnovers, off.n))}</tr>
+    ${kinds.map((k) => `<tr><td class="muted">&nbsp;&nbsp;${esc(k.replace('_', ' '))}</td>${cmpCell(r(on.kinds[k] || 0, on.n), r(off.kinds[k] || 0, off.n))}</tr>`).join('')}
+    <tr><td>Shooting %</td>${cmpCell(r(on.goals, on.shots), r(off.goals, off.shots))}</tr>
+    <tr><td>Passes per possession</td>${cmpCell(r(on.passes, on.n), r(off.passes, off.n), (x) => x.toFixed(2), 2, 1)}</tr>
+    <tr><td>Calls a play</td>${cmpCell(r(on.called, on.n), r(off.called, off.n))}</tr>
+    <tr><td>Calls the right play</td>${cmpCell(r(on.suited, on.n), r(off.suited, off.n))}</tr>
+    <tr><td>Runs it to its end</td>${cmpCell(r(on.done, on.n), r(off.done, off.n))}</tr>
+    <tr><td>Scripted passes per possession</td>${cmpCell(r(on.scripted, on.n), r(off.scripted, off.n), (x) => x.toFixed(2), 2, 1)}</tr></table>`;
+  return h;
+}
+
+function renderDrill() {
+  if (!$('drillRules')) return;
+  $('drillRules').innerHTML = drillRulesHtml();
+  $('drillPoss').innerHTML = ui.poss ? drillPossHtml() : '';
+  $('drillImpact').innerHTML = drillImpactHtml();
+}
+
 /* ---- constants ---------------------------------------------------------- */
 
 const K_GROUPS = {
-  SEP_SLOPE: 'Separation', PLAY_SUITED: 'Tactics', RELEASE_BASE: 'An ordinary pass',
+  SEP_SLOPE: 'Separation', PLAY_SUITED: 'Set plays (drilling: sharpness)', COH_SEP: 'Cohesion (drilling: familiarity)', RELEASE_BASE: 'An ordinary pass',
   CLEAR_PRESS: 'Defensive third: the clear', FEED_TIP: 'Attacking third: the feed', V_D_CIRCLE: 'The choice',
   SHOT_BASE: 'The shot', TEMPER: 'Temperament', PATIENT_WAIT: 'Team plan', EMPH_SEP: 'Sideline emphasis', INS_W1: 'Player instructions',
 };
@@ -1114,7 +1328,7 @@ function markConsts() {
 }
 
 function renderAll() {
-  renderGraph(); renderCourt(); renderInspector(); renderLog(); markConsts(); renderTemper();
+  renderGraph(); renderCourt(); renderInspector(); renderLog(); markConsts(); renderTemper(); renderDrill();
 }
 
 /* ---- wiring ------------------------------------------------------------- */
@@ -1135,6 +1349,8 @@ for (const id of ['quarter', 'margin', 'gap']) $(id).addEventListener('change', 
 const asHome = (fn) => () => { const was = ui.swapped; unswap(); try { fn(); } finally { if (was) { [ui.home, ui.away] = [ui.away, ui.home]; ui.swapped = true; } renderTemper(); } };
 $('cmpBatch').addEventListener('click', asHome(runImpactBatch));
 $('cmpMatch').addEventListener('click', asHome(runImpactMatches));
+$('drillBatch').addEventListener('click', asHome(() => { runDrillBatch(); renderDrill(); }));
+$('drillMatch').addEventListener('click', asHome(() => { runDrillMatches(); renderDrill(); }));
 $('startType').addEventListener('change', fillStartControls);
 $('startBand').addEventListener('change', fillStartControls);
 $('newPos').addEventListener('click', () => { unswap(); ui.selected = null; newPossession(); });

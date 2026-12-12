@@ -120,6 +120,10 @@
     .temper table.cmp { margin: 4px 0; }
     .tmark { white-space: nowrap; font-size: 11px; }
     .warn { color: var(--warn); }
+    .drillc { color: #0e7490; }
+    .temper.drill { background: #f2fafb; border-color: #cbe7ec; }
+    .schip { display: inline-block; padding: 0 6px; margin: 0 2px; border-radius: 4px; background: #f1f0ea; font-weight: 600; font-size: 11.5px; }
+    .schip.done { background: #0e7490; color: #fff; } .schip.next { outline: 2px solid #0e7490; }
     @media (max-width: 1100px) { .tgrid { grid-template-columns: 1fr; } }
     @media (max-width: 1100px) { main { grid-template-columns: 1fr; } #below, .sides { grid-template-columns: 1fr; } }
   </style>
@@ -183,6 +187,14 @@
           <h2>Match / batch</h2>
           <div id="summary" class="muted">Run a batch or a match to see totals here.</div>
         </div>
+      </div>
+      <div class="card" style="margin-top:14px" id="drillCard">
+        <h2>Drilling on court <span class="muted">plan familiarity (cohesion on every pass, and calling the right play) and play sharpness (running it): the coefficients, the play in this possession, and what it is worth</span></h2>
+        <div id="drillRules"></div>
+        <div id="drillPoss"></div>
+        <h3 class="sub">What it is worth <span class="muted">blue as set v blue raw</span></h3>
+        <div class="stepper"><button id="drillBatch">Compare a batch</button><button id="drillMatch">Compare 40 matches</button></div>
+        <div id="drillImpact"></div>
       </div>
       <div class="card" style="margin-top:14px" id="temperCard">
         <h2>Personality on court <span class="muted">temperament, as the live engine applies it: when each trait triggers, its coefficients, and what it changes</span></h2>

@@ -9,7 +9,7 @@
 import { mulberry32 } from '../src/content.js';
 import { playMatch } from '../src/emulate.js';
 import { playChainMatch } from '../src/chain.js';
-import { squad, cfgFor } from '../src/chain-fixtures.js';
+import { squad, cfgFor, drillOpts } from '../src/chain-fixtures.js';
 
 const N = +(process.argv[2] || 300);
 const SEED = +(process.argv[3] || 1);
@@ -47,4 +47,24 @@ const team = (seed, str) => squad(seed, str);
 
 run('EVEN, strength 11', (i) => ({ cfg: cfgFor(team(1000 + i, 11), team(5000 + i, 11)) }));
 run('STRONGER HOME, 13 v 9', (i) => ({ cfg: cfgFor(team(1000 + i, 13), team(5000 + i, 9)) }));
-run('DRILLING, home drilled 90 v raw 10', (i) => ({ cfg: cfgFor(team(1000 + i, 11), team(5000 + i, 11), { homeSharp: 90, homeFam: 0.9, awaySharp: 10, awayFam: 0.1 }) }));
+run('DRILLING, home drilled 90 v raw 10', (i) => ({ cfg: cfgFor(team(1000 + i, 11), team(5000 + i, 11), drillOpts('drilled', 'raw')) }));
+
+/* The drilling ladder: home margin only, the chain alone, with a full
+   playbook (set plays, habits, team tactics). Drilled = sharpness 90 and
+   familiarity 0.9, average 55 and 0.55, raw 10 and 0.1. */
+function ladder(label, mk) {
+  let m = 0;
+  for (let i = 0; i < N; i++) {
+    const c = playChainMatch(mk(i), mulberry32(SEED * 104729 + i));
+    m += c.score.home - c.score.away;
+  }
+  console.log(`  ${label.padEnd(44)} ${(m / N).toFixed(1).padStart(6)}`);
+}
+console.log(`\nDRILLING LADDER (chain, ${N} matches)              home margin`);
+const even = (h, a, x) => (i) => cfgFor(team(1000 + i, 11), team(5000 + i, 11), drillOpts(h, a, x));
+ladder('drilled v raw', even('drilled', 'raw'));
+ladder('drilled v average', even('drilled', 'average'));
+ladder('average v raw', even('average', 'raw'));
+ladder('familiarity only: 0.9 v 0.1 (sharpness 55)', even('average', 'average', { homeFam: 0.9, awayFam: 0.1 }));
+ladder('sharpness only: 90 v 10 (familiarity 0.55)', even('average', 'average', { homeSharp: 90, awaySharp: 10 }));
+ladder('drilled 11 v raw 13 (target: about even)', (i) => cfgFor(team(1000 + i, 11), team(5000 + i, 13), drillOpts('drilled', 'raw')));

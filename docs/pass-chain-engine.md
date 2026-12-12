@@ -45,7 +45,7 @@ So the chain is built as a **drop-in replacement for `resolvePossession`**:
 
 ### Lessons from the emulation branch this spec keeps
 
-1. **Drilling acts on selection, not on ability.** Familiarity changes *which* play is called (the moment and the call are copied from `emulate.js`). It never makes anyone better at netball.
+1. **Drilling acts on the team, never on a player's skill.** Familiarity changes *which* play is called (the moment and the call are copied from `emulate.js`) and how well the side knows each other's runs. Sharpness changes how well a play is run. No attribute ever moves.
 2. **A drilling lever changes the quality of an attempt, not the number of attempts.**
 3. **The wrong play, run faithfully, is worse than running it raggedly.** Four girls are committed to a shape that doesn't fit the picture. Here that becomes a separation penalty on everyone except the play's target.
 4. **The model is fitted to targets.** It doesn't wait for them to emerge. See §8.
@@ -270,6 +270,76 @@ Each step of the inspector shows the same comparison for that moment. The trace 
 
 For example, with seed 4, Q4 and blue behind by 1, blue is the paper underdog by 0.66, and its four big-game players are lifted ×1.049. Over 4,000 possessions with temperament on, blue scores on 43.6% of possessions against 40.2% with it off, and big-game shooters hit 57.6% against 51.3%. Over 40 matches between the same squads, blue's margin moves by about 2 goals.
 
+### Drilling: familiarity and sharpness (§4c)
+
+The live game builds three things in training. The chain reads all three:
+
+| What | In the game | In the chain |
+|---|---|---|
+| **Repertoire** | `club.playbook`: a play, habit or team tactic is learned or not | `repertoire`, `habits`, `team` |
+| **Sharpness** (0–100 each) | how well they run a learned play, habit or team tactic; fades when not drilled | execution of a called play: `0.35 + 0.45·sharpness + 0.20·grasp`; the habit and team-tactic separation terms |
+| **Plan familiarity** (0–100 per plan) | how well they know their plan; training and matches build it | which play they call (`0.18 + 0.62·familiarity + 0.20·ballChoice`), the plan's pull, and **cohesion** |
+
+**Familiarity carries most of it, through cohesion on every pass.** Cohesion is familiarity centred on an average side: `(familiarity − 0.55) / 0.45`. It is 0 at 55, +0.78 at 90 and −1 at 10. An average side plays exactly as it did before cohesion existed. A side's cohesion acts in attack and in defence:
+
+| Effect | Constant |
+|---|---|
+| Attack: every receiver's separation (they know each other's runs) | `COH_SEP` 0.06 × cohesion, logit |
+| Attack: wayward passes, drops, stepping, offside and contact | × (1 − `COH_ERR` 0.10 × cohesion) |
+| Attack: misjudging an option | × (1 − `COH_READ` 0.4 × cohesion) |
+| Defence: every marker's denial (switches, talk) | `DCOH_SEP` 0.05 × cohesion, logit |
+| Defence: help defenders' lane reads (drilled rotations) | × (1 + `DCOH_LANE` 0.06 × cohesion) |
+| Defence: recognising a set play | the play's freeing × (1 − `DCOH_PLAY` 0.3 × positive cohesion) |
+
+**Sharpness runs the set plays, through the possession.** A script is now two or three catches that end in the circle:
+
+| Play | Script |
+|---|---|
+| Split line | WA → GA → GS |
+| Overload double drive | GA → WA → GS |
+| Clear and drive | WA → GA |
+| Screen and free | GA → GS |
+| Feed the pocket | WA → GS |
+
+At each step of a suited play:
+- the next receiver is freed by `PLAY_SUITED` (2.0) × execution × `PLAY_FADE` (0.6)<sup>step</sup>;
+- the scripted pass is read less, with tip and lanes × (1 − `PLAY_LANE` 0.4 × execution);
+- a play run to its end improves the shot by `PLAY_SHOT` (0.12) × execution;
+- a drilled carrier looks for the script (`PLAY_PULL` × familiarity).
+
+A wrong play, run faithfully, costs everyone else `PLAY_UNSUITED` (0.8).
+
+**Habits and team tactics** (`HABIT`, `TEAM_TACTIC`, `GIVE_GO`) were wired but unused, because the calibration squads had none. `chain-fixtures.js` now has a playbook to give them: the hold (GS), roll off (GA), front cut (WA), give and go (C), channelling and circle rotation. The drilling ladder runs with it.
+
+**With `explain`**, each step records what it would have been with no drilling on either side: no play, habits or team tactics, and no cohesion.
+- Each receiver's separation without drilling (`sepD0`), and whether she is the play's next receiver (`onScript`).
+- The choice re-run on the same moment and misjudgements (`noDrill`), plus where the script has got to.
+- The pass's catch chance (`caughtD0`).
+- The shot's chance (`pGoalD0`), and the play's bonus.
+
+Every term drilling adds to separation is labelled `drill:`, so the "why" table shows them.
+
+The visualiser's **Drilling on court** card shows:
+- each side's familiarity, cohesion, chance of calling the right play, plan pull, sharpness and execution;
+- every coefficient, with what it comes to for each side now;
+- the play in this possession, and how far along its script it got;
+- a "blue as set v blue raw" comparison over a batch or 40 matches: goals, turnovers by kind, calls, plays run to their end, scripted passes.
+
+Each step shows drilling against no drilling. In the trace, ◆ marks the play at work, and ≠ marks a decision drilling changed. The team plans card now sets familiarity and sharpness separately, and turns habits and team tactics on and off.
+
+**Measured** (`node tools/chain-compare.mjs 250`, even strength unless stated):
+
+| Matchup | Home margin | Target |
+|---|---|---|
+| Drilled (90, 0.9) v raw (10, 0.1) | +9.4 | 8–10 |
+| Drilled v average (55, 0.55) | +4.4 | 4–5 |
+| Average v raw | +5.5 | 4–5 |
+| Familiarity only, 0.9 v 0.1 | +7.2 | familiarity carries more |
+| Sharpness only, 90 v 10 | +2.7 | |
+| **Drilled 11 v raw 13** | +1.3 | about even: drilling is worth about two strength points |
+
+A test holds all of these: drilled v raw between 6 and 13, familiarity more than sharpness, and drilled 11 v raw 13 within 5.
+
 ---
 
 ## 5. Transitions and their formulas
@@ -405,22 +475,23 @@ The GA shoots slightly further out on average.
 
 ## 8. Calibration
 
-`node tools/chain-compare.mjs 200`: the same generated squads and the same match structure, emulation against chain. The squads have no plans or briefs set. Temperament is on, with the paper gap, as in the live engine. Applying it to defenders and to big-game players moved the figures by less than the noise.
+`node tools/chain-compare.mjs 250`: the same generated squads and the same match structure, emulation against chain. The squads have no plans or briefs set. Temperament is on, with the paper gap, as in the live engine. Applying it to defenders and to big-game players moved the figures by less than the noise.
 
 | | Emulation | Chain | Target |
 |---|---|---|---|
 | **Even, strength 11** | | | |
-| Goals / match | 48.2 | 47.7 | 40–60 |
-| Home margin (neutral venue) | −0.2 | 0.4 | about 0 |
-| Shots / side | 36.0 | 35.4 | |
-| Shooting % | 66.9 | 67.3 | about 66 |
-| Turnovers / side | 20.0 | 20.6 | about 20–26 |
+| Goals / match | 48.2 | 46.4 | 40–60 |
+| Home margin (neutral venue) | −0.1 | −0.2 | about 0 |
+| Shots / side | 35.9 | 35.0 | |
+| Shooting % | 66.9 | 66.3 | about 66 |
+| Turnovers / side | 20.1 | 21.0 | about 20–26 |
 | Passes / possession | — | 2.7 | 3–5 (junior) |
-| **Stronger home, 13 v 9** — home margin | 19.4 | 16.3 | below the emulation: strength matters less in junior netball |
-| **Drilled 90 v raw 10** — home margin | 5.3 | 6.9 | above the emulation: drilling matters more |
+| **Stronger home, 13 v 9** — home margin | 19.6 | 16.9 | below the emulation: strength matters less in junior netball |
+| **Drilled 90 v raw 10, with a playbook** — home margin | 7.3 | 9.4 | above the emulation: drilling matters more (§4c) |
+| **Drilled 11 v raw 13** — home margin | — | 1.3 | about even |
 | **Home advantage** (venue against neutral) | about 1.5 | about 0.4 | small |
 
-Chain turnover kinds: intercept 63% (tipped, lane, contested, and feeds lost), bad pass 24%, footwork 6%, contact 5%, offside 2%.
+Chain turnover kinds: intercept 66% (tipped, lane, contested, and feeds lost), bad pass 23%, footwork 6%, contact 4%, offside 2%. The drilling rows now give both sides the playbook of §4c (habits and team tactics), in the emulation too.
 
 ### The balance: less strength, more drilling, little home advantage
 
@@ -435,19 +506,14 @@ At the designer's request, the chain now weights things differently from the liv
 | `RELEASE_SLOPE` | 4.0 | 2.8 |
 | `SHOT_SLOPE` | 0.06 | 0.045 |
 
-**Drilling counts for more.** A suited play used to free one receiver at one step and nothing else. Two new terms make it pay off:
-
-- `PLAY_LANE` (0.7): the play's scripted pass is choreographed. The passer's marker and the help defenders read it less, by this × execution. Choreography beats help defence.
-- `PLAY_SHOT` (0.22): a suited play run to its end gives the shooter the look it was built for. P(goal) rises by this × execution. It answers the live engine's `0.10 × tacticEdge`.
-
-`PLAY_SUITED` rose from 2.4 to 3.0 and `PLAY_UNSUITED` from 0.9 to 1.2: a raw side that calls the wrong play is caught out more. `SHOT_BASE` came down from 0.67 to 0.625 to keep shooting near 67%.
+**Drilling counts for more.** It is set out in §4c: cohesion from familiarity on every pass, in attack and defence, and set plays that run through the possession to the shot. Those changes brought the play constants back down (`PLAY_SUITED` 2.0, `PLAY_UNSUITED` 0.8, `PLAY_LANE` 0.4, `PLAY_SHOT` 0.12). `SHOT_BASE` is now 0.675.
 
 **Home advantage is small.** `VENUE_EDGE` (0.012) is added to P(goal) for the side at its own venue (`cfg.venue`, as in `emulate.js`). Over about 35 shots that is worth about 0.4 goals. The live engine's is worth about 1.5 goals, 1.1 in a recent 600-match measure. With no venue set, the match is neutral.
 
 `tests/chain.test.mjs` holds the balance:
 
 - 13 v 9 wins by between 8 and 21;
-- drilling is worth more than 3 goals;
+- drilling is worth more than 3 goals, and about two strength points (§4c);
 - the venue edge is under 0.02 and goes only to the home side.
 
 ### Known gaps, in priority order

@@ -9,7 +9,7 @@ import {
   insPull, shotOdds,
 } from '../src/chain.js';
 import { INSTRUCTIONS } from '../src/content.js';
-import { squad, cfgFor, PLAYS } from '../src/chain-fixtures.js';
+import { squad, cfgFor, drillOpts, PLAYS } from '../src/chain-fixtures.js';
 
 const H = squad(11, 11), A = squad(22, 11);
 const ctx = (extra = {}) => ({
@@ -39,6 +39,12 @@ test('every step of every trace follows a declared edge from a start to an end',
 test('every declared edge is reachable', () => {
   const seen = new Set();
   for (const p of many(6000, 3)) for (const t of p.chain) if (t.from) seen.add(`${t.from}>${t.to}`);
+  /* Holding the ball in the circle is rare by design (a shooter with it nearly
+     always shoots or passes): look for it from circle starts. */
+  const rng = mulberry32(3);
+  for (let i = 0; i < 30000 && !seen.has('CIRCLE>CIRCLE_HOLD'); i++) {
+    for (const t of resolveChain(rng, ctx(), { type: 'turnover', band: 4, carrier: 'GS' }).chain) if (t.from) seen.add(`${t.from}>${t.to}`);
+  }
   const missing = EDGES.map(([a, b]) => `${a}>${b}`).filter((k) => !seen.has(k));
   /* A held ball needs three seconds with no legal option, which is rare by design. */
   assert.deepEqual(missing.filter((k) => !k.endsWith('>HELD_BALL')), []);
@@ -242,6 +248,25 @@ test('home advantage is a small edge on the shot, for the side at its own venue 
 test('a suited play run to its end improves the shot by PLAY_SHOT x execution', () => {
   const S = { attack: H.onCourt, defence: A.onCourt, situation: null, sel: { tactic: 'screen_and_free', suited: true }, execution: 0.8 };
   const before = shotOdds({ ...S, playStep: 0 }, 'GS', 0.5).pGoal;
-  const done = shotOdds({ ...S, playStep: 1 }, 'GS', 0.5).pGoal;
+  const done = shotOdds({ ...S, playStep: 2 }, 'GS', 0.5).pGoal;
   assert.ok(Math.abs(done - before - K.PLAY_SHOT * 0.8) < 1e-9);
+});
+
+test('drilling: a drilled side beats a raw one, familiarity carries more than sharpness, and it is worth about two strength points', () => {
+  const N = 80;
+  const margin = (mk) => {
+    let m = 0;
+    for (let i = 0; i < N; i++) { const c = playChainMatch(mk(i), mulberry32(900 + i)); m += c.score.home - c.score.away; }
+    return m / N;
+  };
+  const even = (h, a, x) => (i) => cfgFor(squad(1000 + i, 11), squad(5000 + i, 11), drillOpts(h, a, x));
+  const dr = margin(even('drilled', 'raw'));
+  const ar = margin(even('average', 'raw'));
+  const fam = margin(even('average', 'average', { homeFam: 0.9, awayFam: 0.1 }));
+  const sharp = margin(even('average', 'average', { homeSharp: 90, awaySharp: 10 }));
+  const up = margin((i) => cfgFor(squad(1000 + i, 11), squad(5000 + i, 13), drillOpts('drilled', 'raw')));
+  assert.ok(dr > 6 && dr < 13, `drilled v raw ${dr}`);
+  assert.ok(ar > 2 && ar < dr, `average v raw ${ar}`);
+  assert.ok(fam > sharp + 2, `familiarity ${fam} v sharpness ${sharp}`);
+  assert.ok(Math.abs(up) < 5, `drilled 11 v raw 13: ${up}`);
 });
