@@ -426,6 +426,27 @@ const AVERAGE_GRASP = 0.55;
 export const FRONT_EDGE = 0.36;
 export const COVER_DAMP = 0.38;
 export const TRANSITION_EDGE = 0.055;
+/* HEIGHT, in the circle only: the high ball in over the marker, a hand up at
+   the shot, and the rebound. Per 10 cm between the girls, about two
+   standard deviations of an under-13 squad. Height cannot be trained, so it
+   is sized to tilt a duel, not decide a match: 10 cm at a circle bib is
+   worth 0.1-0.3 goals a match (about 2-3 points of rebounding), against 2.3
+   for a whole-player +2 at the GS. Midcourt height counts for nothing; there
+   it is speed and timing. Measured with
+   tools/dev-harness/pass-chain/features.mjs 3 8 live 'cm'. */
+export const HEIGHT_FEED = 0.009;   // chance of reaching a shot, shooters against their markers
+export const HEIGHT_SHOT = 0.018;   // chance off the shot when her marker is taller
+export const HEIGHT_REB = 0.045;    // chance of the attack's own rebound, circle against circle
+const cm = (a) => (a && a.player.heightCm) || 160;
+/* The circle's height, shooters against their markers, weighted by how often
+   each shoots or is fed (the GS about three shots in five). */
+function circleHeightGap(attack, defence) {
+  return (0.62 * (cm(attack.GS) - cm(defence.GK)) + 0.38 * (cm(attack.GA) - cm(defence.GD))) / 10;
+}
+function reboundHeightGap(attack, defence) {
+  return ((0.65 * cm(attack.GS) + 0.35 * cm(attack.GA)) - (0.6 * cm(defence.GK) + 0.4 * cm(defence.GD))) / 10;
+}
+
 export const PUTBACK_BASE = 0.16;
 export const PUTBACK_BOX = 0.3;
 
@@ -576,7 +597,8 @@ export function resolvePossession(rng, ctx) {
   let pShot = clamp(BASE_SHOT + 0.55 * edge + tacticEdge + standing + planEdge + fronting + transition
     + conceptEdge(moment, understanding, du)
     + emphasisEdge(atkEmphasis, defEmphasis, edge)
-    + (atVenue ? VENUE_EDGE : 0), 0.12, 0.94);
+    + (atVenue ? VENUE_EDGE : 0)
+    + HEIGHT_FEED * circleHeightGap(attack, defence), 0.12, 0.94);
 
   /* A bad habit, if one shows. */
   const lapse = drawLapse(rng, attack, defence, startType);
@@ -613,7 +635,8 @@ export function resolvePossession(rng, ctx) {
     * (situation ? temperamentOnCourt(sh.player, situation.margin, situation.gap, situation.quarter) : 1)
     * trustConfidence(sh) : 11;
   /* Under pressure from the keeper, and tired legs late on. */
-  const pressure = clamp((dStr - 10) / 18, 0, 0.30);
+  const marker = defence[shooter === 'GA' ? 'GD' : 'GK'];
+  const pressure = clamp((dStr - 10) / 18 + (sh && marker ? HEIGHT_SHOT * (cm(marker) - cm(sh)) / 10 : 0), 0, 0.33);
   const tired = sh ? 0.20 * sh.fatigue : 0;
   /* About two in three for an average junior shooter, more for a good one.
      Was 0.325 + 0.040 per point, capped at 0.88; see POSSESSIONS_PER_QUARTER
@@ -632,7 +655,8 @@ export function resolvePossession(rng, ctx) {
   let putback = false;
   if (!made) {
     const gs = attack.GS ? attack.GS.player.attr.rebounding : 10;
-    const pBack = clamp(PUTBACK_BASE - PUTBACK_BOX * ((du.reboundBox ?? AVERAGE_GRASP) - AVERAGE_GRASP) + 0.012 * (gs - 10), 0.03, 0.4);
+    const pBack = clamp(PUTBACK_BASE - PUTBACK_BOX * ((du.reboundBox ?? AVERAGE_GRASP) - AVERAGE_GRASP) + 0.012 * (gs - 10)
+      + HEIGHT_REB * reboundHeightGap(attack, defence), 0.03, 0.4);
     if (rng() < pBack) {
       putback = rng() < pGoal * 0.9;
       made = putback;

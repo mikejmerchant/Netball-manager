@@ -187,12 +187,16 @@ test('engine fingerprint', () => {
    Updated 11 Dec 2026 for the R-fixes (docs/DEVELOPMENT_NOTES.md): home
    advantage cut from +1.5 goals to +0.5 (VENUE_EDGE 0.016), stamina twice as
    steep in how fast a girl tires (staminaDrain); all four are home sides, so
-   all four move. Goals per AI match 43.5 -> 42.6. */
+   all four move. Goals per AI match 43.5 -> 42.6.
+   Updated 12 Dec 2026: height counts in the circle (HEIGHT_FEED, HEIGHT_SHOT,
+   HEIGHT_REB in src/emulate.js): the high ball in, a hand up at the shot,
+   the rebound. 10 cm on a GS is worth about 0.2 goals a match. Goals per AI
+   match 43.1 -> 43.0; strength slope 4.64 -> 4.68. */
 const FINGERPRINT = {
-  ab42: { home: 14, away: 16 },
-  bc7: { home: 16, away: 18 },
-  managed7: { home: 14, away: 17 },
-  wary10: { home: 12, away: 17 },
+  ab42: { home: 15, away: 16 },
+  bc7: { home: 13, away: 21 },
+  managed7: { home: 14, away: 19 },
+  wary10: { home: 14, away: 21 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

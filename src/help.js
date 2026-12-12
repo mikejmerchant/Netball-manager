@@ -216,6 +216,7 @@ export const HELP_ENTRIES = [
       'A short guide to coaching each skill: what it is, what helps a girl get better at it, and which session to choose.',
       'Every session is on the Training tab. Choose one as the squad session and the whole squad does it. Or set it as one girl’s extra work, on the Individual focus page or on her player page.',
       'Height and which hand she favours cannot be coached. She grows in her own time.',
+      'Height helps in the circle: a tall shooter is easier to feed and harder to block, and a tall keeper or Goal Defence gets a hand to more shots and rebounds. Out of the circle it makes little difference. There, speed and timing count.',
     ],
     see: ['training', 'individual-focus', 'skills', 'player-detail'],
   },
