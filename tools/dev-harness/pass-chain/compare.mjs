@@ -51,6 +51,7 @@ function run(name) {
   let drill = 0, drillN = 0;
   const bySkill = [];   // one row a match, for the home side: see where it is filled
   let passes = 0, worked = 0, secs = 0, holds = 0;
+  const allPoss = [];
   const t0 = Date.now();
   for (let s = 1; s <= LEAGUES; s++) {
     const L = E.makeLeague(s * 37);
@@ -81,6 +82,7 @@ function run(name) {
           shots.filter((p) => p.made).length / Math.max(1, shots.length),
           shots.length / hp.length]);
       }
+      if (model) allPoss.push(...m.possessions);
       for (const p of m.possessions) {
         t.poss++;
         passes += (p.chain || []).length; worked += p.worked || 0; secs += p.secs || 0; holds += p.holds || 0;
@@ -125,6 +127,13 @@ function run(name) {
     for (const [label, part] of [['worse', sorted.slice(0, third)], ['level', sorted.slice(third, 2 * third)], ['better', sorted.slice(2 * third)]]) {
       const avg = (k) => mean(part.map((r) => r[k]));
       console.log(`  ${label.padEnd(8)} ${avg(0).toFixed(2).padStart(6)}  ${avg(1).toFixed(2).padStart(8)} s  ${(100 * avg(2)).toFixed(1).padStart(9)}%  ${(100 * avg(3)).toFixed(0).padStart(10)}%  ${avg(4).toFixed(2).padStart(10)}, ${avg(5).toFixed(1).padStart(4)} s  ${avg(6).toFixed(2).padStart(18)}  ${avg(7).toFixed(2).padStart(13)}  ${(100 * avg(8)).toFixed(0).padStart(5)}%  ${(100 * avg(9)).toFixed(0).padStart(10)}%`);
+    }
+    const late = (sgn) => allPoss.filter((p) => p.quarter === 4 && p.left < 240 && Math.sign(p.margin) === sgn && Math.abs(p.margin) <= 8);
+    for (const [label, sgn] of [['ahead', 1], ['behind', -1]]) {
+      const ps = late(sgn);
+      if (!ps.length) continue;
+      const passes = ps.flatMap((p) => (p.chain || []).filter((c) => c.step !== 'cp'));
+      console.log(`last 4 minutes, ${label.padEnd(6)} by 1-8: ${(mean(ps.map((p) => p.secs))).toFixed(1)} s a possession, hold ${(mean(passes.map((c) => c.hold || 0))).toFixed(2)} s, recycles ${(mean(ps.map((p) => p.worked || 0))).toFixed(2)}, turnovers ${(100 * ps.filter((p) => p.outcome === 'turnover').length / ps.length).toFixed(0)}%, scored ${(100 * ps.filter((p) => p.outcome === 'goal').length / ps.length).toFixed(0)}% (${ps.length})`);
     }
     console.log(`possession starts    ${Object.entries(starts).map(([k, v]) => `${k} ${(100 * v / ts).toFixed(0)}%`).join('  ')}`);
   }

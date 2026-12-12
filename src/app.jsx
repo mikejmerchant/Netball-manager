@@ -3719,6 +3719,9 @@ export default function NetballManager() {
         kits: fixtureKits,
         // Each girl's trust in you, which she carries onto court (trust plan P5).
         trust: trustOnCourt(you),
+        // The armbands, and each girl's morale (read by the pass-chain model only).
+        captains: { home: you.captainId || null, away: opponent.captainId || undefined },
+        morale: Object.fromEntries(Object.entries(you.morale || {}).map(([id, v]) => [id, v && v.value])),
       },
     ];
     setMatchError(null);

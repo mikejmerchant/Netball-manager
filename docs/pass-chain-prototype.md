@@ -1,6 +1,6 @@
 # Pass-chain prototype: results
 
-11 December 2026; version 2 the same day, versions 3 to 6 on 12 December. A measurement prototype; the game doesn't use it. The code
+11 December 2026; version 2 the same day, versions 3 to 7 on 12 December. A measurement prototype; the game doesn't use it. The code
 is in `tools/dev-harness/pass-chain/`, and how the live engine works is in
 `docs/match-emulation.md`.
 
@@ -478,6 +478,123 @@ drifted down a little, so the next refit should check it on a larger run.
 Turnovers are up by one a side, to 24.5: poorer picks with less ball
 choice. That can be put back with the base pass chances when the model
 moves into `src/`.
+
+## Version 7: personality on court, captaincy, morale and the clock
+
+Before this, temperament reached a match as one multiplier, from 0.85 to
+1.18, on everything a girl did. A nervy girl in a tight fourth quarter
+marked worse as well as shot worse. A leader lifted only herself, though
+her description says she lifts the players around her. Captaincy and
+morale never reached the match.
+
+**Four dials.** Each possession, each girl has four dials, set by her
+temperament and the match situation (`mindOf`):
+
+| dial | what it moves in the chain |
+|---|---|
+| composure | how long she holds; the chance a pressed pass is panicked; her shooting |
+| appetite | how hard she leads for the ball, so whether it comes to her |
+| effort | her contest (marking) |
+| risk | her bar for forcing a pass rather than recycling |
+
+**Pressure** is a close score late: within 4 goals (half within 7), in the
+third quarter (half), the fourth (full) and its last 3 minutes (1.5×).
+
+**By temperament:**
+- **Nervy:** under pressure, composure and appetite fall. She hesitates,
+  panics, shoots worse and stops offering. Straight after her own mistake,
+  and when the other side is on a run of three, it gets worse. In a
+  comfortable game she's fine. Her marking is unchanged.
+- **Front-runner:** ahead, or on a run, she plays with confidence. Behind,
+  or beaten by her marker, she hides: her appetite and effort fall.
+- **Battler:** behind, more effort and appetite, and more risk.
+- **Leader:** steadies the girls around her, more when tight and late, and
+  half as much again on the centre pass after conceding. Full effect with
+  the armband, half without.
+- **Big-game player:** sharper against a stronger side; coasts against a
+  weaker one.
+- **Steady:** no swings, and a mistake does not follow her.
+
+**Captaincy.** The armband carries the captain's temperament to the side,
+in the same ranking the career uses for the squad's mood (`CAPTAIN_SQUAD`):
+a leader best, a nervy girl worst. An AI side's captain is its girl with
+the most quarters played, so the choice never peeks at hidden traits.
+
+**Morale.** Below 45, a girl loses effort and appetite in proportion. It is
+passed in for the managed side only; AI sides play at neutral.
+
+**The clock as a tactic.** In the last 4 minutes, within 8 goals, a side
+ahead raises its bar for forcing a pass and keeps the ball longer. That time
+is on the clock and doesn't fade the leads. A side behind lowers its bar
+and hurries. Better ball choice manages either better.
+
+**Plumbing.** `createMatch` takes `captains` and `morale`, and the app
+passes the managed club's captain and each girl's morale. The live model
+reads neither: its results and the fingerprint tests are unchanged.
+
+### What it does (paired seeds, 1,344 matches)
+
+One girl, steady against each temperament (`temperament.mjs`), in goals of
+margin:
+
+| | nervy | front-runner | battler | leader | big-game |
+|---|---|---|---|---|---|
+| GS, chain | −0.55 | −0.04 | +0.21 | +0.29 | +0.10 |
+| GS, live | −0.78 | −0.33 | +0.18 | +0.16 | +0.09 |
+| C, chain | +0.18 | +0.04 | −0.08 | +0.16 | −0.03 |
+| GK, chain | +0.09 | −0.05 | −0.04 | 0.00 | +0.09 |
+
+Each value is ±0.1–0.2. The defenders' figures are near zero because
+nerves now leave her marking alone.
+
+The behaviour shows where a manager can see it. A nervy GS under pressure
+takes fewer shots (297 against 356 for the same girl steady) and scores
+58% of them, against 63%. A nervy C receives 0.26 passes a pressured
+possession, against 0.33.
+
+| change (`features.mjs`) | goals |
+|---|---|
+| C captain, a leader | +0.52 |
+| C captain, steady | +0.15 |
+| C captain, nervy | −0.24 |
+| whole squad morale 40 | −0.23 |
+| whole squad morale 20 | −1.03 |
+
+So a leader with the armband is worth about +0.4 goals over a steady
+captain, and a nervy captain costs about −0.4.
+
+The clock, in the last 4 minutes within 8 goals (12 leagues):
+
+| | seconds a possession | recycles | turnovers | scored |
+|---|---|---|---|---|
+| ahead | 41.2 | 1.35 | 35% | 43% |
+| behind | 27.2 | 0.13 | 37% | 36% |
+
+### Against the targets (672 matches)
+
+| | live | chain v7 |
+|---|---|---|
+| goals a match | 43.1 | 43.5 (33–54) |
+| home edge (raw; paired 0.62 ±0.13) | +0.35 | +0.45 |
+| turnovers a side | 22.9 | 23.0 |
+| strength slope | 4.6 | 5.7 |
+| drilling dial | 7.0 | 8.1 |
+| centre court ÷ shooters | 0.35 | 0.98 (GS 1.39, GA 1.14, WA 0.85, C 0.83, WD 0.80) |
+
+**Drift to fix in the refit.**
+- The strength slope has crept back to 5.7. Front-runners and a side
+  slowing the clock both favour whoever is ahead, usually the stronger side.
+- The drilling dial reads 8.1. It moves by about ±0.5 between runs.
+
+Both want a small trim (skill scale 0.72 → about 0.68, set plays 0.8 →
+0.75) once the model is in `src/`.
+
+**Not yet wired: personality change.** Each possession now carries its
+`pressure`, and each pass its thrower and receiver. The career's weekly
+personality update (`personalityWeek`) can count a girl's touches, errors
+and shots in pressured moments instead of only the result. A nervy girl who
+keeps taking the ball in close games earns her calm. That belongs to the
+move into `src/`.
 
 ## What would be needed to adopt it
 

@@ -33,6 +33,8 @@ for s in 0 1 2 3; do node tools/dev-harness/pass-chain/cells.mjs $s 4 12 > cells
   against the shooters.
 - `features.mjs [leagues] [reps] [live|chain] [regex]`: height, each concept
   and each habit, by paired seeds.
+- `temperament.mjs [bib] [leagues] [reps] [live]`: one girl steady against
+  each temperament: margin, and how she plays under pressure and otherwise.
 - `venue.mjs [leagues] [reps]`: the home edge by paired seeds, venue edge
   on and off. Far less noisy than `compare.mjs`'s home edge.
 - `wd.mjs [leagues] [boost] [bib]`: the same matches twice, one defender's

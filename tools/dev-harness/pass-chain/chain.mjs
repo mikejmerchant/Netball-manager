@@ -79,7 +79,10 @@ function score(agent, pos, kind, sit) {
   const w = PROFILE[kind][pos];
   let sw = 0, sl = 0;
   for (const [k, x] of Object.entries(w)) { sw += x; sl += x * Math.log(Math.max(SKILL_FLOOR, agent.player.attr[k] || 10)); }
-  const mood = sit ? EM.temperamentOnCourt(agent.player, sit.margin, sit.gap, sit.quarter) : 1;
+  /* Her state of mind (mindOf): effort tightens or loosens her marking.
+     Temperament acts through the dials, not as one multiplier on all of it. */
+  const m = sit && sit.minds && kind === 'C' ? sit.minds.get(agent) : null;
+  const mood = m ? 1 + P.EFF_C * m.eff : 1;
   /* "Fades in the last quarter": her marking loosens, on top of tiring. */
   const fades = kind === 'C' && sit && sit.quarter === 4 && (agent.player.lapses || []).includes('fades_late') ? 1 - P.FADES_LATE_MARK : 1;
   return fades * Math.exp(sl / sw) * (1 - 0.35 * (agent.fatigue || 0)) * EM.fitFactor(agent.player, pos) * mood * EM.trustConfidence(agent);
@@ -124,7 +127,7 @@ const START_ZONE = { centre: 'mid', back: 'back', mid: 'mid', front: 'front' };
    worth about 5 goals of margin, as live (4.6), not 6.4. Scaling them all
    alike keeps the centre court at 0.85 of the shooters. */
 export const P = {
-  BASE: { cp: 3.0, back: 3.1, mid: 2.7, front: 2.2, circle: 1.25, keep: 3.6 },
+  BASE: { cp: 3.0, back: 3.2, mid: 2.8, front: 2.3, circle: 1.33, keep: 3.6 },
   LEAD_SCALE: 4,      // points of A-minus-C for one unit of lead
   LEAD_NOISE: 0.6,    // how much each lead varies attempt to attempt: girls moving
   K_LEAD: 0.2376,       // log-odds per unit of the chosen receiver's lead
@@ -189,6 +192,26 @@ export const P = {
   PANIC: 0.35,        // "panics on the count": log-odds off a pass thrown without looking
   FLAT_PASS: 0.5,     // "throws into traffic": log-odds off the forced pass
   FADES_LATE_MARK: 0.06, // "fades in the last quarter": share off her contest in the fourth
+  /* PERSONALITY ON COURT. Each girl has four dials, set every possession by
+     her temperament, the score, the clock, momentum, her own recent mistakes,
+     her duel, her morale and who is beside her (mindOf). Around 0; about
+     -1.5..+1.5 at the extremes. */
+  COMP_HOLD: 0.35,    // composure: hold time multiplied by exp(-this x composure)
+  COMP_PANIC: 0.12,   // chance a pressed pass is panicked, per unit of composure below 0
+  COMP_SHOT: 0.05,    // chance of scoring per unit of the shooter's composure
+  APP_LEAD: 0.35,     // appetite: units of lead per unit (does she want the ball?)
+  EFF_C: 0.07,        // effort: share on her contest per unit
+  RISK_BAR: 0.5,      // risk: the thrower's bar for forcing a pass falls this much per unit
+  LEADER_LIFT: 0.12,  // a leader on court: composure for the others, per unit of pressure
+  CAPTAIN_LIFT: 0.5,  // the armband: times CAPTAIN_SQUAD for her temperament
+  MORALE_LOW: 45,     // morale below this costs effort and appetite
+  MORALE_K: 0.6,      // effort lost at morale 0
+  /* THE CLOCK AS A TACTIC. In the last minutes, a side ahead slows the game
+     and one behind hurries; better ball choice manages it better. */
+  CLOCK_LATE: 240,    // seconds left in the fourth quarter when it starts
+  CLOCK_BAR: 0.6,     // ahead: the bar for forcing a pass rises (recycle, keep it)
+  CLOCK_HOLD: 0.8,    // ahead: seconds more on the ball each pass
+  CLOCK_RUSH: 0.6,    // behind: the bar falls, and the hold shortens by this share
   /* THE CLOCK, in seconds. A quarter is played until its time runs out. */
   QUARTER_SECS: 15 * 60,
   CENTRE_SECS: 12,    // setting up for a centre pass
@@ -311,12 +334,102 @@ function habitShows(rng, agent, table) {
   return null;
 }
 
+/* What the armband does for the side, by the captain's temperament: the same
+   ranking as the career's CAPTAIN_SQUAD (src/career.js), where it moves the
+   squad's mood each week. */
+const CAPTAIN_SQUAD = { leader: 0.3, steady: 0.1, bigGame: 0.1, battler: 0.1, frontrunner: 0.05, nervy: -0.2 };
+
+/* How much the moment weighs: a close score, late. */
+function pressureOf(sit) {
+  if (!sit) return 0;
+  const m = Math.abs(sit.margin);
+  const tight = m <= 4 ? 1 : m <= 7 ? 0.5 : 0;
+  const late = sit.quarter === 4 ? (sit.left != null && sit.left < 180 ? 1.5 : 1) : sit.quarter === 3 ? 0.5 : 0.2;
+  return tight * late;
+}
+
+/* Her dials this possession: composure, appetite, effort and risk. */
+function mindOf(agent, sit, lift) {
+  const d = { comp: lift, app: 0, eff: 0, risk: 0 };
+  if (!agent || !sit) return d;
+  const pl = agent.player, id = pl.id;
+  const t = (pl.hidden && pl.hidden.temperament) || 'steady';
+  const pr = pressureOf(sit);
+  const behind = clamp(-sit.margin / 8, 0, 1), ahead = clamp(sit.margin / 8, 0, 1);
+  const run = sit.run || 0;                       // + her side's unanswered goals, - theirs
+  const erred = sit.errs && sit.errs.has(id);     // lost the ball in the last few possessions
+  const duel = sit.duels && sit.duels.get(id);
+  const beaten = duel && duel.n >= 3 && duel.lost / duel.n >= 0.4;
+  switch (t) {
+    case 'nervy':
+      d.comp += -1.0 * pr - (erred ? 0.5 : 0) - (run <= -3 ? 0.3 : 0) + (Math.abs(sit.margin) > 10 ? 0.1 : 0);
+      d.app += -0.6 * pr - (erred ? 0.4 : 0);
+      break;
+    case 'frontrunner':
+      d.comp += 0.35 * ahead + (run >= 3 ? 0.2 : 0) - (erred ? 0.5 : 0) - 0.4 * behind;
+      d.app += 0.35 * ahead - 0.9 * behind + (run >= 3 ? 0.2 : 0) - (beaten ? 0.6 : 0);
+      d.eff += -0.8 * behind;
+      break;
+    case 'battler':
+      d.eff += 0.7 * behind; d.app += 0.6 * behind; d.risk += 0.6 * behind;
+      break;
+    case 'leader':
+      d.comp += 0.2 * pr;
+      break;
+    case 'bigGame': {
+      const g = sit.gap || 0;
+      if (g < 0) d.comp += 0.5 * Math.min(1, -g / 2);
+      else { d.eff -= 0.4 * Math.min(1, g / 2); d.app -= 0.2 * Math.min(1, g / 2); }
+      break;
+    }
+    default: break;   // steady: no swings, and a mistake does not follow her
+  }
+  const mor = sit.morale && sit.morale[id];
+  if (mor != null && mor < P.MORALE_LOW) {
+    const low = (P.MORALE_LOW - mor) / P.MORALE_LOW;
+    d.eff -= P.MORALE_K * low; d.app -= 0.5 * P.MORALE_K * low;
+  }
+  return d;
+}
+
+/* What the girls around her give: a leader steadies the side when it is
+   tight and late, and after it concedes; the captain's armband carries her
+   temperament, for good (a leader) or ill (a nervy girl). */
+function sideLift(side, sit, afterConceding) {
+  if (!sit) return 0;
+  const pr = pressureOf(sit);
+  let lift = 0;
+  for (const a of Object.values(side)) {
+    if (!a) continue;
+    const t = (a.player.hidden && a.player.hidden.temperament) || 'steady';
+    const captain = sit.captain === a.player.id;
+    if (t === 'leader') lift += P.LEADER_LIFT * (captain ? 1 : 0.5) * (0.5 + pr) * (afterConceding ? 1.5 : 1);
+    if (captain) lift += P.CAPTAIN_LIFT * (CAPTAIN_SQUAD[t] ?? 0) * (0.5 + pr);
+  }
+  return lift;
+}
+
 export function resolveChain(rng, ctx) {
   const { attack, defence, start, thrower: firstThrower, repertoire, familiarity, understanding: u,
     sharpness, habits, team, atVenue, atkPlan, defPlan, defFamiliarity = 0.5,
     atkMuddle = 0, defMuddle = 0, defUnderstanding, situation, atkEmphasis, defEmphasis } = ctx;
   const du = defUnderstanding || {};
-  const dsit = situation ? { margin: -situation.margin, gap: -situation.gap, quarter: situation.quarter } : null;
+  const dsit = situation ? { ...situation, margin: -situation.margin, gap: -situation.gap, run: -(situation.run || 0),
+    captain: situation.oppCaptain, morale: situation.oppMorale } : null;
+  /* Each girl's state of mind this possession (see mindOf). A centre pass
+     comes straight after conceding, except to start a quarter. */
+  const afterConceding = start === 'centre' && !(situation && situation.quarterStart);
+  const minds = new Map();
+  const liftA = sideLift(attack, situation, afterConceding), liftD = sideLift(defence, dsit, false);
+  for (const a of Object.values(attack)) if (a) minds.set(a, mindOf(a, situation, liftA));
+  for (const a of Object.values(defence)) if (a) minds.set(a, mindOf(a, dsit, liftD));
+  if (situation) situation.minds = minds;
+  if (dsit) dsit.minds = minds;
+  const mind = (a) => (a && minds.get(a)) || { comp: 0, app: 0, eff: 0, risk: 0 };
+  /* The clock as a tactic: in the last minutes, ahead slows it, behind hurries. */
+  const lateGame = situation && situation.quarter === 4 && situation.left != null && situation.left < P.CLOCK_LATE
+    && Math.abs(situation.margin) <= 8 && situation.margin !== 0;
+  const manage = lateGame ? (situation.margin > 0 ? 1 : -1) * (1 + 0.5 * ((u.ballChoice ?? AVG_GRASP) - AVG_GRASP) * 3) : 0;
 
   /* Possession-wide edges, in the live model's units (a chance of a shot). */
   const fit = atkPlan && defPlan ? planFit(atkPlan, defPlan) : 0;
@@ -356,7 +469,8 @@ export function resolveChain(rng, ctx) {
   const passers = Object.keys(attack).filter((pos) => attack[pos] && PROFILE.B[pos]);
   const passing = passers.length
     ? (passers.reduce((t, pos) => t + score(attack[pos], pos, 'B', situation), 0) / passers.length - 10) / P.PASS_SCALE : 0;
-  const bar = P.WORK_SKILL * passing + P.WORK_CHOICE * choice;
+  const bar = P.WORK_SKILL * passing + P.WORK_CHOICE * choice
+    + (manage > 0 ? P.CLOCK_BAR * manage : manage < 0 ? P.CLOCK_RUSH * manage : 0);
   const beta = P.BETA + P.BETA_CHOICE * choice;
   const coverMul = 1 + 0.6 * ((du.helpCover ?? AVG_GRASP) - AVG_GRASP) - P.SPACE_HELP * g(u, 'spacing');
   const fade = P.FADE * Math.max(0.2, 1 - P.LT_FADE * g(u, 'leadTiming'));
@@ -374,6 +488,7 @@ export function resolveChain(rng, ctx) {
       let l = (score(a, pos, 'A', situation) - score(d, MARK[pos], 'C', dsit)) / P.LEAD_SCALE + P.LEAD_NOISE * gauss(rng);
       if (d) l += (zone === 'circle' ? P.H_CIRCLE : P.H_AIR) * (tall(a) - tall(d)) / 10;
       if (reset) l -= P.SWITCH_K * g(du, 'switching');
+      l += P.APP_LEAD * mind(a).app;
       if (pos === lastThrower && has(a, 'no_clear') && rng() < 3 * P.HABIT_RATE) l -= P.NO_CLEAR;
       if (has(a, 'ball_lead') && rng() < P.HABIT_RATE) l -= P.BALL_LEAD;
       return l;
@@ -386,7 +501,9 @@ export function resolveChain(rng, ctx) {
   const holdFor = (best) => {
     const t = attack[thrower];
     const dec = (t ? (t.player.attr.vision * (1 - 0.35 * (t.fatigue || 0)) - 10) / 4 : 0) + P.DEC_CHOICE * choice;
-    return clamp(P.DEC_BASE * Math.exp(-P.DEC_K * dec) + P.HESITATE * Math.max(0, P.CLEAR - best), 0.3, 3);
+    let h = (P.DEC_BASE * Math.exp(-P.DEC_K * dec) + P.HESITATE * Math.max(0, P.CLEAR - best)) * Math.exp(-P.COMP_HOLD * mind(t).comp);
+    if (manage < 0) h *= 1 + P.CLOCK_RUSH * 0.5 * manage;
+    return clamp(h, 0.3, 3);
   };
 
   /* One pass: from where the ball is to a zone, on what she sees, the
@@ -396,7 +513,9 @@ export function resolveChain(rng, ctx) {
     if (!cands.length) return { skip: true };
     /* "Panics on the count": pressed, she throws the first pass she sees. */
     const pressed = DEF_IN[where].includes(MARK[thrower]) && defence[MARK[thrower]];
-    const panic = step !== 'cp' && pressed && has(attack[thrower], 'panics') && rng() < 2 * P.HABIT_RATE;
+    const habitPanic = step !== 'cp' && pressed && has(attack[thrower], 'panics') && rng() < 2 * P.HABIT_RATE;
+    const nerves = Math.max(0, -mind(attack[thrower]).comp);
+    const panic = habitPanic || (step !== 'cp' && pressed && nerves > 0 && rng() < P.COMP_PANIC * nerves);
     const hold = step === 'cp' ? P.DEC_BASE : panic ? 0.3 : holdFor(view.best);
     const receiver = pickOne(rng, cands, leads.map((l) => Math.exp((panic ? 0 : beta) * l)));
     const lead = leads[cands.indexOf(receiver)] - fade * hold;
@@ -417,22 +536,25 @@ export function resolveChain(rng, ctx) {
     if (panic) logit -= P.PANIC;
     const clog = lastThrower && has(attack[lastThrower], 'no_clear') && rng() < 2 * P.HABIT_RATE;
     if (clog) logit -= P.NO_CLEAR_CLOG;
-    const atkL = (panic && 'panics') || (flat && 'flat_pass') || (clog && 'no_clear')
+    const atkL = (habitPanic && 'panics') || (flat && 'flat_pass') || (clog && 'no_clear')
       || habitShows(rng, attack[thrower], ATTACK_LAPSES) || habitShows(rng, attack[receiver], ATTACK_LAPSES);
     const defL = habitShows(rng, defence[marker], DEFENCE_LAPSES)
       || (chain.length === 0 && start !== 'centre' ? habitShows(rng, defence[marker], TRANSITION_LAPSES) : null);
     if (atkL && ATTACK_LAPSES[atkL]) logit -= P.LAPSE_ATK;
     if (defL) { logit += P.LAPSE_DEF; defLapse = { side: 'def', pos: marker, key: defL }; }
     const ok = rng() < sig(logit);
-    secs += P.PASS_SECS + hold;
-    chain.push({ step, zone, thrower, receiver, marker, ok, lead, hold,
+    /* Running the clock: time on the ball that is not hesitation, so the
+       leads do not fade for it; the side has set itself to keep the ball. */
+    secs += P.PASS_SECS + hold + (manage > 0 ? P.CLOCK_HOLD * manage : 0);
+    chain.push({ step, zone, thrower, receiver, marker, ok, lead, hold, panic,
+      throwerId: attack[thrower] ? attack[thrower].player.id : null,
       receiverId: attack[receiver].player.id, markerId: defence[marker] ? defence[marker].player.id : null,
       presserId: press != null ? defence[presser].player.id : null });
     if (ok) { lastThrower = thrower; thrower = receiver; where = zone; held = false; reset = step === 'keep'; return { lead }; }
     /* Lost: picked off by her marker, or by the girl on the thrower. */
     const forced = rng() < clamp(0.45 - 0.25 * lead + (flat || has(attack[receiver], 'ball_lead') ? 0.15 : 0), 0.15, 0.85);
     const by = forced ? (press != null && rng() < 0.35 ? presser : marker) : MARK[receiver];
-    let kind = forced ? 'intercept' : pickOne(rng, ['bad_pass', 'held_ball', 'footwork', 'contact', 'offside'], [24, 14, 12, 10, 6]);
+    let kind = panic ? 'bad_pass' : forced ? 'intercept' : pickOne(rng, ['bad_pass', 'held_ball', 'footwork', 'contact', 'offside'], [24, 14, 12, 10, 6]);
     if (atkL) kind = ATTACK_LAPSES[atkL] || HABIT_TURNOVER[atkL];
     return { lost: { kind, atkL, zone, by, who: clog ? lastThrower : thrower } };
   };
@@ -440,7 +562,7 @@ export function resolveChain(rng, ctx) {
     outcome: 'turnover', turnoverKind: lost.kind, moment: start === 'centre' ? 'centre_pass' : moment, circleMoment: moment,
     lapse: lost.atkL ? { side: 'atk', pos: lost.who, key: lost.atkL } : null,
     tactic: sel.tactic || (selCP && selCP.tactic), suited: sel.tactic ? sel.suited : !!(selCP && selCP.suited), execution,
-    breakAt: clamp((s + 0.5) / route.length, 0, 1), shooter: null, made: false, chain, secs, worked, holds,
+    breakAt: clamp((s + 0.5) / route.length, 0, 1), shooter: null, made: false, chain, secs, worked, holds, pressure: pressureOf(situation),
     /* The other side's ball: where, and in whose hands. */
     next: { start: LOST_TO[lost.zone], thrower: lost.by },
   });
@@ -454,7 +576,7 @@ export function resolveChain(rng, ctx) {
   /* Is the side willing to spend a pass rather than force this one? */
   const wantsToWork = (quality, at) => worked < P.MAX_WORK
     && !(has(attack[thrower], 'flat_pass') && rng() < 3 * P.HABIT_RATE)
-    && rng() < sig(P.WORK_K * (at + bar - quality));
+    && rng() < sig(P.WORK_K * (at + bar - P.RISK_BAR * mind(attack[thrower]).risk - quality));
 
   while (s < route.length) {
     const step = route[s];
@@ -496,12 +618,11 @@ export function resolveChain(rng, ctx) {
   const sh = attack[shooter];
   const keeper = defence[MARK[shooter]];
   const acc = sh ? (sh.player.attr.shooting * 0.65 + sh.player.attr.accuracy * 0.35) * EM.fitFactor(sh.player, shooter)
-    * (situation ? EM.temperamentOnCourt(sh.player, situation.margin, situation.gap, situation.quarter) : 1)
     * EM.trustConfidence(sh) : 11;
   const pressure = clamp((score(keeper, MARK[shooter], 'C', dsit) - 10) * P.KEEPER_K
     + (keeper && sh ? P.H_SHOT * (tall(keeper) - tall(sh)) / 10 : 0), 0, 0.33);
   const tired = sh ? 0.20 * sh.fatigue : 0;
-  let pGoal = clamp(0.65 + P.SHOT_SLOPE * (acc - 10) - pressure - tired + 0.10 * tEdge + P.K_POS * clamp(position, -1.5, 1.5), 0.15, 0.95);
+  let pGoal = clamp(0.65 + P.SHOT_SLOPE * (acc - 10) + P.COMP_SHOT * mind(sh).comp - pressure - tired + 0.10 * tEdge + P.K_POS * clamp(position, -1.5, 1.5), 0.15, 0.95);
   secs += P.SHOT_SECS;
   const rushed = !!(sh && (sh.player.lapses || []).includes('rush_shot') && rng() < EM.RUSH_SHOT_RATE);
   if (rushed) pGoal = Math.max(0.1, pGoal - EM.RUSH_SHOT_HIT);
@@ -521,7 +642,7 @@ export function resolveChain(rng, ctx) {
   return {
     outcome: made ? 'goal' : 'miss', turnoverKind: null, moment: start === 'centre' ? 'centre_pass' : moment, circleMoment: moment,
     tactic: sel.tactic || (selCP && selCP.tactic), suited: sel.tactic ? sel.suited : !!(selCP && selCP.suited), execution, breakAt: 1, shooter, made, rushed, putback,
-    lapse: defLapse && made ? defLapse : null, chain, secs, worked, holds, position,
+    lapse: defLapse && made ? defLapse : null, chain, secs, worked, holds, position, pressure: pressureOf(situation),
     next: made ? { start: 'centre' } : { start: 'back', thrower: defence.GK ? 'GK' : 'GD' },
   };
 }
@@ -535,7 +656,7 @@ export function playMatchChain(cfg) {
     homeFamiliarity = 0.5, awayFamiliarity = 0.5, homeUnderstanding = {}, awayUnderstanding = {},
     homeHabits = null, awayHabits = null, homeTeamTactics = null, awayTeamTactics = null,
     homePlan = null, awayPlan = null, homeHabit = 0, awayHabit = 0, homeShock = null, awayShock = null,
-    homeTrust = null, homeEmphasis = null, awayEmphasis = null, onQuarterEnd = null, venue = null,
+    homeTrust = null, homeCaptain = null, awayCaptain = null, homeMorale = null, homeEmphasis = null, awayEmphasis = null, onQuarterEnd = null, venue = null,
   } = cfg;
   const rng = mulberry32(seed >>> 0);
   const score = { home: 0, away: 0 };
@@ -553,12 +674,18 @@ export function playMatchChain(cfg) {
   let firstCentre = rng() < 0.5 ? 'home' : 'away';
 
   let gi = 0;
+  /* What the girls remember during the match: the run of goals, who lost the
+     ball lately (possession index), and each girl's duel this quarter. */
+  let streak = { side: null, n: 0 };
+  const errs = new Map();
+  let duels = new Map();
   for (let q = 1; q <= EM.QUARTERS; q++) {
+    duels = new Map();
     if (onQuarterEnd && q > 1) onQuarterEnd(q - 1, { home, away });
     let ball = { side: q % 2 === 1 ? firstCentre : other(firstCentre), start: 'centre', thrower: 'C' };
     /* The quarter runs until its clock does. A side that keeps the ball
        longer uses more of it. */
-    let clock = 0;
+    let clock = 0, quarterStart = true;
     while (clock < P.QUARTER_SECS) {
       const side = ball.side, opp = other(side);
       const atk = side === 'home' ? home : away, def = side === 'home' ? away : home;
@@ -579,8 +706,25 @@ export function playMatchChain(cfg) {
         atkPlan: H ? homePlan : awayPlan, defPlan: H ? awayPlan : homePlan, defFamiliarity: H ? awayFamiliarity : homeFamiliarity,
         atkMuddle: muddle(side), defMuddle: muddle(opp), defUnderstanding: H ? awayUnderstanding : homeUnderstanding,
         atkEmphasis: H ? homeEmphasis : awayEmphasis, defEmphasis: H ? awayEmphasis : homeEmphasis,
-        situation: { margin: score[side] - score[opp], gap: H ? homeGap : -homeGap, quarter: q },
+        situation: {
+          margin: score[side] - score[opp], gap: H ? homeGap : -homeGap, quarter: q, left: P.QUARTER_SECS - clock, quarterStart,
+          run: streak.side === side ? streak.n : -streak.n,
+          errs: new Set([...errs].filter(([, at]) => gi - at <= 6).map(([id]) => id)), duels,
+          captain: H ? homeCaptain : awayCaptain, oppCaptain: H ? awayCaptain : homeCaptain,
+          morale: H ? homeMorale : null, oppMorale: H ? null : homeMorale,
+        },
       });
+      quarterStart = false;
+      p.margin = score[side] - score[opp]; p.left = P.QUARTER_SECS - clock;
+      for (const c of p.chain || []) {
+        if (c.receiverId && c.step !== 'keep') {
+          const d = duels.get(c.receiverId) || { n: 0, lost: 0 };
+          d.n++; if (!c.ok) d.lost++; duels.set(c.receiverId, d);
+        }
+      }
+      const lastPass = p.chain && p.chain[p.chain.length - 1];
+      if (p.outcome === 'turnover' && lastPass && lastPass.throwerId) errs.set(lastPass.throwerId, gi);
+      if (p.outcome === 'goal') streak = streak.side === side ? { side, n: streak.n + 1 } : { side, n: 1 };
       p.secs += ball.start === 'centre' ? P.CENTRE_SECS : P.RESTART_SECS;
       clock += p.secs;
       p.quarter = q; p.side = side; p.index = possessions.length; p.start = ball.start;

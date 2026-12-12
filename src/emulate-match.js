@@ -453,6 +453,7 @@ function resolveRest(m) {
     homeHabit: m.homeHabit || 0, awayHabit: m.awayHabit || 0,
     homeShock: m.shock && m.shock.home, awayShock: m.shock && m.shock.away,
     homeTrust,
+    homeCaptain: m.homeCaptain || null, awayCaptain: m.awayCaptain || null, homeMorale: m.morale || null,
     homeEmphasis: emphasisOf(m.tactics), awayEmphasis: null,
     /* The managed side is always `home` in this object, so the side playing
        on its own court is `away` when she has travelled. */
@@ -669,6 +670,13 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     /* Each managed girl's trust in the coach (career.js, trustOnCourt): a
        plain map of id to 0..1. Absent for AI clubs: they play at neutral. */
     trust: o.trust || null,
+    /* Each side's captain (an id, or null if none was named) and the managed
+       girls' morale (id to 0..100). The live model reads neither; a harness's
+       pass-chain model does (tools/dev-harness/pass-chain). An AI side's
+       captain, if not given, is its most experienced girl on the sheet. */
+    homeCaptain: o.captains && o.captains.home !== undefined ? o.captains.home : null,
+    awayCaptain: o.captains && o.captains.away !== undefined ? o.captains.away : aiCaptain(opponentTeam, awayLu),
+    morale: o.morale || null,
     homeTeamTactics: pb.team || [],
     homePlays: pb.plays || [],
     homeSharpness: pb.sharpness || {},
@@ -894,6 +902,19 @@ export function clubPlaybook(club) {
   return { plays: Object.keys(pb.plays), sharpness: { ...pb.plays } };
 }
 
+/* An AI side's captain: the girl on the sheet with most quarters played, so
+   the choice never peeks at anything hidden. Null if the sheet is empty. */
+export function aiCaptain(team, lineup) {
+  let best = null, most = -1;
+  for (const id of Object.values(lineup || {})) {
+    const p = team.players.find((x) => x.id === id);
+    if (!p) continue;
+    const q = Object.values(p.bibQuarters || {}).reduce((t, x) => t + x, 0);
+    if (q > most) { most = q; best = p.id; }
+  }
+  return best;
+}
+
 export function playAIMatch(homeClub, awayClub, seed, devOpts = {}) {
   const plan = (c) => c.tactics || DEFAULT_TACTICS;
   const fam = familiarityFraction(homeClub.familiarity, plan(homeClub));
@@ -907,6 +928,11 @@ export function playAIMatch(homeClub, awayClub, seed, devOpts = {}) {
       matchModel: devOpts.matchModel || null,
       managedVenue: 'home',
       managedAvail: homeClub.avail,
+      captains: {
+        home: homeClub.captainId || aiCaptain(homeClub.team, lineup),
+        away: awayClub.captainId || undefined,
+      },
+      morale: devOpts.morale || null,
       managedFamiliarity: homeClub.familiarity,
       opponentFamiliarity: awayClub.familiarity,
       opponentTactics: plan(awayClub),
