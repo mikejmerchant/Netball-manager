@@ -178,3 +178,41 @@ test('"take the safe ball", executed, picks the safer first pass', () => {
   };
   assert.ok(caught({ GD: 'take_the_safe_ball' }) > caught({}) + 0.002, 'her chosen pass is safer');
 });
+
+test('temperament: the chain uses the live engine\'s factor, for attackers and (mirrored) defenders', async () => {
+  const { temperamentOnCourt } = await import('../src/emulate.js');
+  const { temperamentRule, moodOf, mirror } = await import('../src/chain.js');
+  for (const t of ['steady', 'battler', 'frontrunner', 'nervy', 'bigGame', 'leader']) {
+    const player = { hidden: { temperament: t } };
+    for (const margin of [-14, -5, -3, 0, 4, 7, 13]) for (const gap of [-2, 0, 1.5]) for (const quarter of [1, 4]) {
+      const sit = { margin, gap, quarter };
+      const live = temperamentOnCourt(player, margin, gap, quarter);
+      assert.equal(temperamentRule(player, sit).f, live, `${t} ${margin} ${gap} Q${quarter}`);
+      assert.equal(moodOf(player, sit), live);
+      assert.equal(moodOf(player, mirror(sit)), temperamentOnCourt(player, -margin, -gap, quarter));
+    }
+  }
+});
+
+test('explain adds the no-temperament view without changing what happens', () => {
+  const sit = { margin: -1, gap: -1.2, quarter: 4 };
+  const run = (explain) => {
+    const rng = mulberry32(77);
+    return Array.from({ length: 300 }, (_, i) => resolveChain(rng, { ...ctx(), situation: sit, explain }, STARTS[i % STARTS.length]));
+  };
+  const plain = run(false), explained = run(true);
+  assert.deepEqual(explained.map((p) => p.chain.map((t) => t.to).join()), plain.map((p) => p.chain.map((t) => t.to).join()));
+  const ch = explained.flatMap((p) => p.chain).find((t) => t.noTemper);
+  assert.ok(ch && ch.noTemper.decision && ch.noTemper.options, 'a choice carries its no-temperament assessment');
+  assert.ok(explained[0].chain[1].moods.atk.GS.trait, 'READ lists every girl\'s temperament');
+});
+
+test('with temperament off, nobody is moved by the situation', () => {
+  const sit = { margin: -9, gap: -2, quarter: 4 };
+  const keep = K.TEMPER;
+  K.TEMPER = 0;
+  try {
+    const p = resolveChain(mulberry32(3), { ...ctx(), situation: sit }, { type: 'centre' });
+    for (const side of ['atk', 'def']) for (const m of Object.values(p.chain[1].moods[side])) assert.equal(m.f, 1);
+  } finally { K.TEMPER = keep; }
+});

@@ -7,6 +7,7 @@
 import {
   STATES, EDGES, K, K_INFO, BANDS, OPPOSITE, ATTACK_BIBS, LEGAL, INS_EFFECT, ZONES,
   constantsOf, insPull, resolveChain, playChainMatch,
+  TEMPERAMENTS, moodOf, mirror, paperStrength,
 } from './chain.js';
 import { squad, PLAYS } from './chain-fixtures.js';
 import { mulberry32, INSTRUCTIONS } from './content.js';
@@ -63,8 +64,24 @@ function homeCtx() {
     atkPlan: planOf(a), defPlan: planOf(d), defFamiliarity: ui.plan[d].drill / 100,
     atkEmphasis: ui.plan[a].emphasis || null, defEmphasis: ui.plan[d].emphasis || null,
     instructions: insOf(a), defInstructions: insOf(d),
-    situation: { margin: 0, gap: 0, quarter: 2 },
+    situation: situationNow(), explain: true,
   };
+}
+
+/* The match situation single possessions and batches are played in, from
+   the attacking (blue) side: the quarter, the score and who is the underdog
+   on paper. Temperament reads all three. */
+const realTeams = () => (ui.swapped ? [ui.away, ui.home] : [ui.home, ui.away]);
+const paperGap = () => { const [h, a] = realTeams(); return paperStrength(h.onCourt) - paperStrength(a.onCourt); };
+const manualGap = () => ($('gap').value.trim() === '' ? null : +$('gap').value || 0);
+function situationNow() {
+  const g = manualGap();
+  return { margin: Math.round(+$('margin').value || 0), gap: g ?? paperGap(), quarter: +$('quarter').value || 2 };
+}
+function noteGap() {
+  const [H, A] = realTeams();
+  const h = paperStrength(H.onCourt), a = paperStrength(A.onCourt);
+  $('gapNote').innerHTML = `on paper: blue ${h.toFixed(2)} v orange ${a.toFixed(2)} → gap <b>${(h - a) >= 0 ? '+' : ''}${(h - a).toFixed(2)}</b>${manualGap() != null ? ' (overridden)' : ''}`;
 }
 
 function startSpec() {
@@ -119,7 +136,7 @@ function runBatch() {
   const n = Math.max(100, Math.min(50000, +$('batchN').value || 2000));
   const rng = mulberry32((readCfg().seed * 31337) >>> 0);
   const heat = emptyHeat();
-  const ctx = homeCtx();
+  const ctx = { ...homeCtx(), explain: false };
   const starts = [{ type: 'centre' }, { type: 'turnover', band: 1, carrier: 'GD' }, { type: 'turnover', band: 2, carrier: 'WD' },
     { type: 'turnover', band: 3, carrier: 'WA' }, { type: 'rebound', band: 0, carrier: 'GK' }];
   for (let i = 0; i < n; i++) addToHeat(heat, resolveChain(rng, ctx, i % 2 === 0 ? starts[0] : starts[1 + (i >> 1) % 4]));
@@ -146,9 +163,8 @@ function addToHeat(heat, p) {
   }
 }
 
-function playMatch() {
-  const c = readCfg();
-  const cfg = {
+function matchCfg() {
+  return {
     home: { onCourt: ui.home.onCourt }, away: { onCourt: ui.away.onCourt },
     homeUnderstanding: ui.home.understanding, awayUnderstanding: ui.away.understanding,
     homeRepertoire: PLAYS, awayRepertoire: PLAYS,
@@ -157,13 +173,19 @@ function playMatch() {
     homePlan: planOf('home'), awayPlan: planOf('away'),
     homeEmphasis: ui.plan.home.emphasis || null, awayEmphasis: ui.plan.away.emphasis || null,
     homeInstructions: insOf('home'), awayInstructions: insOf('away'),
+    homeGap: manualGap() ?? undefined, explain: true,
   };
+}
+
+function playMatch() {
+  const c = readCfg();
+  const cfg = matchCfg();
   ui.possCount++;
   const m = playChainMatch(cfg, mulberry32((c.seed * 65537 + ui.possCount) >>> 0));
   const heat = emptyHeat();
   for (const p of m.possessions) addToHeat(heat, p);
   ui.heat = heat; ui.heatLabel = 'one match, both sides';
-  ui.match = m;
+  ui.match = m; ui.matchPoss = null;
   renderAll();
   renderSummaryMatch(m);
 }
@@ -470,10 +492,12 @@ function oddsStack(t) {
 
 function candidatesTable(t) {
   if (!t.candidates?.length) return '<p class="muted">No legal receiver.</p>';
-  return `<table><tr><th>Bib</th><th>Player</th><th>Band</th><th>Separation</th></tr>${t.candidates.map((c) => `
+  const ex = t.candidates[0].sep0 != null;
+  return `<table><tr><th>Bib</th><th>Player</th><th>Band</th><th>Separation</th>${ex ? '<th title="Her temperament factor / her marker\'s, and her separation had neither been moved">Temperament</th>' : ''}</tr>${t.candidates.map((c) => `
     <tr><td>${c.bib}</td><td>${esc(nameOf(c.bib))}<br><span class="muted">marked by ${OPPOSITE[c.bib]} ${esc(nameOf(OPPOSITE[c.bib], 'away'))}</span></td><td>${c.band}</td>
     <td><div class="bar"><span style="width:${100 * c.sep}%"></span></div>${c.sep.toFixed(2)}
-    <details><summary>why</summary>${termsTable(c.terms)}</details></td></tr>`).join('')}</table>`;
+    <details><summary>why</summary>${termsTable(c.terms)}</details></td>
+    ${ex ? `<td>${moodPill(c.mood)} v ${moodPill(c.markerMood, 'def')}<br><span class="muted">without: ${c.sep0.toFixed(2)}</span> ${delta(c.sep - c.sep0)}</td>` : ''}</tr>`).join('')}</table>`;
 }
 
 function chooseHtml(t) {
@@ -485,9 +509,14 @@ function chooseHtml(t) {
     ${t.brief ? `<b>Her brief</b><span>${esc(t.brief)}</span>` : ''}
     ${t.lapse ? `<b>Habit shows</b><span class="neg">${esc(t.lapse)}</span>` : ''}
     <b>Decision</b><span><b>${esc(t.decision)}</b></span></div>
-    <table style="margin-top:6px"><tr><th></th><th>To</th><th>Band</th><th>Sep.</th><th>P(caught)<br>/ P(goal)</th><th>True value</th><th>As she sees it</th></tr>
-    ${t.options.map((o) => `<tr class="${(t.chosen === o.bib && o.kind !== 'shoot') || (t.decision === 'shoot' && o.kind === 'shoot') ? 'chosen' : ''}">
-      <td>${o.kind}${o.feedType ? ` <span class="muted">(${o.feedType})</span>` : ''}</td><td>${o.bib}</td><td>${o.band}</td><td>${o.sep ?? '—'}</td><td>${o.pArrive}</td><td>${o.ev}</td><td>${o.seen}</td></tr>`).join('')}</table>
+    ${chooseTemper(t)}
+    <table style="margin-top:6px"><tr><th></th><th>To</th><th>Band</th><th>Sep.</th><th>P(caught)<br>/ P(goal)</th><th>True value</th><th>As she sees it</th>${t.noTemper ? '<th title="The same option valued with nobody\'s temperament: true value, and P(caught)/P(goal)">Without temperament</th>' : ''}</tr>
+    ${t.options.map((o) => {
+      const n = t.noTemper?.options[o.kind === 'shoot' ? 'shoot' : o.bib];
+      return `<tr class="${(t.chosen === o.bib && o.kind !== 'shoot') || (t.decision === 'shoot' && o.kind === 'shoot') ? 'chosen' : ''}">
+      <td>${o.kind}${o.feedType ? ` <span class="muted">(${o.feedType})</span>` : ''}</td><td>${o.bib}</td><td>${o.band}</td><td>${o.sep ?? '—'}</td><td>${o.pArrive}</td><td>${o.ev}</td><td>${o.seen}</td>
+      ${t.noTemper ? `<td>${n ? `${n.ev} ${delta(o.ev - n.ev, 3)}<br><span class="muted">P ${n.pArrive}</span>` : '<span class="muted">not seen</span>'}</td>` : ''}</tr>`;
+    }).join('')}</table>
     <p class="muted" style="font-size:12px">Value = P(caught) × value of the ball there − P(lost) × value to the other side of having it there (a feed is valued by the shot it should lead to). "As she sees it" weights the loss by her loss weight, adds the fast plan's forward bonus, her misjudgement (less with vision) and, for a drilled side, a pull towards the play's receiver.</p>`;
 }
 
@@ -510,6 +539,7 @@ function renderStepDetail(t) {
         <b>Defence plan</b><span>${pl.defence || 'none'}${pl.defence ? `, pulled off ×${pl.defPull}` : ''}</span>
         <b>Shooters</b><span>best shot worth ${t.bestShot} at average separation → ball values ×${t.vScale}</span>
         <b>Emphasis</b><span>attack side: ${t.emphasis?.attack || 'none'}; defending side: ${t.emphasis?.defence || 'none'}</span>
+        ${t.situation ? `<b>Situation</b><span>Q${t.situation.quarter}, attackers ${scoreText(t.situation.margin)}, paper gap ${signed(t.situation.gap)} → ${movedCount(t)} of ${Object.keys(t.moods.atk).length + Object.keys(t.moods.def).length} players moved by temperament (see Personality on court)</span>` : ''}
         ${t.transitionEdge ? `<b>Turnover edge</b><span>${t.transitionEdge > 0 ? '+' : ''}${t.transitionEdge} (logit, fades with each pass)</span>` : ''}</div>`;
       if (briefs.length) {
         h += `<table style="margin-top:6px"><tr><th>Brief</th><th>Graded</th><th>Pull</th></tr>${briefs.map(([k, v]) => {
@@ -536,7 +566,7 @@ function renderStepDetail(t) {
       break;
     case 'RELEASE': case 'CLEAR': case 'FEED':
       h += `<div class="kv"><b>${t.kind === 'feed' ? 'Feed' : t.kind === 'clear' ? 'Clear' : 'Pass'}</b><span>${t.carrier} → ${t.receiver} (${BANDS[t.band]})${t.feedType ? `, a <b>${t.feedType}</b> feed` : ''}${t.lob && !t.feedType ? ', a lob' : ''}</span>
-        <b>Help in the lane</b><span>${t.helpers.length ? t.helpers.map(([b, p]) => `${b} ${pct(p)}`).join(', ') : 'nobody'}</span></div>${oddsStack(t)}`;
+        <b>Help in the lane</b><span>${t.helpers.length ? t.helpers.map(([b, p]) => `${b} ${pct(p)}`).join(', ') : 'nobody'}</span></div>${oddsStack(t)}${passTemper(t)}`;
       break;
     case 'FEED_LOST':
       h += `<div class="kv"><b>How</b><span>${esc(t.how)}</span><b>Won by</b><span>${t.winner} ${esc(nameOf(t.winner, 'away'))}</span></div>`;
@@ -552,7 +582,7 @@ function renderStepDetail(t) {
       break;
     case 'SHOOT':
       h += `<div class="kv"><b>Shooter</b><span>${t.shooter} ${esc(nameOf(t.shooter))}, ${t.range} range</span><b>P(goal)</b><span>${t.pGoal}${t.rushed ? ' <span class="neg">(rushed it)</span>' : ''}</span>
-        <b>Defender's pressure</b><span>−${t.press}</span></div>`;
+        <b>Defender's pressure</b><span>−${t.press}</span></div>${shootTemper(t)}`;
       break;
     case 'MISS':
       h += `<div class="kv"><b>P(attack rebounds)</b><span>${t.pBack}</span></div>`;
@@ -599,7 +629,7 @@ function logNote(t) {
 function renderLog() {
   const el = $('log');
   if (!ui.poss) { el.innerHTML = ''; return; }
-  el.innerHTML = `<table>${ui.poss.chain.map((t, i) => `<tr class="clickable ${i === ui.step ? 'active' : ''}" data-i="${i}"><td>${i}</td><td>${t.t}s</td><td>${esc(STATES[t.to].label)}</td><td class="muted">${esc(logNote(t))}</td></tr>`).join('')}</table>`;
+  el.innerHTML = `<table>${ui.poss.chain.map((t, i) => `<tr class="clickable ${i === ui.step ? 'active' : ''}" data-i="${i}"><td>${i}</td><td>${t.t}s</td><td>${esc(STATES[t.to].label)}</td><td>${tempMark(t)}</td><td class="muted">${esc(logNote(t))}</td></tr>`).join('')}</table>`;
   el.querySelectorAll('tr[data-i]').forEach((tr) => tr.addEventListener('click', () => { ui.step = +tr.dataset.i; ui.selected = null; renderAll(); }));
   const active = el.querySelector('tr.active');
   if (active) active.scrollIntoView({ block: 'nearest' });
@@ -629,14 +659,16 @@ function renderSummaryMatch(m) {
     <details style="margin-top:8px"><summary>Every possession (click one to step through it)</summary>
     <div style="max-height:260px;overflow:auto"><table>${m.possessions.map((p, i) => `<tr class="clickable" data-p="${i}"><td>Q${p.quarter}</td><td>${p.side}</td>
       <td>${p.chain[0].to.replace('START_', '').toLowerCase()}</td><td>${p.passes} passes</td><td><span class="pill ${p.outcome}">${p.outcome}${p.turnoverKind ? ` · ${p.turnoverKind}` : ''}</span></td></tr>`).join('')}</table></div></details>`;
-  $('summary').querySelectorAll('tr[data-p]').forEach((tr) => tr.addEventListener('click', () => {
-    const p = m.possessions[+tr.dataset.p];
-    /* An away possession: swap the squads so the court and names read right. */
-    if (p.side === 'away' && !ui.swapped) { [ui.home, ui.away] = [ui.away, ui.home]; ui.swapped = true; }
-    else if (p.side === 'home') unswap();
-    ui.poss = p; ui.step = 0; ui.selected = null;
-    renderAll();
-  }));
+  $('summary').querySelectorAll('tr[data-p]').forEach((tr) => tr.addEventListener('click', () => openMatchPossession(+tr.dataset.p)));
+}
+
+function openMatchPossession(i) {
+  const p = ui.match.possessions[i];
+  /* An away possession: swap the squads so the court and names read right. */
+  if (p.side === 'away' && !ui.swapped) { [ui.home, ui.away] = [ui.away, ui.home]; ui.swapped = true; }
+  else if (p.side === 'home') unswap();
+  ui.poss = p; ui.step = 0; ui.selected = null; ui.matchPoss = i;
+  renderAll();
 }
 
 /* ---- team plans and player instructions --------------------------------- */
@@ -688,12 +720,365 @@ function renderInstructions() {
   }
 }
 
+/* ---- personality on court ----------------------------------------------- */
+
+/* Temperament moves a girl's every skill by one factor for the match
+   situation (chain.js `moodOf`, the live engine's `temperamentOnCourt`).
+   This section shows the rules and their coefficients, who they move in
+   this possession and across a match, what each step would have been
+   without them, and what they do to decisions and outcomes in a batch. */
+
+const TRAIT_COL = { steady: '#9ca3af', battler: '#b45309', frontrunner: '#2563eb', nervy: '#dc2626', bigGame: '#7c3aed', leader: '#059669' };
+const TRAITS = Object.keys(TEMPERAMENTS);
+const moved = (f) => f != null && Math.abs(f - 1) > 0.0005;
+const signed = (x, d = 2) => `${x >= 0 ? '+' : ''}${(+x).toFixed(d)}`;
+const scoreText = (m) => (m > 0 ? `ahead by ${m}` : m < 0 ? `behind by ${-m}` : 'level');
+const delta = (d, places = 2) => (Math.abs(d) < 0.5 * 10 ** -places ? '' : `<span class="${d > 0 ? 'pos' : 'neg'}" style="font-size:11px">(${signed(d, places)})</span>`);
+const sideCol = (side) => ((side === 'atk') !== !!ui.swapped ? 'home' : 'away');
+
+function moodColour(f) {
+  const d = f - 1;
+  if (Math.abs(d) < 0.0005) return '#f1f0ea';
+  const a = 0.18 + 0.82 * Math.min(1, Math.abs(d) / 0.15);
+  return d > 0 ? `rgba(22,163,74,${a.toFixed(2)})` : `rgba(220,38,38,${a.toFixed(2)})`;
+}
+/* A factor as a small coloured pill: green lifts her, red drops her. */
+function moodPill(f, side = 'atk') {
+  if (f == null) return '';
+  const strong = Math.abs(f - 1) > 0.07;
+  return `<span class="mood" style="background:${moodColour(f)};${strong ? 'color:#fff' : ''}" title="${side === 'def' ? 'defender' : 'attacker'}: temperament ×${f}">×${(+f).toFixed(3)}</span>`;
+}
+function traitTag(trait) {
+  return `<span class="trait"><i style="background:${TRAIT_COL[trait] || '#999'}"></i>${esc(TEMPERAMENTS[trait]?.label || trait)}</span>`;
+}
+
+const readOf = (p) => p?.chain.find((t) => t.to === 'READ');
+const movedCount = (t) => [...Object.values(t.moods.atk), ...Object.values(t.moods.def)].filter((m) => moved(m.f)).length;
+const decisionKey = (d) => (!d ? '' : d === 'hold' || d === 'shoot' ? d : `to ${d.split(' ').pop()}`);
+const CHOOSE_STATES = new Set(['D_CHOOSE', 'C_CHOOSE', 'A_CHOOSE', 'CIRCLE']);
+
+/* The factors that took part in step t, and whether temperament changed a
+   decision there. */
+function stepMoods(t) {
+  if (t.candidates?.[0]?.mood != null && /_SCAN$/.test(t.to)) return t.candidates.flatMap((c) => [c.mood, c.markerMood]);
+  if (CHOOSE_STATES.has(t.to)) return [t.mood];
+  if (t.moods && PASS_STATES.has(t.to)) return Object.values(t.moods);
+  if (t.to === 'SHOOT') return [t.mood, t.keeperMood];
+  return [];
+}
+function tempMark(t) {
+  const fs = stepMoods(t).filter(moved);
+  const changed = t.noTemper && decisionKey(t.decision) !== decisionKey(t.noTemper.decision);
+  if (!fs.length && !changed) return '';
+  const up = fs.filter((f) => f > 1).length, down = fs.length - up;
+  return `<span class="tmark" title="${fs.length} temperament factor${fs.length === 1 ? '' : 's'} in play here${changed ? '; without them she would have chosen differently' : ''}">${up ? '<span class="pos">▲</span>' : ''}${down ? '<span class="neg">▼</span>' : ''}${changed ? '<b class="warn">≠</b>' : ''}</span>`;
+}
+
+function chooseTemper(t) {
+  if (t.mood == null) return '';
+  const n = t.noTemper;
+  const trait = readOf(ui.poss)?.moods.atk[t.carrier]?.trait;
+  let h = `<div class="temper"><b>Personality in this step</b> ${trait ? traitTag(trait) : ''} ${moodPill(t.mood)}`;
+  if (!n) return `${h}<span class="muted"> (open a single possession to see the comparison)</span></div>`;
+  const changed = decisionKey(t.decision) !== decisionKey(n.decision);
+  h += `<table class="cmp"><tr><th></th><th>With temperament</th><th>Without</th></tr>
+    <tr><td>Vision</td><td>${t.vision}</td><td>${n.vision} ${delta(t.vision - n.vision)}</td></tr>
+    <tr><td>Options she sees</td><td>${t.sees}</td><td>${n.sees}</td></tr>
+    <tr><td>Value of keeping it</td><td>${t.holdValue}</td><td>${n.holdValue} ${delta(t.holdValue - n.holdValue, 3)}</td></tr>
+    <tr><td>Decision</td><td><b>${esc(t.decision)}</b></td><td><b>${esc(n.decision)}</b></td></tr></table>
+    ${changed ? '<div class="warn" style="font-size:12px"><b>≠ Temperament changed what she did here.</b></div>' : '<div class="muted" style="font-size:12px">Same decision either way; temperament changed only the odds.</div>'}
+    <div class="muted" style="font-size:11.5px">"Without" re-runs her choice on the same moment and the same misjudgements, with every girl's temperament at ×1 (her vision, the receivers' and markers' separation, every pass and shot's odds).</div></div>`;
+  return h;
+}
+
+function passTemper(t) {
+  if (!t.moods) return '';
+  const m = t.moods;
+  return `<div class="temper"><b>Personality in this step</b>
+    <div class="kv"><b>Passer ${t.carrier}</b><span>${moodPill(m.passer)} <span class="muted">her marker ${OPPOSITE[t.carrier]}</span> ${moodPill(m.passerMarker, 'def')}</span>
+    <b>Receiver ${t.receiver}</b><span>${moodPill(m.receiver)} <span class="muted">her marker ${OPPOSITE[t.receiver]}</span> ${moodPill(m.receiverMarker, 'def')}</span>
+    ${t.caught0 != null ? `<b>P(caught)</b><span>${t.caught} with, ${t.caught0} without ${delta(t.caught - t.caught0, 3)}</span>` : ''}</div></div>`;
+}
+
+function shootTemper(t) {
+  if (t.mood == null) return '';
+  return `<div class="temper"><b>Personality in this step</b>
+    <div class="kv"><b>Shooter ${t.shooter}</b><span>${moodPill(t.mood)} (accuracy)</span><b>Her defender ${OPPOSITE[t.shooter]}</b><span>${moodPill(t.keeperMood, 'def')} (pressure)</span>
+    ${t.pGoal0 != null ? `<b>P(goal)</b><span>${t.pGoal} with, ${t.pGoal0} without ${delta(t.pGoal - t.pGoal0, 3)}</span>` : ''}</div></div>`;
+}
+
+/* Who this step involves, to tick them in the players table. */
+function involved(t) {
+  const atk = new Set(), def = new Set();
+  if (!t) return { atk, def };
+  if (/_SCAN$/.test(t.to)) for (const c of t.candidates || []) { atk.add(c.bib); def.add(OPPOSITE[c.bib]); }
+  else if (CHOOSE_STATES.has(t.to)) atk.add(t.carrier);
+  else if (PASS_STATES.has(t.to)) { atk.add(t.carrier); atk.add(t.receiver); def.add(OPPOSITE[t.carrier]); def.add(OPPOSITE[t.receiver]); }
+  else if (t.to === 'SHOOT') { atk.add(t.shooter); def.add(OPPOSITE[t.shooter]); }
+  return { atk, def };
+}
+
+/* The factor each trait gives against the score, at this quarter and gap,
+   from one girl's side: the coefficients as curves. */
+function curvesSvg(sit) {
+  const W = 440, H = 170, L = 34, R = 92, T = 10, B = 26, lo = 0.82, hi = 1.2, M = 15;
+  const x = (m) => L + ((m + M) / (2 * M)) * (W - L - R);
+  const y = (f) => T + (1 - (f - lo) / (hi - lo)) * (H - T - B);
+  let s = '';
+  for (const f of [0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15]) {
+    s += `<line x1="${L}" x2="${W - R}" y1="${y(f)}" y2="${y(f)}" stroke="${f === 1 ? '#9a9483' : '#eee'}"/>`;
+    s += `<text x="${L - 4}" y="${y(f) + 3}" font-size="9" text-anchor="end" fill="#6b7280">×${f.toFixed(2)}</text>`;
+  }
+  for (const m of [-15, -10, -5, 0, 5, 10, 15]) s += `<text x="${x(m)}" y="${H - B + 12}" font-size="9" text-anchor="middle" fill="#6b7280">${m > 0 ? '+' : ''}${m}</text>`;
+  s += `<text x="${(L + W - R) / 2}" y="${H - 2}" font-size="9.5" text-anchor="middle" fill="#6b7280">score margin from her side</text>`;
+  /* Blue's margin, and orange's (the mirror). */
+  s += `<line x1="${x(sit.margin)}" x2="${x(sit.margin)}" y1="${T}" y2="${H - B}" stroke="var(--home)" stroke-dasharray="3 2"/>`;
+  if (sit.margin) s += `<line x1="${x(-sit.margin)}" x2="${x(-sit.margin)}" y1="${T}" y2="${H - B}" stroke="var(--away)" stroke-dasharray="3 2"/>`;
+  TRAITS.forEach((tr, i) => {
+    const pl = { hidden: { temperament: tr } };
+    const pts = [];
+    for (let m = -M; m <= M; m++) {
+      const f = moodOf(pl, { margin: m, gap: sit.gap, quarter: sit.quarter });
+      if (pts.length) pts.push([x(m - 0.5), pts[pts.length - 1][1]], [x(m - 0.5), y(f)]);
+      pts.push([x(m), y(f)]);
+    }
+    const off = (i - 2.5) * 0.6;
+    s += `<path d="M${pts.map(([a, b]) => `${a.toFixed(1)},${(b + off).toFixed(1)}`).join(' L')}" fill="none" stroke="${TRAIT_COL[tr]}" stroke-width="2"><title>${TEMPERAMENTS[tr].label}: ${esc(TEMPERAMENTS[tr].rule)}</title></path>`;
+    s += `<text x="${W - R + 6}" y="${T + 10 + i * 14}" font-size="10" fill="${TRAIT_COL[tr]}">${TEMPERAMENTS[tr].label}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" class="curves" role="img" aria-label="Temperament factor against score margin for each trait">${s}</svg>`;
+}
+
+function rulesHtml() {
+  const sit = situationNow();
+  const sq = (team) => Object.entries(team.onCourt);
+  const [blue, orange] = ui.swapped ? [ui.away, ui.home] : [ui.home, ui.away];
+  const who = (team, tr) => sq(team).filter(([, a]) => (a.player.hidden?.temperament || 'steady') === tr).map(([b]) => b).join(' ');
+  const row = (tr) => {
+    const pl = { hidden: { temperament: tr } };
+    const fb = moodOf(pl, sit), fo = moodOf(pl, mirror(sit));
+    return `<tr><td>${traitTag(tr)}</td><td>${esc(TEMPERAMENTS[tr].rule)}<br><span class="muted">${esc(TEMPERAMENTS[tr].fade)}</span></td>
+      <td><span style="color:var(--home)">${who(blue, tr) || '—'}</span><br>${moodPill(fb)}</td>
+      <td><span style="color:var(--away)">${who(orange, tr) || '—'}</span><br>${moodPill(fo, 'def')}</td></tr>`;
+  };
+  return `<div class="tgrid"><div><table class="rules"><tr><th>Trait</th><th>Rule (live engine coefficients)</th><th>Blue now</th><th>Orange now</th></tr>${TRAITS.map(row).join('')}</table>
+    <p class="muted" style="font-size:11.5px;margin:4px 0 0">"Now" is the situation set above: Q${sit.quarter}, blue ${scoreText(sit.margin)}, paper gap ${signed(sit.gap)} (orange reads it the other way round). TEMPER = ${K.TEMPER}: a factor moves ${K.TEMPER === 1 ? 'exactly as in the live engine' : `${K.TEMPER}× as far from 1 as in the live engine`}. It scales every skill she uses (her separation, the marker's, vision, the throw, the catch, the contest, interceptions) and the shooter's accuracy.</p></div>
+    <div>${curvesSvg(sit)}<p class="muted" style="font-size:11.5px;margin:0">Factor against the score at Q${sit.quarter}${sit.quarter >= 3 ? ' (late: nervy and leader react to a tight game)' : ' (early: nervy and leader react only from Q3)'}. Dashed: blue's margin${sit.margin ? ', orange\'s' : ''}. Big-game ignores the score: it reads the paper gap (blue ${signed(sit.gap)}).</p></div></div>`;
+}
+
+/* Every player in this possession, her trait, factor and why. */
+function playersHtml() {
+  const r = readOf(ui.poss);
+  if (!r?.moods) return '<p class="muted">No temperament in this possession (no match situation).</p>';
+  const cur = involved(ui.poss.chain[ui.step]);
+  const nm = (bib, side) => nameOf(bib, side === 'atk' ? 'home' : 'away');
+  const rows = ['atk', 'def'].flatMap((side) => Object.entries(r.moods[side]).map(([bib, m]) => {
+    const inStep = cur[side].has(bib);
+    return `<tr class="${moved(m.f) ? (m.f > 1 ? 'trig-up' : 'trig-down') : ''}${inStep ? ' instep' : ''}"><td><span style="color:var(--${sideCol(side)})">${side === 'atk' ? 'Attack' : 'Defence'}</span></td><td><b>${bib}</b></td><td>${esc(nm(bib, side))}</td>
+      <td>${traitTag(m.trait)}</td><td>${moodPill(m.f, side)}</td><td>${esc(m.why)}</td><td>${inStep ? '●' : ''}</td></tr>`;
+  }));
+  const sit = r.situation;
+  return `<h3 class="sub">This possession <span class="muted">Q${sit.quarter}, attack ${scoreText(sit.margin)}, paper gap ${signed(sit.gap)}: ${movedCount(r)} of 14 moved</span></h3>
+    <table class="players"><tr><th>Side</th><th>Bib</th><th>Player</th><th>Trait</th><th>Factor</th><th>Why</th><th title="Takes part in the step on show">Step</th></tr>${rows.join('')}</table>`;
+}
+
+/* Across a match: one strip per player who is not steady, a cell per
+   possession coloured by her factor, with the score margin above. */
+function matchTimelineHtml() {
+  const m = ui.match;
+  if (!m) return '<p class="muted" style="font-size:12px">Play a match to see when each trait triggers as the score moves.</p>';
+  const P = m.possessions;
+  const players = [];
+  for (const team of ['home', 'away']) {
+    const reads = P.map(readOf);
+    const first = reads.find((r) => r?.moods);
+    if (!first) continue;
+    const side0 = P[reads.indexOf(first)].side === team ? 'atk' : 'def';
+    for (const [bib, mm] of Object.entries(first.moods[side0])) {
+      if (mm.trait === 'steady') continue;
+      players.push({ team, bib, trait: mm.trait, fs: P.map((p, i) => reads[i]?.moods[p.side === team ? 'atk' : 'def'][bib]) });
+    }
+  }
+  const W = 820, L = 150, cw = (W - L - 8) / P.length, MH = 54, RH = 15, top = 6;
+  const H = top + MH + 8 + players.length * RH + 16;
+  const hm = P.map((p) => { const r = readOf(p); return r?.situation ? (p.side === 'home' ? r.situation.margin : -r.situation.margin) : 0; });
+  const mx = Math.max(6, ...hm.map(Math.abs));
+  const my = (v) => top + MH / 2 - (v / mx) * (MH / 2 - 3);
+  let s = `<text x="${L - 6}" y="${top + 12}" font-size="10" text-anchor="end" fill="#6b7280">blue margin</text>`;
+  s += `<line x1="${L}" x2="${W - 8}" y1="${my(0)}" y2="${my(0)}" stroke="#ccc"/>`;
+  for (const v of [-6, 6]) s += `<rect x="${L}" y="${Math.min(my(v), my(-v))}" width="${W - 8 - L}" height="${Math.abs(my(v) - my(-v))}" fill="#fff7d6" opacity=".55"><title>Within 6: "tight" (nervy, leader in Q3 and Q4)</title></rect>`;
+  s += `<path d="M${hm.map((v, i) => `${(L + (i + 0.5) * cw).toFixed(1)},${my(v).toFixed(1)}`).join(' L')}" fill="none" stroke="var(--home)" stroke-width="1.6"/>`;
+  s += `<text x="${L - 6}" y="${my(mx) + 6}" font-size="9" text-anchor="end" fill="#6b7280">+${mx}</text><text x="${L - 6}" y="${my(-mx)}" font-size="9" text-anchor="end" fill="#6b7280">−${mx}</text>`;
+  const y0 = top + MH + 8;
+  players.forEach((pl, r) => {
+    const y = y0 + r * RH;
+    s += `<text x="${L - 6}" y="${y + 10}" font-size="10" text-anchor="end" fill="var(--${pl.team === 'home' ? 'home' : 'away'})">${pl.bib} ${esc(((pl.team === 'home') !== !!ui.swapped ? ui.home : ui.away).onCourt[pl.bib].player.name.split(' ')[0])} · ${TEMPERAMENTS[pl.trait].label}</text>`;
+    pl.fs.forEach((mm, i) => {
+      if (!mm) return;
+      s += `<rect x="${(L + i * cw).toFixed(1)}" y="${y}" width="${(cw + 0.3).toFixed(1)}" height="${RH - 2}" fill="${moodColour(mm.f)}"><title>Q${P[i].quarter}, possession ${i + 1} (${P[i].side}): ×${mm.f}, ${mm.why}</title></rect>`;
+    });
+  });
+  let q = 0;
+  P.forEach((p, i) => {
+    if (p.quarter !== q) {
+      q = p.quarter;
+      const xq = L + i * cw;
+      s += `<line x1="${xq}" x2="${xq}" y1="${top}" y2="${H - 14}" stroke="#57534e" stroke-dasharray="2 2"/><text x="${xq + 3}" y="${H - 3}" font-size="10" fill="#57534e">Q${q}</text>`;
+    }
+  });
+  if (ui.matchPoss != null) s += `<rect x="${L + ui.matchPoss * cw}" y="${top}" width="${cw}" height="${H - top - 14}" fill="none" stroke="#111" stroke-width="1.5"/>`;
+  for (let i = 0; i < P.length; i++) s += `<rect class="tcol" data-i="${i}" x="${(L + i * cw).toFixed(1)}" y="${top}" width="${cw.toFixed(1)}" height="${H - top - 14}" fill="transparent"/>`;
+
+  /* How often each trait lifted or dropped a player, by quarter. */
+  const counts = {};
+  for (const pl of players) {
+    const c = counts[pl.trait] ||= { up: 0, down: 0, n: 0, q: [0, 0, 0, 0], players: 0 };
+    c.players++;
+    pl.fs.forEach((mm, i) => { if (!mm) return; c.n++; if (moved(mm.f) && mm.f > 1) c.up++; else if (moved(mm.f) && mm.f < 1) c.down++; if (moved(mm.f) && Math.abs(mm.f - 1) > 0.02) c.q[P[i].quarter - 1]++; });
+  }
+  const ct = Object.entries(counts).map(([tr, c]) => `<tr><td>${traitTag(tr)} <span class="muted">×${c.players}</span></td><td class="pos">${pct(c.up / c.n)}</td><td class="neg">${pct(c.down / c.n)}</td>${c.q.map((v) => `<td>${v}</td>`).join('')}</tr>`).join('');
+  return `<h3 class="sub">This match <span class="muted">${m.score.home}–${m.score.away}; a column per possession (click one to step through it)</span></h3>
+    <div style="overflow-x:auto"><svg id="tline" viewBox="0 0 ${W} ${H}" style="width:100%;min-width:640px">${s}</svg></div>
+    <div class="legend"><span><i style="background:${moodColour(1.12)}"></i>lifted</span><span><i style="background:${moodColour(1)}"></i>×1</span><span><i style="background:${moodColour(0.88)}"></i>dropped</span><span>darker = further from 1. Steady players are left out.</span></div>
+    ${ct ? `<table class="counts"><tr><th>Trait</th><th>Possessions lifted</th><th>Dropped</th><th colspan="4">Strong (beyond ±0.02) by quarter: Q1 · Q2 · Q3 · Q4</th></tr>${ct}</table>` : '<p class="muted">Every player on court is steady.</p>'}`;
+}
+
+/* ---- what temperament does: the same batch with it on and off ---------- */
+
+function emptyStats() { return { n: 0, goals: 0, turnovers: 0, shots: 0, passes: 0, caught: 0, byTrait: {}, shotsBy: {} }; }
+function addStats(st, p) {
+  st.n++;
+  if (p.outcome === 'goal') st.goals++;
+  if (p.outcome === 'turnover') st.turnovers++;
+  const r = readOf(p);
+  const trait = (bib) => r?.moods?.atk[bib]?.trait || 'steady';
+  p.chain.forEach((t, i) => {
+    if (CHOOSE_STATES.has(t.to)) {
+      const T = st.byTrait[trait(t.carrier)] ||= { choices: 0, hold: 0, pass: 0, feed: 0, shoot: 0, passes: 0, caught: 0 };
+      T.choices++;
+      const k = t.decision === 'hold' || t.decision === 'shoot' ? t.decision : t.decision.startsWith('feed') ? 'feed' : 'pass';
+      T[k]++;
+    }
+    if (PASS_STATES.has(t.to)) {
+      st.passes++; st.caught += t.caught;
+      const T = st.byTrait[trait(t.carrier)];
+      if (T) { T.passes++; T.caught += t.caught; }
+    }
+    if (t.to === 'SHOOT') {
+      st.shots++;
+      const S = st.shotsBy[trait(t.shooter)] ||= { shots: 0, goals: 0 };
+      S.shots++; if (p.chain[i + 1]?.to === 'GOAL') S.goals++;
+    }
+  });
+}
+
+function withTemper(v, fn) {
+  const keep = K.TEMPER;
+  K.TEMPER = v;
+  try { return fn(); } finally { K.TEMPER = keep; }
+}
+
+function runImpactBatch() {
+  const n = Math.max(4000, Math.min(50000, +$('batchN').value || 4000));
+  const ctx = { ...homeCtx(), explain: false };
+  const starts = [{ type: 'centre' }, { type: 'turnover', band: 1, carrier: 'GD' }, { type: 'turnover', band: 2, carrier: 'WD' },
+    { type: 'turnover', band: 3, carrier: 'WA' }, { type: 'rebound', band: 0, carrier: 'GK' }];
+  const run = () => {
+    const rng = mulberry32((readCfg().seed * 31337) >>> 0);
+    const st = emptyStats();
+    for (let i = 0; i < n; i++) addStats(st, resolveChain(rng, ctx, i % 2 === 0 ? starts[0] : starts[1 + (i >> 1) % 4]));
+    return st;
+  };
+  const on = withTemper(K.TEMPER || 1, run), off = withTemper(0, run);
+  const sit = ctx.situation;
+  const moods = readOf(resolveChain(mulberry32(1), { ...ctx, explain: false }, { type: 'centre' }))?.moods;
+  ui.impact = { kind: 'batch', on, off, label: `${n.toLocaleString()} possessions, blue attacking, Q${sit.quarter}, blue ${scoreText(sit.margin)}, gap ${signed(sit.gap)}`, moods };
+  renderTemper();
+}
+
+function runImpactMatches() {
+  const M = 40, c = readCfg();
+  const cfg = { ...matchCfg(), explain: false };
+  const run = () => {
+    const tot = { home: 0, away: 0, margin: 0, st: emptyStats(), shotsH: 0, goalsH: 0, shotsA: 0, goalsA: 0, toH: 0, toA: 0 };
+    for (let i = 0; i < M; i++) {
+      const m = playChainMatch(cfg, mulberry32((c.seed * 92821 + i * 7) >>> 0));
+      tot.home += m.score.home; tot.away += m.score.away; tot.margin += m.score.home - m.score.away;
+      tot.shotsH += m.stats.home.shots; tot.goalsH += m.stats.home.goals; tot.shotsA += m.stats.away.shots; tot.goalsA += m.stats.away.goals;
+      tot.toH += m.stats.home.turnovers; tot.toA += m.stats.away.turnovers;
+      for (const p of m.possessions) addStats(tot.st, p);
+    }
+    return tot;
+  };
+  const on = withTemper(K.TEMPER || 1, run), off = withTemper(0, run);
+  ui.impact = { kind: 'match', on, off, M, label: `${M} matches between these squads` };
+  renderTemper();
+}
+
+function cmpCell(a, b, f = pct, d = 1, scale = 100) {
+  const dd = (a - b) * scale;
+  return `<td>${f(a)}<span class="muted"> v ${f(b)}</span> ${Math.abs(dd) >= 0.5 * 10 ** -d ? `<span class="${dd > 0 ? 'pos' : 'neg'}">${signed(dd, d)}</span>` : ''}</td>`;
+}
+
+function impactHtml() {
+  const I = ui.impact;
+  if (!I) return '<p class="muted" style="font-size:12px">Run the comparison to see what temperament does to decisions and outcomes: the same squads, situation and random seed, with every factor as above, then with every factor at ×1 (TEMPER = 0).</p>';
+  const st = (x) => (I.kind === 'match' ? x.st : x);
+  const on = st(I.on), off = st(I.off);
+  const r = (x, n) => (n ? x / n : 0);
+  let h = `<p style="font-size:12px;margin:6px 0"><b>${esc(I.label)}.</b> Each cell: <b>with</b> <span class="muted">v without</span> temperament, then the difference in points.</p>`;
+  if (I.kind === 'match') {
+    const a = I.on, b = I.off, M = I.M;
+    const n2 = (x) => x.toFixed(1);
+    h += `<table class="cmpt"><tr><th>Per match</th><th>With v without</th></tr>
+      <tr><td>Blue goals</td>${cmpCell(a.home / M, b.home / M, n2, 1, 1)}</tr><tr><td>Orange goals</td>${cmpCell(a.away / M, b.away / M, n2, 1, 1)}</tr>
+      <tr><td>Blue margin</td>${cmpCell(a.margin / M, b.margin / M, n2, 1, 1)}</tr>
+      <tr><td>Blue shooting %</td>${cmpCell(r(a.goalsH, a.shotsH), r(b.goalsH, b.shotsH))}</tr><tr><td>Orange shooting %</td>${cmpCell(r(a.goalsA, a.shotsA), r(b.goalsA, b.shotsA))}</tr>
+      <tr><td>Blue turnovers</td>${cmpCell(a.toH / M, b.toH / M, n2, 1, 1)}</tr><tr><td>Orange turnovers</td>${cmpCell(a.toA / M, b.toA / M, n2, 1, 1)}</tr></table>`;
+  }
+  h += `<h3 class="sub">Outcomes</h3><table class="cmpt"><tr><th></th><th>With v without</th></tr>
+    <tr><td>Goal, per possession</td>${cmpCell(r(on.goals, on.n), r(off.goals, off.n))}</tr>
+    <tr><td>Turnover, per possession</td>${cmpCell(r(on.turnovers, on.n), r(off.turnovers, off.n))}</tr>
+    <tr><td>Shooting %</td>${cmpCell(r(on.goals, on.shots), r(off.goals, off.shots))}</tr>
+    <tr><td>Passes per possession</td>${cmpCell(r(on.passes, on.n), r(off.passes, off.n), (x) => x.toFixed(2), 2, 1)}</tr>
+    <tr><td>Mean P(caught) of the pass made</td>${cmpCell(r(on.caught, on.passes), r(off.caught, off.passes))}</tr></table>`;
+  const traits = TRAITS.filter((t) => on.byTrait[t] || off.byTrait[t]);
+  const fNow = (tr) => {
+    const fs = I.moods ? Object.values(I.moods.atk).filter((m) => m.trait === tr).map((m) => m.f) : [];
+    return fs.length ? ` ${moodPill(fs[0])}` : '';
+  };
+  h += `<h3 class="sub">Decision ratios, by the temperament of the girl on the ball</h3>
+    <table class="cmpt"><tr><th>Carrier</th><th>Choices</th><th>Hold</th><th>Pass / clear</th><th>Feed</th><th>Shoot</th><th>P(caught) of her pass</th></tr>
+    ${traits.map((tr) => {
+      const a = on.byTrait[tr] || { choices: 0 }, b = off.byTrait[tr] || { choices: 0 };
+      const sh = (T, k) => r(T[k] || 0, T.choices);
+      return `<tr><td>${traitTag(tr)}${fNow(tr)}</td><td>${a.choices}</td>${cmpCell(sh(a, 'hold'), sh(b, 'hold'))}${cmpCell(sh(a, 'pass'), sh(b, 'pass'))}${cmpCell(sh(a, 'feed'), sh(b, 'feed'))}${cmpCell(sh(a, 'shoot'), sh(b, 'shoot'))}${cmpCell(r(a.caught || 0, a.passes), r(b.caught || 0, b.passes))}</tr>`;
+    }).join('')}</table>`;
+  const shooters = TRAITS.filter((t) => on.shotsBy[t]);
+  if (shooters.length) {
+    h += `<h3 class="sub">Shooting %, by the shooter's temperament</h3><table class="cmpt"><tr><th>Shooter</th><th>Shots</th><th>Shooting %</th></tr>
+      ${shooters.map((tr) => { const a = on.shotsBy[tr], b = off.shotsBy[tr] || { shots: 0, goals: 0 }; return `<tr><td>${traitTag(tr)}</td><td>${a.shots}</td>${cmpCell(r(a.goals, a.shots), r(b.goals, b.shots))}</tr>`; }).join('')}</table>`;
+  }
+  h += '<p class="muted" style="font-size:11.5px">The two runs start from the same seed but part ways at the first draw temperament changes, so small differences are noise: at 4,000 possessions a share is good to about ±1.5 points. A steady carrier still changes when the girls around her are moved.</p>';
+  return h;
+}
+
+function renderTemper() {
+  if (!$('temperRules')) return;
+  $('temperRules').innerHTML = rulesHtml();
+  $('temperNow').innerHTML = ui.poss ? playersHtml() : '';
+  $('temperMatch').innerHTML = matchTimelineHtml();
+  $('temperImpact').innerHTML = impactHtml();
+  const tl = $('tline');
+  if (tl) tl.querySelectorAll('.tcol').forEach((r) => r.addEventListener('click', () => openMatchPossession(+r.dataset.i)));
+}
+
 /* ---- constants ---------------------------------------------------------- */
 
 const K_GROUPS = {
   SEP_SLOPE: 'Separation', PLAY_SUITED: 'Tactics', RELEASE_BASE: 'An ordinary pass',
   CLEAR_PRESS: 'Defensive third: the clear', FEED_TIP: 'Attacking third: the feed', V_D_CIRCLE: 'The choice',
-  SHOT_BASE: 'The shot', PATIENT_WAIT: 'Team plan', EMPH_SEP: 'Sideline emphasis', INS_W1: 'Player instructions',
+  SHOT_BASE: 'The shot', TEMPER: 'Temperament', PATIENT_WAIT: 'Team plan', EMPH_SEP: 'Sideline emphasis', INS_W1: 'Player instructions',
 };
 
 function renderConsts() {
@@ -729,20 +1114,27 @@ function markConsts() {
 }
 
 function renderAll() {
-  renderGraph(); renderCourt(); renderInspector(); renderLog(); markConsts();
+  renderGraph(); renderCourt(); renderInspector(); renderLog(); markConsts(); renderTemper();
 }
 
 /* ---- wiring ------------------------------------------------------------- */
 
 function resetSquads() {
   ui.swapped = false;
-  buildSquads(); ui.heat = null; ui.match = null;
+  buildSquads(); ui.heat = null; ui.match = null; ui.impact = null;
+  noteGap();
   $('summary').innerHTML = '<span class="muted">Run a batch or a match to see totals here.</span>';
   renderInstructions();
   newPossession();
 }
 
 for (const id of ['seed', 'homeStr', 'awayStr', 'fatigue']) $(id).addEventListener('change', resetSquads);
+for (const id of ['quarter', 'margin', 'gap']) $(id).addEventListener('change', () => { unswap(); noteGap(); ui.heat = null; ui.impact = null; rerunSame(); });
+/* The comparisons play blue as home; an away possession on show keeps its
+   swapped squads afterwards. */
+const asHome = (fn) => () => { const was = ui.swapped; unswap(); try { fn(); } finally { if (was) { [ui.home, ui.away] = [ui.away, ui.home]; ui.swapped = true; } renderTemper(); } };
+$('cmpBatch').addEventListener('click', asHome(runImpactBatch));
+$('cmpMatch').addEventListener('click', asHome(runImpactMatches));
 $('startType').addEventListener('change', fillStartControls);
 $('startBand').addEventListener('change', fillStartControls);
 $('newPos').addEventListener('click', () => { unswap(); ui.selected = null; newPossession(); });
@@ -763,5 +1155,6 @@ fillStartControls();
 renderConsts();
 renderPlans();
 buildSquads();
+noteGap();
 renderInstructions();
 newPossession();

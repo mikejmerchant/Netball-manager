@@ -37,7 +37,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { TACTICS, INSTRUCTIONS, clamp, instructionOutcome } from './content.js';
+import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, clamp, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
 /* ---- THE COURT, AS FIVE BANDS ------------------------------------------- */
@@ -108,6 +108,8 @@ export const K = {
   SHOT_CLOSE: 0.05, SHOT_LONG: 0.08, CLOSE_BIAS: 0.0,
   PUTBACK_BASE: 0.16, PUTBACK_BOX: 0.30, RUSH_RATE: 0.3, RUSH_HIT: 0.22,
   LAPSE_RATE: 0.022,
+  /* Temperament: 1 = exactly the live engine's factors, 0 = off. */
+  TEMPER: 1.0,
   /* The team plan, scaled by how well drilled the side is in it. */
   PATIENT_WAIT: 0.03, PATIENT_SAFE: 0.25, PATIENT_SHOW: 0.4,
   FAST_FORWARD: 0.03, FAST_HURRY: 0.04, FAST_RUN: 0.15, FAST_TRANSITION: 1.2, FAST_WILD: 1.6,
@@ -231,6 +233,7 @@ export const K_INFO = {
   V_REF: info('The best shot value of an average pair of shooters at average separation. A side above it values the ball more, below it less (with VALUE_REL).', CHOOSES),
   STALE: info('Each pass that goes round the attacking third instead of into the circle takes this share off the value of keeping it there: the defence settles, and the feed has to go in sooner or later.', ['A_CHOOSE', 'A_SCAN', 'CAUGHT']),
   INS_SAFE_GO: info('"Take the safe ball": taken off her threshold, so she takes the simple pass that is on instead of holding for something better.', CHOOSES),
+  TEMPER: info('How far temperament moves her from 1: 1 is exactly the live engine (battler, frontrunner, nervy, big-game, leader, by score, quarter and who is the underdog), 0 switches it off. Scales every skill she uses, attacking or defending, and the shooter\'s accuracy.', [...SCANS, ...CHOOSES, 'READ', 'CLEAR', 'RELEASE', 'FEED', 'FLIGHT', 'ARRIVE', 'CAUGHT', 'SHOOT', 'MISS']),
   INS_WAIT: info('"Wait for the better ball": added to her threshold.', CHOOSES),
   INS_EARLY: info('"Throw it early": she passes to where the receiver will be: separation used for the pass up by this (logit). Floundering, she throws to where the receiver is not.', CHOOSES),
   INS_LEAD: info('"Show for the ball", "Time your lead", "Double-lead": her own separation (logit).', SCANS),
@@ -250,13 +253,75 @@ export const K_INFO = {
 const PHYSICAL = new Set(['speed', 'driving', 'leading', 'stamina', 'rebounding']);
 const MENTAL_FADE = { nervy: 0.25, frontrunner: 0.15, bigGame: 0.10, steady: 0.05, leader: 0.05, battler: 0 };
 
-/* Skill k of agent a, 0..1, with fatigue, bib fit, temperament and trust. */
+/* TEMPERAMENT ON COURT, as the live engine has it (emulate.js
+   `temperamentOnCourt`): one factor per girl for the match situation, the
+   score margin from HER side, her side's strength on paper against the
+   other's (`gap`, negative for the underdog) and the quarter. The live engine
+   scales each unit's strength and the shooter's accuracy by it; here it
+   scales every skill she uses, for both sides (a defender reads the situation
+   from her own side: margin and gap reversed). TEMPER scales how far it
+   moves from 1, so the visualiser can switch it off to show what it did. */
+export function moodOf(player, situation) {
+  if (!situation || !player) return 1;
+  return 1 + K.TEMPER * (temperamentOnCourt(player, situation.margin, situation.gap, situation.quarter) - 1);
+}
+export const mirror = (sit) => (sit ? { ...sit, margin: -sit.margin, gap: -sit.gap } : null);
+
+/* The same factor, with the rule that set it, for the visualiser. The factor
+   itself always comes from the live engine's function, so they cannot drift. */
+export const TEMPERAMENTS = {
+  steady: { label: 'Steady', rule: 'Never moved by the situation.', fade: 'Vision fades 5% of fatigue.' },
+  battler: { label: 'Battler', rule: 'Behind by 3 or more: ×1.06, plus 0.012 a goal behind, up to ×1.18. Otherwise ×0.99.', fade: 'Vision never fades.' },
+  frontrunner: { label: 'Frontrunner', rule: 'Ahead by 7 or more: ×1.10. Behind by 5 or more: ×0.86. Otherwise ×0.97.', fade: 'Vision fades 15% of fatigue.' },
+  nervy: { label: 'Nervy', rule: 'Within 6 in the 3rd or 4th quarter: ×0.85. More than 12 either way: ×1.04. Otherwise ×0.96.', fade: 'Vision fades 25% of fatigue.' },
+  bigGame: { label: 'Big-game', rule: 'Underdog: ×1 + 0.075 a point of paper strength, up to ×1.14. Favourite: ×1 − 0.03 a point, down to ×0.93.', fade: 'Vision fades 10% of fatigue.' },
+  leader: { label: 'Leader', rule: 'Within 6 in the 3rd or 4th quarter: ×1.05. Otherwise ×1.', fade: 'Vision fades 5% of fatigue.' },
+};
+export function temperamentRule(player, sit) {
+  const trait = player?.hidden?.temperament || 'steady';
+  if (!sit) return { trait, raw: 1, f: 1, why: 'no match situation' };
+  const { margin, gap, quarter } = sit;
+  const late = quarter >= 3, tight = Math.abs(margin) <= 6;
+  const sc = margin > 0 ? `ahead by ${margin}` : margin < 0 ? `behind by ${-margin}` : 'level';
+  let why;
+  switch (trait) {
+    case 'battler': why = margin < -2 ? `${sc}: digs in` : `${sc}: a touch flat`; break;
+    case 'frontrunner': why = margin > 6 ? `${sc}: flying` : margin < -4 ? `${sc}: head drops` : `${sc}: a touch below her best`; break;
+    case 'nervy': why = tight && late ? `${sc} in Q${quarter}: tightens up` : Math.abs(margin) > 12 ? `${sc}: decided, so she relaxes` : `${sc}: on edge`; break;
+    case 'bigGame': why = gap < 0 ? `underdog by ${(-gap).toFixed(1)}: rises to it` : gap > 0 ? `favourite by ${gap.toFixed(1)}: coasts` : 'evenly matched'; break;
+    case 'leader': why = tight && late ? `${sc} in Q${quarter}: takes charge` : 'not tight and late'; break;
+    default: why = 'steady';
+  }
+  const raw = temperamentOnCourt(player, margin, gap, quarter);
+  return { trait, raw, f: moodOf(player, sit), why };
+}
+
+/* A side's strength on paper, as emulate.js's playMatch measures it for
+   "who is the underdog": its attacking and defending units' key attributes,
+   with fatigue, bib fit and trust, and no temperament. */
+const ATK_UNIT = ['GS', 'GA', 'WA', 'C'], DEF_UNIT = ['GK', 'GD', 'WD', 'C'];
+function unitPaper(on, positions) {
+  let sum = 0, n = 0;
+  for (const pos of positions) {
+    const a = on[pos];
+    if (!a) continue;
+    const keys = POS_KEY_ATTRS[pos];
+    let s = 0;
+    for (const k of keys) s += a.player.attr[k] || 10;
+    sum += (s / keys.length) * (1 - 0.35 * (a.fatigue || 0)) * fitFactor(a.player, pos) * trustConfidence(a);
+    n++;
+  }
+  return n ? sum / n : 11;
+}
+export const paperStrength = (on) => (unitPaper(on, ATK_UNIT) + unitPaper(on, DEF_UNIT)) / 2;
+
+/* Skill k of agent a, 0..1, with fatigue, bib fit, temperament and trust.
+   `situation` is HER side's (use `mirror` for a defender). */
 export function eff(a, k, pos, situation) {
   if (!a) return 0.5;
   const raw = (a.player.attr?.[k] ?? 10) / 20;
   const fade = PHYSICAL.has(k) ? 0.35 : k === 'vision' ? MENTAL_FADE[a.player.hidden?.temperament || 'steady'] ?? 0.05 : 0.15;
-  const mood = situation ? temperamentOnCourt(a.player, situation.margin, situation.gap, situation.quarter) : 1;
-  return clamp(raw * (1 - fade * (a.fatigue || 0)) * fitFactor(a.player, pos) * mood * trustConfidence(a), 0, 1.2);
+  return clamp(raw * (1 - fade * (a.fatigue || 0)) * fitFactor(a.player, pos) * moodOf(a.player, situation) * trustConfidence(a), 0, 1.2);
 }
 
 /* Understanding tier of agent a in concept k, 0..1, fading like the head. */
@@ -510,7 +575,7 @@ export function separation(rng, S, bib, band, opts = {}) {
   const dBib = OPPOSITE[bib];
   const d = defence[dBib];
   const inCircle = band === 4;
-  const dSit = situation ? { ...situation, margin: -situation.margin, gap: -situation.gap } : null;
+  const dSit = mirror(situation);
   const free = inCircle
     ? 0.6 * avg([eff(a, 'holding', bib, situation), eff(a, 'leading', bib, situation), eff(a, 'driving', bib, situation)])
       + 0.4 * avg([grasp(a, 'circleWork'), grasp(a, 'leadTiming')])
@@ -644,7 +709,7 @@ function laneDefenders(S, from, to, receiverBib) {
 function laneRead(S, h, to) {
   const hd = S.defence[h];
   const dist = Math.abs(to - S.ball);
-  let read = eff(hd, 'intercepting', h) * (0.6 + 0.8 * grasp(hd, 'helpCover'));
+  let read = eff(hd, 'intercepting', h, mirror(S.situation)) * (0.6 + 0.8 * grasp(hd, 'helpCover'));
   if (S.moment === 'packed_circle' && to === 4) read *= 1.5;
   /* A zone sits in the lanes: it punishes the long ball most, and a patient
      side's short passes pull it apart. */
@@ -687,7 +752,8 @@ export function passOdds(S, bib, sep, opts = {}) {
   const lob = feedType === 'lob';
 
   const throwQ = avg([eff(passer, 'accuracy', S.carrier, situation), eff(passer, 'feed', S.carrier, situation), eff(passer, 'vision', S.carrier, situation)]);
-  const tipQ = 0.4 * eff(pMark, 'marking', pMarkBib) + 0.35 * eff(pMark, 'intercepting', pMarkBib) + 0.25 * heightOf(pMark);
+  const dSit = mirror(situation);
+  const tipQ = 0.4 * eff(pMark, 'marking', pMarkBib, dSit) + 0.35 * eff(pMark, 'intercepting', pMarkBib, dSit) + 0.25 * heightOf(pMark);
   let base = K.RELEASE_BASE;
   if (kind === 'clear') base = K.CLEAR_PRESS * (S.defEmphasis === 'attack' ? 1.4 : 1);
   if (kind === 'feed') base = K.FEED_TIP * (S.defPlan?.defenceStyle === 'pressureFeed' ? 1 + K.PRESS_FEED * S.defPull * (1 + S.held / K.HALF) : 1);
@@ -721,7 +787,7 @@ export function passOdds(S, bib, sep, opts = {}) {
 
   const hRecv = lob ? K.LOB_HEIGHT : 0.30;
   const contestA = (1 - hRecv) * avg([eff(recv, 'holding', bib, situation), eff(recv, 'leading', bib, situation)]) + hRecv * heightOf(recv);
-  const contestD = (1 - hRecv) * avg([eff(rMark, 'marking', rMarkBib), eff(rMark, 'intercepting', rMarkBib)]) + hRecv * heightOf(rMark);
+  const contestD = (1 - hRecv) * avg([eff(rMark, 'marking', rMarkBib, dSit), eff(rMark, 'intercepting', rMarkBib, dSit)]) + hRecv * heightOf(rMark);
   let pContestWin = sig(K.CONTEST_BIAS + K.CONTEST_SLOPE * (contestD - contestA));
   if (kind === 'feed') {
     const rf = brief(S, 'atk', bib, ['read_the_feeder']);
@@ -752,7 +818,7 @@ export function passOdds(S, bib, sep, opts = {}) {
 /* Where in the circle she has it: close (under the post), mid, or long. */
 function rangeOf(S, bib, sep) {
   const a = S.attack[bib];
-  const z = K.CLOSE_BIAS + 3 * (sep - 0.5) + 1.5 * (eff(a, 'holding', bib) - 0.5) + (bib === 'GS' ? 0.5 : -0.5);
+  const z = K.CLOSE_BIAS + 3 * (sep - 0.5) + 1.5 * (eff(a, 'holding', bib, S.situation) - 0.5) + (bib === 'GS' ? 0.5 : -0.5);
   return z > 0.8 ? 'close' : z < -0.6 ? 'long' : 'mid';
 }
 
@@ -765,8 +831,9 @@ export function shotOdds(S, bib, sep, range = 'mid') {
   const d = defence[dBib];
   const p = sh.player;
   const acc = (p.attr.shooting * 0.65 + p.attr.accuracy * 0.35) * fitFactor(p, bib)
-    * (situation ? temperamentOnCourt(p, situation.margin, situation.gap, situation.quarter) : 1) * trustConfidence(sh);
-  const press = K.SHOT_PRESSURE * clamp(0.5 * eff(d, 'marking', dBib) + 0.2 * eff(d, 'intercepting', dBib)
+    * moodOf(p, situation) * trustConfidence(sh);
+  const dSit = mirror(situation);
+  const press = K.SHOT_PRESSURE * clamp(0.5 * eff(d, 'marking', dBib, dSit) + 0.2 * eff(d, 'intercepting', dBib, dSit)
     + 0.3 * heightOf(d) - 0.25 * (heightOf(sh) - 0.5), 0, 1) * (1 - 0.6 * sep);
   const tired = K.SHOT_TIRED * (sh.fatigue || 0);
   const r = range === 'close' ? K.SHOT_CLOSE : range === 'long' ? -K.SHOT_LONG : 0;
@@ -794,7 +861,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     attack, defence, repertoire = [], familiarity = 0.5, understanding = {}, sharpness = {},
     habits = null, team = null, situation = null, defUnderstanding = null,
     atkPlan = null, defPlan = null, defFamiliarity = 0.5, atkEmphasis = null, defEmphasis = null,
-    instructions = {}, defInstructions = {},
+    instructions = {}, defInstructions = {}, explain = false,
   } = ctx;
   const defU = defUnderstanding || {};
   const trace = [];
@@ -820,7 +887,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
   go(startState, { note: start.why || '' });
 
   /* READ. */
-  const defSharp = clamp((avg(['GK', 'GD', 'WD', 'C'].map((p) => avg(['marking', 'intercepting', 'speed'].map((k) => eff(defence[p], k, p))))) * 20 - 9) / 6, 0, 1);
+  const defSharp = clamp((avg(['GK', 'GD', 'WD', 'C'].map((p) => avg(['marking', 'intercepting', 'speed'].map((k) => eff(defence[p], k, p, mirror(situation)))))) * 20 - 9) / 6, 0, 1);
   S.moment = readMoment(rng, startType, defSharp, defU.denyFront || 0);
   S.sel = selectTactic(rng, S.moment, repertoire, familiarity, understanding.ballChoice ?? 0.4);
   if (S.sel.tactic) {
@@ -860,6 +927,14 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     plans: { attack: atkPlan?.attackStyle || null, defence: defPlan?.defenceStyle || null, atkPull: +S.atkPull.toFixed(2), defPull: +S.defPull.toFixed(2) },
     emphasis: { attack: atkEmphasis, defence: defEmphasis },
     briefs: Object.fromEntries(Object.entries(graded).map(([k, v]) => [k, { key: v.key, grade: v.grade, f: +v.f.toFixed(3) }])),
+    situation: situation ? { ...situation, gap: +(situation.gap || 0).toFixed(2) } : null,
+    /* Every girl's temperament in this situation: her trait, the factor, and
+       the rule that set it. Defenders read it from their own side. */
+    moods: Object.fromEntries([['atk', attack, situation], ['def', defence, mirror(situation)]].map(([side, ag, sit]) => [side,
+      Object.fromEntries(ATTACK_BIBS.filter((b) => ag[b]).map((b) => {
+        const r = temperamentRule(ag[b].player, sit);
+        return [b, { trait: r.trait, f: +r.f.toFixed(3), why: r.why }];
+      }))])),
   });
 
   const placeAttack = () => { for (const b of ATTACK_BIBS) S.bands[b] = bandOf(b, S.ball); S.bands[S.carrier] = S.ball; };
@@ -891,9 +966,22 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       if (!legalPass(S.ball, band)) continue;
       if (centreFirst && band !== 2) continue;
       const sp = separation(rng, S, bib, band);
-      cands.push({ bib, band, sep: sp.s, z: sp.z, terms: sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) });
+      const cand = { bib, band, sep: sp.s, z: sp.z, terms: sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
+      if (explain) {
+        /* Her separation without temperament (hers and her marker's), on
+           the same moment's noise. */
+        const noise = sp.terms.find(([k]) => k === 'this moment (noise)')?.[1] || 0;
+        cand.z0 = separation(null, { ...S, situation: null }, bib, band, { dry: true, noNoise: true }).z + noise;
+      }
+      cands.push(cand);
     }
-    const scanView = { held: S.held, bands: { ...S.bands }, candidates: cands.map((c) => ({ bib: c.bib, band: c.band, sep: +c.sep.toFixed(3), terms: c.terms })) };
+    const scanView = {
+      held: S.held, bands: { ...S.bands },
+      candidates: cands.map((c) => ({
+        bib: c.bib, band: c.band, sep: +c.sep.toFixed(3), terms: c.terms,
+        ...(explain ? { sep0: +sig(c.z0).toFixed(3), mood: +moodOf(attack[c.bib]?.player, situation).toFixed(3), markerMood: +moodOf(defence[OPPOSITE[c.bib]]?.player, mirror(situation)).toFixed(3) } : {}),
+      })),
+    };
     if (!inCircle) go(`${zone}_SCAN`, scanView);
 
     /* CHOOSE */
@@ -914,39 +1002,6 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (atkEmphasis === 'defence') lossW *= 1 + K.EMPH_SAFE;
     if (safe) lossW *= 1 + K.INS_SAFE * safe;
     lossW = Math.max(0.3, lossW);
-    /* What she looks at first: forward, unless told to take the safe ball. */
-    const order = safe > 0 ? [...cands].sort((x, y) => y.sep - x.sep) : [...cands].sort((x, y) => y.band - x.band || y.sep - x.sep);
-    const sees = Math.max(1, Math.min(order.length, 1 + Math.round(1 + vision * 4.5)));
-    const seen = order.slice(0, sees);
-    const options = [];
-    for (const c of seen) {
-      /* "Throw it early": she passes to where the receiver will be. Executed,
-         the pass is better; floundering, she believes it is and it is not. */
-      const sepTrue = early ? sig(c.z + K.INS_EARLY * early * 0.6) : c.sep;
-      const sepSeen = early ? sig(c.z + K.INS_EARLY * Math.abs(early)) : c.sep;
-      const oTrue = passOdds(S, c.bib, sepTrue, { early: Math.max(0, early) });
-      const oSeen = early ? passOdds(S, c.bib, sepSeen, { blindLane: lapseNow === 'flat_pass', early: Math.abs(early) }) : passOdds(S, c.bib, sepTrue, { blindLane: lapseNow === 'flat_pass' });
-      /* A feed is worth the shot it should lead to; a pass across the circle
-         likewise; anything else the value of the band. */
-      const worth = (sep) => (c.band === 4 ? shotValue(S, c.bib, sep, rangeOf(S, c.bib, sep)).ev : value(c.band) * S.vScale * (c.band === 3 ? S.stale : 1));
-      const fwd = aStyle === 'fast' ? K.FAST_FORWARD * S.atkPull * Math.max(0, c.band - S.ball) : 0;
-      const loss = lossW * value(4 - c.band);
-      const ev = oTrue.caught * worth(sepTrue) - (1 - oTrue.caught) * value(4 - c.band);
-      const pev = oSeen.perceivedCaught * (worth(sepSeen) + fwd) - (1 - oSeen.perceivedCaught) * loss;
-      let pull = 0;
-      if (S.sel.tactic && PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === c.bib) pull = K.PLAY_PULL * familiarity;
-      const noise = gauss(rng) * K.PERCEIVE_NOISE * (1 - 0.75 * clamp(vision, 0, 1));
-      options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + noise });
-    }
-    let range = null;
-    if (inCircle) {
-      range = rangeOf(S, S.carrier, S.sepAtCatch);
-      const sv = shotValue(S, S.carrier, S.sepAtCatch, range);
-      options.push({ kind: 'shoot', bib: S.carrier, band: 4, ev: sv.ev, seenEv: sv.ev + K.SHOOT_BIAS + gauss(rng) * 0.03, odds: sv.so });
-    }
-    options.sort((x, y) => y.seenEv - x.seenEv);
-    const best = options[0];
-    const holdValue = inCircle ? (options.find((o) => o.kind === 'shoot')?.ev ?? value(4)) : value(S.ball) * S.vScale * (S.ball === 3 ? S.stale : 1);
     let threshold = K.ACCEPT_START + [K.PATIENCE_T0, K.PATIENCE_T1, K.PATIENCE_T2, K.PATIENCE_T3][tier] - K.ACCEPT_DROP * (S.held / K.HALF);
     if (aStyle === 'patient') threshold += K.PATIENT_WAIT * S.atkPull;
     if (aStyle === 'fast') threshold -= K.FAST_HURRY * S.atkPull;
@@ -957,10 +1012,70 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (early) threshold -= 0.02 * Math.abs(early);
     if (firstChoice && startType === 'turnover' && brief(S, 'atk', S.carrier, ['go_at_once']).f) threshold -= 0.03;
     if (lapseNow === 'panics') threshold = -9;
-    /* She lets go when the best option she sees beats keeping the ball by her
-       threshold, or when the count is about to run out. A shooter whose best
-       option is the shot takes it. */
-    const willGo = best && (best.kind === 'shoot' || best.seenEv - holdValue >= threshold || S.held + K.HALF >= K.MAX_HELD);
+
+    /* Her assessment, as a function of the state she reads (Sx), the
+       receivers' separation (cs) and her vision, so that with `explain` the
+       same choice can be re-run with temperament switched off, on the same
+       misjudgements (`noises`), to show whether it changed what she did. */
+    const assess = (Sx, cs, vis, noises, frozen = false) => {
+      /* What she looks at first: forward, unless told to take the safe ball. */
+      const order = safe > 0 ? [...cs].sort((x, y) => y.sep - x.sep) : [...cs].sort((x, y) => y.band - x.band || y.sep - x.sep);
+      const sees = Math.max(1, Math.min(order.length, 1 + Math.round(1 + vis * 4.5)));
+      const options = [];
+      for (const c of order.slice(0, sees)) {
+        /* "Throw it early": she passes to where the receiver will be. Executed,
+           the pass is better; floundering, she believes it is and it is not. */
+        const sepTrue = early ? sig(c.z + K.INS_EARLY * early * 0.6) : c.sep;
+        const sepSeen = early ? sig(c.z + K.INS_EARLY * Math.abs(early)) : c.sep;
+        const oTrue = passOdds(Sx, c.bib, sepTrue, { early: Math.max(0, early) });
+        const oSeen = early ? passOdds(Sx, c.bib, sepSeen, { blindLane: lapseNow === 'flat_pass', early: Math.abs(early) }) : passOdds(Sx, c.bib, sepTrue, { blindLane: lapseNow === 'flat_pass' });
+        /* A feed is worth the shot it should lead to; a pass across the circle
+           likewise; anything else the value of the band. */
+        const worth = (sep) => (c.band === 4 ? shotValue(Sx, c.bib, sep, rangeOf(Sx, c.bib, sep)).ev : value(c.band) * Sx.vScale * (c.band === 3 ? Sx.stale : 1));
+        const fwd = aStyle === 'fast' ? K.FAST_FORWARD * Sx.atkPull * Math.max(0, c.band - Sx.ball) : 0;
+        const loss = lossW * value(4 - c.band);
+        const ev = oTrue.caught * worth(sepTrue) - (1 - oTrue.caught) * value(4 - c.band);
+        const pev = oSeen.perceivedCaught * (worth(sepSeen) + fwd) - (1 - oSeen.perceivedCaught) * loss;
+        let pull = 0;
+        if (Sx.sel.tactic && PLAY_SCRIPTS[Sx.sel.tactic]?.[Sx.playStep]?.bib === c.bib) pull = K.PLAY_PULL * familiarity;
+        if (!noises.has(c.bib)) noises.set(c.bib, frozen ? 0 : gauss(rng) * K.PERCEIVE_NOISE * (1 - 0.75 * clamp(vis, 0, 1)));
+        options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + noises.get(c.bib) });
+      }
+      let rng0 = null;
+      if (inCircle) {
+        rng0 = rangeOf(Sx, Sx.carrier, Sx.sepAtCatch);
+        const sv = shotValue(Sx, Sx.carrier, Sx.sepAtCatch, rng0);
+        if (!noises.has('shoot')) noises.set('shoot', frozen ? 0 : gauss(rng) * 0.03);
+        options.push({ kind: 'shoot', bib: Sx.carrier, band: 4, ev: sv.ev, seenEv: sv.ev + K.SHOOT_BIAS + noises.get('shoot'), odds: sv.so });
+      }
+      options.sort((x, y) => y.seenEv - x.seenEv);
+      const best = options[0];
+      const holdValue = inCircle ? (options.find((o) => o.kind === 'shoot')?.ev ?? value(4)) : value(Sx.ball) * Sx.vScale * (Sx.ball === 3 ? Sx.stale : 1);
+      /* She lets go when the best option she sees beats keeping the ball by her
+         threshold, or when the count is about to run out. A shooter whose best
+         option is the shot takes it. */
+      const willGo = best && (best.kind === 'shoot' || best.seenEv - holdValue >= threshold || S.held + K.HALF >= K.MAX_HELD);
+      const decision = !best || !willGo ? 'hold' : best.kind === 'shoot' ? 'shoot' : `${best.kind} to ${best.bib}`;
+      return { sees, options, best, holdValue, willGo, range: rng0, decision };
+    };
+    const noises = new Map();
+    const A = assess(S, cands, vision, noises);
+    const { sees, options, best, holdValue, willGo } = A;
+    const range = A.range;
+    /* Without temperament: the same girl, the same moment, the same
+       misjudgements. Only with `explain` (the visualiser), as it costs a
+       second assessment and must not change the random sequence. */
+    let noTemper = null;
+    if (explain) {
+      const S0 = { ...S, situation: null };
+      const P0 = eff(P, 'vision', S.carrier, null) + (look.f || 0);
+      const c0 = cands.map((c) => ({ ...c, z: c.z0, sep: sig(c.z0) }));
+      const B = assess(S0, c0, clamp(P0, 0, 1.2), new Map(noises), true);
+      noTemper = {
+        vision: +clamp(P0, 0, 1.2).toFixed(2), sees: B.sees, decision: B.decision, holdValue: +B.holdValue.toFixed(3),
+        options: Object.fromEntries(B.options.map((o) => [o.kind === 'shoot' ? 'shoot' : o.bib, { ev: +o.ev.toFixed(3), seen: +o.seenEv.toFixed(3), pArrive: +(o.kind === 'shoot' ? o.odds.pGoal : o.odds.caught).toFixed(3) }])),
+      };
+    }
     const optView = options.map((o) => ({
       kind: o.kind, bib: o.bib, band: o.band, sep: o.sep != null && o.kind !== 'shoot' ? +o.sep.toFixed(3) : null,
       pArrive: o.kind === 'shoot' ? +o.odds.pGoal.toFixed(3) : +o.odds.caught.toFixed(3),
@@ -970,7 +1085,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     const chooseView = {
       vision: +vision.toFixed(2), tier, sees, options: optView, threshold: +threshold.toFixed(3),
       holdValue: +holdValue.toFixed(3), vScale: +S.vScale.toFixed(2), stale: +S.stale.toFixed(2), lossWeight: +lossW.toFixed(2), brief: choice.key ? `${choice.key} (${choice.grade})` : null,
-      lapse: lapseNow,
+      lapse: lapseNow, mood: +moodOf(P.player, situation).toFixed(3), noTemper,
     };
     firstChoice = false;
     const chooseState = inCircle ? 'CIRCLE' : `${zone}_CHOOSE`;
@@ -992,9 +1107,14 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const rushDraw = rng();
       rushed = (attack[shooter].player.lapses || []).includes('rush_shot') && rushDraw < K.RUSH_RATE;
       if (rushed) pGoal = Math.max(0.1, pGoal - K.RUSH_HIT);
-      go('SHOOT', { shooter, pGoal: +pGoal.toFixed(3), rushed, press: +so.press.toFixed(3), range });
+      const so0 = explain ? shotOdds({ ...S, situation: null }, shooter, S.sepAtCatch, range) : null;
+      go('SHOOT', {
+        shooter, pGoal: +pGoal.toFixed(3), rushed, press: +so.press.toFixed(3), range,
+        mood: +moodOf(attack[shooter].player, situation).toFixed(3), keeperMood: +moodOf(defence[OPPOSITE[shooter]]?.player, mirror(situation)).toFixed(3),
+        ...(so0 ? { pGoal0: +Math.max(rushed ? 0.1 : 0, so0.pGoal - (rushed ? K.RUSH_HIT : 0)).toFixed(3) } : {}),
+      });
       if (rng() < pGoal) { go('GOAL', { shooter }); made = true; result = 'goal'; break; }
-      const gs = eff(attack.GS, 'rebounding', 'GS') * 20;
+      const gs = eff(attack.GS, 'rebounding', 'GS', situation) * 20;
       const box = defU.reboundBox ?? 0.55;
       let pBack = K.PUTBACK_BASE - K.PUTBACK_BOX * (box - 0.55) + 0.012 * (gs - 10);
       for (const b of ['GK', 'GD']) pBack -= K.INS_BOX * brief(S, 'def', b, BOX_INS).f;
@@ -1023,7 +1143,19 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       pTip: +o.pTip.toFixed(3), pWild: +o.pWild.toFixed(3), pLane: +o.pLane.toFixed(3),
       helpers: o.helpers.map(([h, p]) => [h, +p.toFixed(3)]),
       pContest: +o.pContest.toFixed(3), pDrop: +o.pDrop.toFixed(3), pFoot: +o.pFootFeed.toFixed(3), caught: +o.caught.toFixed(3),
+      moods: {
+        passer: +moodOf(attack[S.carrier]?.player, situation).toFixed(3), receiver: +moodOf(attack[best.bib]?.player, situation).toFixed(3),
+        passerMarker: +moodOf(defence[OPPOSITE[S.carrier]]?.player, mirror(situation)).toFixed(3),
+        receiverMarker: +moodOf(defence[OPPOSITE[best.bib]]?.player, mirror(situation)).toFixed(3),
+      },
     };
+    if (explain) {
+      /* The same pass with nobody's temperament: separation as it would
+         have been, and every skill in the odds unscaled. */
+      const c = cands.find((x) => x.bib === best.bib);
+      const sep0 = c ? sig(c.z0 + (best.sep !== c.sep ? logit(best.sep) - c.z : 0)) : best.sep;
+      oddsView.caught0 = +passOdds({ ...S, situation: null }, best.bib, sep0, { early: Math.max(0, early) }).caught.toFixed(3);
+    }
     breakAt = Math.min(1, 0.15 + 0.12 * S.passes);
     const passer = S.carrier;
 
@@ -1134,6 +1266,8 @@ export function playChainMatch(cfg, rng) {
     plan: cfg[`${s}Plan`] || null, emphasis: cfg[`${s}Emphasis`] || null, instructions: cfg[`${s}Instructions`] || {},
   });
   const H = side('home'), A = side('away');
+  /* Who is the underdog, on paper, as emulate.js measures it. */
+  const homeGap = cfg.homeGap ?? (paperStrength(H.onCourt) - paperStrength(A.onCourt));
   const score = { home: 0, away: 0 };
   const stats = {
     home: { shots: 0, goals: 0, turnovers: 0, passes: 0, seconds: 0, intercepts: 0 },
@@ -1153,7 +1287,8 @@ export function playChainMatch(cfg, rng) {
         atkPlan: me.plan, defPlan: them.plan, defFamiliarity: them.familiarity,
         atkEmphasis: me.emphasis, defEmphasis: them.emphasis,
         instructions: me.instructions, defInstructions: them.instructions,
-        situation: { margin: score[att] - score[other], gap: 0, quarter: q },
+        situation: { margin: score[att] - score[other], gap: att === 'home' ? homeGap : -homeGap, quarter: q },
+        explain: cfg.explain,
       }, start);
       p.quarter = q; p.side = att;
       const st = stats[att];

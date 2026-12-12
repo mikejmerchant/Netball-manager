@@ -215,6 +215,61 @@ The value table (`V_*`) assumes an average pair of shooters. Two further terms k
 
 Both came from a failure the visualiser exposed. With a weak GS who was tightly marked, a feed was worth about 0.1, while holding on the edge was worth a fixed 0.5. The feeder recycled until the ball was lost: 5% goals and 9 passes per possession. With both terms, that squad scores about 20% of possessions. That is still harsher than the live engine gives it (see §8). The even-match calibration improved slightly.
 
+### Temperament on court (as the live engine applies it)
+
+`emulate.js` gives each girl one factor for the match situation, through `temperamentOnCourt(player, margin, gap, quarter)`. It reads three things:
+
+- **`margin`:** the score from her side.
+- **`gap`:** her side's strength on paper minus the other side's. It is negative for the underdog. `playMatch` measures it as `paper()`: the attacking and defending units' key attributes, with fatigue, fit and trust, and no situation.
+- **`quarter`.**
+
+| Trait | Rule |
+|---|---|
+| Steady | ×1 |
+| Battler | Behind by 3 or more: ×1.06 + 0.012 a goal, up to ×1.18. Otherwise ×0.99. |
+| Frontrunner | Ahead by 7 or more: ×1.10. Behind by 5 or more: ×0.86. Otherwise ×0.97. |
+| Nervy | Within 6 in Q3 or Q4: ×0.85. More than 12 either way: ×1.04. Otherwise ×0.96. |
+| Big-game | Underdog: ×1 + 0.075 a point of gap, up to ×1.14. Favourite: ×1 − 0.03 a point, down to ×0.93. |
+| Leader | Within 6 in Q3 or Q4: ×1.05. Otherwise ×1. |
+
+The live engine scales each unit's strength, the moment and the shooter's accuracy by this factor. The chain applies the same factor at a finer grain:
+
+- **Every skill she uses** (`eff`) is scaled by her factor. That covers her separation, vision, the throw, the catch, the contest, interceptions and rebounding.
+- **Shooting accuracy** is scaled as in the live engine.
+- **Defenders read the situation from their own side** (`mirror`: margin and gap reversed). A big-game keeper on the favourite coasts while the underdog's big-game shooter rises. This applies to:
+  - marking in separation;
+  - tipping and contesting a pass;
+  - lane reads;
+  - pressure on the shot;
+  - the defence's sharpness at `READ`.
+- **The gap** is computed once per match by `paperStrength`, the same measure as `paper()`. It can be overridden with `cfg.homeGap`.
+- **`moodOf`** wraps the live function and adds `K.TEMPER`, which scales how far a factor moves from 1:
+  - 1 is exactly the live engine;
+  - 0 switches temperament off.
+- **A test holds the factors equal** to the live engine's over a grid of margins, gaps and quarters, for both sides.
+- **Vision also fades with fatigue by trait** (`MENTAL_FADE`). That is unchanged.
+
+With `explain` set, which the visualiser sets for single possessions and matches but not batches, each step also records what it would have been with every factor at ×1:
+
+- separation (`sep0`);
+- the whole choice, re-run on the same moment and the same misjudgements (`noTemper`: vision, options seen, values and the decision);
+- the pass's catch chance (`caught0`);
+- the shot's chance (`pGoal0`).
+
+These counterfactuals draw no random numbers, so they never change what happens. A test checks this.
+
+The visualiser's **Personality on court** card shows:
+
+- each rule with its coefficients;
+- a curve of factor against score for each trait;
+- who each rule moves in this possession;
+- a strip per player across a match, marking when each trait triggers;
+- a "with or without temperament" comparison of decision ratios (hold, pass, feed and shoot by the carrier's trait, and the catch chance of her pass) and outcomes, over a batch or 40 matches.
+
+Each step of the inspector shows the same comparison for that moment. The trace marks steps where a factor was in play (▲▼), and marks with ≠ the steps where temperament changed the decision.
+
+For example, with seed 4, Q4 and blue behind by 1, blue is the paper underdog by 0.66, and its four big-game players are lifted ×1.049. Over 4,000 possessions with temperament on, blue scores on 43.6% of possessions against 40.2% with it off, and big-game shooters hit 57.6% against 51.3%. Over 40 matches between the same squads, blue's margin moves by about 2 goals.
+
 ---
 
 ## 5. Transitions and their formulas
@@ -350,28 +405,28 @@ The GA shoots slightly further out on average.
 
 ## 8. Calibration
 
-`node tools/chain-compare.mjs 200`: the same generated squads and the same match structure, emulation against chain. The squads have no plans or briefs set.
+`node tools/chain-compare.mjs 200`: the same generated squads and the same match structure, emulation against chain. The squads have no plans or briefs set. Temperament is on, with the paper gap, as in the live engine. Applying it to defenders and to big-game players moved the figures by less than the noise.
 
 | | Emulation | Chain | Target |
 |---|---|---|---|
 | **Even, strength 11** | | | |
-| Goals / match | 48.2 | 44.5 | 40–60 |
-| Home margin | −0.2 | 0.1 | about 0 |
-| Shots / side | 36.0 | 33.7 | |
-| Shooting % | 66.9 | 65.8 | about 66 |
-| Turnovers / side | 20.0 | 22.3 | about 20–26 |
+| Goals / match | 48.2 | 44.8 | 40–60 |
+| Home margin | −0.2 | 0.7 | about 0 |
+| Shots / side | 36.0 | 33.8 | |
+| Shooting % | 66.9 | 66.1 | about 66 |
+| Turnovers / side | 20.0 | 22.2 | about 20–26 |
 | Passes / possession | — | 2.8 | 3–5 (junior) |
-| **Stronger home, 13 v 9** — home margin | 19.4 | 24.6 | close to the emulation |
-| **Drilled 90 v raw 10** — home margin | 5.3 | 2.8 | **about 5–7** |
+| **Stronger home, 13 v 9** — home margin | 19.4 | 24.1 | close to the emulation |
+| **Drilled 90 v raw 10** — home margin | 5.3 | 2.3 | **about 5–7** |
 
-Chain turnover kinds: intercept 66% (tipped, lane, contested, and feeds lost), bad pass 22%, footwork 5%, contact 4%, offside 2%.
+Chain turnover kinds: intercept 66% (tipped, lane, contested, and feeds lost), bad pass 22%, footwork 6%, contact 4%, offside 2%.
 
 ### Known gaps, in priority order
 
-1. **The drilling signal is too weak (2.8 against 5.3 goals).** A suited play only frees one receiver at one step. Options:
+1. **The drilling signal is too weak (2.3 against 5.3 goals).** A suited play only frees one receiver at one step. Options:
    - let `execution` also cut the lane read against the play's pass (choreography beats help defence);
    - make a play's last step lead straight to a shot-quality bonus, as `emulate.js` does with `0.10·tacticEdge`.
-2. **Strength is too decisive** (24.6 against 19.4), and a mismatched pair of shooters is punished more than the live engine punishes them (one squad pair: 9.4–19.4 in the chain against 19.1–22.3 live). Every pass compounds the skill gap. `SEP_SLOPE`, `CONTEST_SLOPE` and the circle separation terms are the levers.
+2. **Strength is too decisive** (24.1 against 19.4), and a mismatched pair of shooters is punished more than the live engine punishes them (one squad pair: 9.4–19.4 in the chain against 19.1–22.3 live). Every pass compounds the skill gap. `SEP_SLOPE`, `CONTEST_SLOPE` and the circle separation terms are the levers.
 3. **The style matrix** (§4b): the zone is too strong across the board, and pressure on the feed too weak.
 4. **Possessions are short** (2.8 passes).
 5. **`V_*` are hand-set.** `VALUE_REL` and `STALE` patch the worst consequence. The real fix is to feed the batch's own band-to-goal rates back into the values (value iteration): the natural "Markov chain" step.
