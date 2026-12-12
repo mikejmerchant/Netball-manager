@@ -927,10 +927,12 @@ function settleClubAvailability(squad, avail) {
    else, and a tier of understanding takes many weeks. Without it the best
    week was worth about thirteen times the worst. Each scale is the mean
    week's value over the session's own value, measured on the live engine
-   with tools/dev-harness/training-value, so every session is now worth
-   about the same week, within about a third either way (Composure depends
-   on the squad's habits and is left at 1; Conditioning is fitted to twice
-   the median, see its own note). It applies to the squad slot.
+   with tools/dev-harness/training-value (refitted on the pass-chain engine,
+   12 Dec 2026), so every session is now worth about the same week
+   (Composure depends on the squad's habits and is left at 1; Conditioning
+   is fitted to twice the mean, see its own note; Court spacing is capped
+   at 4, about 57% of a week, because a tier of spacing is worth little on
+   the chain). It applies to the squad slot.
    `focusScale` does the same for a girl's own focus, judged on the girls each
    session is meant for (the bibs where it is worth at least half what it is
    worth to the bib it suits best): shooting practice for a shooter, marking
@@ -945,8 +947,8 @@ const TRAINING = {
     blurb: 'Lots of shots close to the post, then from further out.',
     skills: { shooting: 1.0, holding: 0.3 },
     appliesTo: ['GS', 'GA'],
-    squadScale: 0.4,
-    focusScale: 0.25,
+    squadScale: 1.6,
+    focusScale: 1.05,
     about: 'Only the Goal Shooter and Goal Attack may shoot, and only from inside the circle. Most junior goals come from close to the post. So what matters is a calm, balanced shot, done the same way every time. She also needs the strength to keep her space under the post while the ball comes in.',
   },
   passing_drill: {
@@ -955,8 +957,8 @@ const TRAINING = {
     skills: { accuracy: 0.8, vision: 0.6, feed: 0.4 },
     understanding: 'ballChoice', understandingWeight: 0.6,
     fixes: ['ball_lead', 'flat_pass'], fixWeight: 0.6,
-    squadScale: 0.51,
-    focusScale: 0.57,
+    squadScale: 0.77,
+    focusScale: 1.5,
     about: 'In netball nobody may run with the ball or hold it for more than three seconds. So every attack is a chain of passes. This session works on the pass itself: putting the ball where a team-mate can reach it, and passing into the circle. It also works on the choice. Who is really free? When should she wait? When should she pass back and start again, instead of throwing to the first player she sees?',
   },
   footwork_drill: {
@@ -964,8 +966,8 @@ const TRAINING = {
     blurb: 'Landing, turning on one foot, getting away fast, and timing the run.',
     skills: { speed: 0.7, driving: 0.7, leading: 0.4 },
     understanding: 'leadTiming', understandingWeight: 0.6,
-    squadScale: 2.27,
-    focusScale: 2.19,
+    squadScale: 1.58,
+    focusScale: 1.26,
     about: 'Once a player catches the ball, the foot she lands on must stay still until she passes. Moving it is called stepping, and it gives the ball away. Good landings, quick turns and a fast first step help her get free and keep the ball moving. The lead is the run to get free. Too early, and the defender catches up. Too late, and the passer has run out of time.',
   },
   defensive_drill: {
@@ -974,8 +976,8 @@ const TRAINING = {
     skills: { marking: 0.8, intercepting: 0.8 },
     understanding: 'denyFront', understandingWeight: 0.6,
     fixes: ['loses_mark', 'ball_watch', 'stops_watching'], fixWeight: 0.6,
-    squadScale: 1.4,
-    focusScale: 1.57,
+    squadScale: 1.73,
+    focusScale: 0.97,
     about: 'In netball, defenders may not touch the attacker. Once the attacker has the ball, the defender must stand about a metre away. So good defenders win the ball before it arrives. This session works on three things. Staying with her player instead of watching the ball. Getting in front of an attacker to block the pass. And timing the jump to catch the pass.',
   },
   rebound_drill: {
@@ -983,15 +985,15 @@ const TRAINING = {
     blurb: 'Get between the attacker and the post, then jump for the ball as high as she can.',
     skills: { rebounding: 1.0, holding: 0.3 },
     understanding: 'reboundBox', understandingWeight: 0.6,
-    squadScale: 1.94,
-    focusScale: 1.81,
+    squadScale: 1.93,
+    focusScale: 2.52,
     about: 'When a shot misses, whoever catches the ball off the ring gets the next attack. Boxing out means getting your body between your player and the post as the shot goes up. Rebounding means timing the jump and holding on to the ball with players all around. It matters most for the Goal Keeper and Goal Defence at one end, and the Goal Shooter at the other.',
   },
   composure_work: {
     label: 'Composure', group: 'Players', area: 'player',
     blurb: 'Staying calm with the ball and before a shot.',
     fixes: ['rush_shot', 'panics'],
-    focusScale: 0.92,
+    focusScale: 1.24,
     about: 'Pressure makes young players hurry. They throw a pass too soon because of the three-second count, or rush a shot with a hand in their face. Composure means using the time the rules allow, getting her feet set, and making the simple choice.',
   },
 
@@ -1000,24 +1002,24 @@ const TRAINING = {
     label: 'Court spacing', group: 'Team', area: 'team',
     blurb: 'Where to stand so the team stays spread out.',
     understanding: 'spacing',
-    squadScale: 3.11,
-    focusScale: 3.0,
+    squadScale: 4,
+    focusScale: 3,
     about: 'Each position may only go in some parts of the court, so space is precious. Good spacing means players spread out, so there is always someone free to pass to. Nobody crowds round the ball. Most set plays start from good spacing.',
   },
   circle_work: {
     label: 'Circle craft', group: 'Team', area: 'team',
     blurb: 'Keeping space, turning off a defender, and getting free near the post.',
     understanding: 'circleWork',
-    squadScale: 2.95,
-    focusScale: 1.83,
+    squadScale: 1.49,
+    focusScale: 0.98,
     about: 'The circle is where matches are won. The two shooters move around each other and their defenders. They keep a space, turn off a defender, and get free close to the post. That way, the player passing in always has a safe pass.',
   },
   cover_work: {
     label: 'Defensive cover', group: 'Team', area: 'team',
     blurb: 'Seeing when a team-mate is beaten, and moving across to help.',
     understanding: 'helpCover',
-    squadScale: 2.07,
-    focusScale: 2.57,
+    squadScale: 1.99,
+    focusScale: 2.62,
     about: 'No defender wins every time. Cover means seeing when a team-mate has been beaten, and moving across to close the gap. Everyone else then moves to fill the space she left. Good defending teams move together.',
   },
   transition_work: {
@@ -1025,8 +1027,8 @@ const TRAINING = {
     blurb: 'Whistle games: react as soon as the other side gets the ball, then get back and make space.',
     understanding: 'transition', understandingWeight: 0.8,
     fixes: ['slow_recover', 'no_clear', 'drifts', 'fades_late'], fixWeight: 0.7,
-    squadScale: 0.84,
-    focusScale: 1.7,
+    squadScale: 1.03,
+    focusScale: 2.39,
     about: 'When the ball changes sides, every player has to switch from attack to defence, or back again, and get into place. Teams that react first score easy goals when they win the ball. Work rate is everything she does without the ball. She gets back, stays in her area, and moves away after passing to make space. And she still does it in the last quarter.',
   },
 
@@ -1036,21 +1038,21 @@ const TRAINING = {
     blurb: 'Short sprints and running drills. Tiring this week, but it pays off over a season.',
     skills: { stamina: 1.0, speed: 0.3 },
     /* The trade-off (development notes R3). The session takes 6 condition
-       off her before Saturday: about half a goal in that week's match and
-       0.85 in all as it wears off. In return its stamina is worth about
-       twice an ordinary week's training for good, now that stamina sets how
-       fast she tires (`staminaDrain` in content.js), so it pays back its own
-       tiredness in about nine matches and passes an ordinary session after
-       about a season. A week before a big match, it is the wrong choice; at
+       off her before Saturday: about a goal in that week's match for the
+       whole squad on the chain, a little more as it wears off. In return its
+       stamina is worth about twice an ordinary week's training for good, now
+       that stamina sets how fast she tires (`staminaDrain` in content.js),
+       so it pays back its own tiredness in about twelve matches and passes
+       an ordinary session after about a season. A week before a big match, it is the wrong choice; at
        the start of a season, the right one.
 
        It cost 14 at first, which lost about 2.3 goals for a few hundredths
        of a goal a match from the stamina, and then 1, which made it free
-       (docs/training-audit.md). Both scales are fitted to twice the median
-       session: the focus one sits at the cap of 3, about 1.9 times. */
+       (docs/training-audit.md). Both scales are fitted to twice the mean
+       session. */
     condCost: 6,
-    squadScale: 2.77,
-    focusScale: 3.0,
+    squadScale: 1.9,
+    focusScale: 1.96,
     about: 'A match is four quarters of short sprints, jumps and turns. Stamina lets a player do in the last quarter what she did in the first. Fitness work is hard: players feel it on match day that week, and the stamina lasts all season.',
   },
 };

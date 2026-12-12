@@ -1,12 +1,12 @@
 # Training value harness
 
 What one week of each training choice is worth, in goals per match, measured
-on the live match engine (`emulate.js`). See `docs/training-audit.md` for the
+on the live match engine (`src/chain.js`, through `playAIMatch`). See `docs/training-audit.md` for the
 findings and the method.
 
 ```
 cd tools/dev-harness/training-value
-for s in 0 1 2 3; do node values.mjs $s 4 24 > out.$s.jsonl & done; wait   # ~30 min on 4 cores
+for s in 0 1 2 3 4 5 6 7; do node values.mjs $s 8 24 > out.$s.jsonl & done; wait   # ~100 min on 4 cores
 for s in 0 1 2 3; do node playbook.mjs $s 4 16 > pb.$s.jsonl & done; wait # ~5 min
 node gains.mjs [a-save-file.json]       # expected weekly gains per session -> gains.json
 node analyse.mjs gen team               # or: save team, gen indiv

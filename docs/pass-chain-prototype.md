@@ -734,7 +734,10 @@ What changed to make it live:
   `tests/trust-on-court.test.mjs`), and the help screenshots were retaken
   from the game itself.
 
-- **Training scales**: being remeasured on the chain (`tools/dev-harness/training-value`).
+- **Training scales** were refitted on the chain (`docs/training-audit.md`,
+  "Refitted on the pass-chain engine"): every squad session is again worth
+  the same week, Court spacing apart (capped), and every tactic in the
+  playbook now helps on its own.
 
 On 12 leagues (672 matches):
 

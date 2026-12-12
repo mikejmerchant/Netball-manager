@@ -331,3 +331,58 @@ Understanding is faster again. With both slots on one concept, spacing tier
 
 To recheck after any change, run `node focus.mjs` (and `node focus.mjs save`
 after `node gains.mjs <save>`).
+
+## Refitted on the pass-chain engine (12 December 2026)
+
+The chain (`src/chain.js`) became the match engine, so every figure was
+measured again: `values.mjs` at 24 reps over 8 shards, and `playbook.mjs`.
+The first attempt, on the chain as first adopted, found passing skills worth
+nothing (a side +3 in accuracy, vision and feed gained 0.9 goals a match,
+against 4.0 for marking). The engine was changed first: patience pays now,
+and marking's share was trimmed (`docs/pass-chain-prototype.md`, version 8).
+These figures are from that engine.
+
+**What changed.** A tier of understanding is now worth, in goals a match:
+circle work 2.25, transition 2.07, cover 1.93, ball choice 1.74, rebound box
+1.71, deny front 1.44, lead timing 0.96, switching 0.57, spacing 0.50.
+Circle work was nearly the cheapest concept and is now the dearest; spacing
+is the weakest by far, because the chain chooses each pass from who is free
+and the spread of the seven matters less. Six condition before a match costs
+1.01 goals in that match.
+
+**Squad sessions.** Each is again worth the mean week, 0.045 goals a match:
+
+| Session | before (classic scales) | squadScale |
+|---|---|---|
+| Shooting practice | 1.13 | 0.40 → 1.60 |
+| Passing and decisions | 3.01 | 0.51 → 0.77 |
+| Footwork and leading | 6.49 | 2.27 → 1.58 |
+| Marking and fronting | 3.66 | 1.40 → 1.73 |
+| Rebounding | 4.55 | 1.94 → 1.93 |
+| Court spacing | 2.02 | 3.11 → 4.00 (cap) |
+| Circle craft | 8.92 | 2.95 → 1.49 |
+| Defensive cover | 4.71 | 2.07 → 1.99 |
+| Work rate / turnover | 3.67 | 0.84 → 1.03 |
+| Conditioning | 13.16 | 2.77 → 1.90 (twice the mean, 0.090) |
+| Composure | 2.74 | 1 (depends on habits) |
+
+("Before" is ×100 goals a match on the chain with the old scales.) Court
+spacing would need 7.9 to reach the mean, which would put a tier within two
+weeks, so it is capped at 4 and stays at 0.026, about 57% of a week.
+
+**Individual focus.** `focusScale`, fitted as before (target the mean of the
+sessions meant for each bib, cap 3, Conditioning at twice): shooting 1.05,
+passing 1.50, footwork 1.26, marking 0.97, rebounding 2.52, composure 1.24,
+spacing 3 (cap), circle 0.98, cover 2.62, transition 2.39, conditioning
+1.96. Best focus against the median for each bib: GS 1.7×, GA 2.3×, WA 1.5×,
+C 1.3×, WD 1.1×, GD 1.1×, GK 1.7×. At GS and GA the best is Conditioning,
+which is meant to be worth twice; leaving it out, each bib is within 1.5×.
+
+**The playbook.** Every tactic now helps on its own, at sharpness 35 / 70
+(goals a match): split line +1.85 / +2.51, channelling +1.38 / +1.81,
+give and go (C) +0.75 / +1.07, circle rotation +0.73 / +0.95, overload
++0.69 / +0.96, feed the pocket +0.82 / +1.17, the hold, front cut and roll
+off +0.41 to +0.62, clear and drive +0.13 / +0.31, screen and free +0.04 /
++0.15; all five set plays +5.3 at 70. The old finding that a first set play
+makes the side worse no longer holds: the chain calls a play only where it
+fits the picture. Screen and free is now the weakest choice by some way.
