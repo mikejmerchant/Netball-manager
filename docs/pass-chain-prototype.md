@@ -1,6 +1,6 @@
 # Pass-chain prototype: results
 
-11 December 2026; version 2 the same day, versions 3 to 5 on 12 December. A measurement prototype; the game doesn't use it. The code
+11 December 2026; version 2 the same day, versions 3 to 6 on 12 December. A measurement prototype; the game doesn't use it. The code
 is in `tools/dev-harness/pass-chain/`, and how the live engine works is in
 `docs/match-emulation.md`.
 
@@ -436,6 +436,49 @@ Height and the other concepts, at the new scale:
 | GD | 0.44 | ball choice | 0.67 |
 | WA | −0.08 (nothing) | | |
 
+## Version 6: drilling dial and ball choice
+
+**The drilling dial.** The set-play edges carried over from the live model
+(the play called, its execution, and the side's standing habits) are now
+scaled by `PLAY_MUL` 0.8. A fully drilled side beats a raw copy of itself by
+**6.88** goals, against 8.3 before and 7.0 live. At 0.75× it read 6.94
+before the ball-choice change, then 6.50 after it, because ball choice also
+decides how often a side calls the right play.
+
+**Ball choice.** Its three mechanics were halved:
+- the pick (`BETA_CHOICE` 1.0 → 0.7);
+- the decision speed (`DEC_CHOICE` 0.3 → 0.2);
+- patience (`WORK_CHOICE` 0.2 → 0.15).
+
+A whole side +1 tier is now worth **+0.34 ±0.12** goals, against +0.67
+before and 0.08–0.13 live. That is still the strongest concept, as it should
+be in a model built on decisions. Most of the rest comes through set plays:
+with them switched off it is worth +0.29.
+
+### Against the targets (672 matches)
+
+| | live | chain v6 |
+|---|---|---|
+| goals a match | 43.1 (34–52) | 43.2 (32–54) |
+| home edge (raw; paired: 0.54 ±0.09 in v5) | +0.35 | +0.54 |
+| turnovers a side | 22.9 | 24.5 |
+| strength slope | 4.6 | 5.2 |
+| drilling dial | 7.0 | 6.9 |
+
+Whole player +2 (1,344 matches, ±0.17), with set plays at 0.75×:
+
+| GS | GA | WA | C | WD |
+|---|---|---|---|---|
+| 1.02 | 0.94 | 0.56 | 0.71 | 0.69 |
+
+Centre court 1.96 against shooters 1.96: a ratio of 1.0. Within the
+noise, that matches the 0.86 in v5 (each bib ±0.17). The shooters have
+drifted down a little, so the next refit should check it on a larger run.
+
+Turnovers are up by one a side, to 24.5: poorer picks with less ball
+choice. That can be put back with the base pass chances when the model
+moves into `src/`.
+
 ## What would be needed to adopt it
 
 1. ~~Choose the shooting–midcourt balance~~: version 3 sets the centre
@@ -443,7 +486,7 @@ Height and the other concepts, at the new scale:
    shooter is now worth about two-thirds of what she is live.
 2. ~~Strengthen the WD~~ and ~~possession time~~: done in version 2.
 3. ~~Flatten the strength slope~~ and ~~check the home edge~~: version 5.
-   Still open: the drilling dial (8.3) and ball choice's strength.
+   ~~The drilling dial and ball choice~~: version 6.
 4. **Speed.** 52 ms a match against 5: fine for a weekly league, slow for
    the harnesses. Profile scores can be worked out once a quarter instead
    of every pass; the side's passing level once a match.

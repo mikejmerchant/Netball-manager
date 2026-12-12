@@ -133,7 +133,7 @@ export const P = {
   W_PRESS: 0.55,      // share of the pass defence that is the thrower's own marker
   K_PRESS: 0.468,      // and her own pull on top: hands over the ball, the lane blocked
   BETA: 1.4,          // how well an average thrower picks the open girl
-  BETA_CHOICE: 1.0,   // plus this per unit of ball-choice understanding over average
+  BETA_CHOICE: 0.7,   // plus this per unit of ball-choice understanding over average
   /* Working the ball. With no good forward lead, a side may pass back or
      square and try again; with a poor position in the circle, a shooter may
      pass out and be fed again. Better ball choice and composure make it more
@@ -143,7 +143,7 @@ export const P = {
      to recycle the ball safely; a poor side forces whatever is on. */
   WORK_AT: -0.1,      // an average side's bar, in units of lead
   WORK_SKILL: 1.8,    // the bar rises this much per unit of the side's passing over average
-  WORK_CHOICE: 0.2,   // and this much per unit of ball-choice understanding over average
+  WORK_CHOICE: 0.15,   // and this much per unit of ball-choice understanding over average
   WORK_K: 2.0,        // how sharply the choice turns on how far the lead is under the bar
   MAX_WORK: 4,        // passes spent working the ball, a possession
   SHOT_READY: 0.15,   // the bar for a position in the circle, for an average side
@@ -152,6 +152,7 @@ export const P = {
   LAPSE_ATK: 2.2,     // log-odds off when an attacker's habit shows
   LAPSE_DEF: 1.6,     // log-odds on when her marker's does
   KEEPER_K: 0.04,     // chance off the shot per point of her marker's contest
+  PLAY_MUL: 0.8,         // share of the live model's set-play edges carried over (the drilling dial)
   VENUE_MUL: 1,       // share of the live model's home edge carried over
   REB_K: 0.0144,        // rebound chance per point of rebounding difference
   SHOT_SLOPE: 0.0108,  // chance of scoring per point of shooting accuracy (live: 0.07):
@@ -160,7 +161,7 @@ export const P = {
      what that costs: every lead fades while she holds. */
   DEC_BASE: 1.2,      // seconds an average thrower takes over an easy decision
   DEC_K: 0.35,        // faster by this (log) per unit of vision over average
-  DEC_CHOICE: 0.3,    // ball-choice understanding counts as this many units of vision
+  DEC_CHOICE: 0.2,    // ball-choice understanding counts as this many units of vision
   CLEAR: 0.5,         // a lead this good is plainly on: no hesitation
   HESITATE: 0.8,      // seconds more per unit of lead short of that
   FADE: 0.3,          // units of lead lost per second held
@@ -334,16 +335,17 @@ export function resolveChain(rng, ctx) {
   let selCP = null, cpEdge = 0;
   if (start === 'centre') {
     selCP = selectTactic(rng, 'centre_pass', repertoire, familiarity, u);
-    cpEdge = tacticEdgeOf(selCP, sharpness, u, du).edge + standingEdge(habits, team, 'centre_pass', sharpness, u);
+    cpEdge = P.PLAY_MUL * (tacticEdgeOf(selCP, sharpness, u, du).edge + standingEdge(habits, team, 'centre_pass', sharpness, u));
   }
   const circleDef = (score(defence.GK, 'GK', 'C', dsit) + score(defence.GD, 'GD', 'C', dsit)) / 2;
   const moment = circleMoment(rng, circleDef, du.denyFront || 0);
   const sel = selectTactic(rng, moment, repertoire, familiarity, u);
-  const { edge: tEdge, execution } = tacticEdgeOf(sel, sharpness, u, du);
+  const { edge: rawEdge, execution } = tacticEdgeOf(sel, sharpness, u, du);
+  const tEdge = P.PLAY_MUL * rawEdge;
   const fronting = FRONTABLE[moment]
     ? -EM.FRONT_EDGE * ((du.denyFront ?? AVG_GRASP) - AVG_GRASP) * (sel.tactic && sel.suited ? 0.35 : 1) : 0;
   const circleWork = ['fronted', 'held_shooter', 'packed_circle'].includes(moment) ? EM.CIRCLE_EDGE * g(u, 'circleWork') : 0;
-  const shift = routeShift(start, global + cpEdge + tEdge + fronting + circleWork + standingEdge(habits, team, moment, sharpness, u));
+  const shift = routeShift(start, global + cpEdge + tEdge + fronting + circleWork + P.PLAY_MUL * standingEdge(habits, team, moment, sharpness, u));
 
   const chain = [];
   let thrower = firstThrower;
