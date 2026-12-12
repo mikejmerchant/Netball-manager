@@ -384,7 +384,9 @@ test('a dedicated girl left out for weeks slips a step', () => {
 
 test('a specialist who plays other bibs while happy loosens up', () => {
   const { L, you } = squad(2);
-  const p = you.team.players.find((x) => E.attitudeToBibs(x) !== 'adaptable');
+  /* An all-rounder is open to every bib already, so the game never loosens
+     her (career.js); the test wants a real specialist. */
+  const p = you.team.players.find((x) => !['adaptable', 'allrounder'].includes(E.attitudeToBibs(x)));
   p.hidden.arc = null;
   const from = E.attitudeToBibs(p);
   you.morale[p.id] = { value: 70, reasons: [] };

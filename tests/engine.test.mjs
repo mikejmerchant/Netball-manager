@@ -178,12 +178,17 @@ test('engine fingerprint', () => {
    so a change to how trust plays shows here.
    Updated 9 Dec 2026 for sister bibs (WD-C, C-WA, GA-GS, GD-GK): a girl in a
    sister of her own bib keeps most of her fit and minds it less. Goals per
-   AI match 40.2 -> 40.7. */
+   AI match 40.2 -> 40.7.
+   Updated 12 Dec 2026: players are generated with a seeded Fisher-Yates
+   shuffle (career.js `shuffled`) instead of sort(() => rng() - 0.5), whose
+   number of draws depended on the JavaScript engine. Every generated player
+   after the first lapse shuffle differs, so league 123's squads, and these
+   scores, are new. The match engine is unchanged. */
 const FINGERPRINT = {
-  ab42: { home: 17, away: 16 },
-  bc7: { home: 15, away: 20 },
-  managed7: { home: 16, away: 15 },
-  wary10: { home: 12, away: 17 },
+  ab42: { home: 20, away: 15 },
+  bc7: { home: 27, away: 11 },
+  managed7: { home: 19, away: 14 },
+  wary10: { home: 14, away: 17 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
