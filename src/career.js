@@ -405,6 +405,20 @@ function keyRoll(seed, key) {
    girl in ten has a bib that suits her better than her own. */
 const APTITUDE_GEM_RATE = 0.024;
 
+/* A seeded shuffle that uses exactly length − 1 draws, the same in every
+   browser. Never `sort(() => rng() - 0.5)`: how often sort calls the
+   comparator is up to the JavaScript engine, so the draws after it (every
+   attribute that follows) differed between Chrome, Safari and Node for the
+   same seed. */
+function shuffled(rng, xs) {
+  const a = [...xs];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 function makePlayer(rng, pos, strength, idx) {
   const base = strength; // 0-20 centre of gravity
   // Spread of 3 (not 4) keeps individual rolls closer to team strength, so a
@@ -417,7 +431,7 @@ function makePlayer(rng, pos, strength, idx) {
 
   // (c) Lapses — weaker players carry more of them
   const nLapse = strength < 10 ? 2 + Math.floor(rng() * 2) : 1 + Math.floor(rng() * 2);
-  const pool = [...LAPSE_KEYS].sort(() => rng() - 0.5);
+  const pool = shuffled(rng, LAPSE_KEYS);
   const lapses = pool.slice(0, nLapse);
 
   /* (b) Understanding — tiers 0-3, weighted by team strength and relevance.
@@ -2504,7 +2518,7 @@ const AI_PLAY_START = 40;         // sharpness when first learned
 function aiPlaybookOf(rng, league, club) {
   if (club.aiPlaybook) return club.aiPlaybook;
   const cap = aiPlanCap(club);
-  const order = [...AI_SET_PLAYS].sort(() => rng() - 0.5);
+  const order = shuffled(rng, AI_SET_PLAYS);
   const n = clamp(Math.round(1 + (cap >= 82 ? 1 : 0) + ((league.seasonNo || 1) - 1) * 1.2), 1, AI_SET_PLAYS.length);
   const plays = {};
   for (const id of order.slice(0, n)) plays[id] = Math.round(45 + rng() * Math.max(0, cap - 45) * 0.7);
@@ -8527,6 +8541,7 @@ export {
   makeSave,
   makeSeededRng,
   makeTeam,
+  shuffled,
   managedMatchSummary,
   migrateSave,
   mustPlay,
