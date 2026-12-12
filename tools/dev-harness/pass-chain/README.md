@@ -36,6 +36,11 @@ for s in 0 1 2 3; do node tools/dev-harness/pass-chain/cells.mjs $s 4 12 > cells
   and each habit, by paired seeds.
 - `temperament.mjs [bib] [leagues] [reps] [classic]`: one girl steady against
   each temperament: margin, and how she plays under pressure and otherwise.
+- `passing.mjs [leagues] [skills]`: the whole home side +3 in the passing
+  skills (or those named), by paired seeds, with possessions, seconds and
+  turnovers before and after. Use it with `CHAIN_P` to see which of
+  passing's effects pays (the pass itself) and which costs (holding, and
+  the bar for working the ball, `WORK_SKILL`).
 - `venue.mjs [leagues] [reps]`: the home edge by paired seeds, venue edge
   on and off. Far less noisy than `compare.mjs`'s home edge.
 - `wd.mjs [leagues] [boost] [bib]`: the same matches twice, one defender's
