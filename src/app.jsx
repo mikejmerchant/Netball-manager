@@ -124,6 +124,7 @@ import { recordMatch, seasonHonours, seasonTopScorer, leaders } from './records.
 import KitDesigner from './KitDesigner.jsx';
 import PaperPopup, { PressStrip } from './Newspaper.jsx';
 import KitScene from './KitScene.jsx';
+import AwardPicture from './AwardPicture.jsx';
 import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
@@ -3889,10 +3890,12 @@ export default function NetballManager() {
     const motm = coachOfTheMonth(next);
     if (motm) {
       if (motm.earned) {
-        news.push({
+        // At the top of the week's news, with its picture.
+        news.unshift({
           kind: 'award',
           // Facts only: the measure it was judged on stays hidden.
           text: `You are Coach of the Month. ${motm.won} of your last ${motm.played} won.`,
+          picture: 'coach-of-the-month',
         });
       } else {
         news.push({
@@ -5558,6 +5561,11 @@ export default function NetballManager() {
                  : n.kind === 'arrival' ? fg('#E3C98A')
                  : n.kind === 'flounder' ? fg('#D08A7A') : fg('#C4B49A')),
           }}>
+            {n.picture === 'coach-of-the-month' && (
+              <AwardPicture name="coach-of-the-month" maxWidth={640}
+                            alt="The Coach of the Month trophy and certificate, on a table at the side of the court."
+                            style={{ margin: '4px 0 8px', borderRadius: 4 }} />
+            )}
             {dyslexic() && NEWS_MARK[n.kind] && <span aria-hidden="true" style={{ marginRight: 6, fontWeight: 700 }}>{NEWS_MARK[n.kind]}</span>}
             {n.kind === 'press' && (league.press || []).some((c) => c.id === n.cuttingId) ? (() => {
               /* This week's paper: the cutting itself, small. Tap to read it again. */
@@ -7279,6 +7287,9 @@ export default function NetballManager() {
                     {seasonReport.awards.managerOfSeason && (
                       <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 5,
                                     background: bg('#2A2A18'), border: `1px solid ${bd('#6B6325')}`, fontSize: fs(12), color: fg('#E3D98A') }}>
+                        <AwardPicture name="coach-of-the-season" maxWidth={560}
+                                      alt="The Coach of the Season trophy and certificate, on a table at the side of the court."
+                                      style={{ margin: '0 auto 8px', borderRadius: 4 }} />
                         {AWARDS.MANAGER_OF_SEASON.name} — you won the division.
                       </div>
                     )}
