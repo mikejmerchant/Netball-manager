@@ -746,6 +746,8 @@ function conditionCost(p, positions) {
   return 11 * workloadAcross(positions) * (1.45 - 0.045 * ((p.attr && p.attr.stamina) || 10));
 }
 
+const BUSY_MISS = 0.07;
+
 /* Roll only NEW availability events for the coming fixture. Existing absences
    and suspensions stay in force until settleClubAvailability() runs after the
    fixture. This is the preparation-phase counterpart to rollAvailability(). */
@@ -766,7 +768,13 @@ function prepareClubAvailability(rng, squad, avail, weekNo, devs, skipPlayerIds 
     av.condition = Math.min(100, av.condition + CONDITION_RECOVERY * (100 - av.condition));
 
     const reliability = p.hidden ? p.hidden.application.reliability : 0.88;
-    const unavailableChance = (1 - reliability) * 0.22;
+    /* A girl with a lot on this year, or one whose heart is not in it,
+       misses at least one match in fourteen (BUSY_MISS): room for a
+       development girl to step up. */
+    const app = p.hidden && p.hidden.application;
+    const o = p.hidden && p.hidden.outlook;
+    const busyOrNot = (o && o.busy >= 0.6) || (app && app.ethic === 'distracted');
+    const unavailableChance = Math.max((1 - reliability) * 0.22, busyOrNot ? BUSY_MISS : 0);
     if (rng() < unavailableChance) {
       const ex = absenceExcuse(rng, p);
       av.status = 'out'; av.reason = 'absent';
@@ -4277,9 +4285,18 @@ function standDown(league, playerId) {
 }
 
 /* Register a development player for the first team. */
+/* Promotion is allowed in any week the first team is short of a full
+   twelve, not only at a window: a club that is short registers someone. */
+function canPromote(league, club = playerClub(league)) {
+  if (league.weekLifecycle && league.weekLifecycle.fixturesComplete) return 'This week is finished.';
+  if (registrationWindow(league).open) return null;
+  if (registeredOf(club).length < FIRST_TEAM_MAX) return null;
+  return 'Squads can only change in a registration window, or when the first team is short.';
+}
+
 function promote(league, playerId) {
   const club = playerClub(league);
-  const why = canMove(league);
+  const why = canPromote(league, club);
   if (why) return { ok: false, error: why };
   const dev = developmentOf(club);
   const upNow = club.team.players.find((p) => p.id === playerId && p.playingUp);
@@ -4767,19 +4784,51 @@ function cushionHardMoment(league, club, p, moment) {
   return back;
 }
 
-/* She played 2+ quarters in each of her last three matches. */
-function isRegularStarter(club, p) {
+/* SHORT OF COURT TIME. Looked at after each match, over the matches this
+   season she was fit and free for: fewer than two quarters a match over her
+   last three, or not started (on court in the first quarter) in any of her
+   last four. Only a registered first-team girl: a development girl playing
+   up is glad of what she gets. Said once, then not again for four matches.
+   Returns 'fewQuarters', 'notStarting' or null. */
+const SHORT_RUN = 3;
+const NO_START_RUN = 4;
+const SHORT_QUIET = 4;
+function shortOfCourtTime(club, p) {
   const mor = club.morale && club.morale[p.id];
-  const r = (mor && mor.recentQuarters) || [];
-  return r.length >= 3 && r.every((q) => q >= 2);
+  const r = (mor && mor.recentPlays) || [];
+  if (r.length >= SHORT_RUN && r.slice(-SHORT_RUN).reduce((a, x) => a + x.q, 0) < 2 * SHORT_RUN) return 'fewQuarters';
+  if (r.length >= NO_START_RUN && r.slice(-NO_START_RUN).every((x) => !x.started)) return 'notStarting';
+  return null;
 }
 
-/* Left out of the matchday squad after starting regularly (the app calls
-   this at the lineup). Nothing promised breaks: PLACE is about her
-   registration. It is a hard moment all the same. */
-function leftOut(league, club, p) {
+/* After the match (managedSquadWeek): note her court time. Returns why she
+   is short of it, if she is and nothing has been said lately; flagShort()
+   then marks it. */
+function noteCourtTime(league, club, p, seasonNo, { quarters, started }) {
+  const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
+  const r = (mor.recentPlays || []).filter((x) => x.s === seasonNo);
+  mor.recentPlays = [...r, { s: seasonNo, q: quarters, started: !!started }].slice(-NO_START_RUN);
+  if (mor.shortCooldown > 0) mor.shortCooldown -= 1;
+  if (mor.shortCooldown > 0) return null;
+  return shortOfCourtTime(club, p);
+}
+
+/* The hard moment, so the manager can have a word with her this week.
+   Nothing promised breaks: PLACE is about her registration. */
+function flagShort(league, club, p, why) {
+  const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
+  mor.shortCooldown = SHORT_QUIET;
+  leftOut(league, club, p, why);
+}
+
+/* At most this many a week: the ones who will mind most. */
+const SHORT_PER_WEEK = 2;
+const SHORT_MINDS = { ambitious: 0, steady: 1, social: 2 };
+
+function leftOut(league, club, p, why = 'fewQuarters') {
   const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
   noteHardMoment(league, mor, 'dropped', 0);
+  mor.hardMoment.why = why;
 }
 
 /* A reply that lands well counts half towards being noticed. */
@@ -4931,6 +4980,8 @@ function managedSquadWeek(league, club, mm, info) {
   /* Expectations, and kindnesses she did not expect. Every girl at the
      club: a development girl may be holding you to a way back. */
   const lastWeek = info.playedWeek >= ((league.fixtures && league.fixtures.length) || 14);
+  const q1 = (mm.quarterLineups || mm.lineupHistory || [])[0];
+  const shortOfTime = [];
   for (const p of everyoneAt(club)) {
     const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
     const part = mm.participation && mm.participation.home ? mm.participation.home[p.id] : null;
@@ -4938,8 +4989,13 @@ function managedSquadWeek(league, club, mm, info) {
     const positions = part ? part.positions || {} : (posPlayed[p.id] || {});
     const available = !!fixtureAvailability[p.id];
     if (available) mor.minutesShare = r3((mor.minutesShare ?? 0.5) * 0.5 + (quarters / 4) * 0.5);
-    /* Her last three matches, for "a regular starter" (isRegularStarter). */
-    if (squad.some((x) => x.id === p.id)) mor.recentQuarters = [...(mor.recentQuarters || []), quarters].slice(-3);
+    /* Short of court time: a registered first-team girl, fit and free for
+       this match (noteCourtTime). Not after the last match of the season. */
+    if (available && !p.playingUp && squad.some((x) => x.id === p.id)) {
+      const started = !!(q1 && Object.values(q1.lineup || {}).includes(p.id));
+      const why = noteCourtTime(league, club, p, info.playedSeason, { quarters, started });
+      if (why && !lastWeek) shortOfTime.push({ p, why });
+    }
     const ms = mateStatus(club, p);
     settleExpectations(league, club, p, {
       available, quarters, positions,
@@ -4958,7 +5014,13 @@ function managedSquadWeek(league, club, mm, info) {
       mor.awayRun = home ? 0 : (mor.awayRun || 0) + 1;
     }
   }
-  return { managed };
+  /* The ones short of court time who mind most, fewest quarters first. */
+  const told = shortOfTime
+    .sort((a, b) => (a.why === 'fewQuarters' ? 0 : 1) - (b.why === 'fewQuarters' ? 0 : 1)
+      || SHORT_MINDS[outlookOf(a.p).drive] - SHORT_MINDS[outlookOf(b.p).drive])
+    .slice(0, SHORT_PER_WEEK);
+  for (const x of told) flagShort(league, club, x.p, x.why);
+  return { managed, shortOfTime: told.map((x) => ({ id: x.p.id, why: x.why })) };
 }
 
 /* TRUST IN WORDS (trust plan, phase 5). What trust looks like from the
@@ -5281,8 +5343,7 @@ function reviewPositionTalks(club, league = null) {
 const DEV_SESSIONS = ['passing_drill', 'footwork_drill', 'shooting_drill', 'defensive_drill', 'spacing_work', 'rebound_drill'];
 const DEV_GAME_QUARTERS = 2;
 /* The development group's honours this season, per girl: how often she was
-   the pick of the weekly game, and Player of the festival. Cleared with the
-   other season numbers. */
+   the pick of the weekly game. Cleared with the other season numbers. */
 function devHonour(club, id) {
   if (!club.devHonours) club.devHonours = {};
   return club.devHonours[id] || (club.devHonours[id] = { session: 0, festival: 0 });
@@ -5556,7 +5617,7 @@ function tasterSession(league) {
       attendees.unshift(...rivalMoves(rng, league, club));
     }
     /* When things are going well, a parent may offer before being asked. */
-    if (win.kind === 'preseason' && (club.helpers || []).length < MAX_HELPERS && squadMood(club) > 68 && rng() < 0.3) {
+    if ((club.helpers || []).length < MAX_HELPERS && squadMood(club) > (win.kind === 'preseason' ? 68 : 62) && rng() < 0.3) {
       const h = recruitHelper(rng, club);
       if (h) notice = `${h.of}’s ${h.parent} has offered to help with the development group. Two more places.`;
     }
@@ -5583,7 +5644,9 @@ function inviteFromTaster(league, playerId) {
   if (!t || t.key !== tasterKey(league)) return { ok: false, error: 'The taster session is over.' };
   const a = t.attendees.find((x) => x.player.id === playerId);
   if (!a || a.invited) return { ok: false, error: 'She has already been invited.' };
-  if (developmentOf(club).length >= devPlacesOf(club)) return { ok: false, error: `The development group is full (${devPlacesOf(club)}).` };
+  if (developmentOf(club).length >= devPlacesOf(club)) {
+    return { ok: false, error: `The development group is full (${devPlacesOf(club)}).${(club.helpers || []).length < MAX_HELPERS ? ' A parent helper would make room for two more: ask for one.' : ''}` };
+  }
   a.invited = true;
   joinDevelopment(club, a, league);
   const p = a.player;
@@ -5635,14 +5698,30 @@ function recruitHelper(rng, club) {
 
 const helperLabel = (h) => `${h.of.split(' ')[0]}’s ${h.parent}`;
 
+/* When the manager can ask the parents for a helper: at any registration
+   window, and in any week the development group is full, though not more
+   often than every HELPER_ASK_GAP weeks between windows. Null if she can,
+   otherwise why not. */
+const HELPER_ASK_GAP = 3;
+function helperAskBlock(league, club = playerClub(league)) {
+  if ((club.helpers || []).length >= MAX_HELPERS) return 'You already have as many helpers as the hall can take.';
+  if (club.helperAskKey === tasterKey(league)) return 'You have already asked this week.';
+  if (registrationWindow(league).open) return null;
+  if (developmentOf(club).length < devPlacesOf(club)) return 'Ask at a registration window, or when the development group is full.';
+  const last = club.helperAsked;
+  if (last && last.seasonNo === league.seasonNo && league.week - last.week < HELPER_ASK_GAP) {
+    return `You asked the parents recently. Try again in week ${last.week + HELPER_ASK_GAP}.`;
+  }
+  return null;
+}
+
 function askForHelper(league) {
   const club = playerClub(league);
-  const win = registrationWindow(league);
-  if (!win.open) return { ok: false, error: 'Ask at a registration window, when the parents are all there.' };
+  const why = helperAskBlock(league, club);
+  if (why) return { ok: false, error: why };
   const key = tasterKey(league);
-  if (club.helperAskKey === key) return { ok: false, error: 'You have already asked this time.' };
-  if ((club.helpers || []).length >= MAX_HELPERS) return { ok: false, error: 'You already have as many helpers as the hall can take.' };
   club.helperAskKey = key;
+  club.helperAsked = { seasonNo: league.seasonNo, week: league.week };
   const rng = makeSeededRng((league.tasterSeed || 1) ^ (league.seasonNo * 7919) ^ (league.week * 104729) ^ 0x4E1F);
   const mood = squadMood(club);
   const table = leagueTable(league);
@@ -5867,142 +5946,15 @@ function releaseCallUps(club, match, seasonNo) {
   }
 }
 
-/* ---- FESTIVALS ---------------------------------------------------------
-
-   Every fourth week from the third, the development groups play: each club's
-   against its league opponent's, on another court the same weekend. A real
-   match, played by the same engine, so the coach gets what she most needs to
-   decide who is ready — evidence. Goals, assists, intercepts and rebounds
-   for every girl, kept for the season.
-
-   A festival side needs at least three from the development group. The rest
-   are made up from first-team girls who saw least of the league match, which
-   is what clubs do and which gives them a game too. */
-const FESTIVAL_MIN_DEV = 3;
-const isFestivalWeek = (week) => week >= 3 && (week - 3) % 4 === 0;
-
-function festivalSquad(club, weekMatch, isHomeInMatch) {
-  const quarters = (id) => {
-    const part = weekMatch && weekMatch.participation
-      && weekMatch.participation[isHomeInMatch ? 'home' : 'away'][id];
-    return part ? part.quarters : 0;
-  };
-  const dev = developmentOf(club).filter((p) => club.avail[p.id] && isAvailable(club.avail[p.id]) && quarters(p.id) === 0);
-  if (dev.length < FESTIVAL_MIN_DEV) return null;
-  const helpers = registeredOf(club)
-    .filter((p) => isAvailable(club.avail[p.id]))
-    .sort((a, b) => quarters(a.id) - quarters(b.id))
-    .slice(0, Math.max(0, POS_ORDER.length - dev.length));
-  return { players: [...dev.slice(0, 10), ...helpers], helpers: new Set(helpers.map((p) => p.id)) };
-}
-
-/* A development side as a club the match engine can play. It shares the real
-   club's availability so fatigue and condition land where they should. */
-function festivalSide(club, squad) {
-  return {
-    id: `${club.id}-dev`, name: `${club.name} Development`,
-    team: { name: `${club.name} Development`, players: squad.players },
-    avail: club.avail, dev: club.dev, familiarity: {}, tactics: DEFAULT_TACTICS,
-  };
-}
-
-function creditFestival(rng, club, side, match, isHome, squad) {
-  const sideKey = isHome ? 'home' : 'away';
-  if (!club.festivalStats) club.festivalStats = {};
-  for (const p of squad.players) {
-    const part = match.participation[sideKey][p.id];
-    if (!part || !part.quarters) continue;
-    if (club.dev[p.id]) applyMatchExperienceByBib(rng, p, club.dev[p.id], part.quarters, part.positions, p.pos);
-    const av = club.avail[p.id];
-    if (av) av.condition = Math.max(15, av.condition - part.quarters * conditionCost(p, part.positions) * 0.55);
-    const fs = club.festivalStats[p.id] || (club.festivalStats[p.id] = { matches: 0, goals: 0, shots: 0, assists: 0, intercepts: 0, rebounds: 0 });
-    fs.matches += 1;
-    for (const k of ['goals', 'shots', 'assists', 'intercepts', 'rebounds']) fs[k] += part.stats[k] || 0;
-    const mor = club.morale && club.morale[p.id];
-    if (!mor) continue;
-    if (squad.helpers.has(p.id)) {
-      mor.value = clamp(mor.value + 2, 0, 100);
-      mor.unusedWeeks = Math.max(0, (mor.unusedWeeks || 0) - 1);
-    } else {
-      /* A game is being noticed. It eases the wait for a girl who wants the
-         first team, and a big game lifts anyone. */
-      const standout = (part.stats.goals || 0) >= 6 || (part.stats.intercepts || 0) >= 3;
-      mor.value = clamp(mor.value + 3 + (standout ? 2 : 0), 0, 100);
-      mor.devWeeks = Math.max(0, (mor.devWeeks || 0) - 3);
-    }
-  }
-}
-
-/* Play this week's festivals. Returns news for the managed club only. */
-function playFestivals(rng, league, weekResults, managedMatch) {
-  const news = [];
-  if (!AI_MATCH_ENGINE || !league.squads || !isFestivalWeek(league.week)) return news;
-  const you = playerClub(league);
-  for (const r of weekResults) {
-    const home = clubById(league, r.home);
-    const away = clubById(league, r.away);
-    if (!home || !away) continue;
-    /* The manager is `home` in her own match object, whatever the venue. */
-    const weekMatch = r.managed ? managedMatch : r.match;
-    const homeIsHomeInMatch = r.managed ? home.id === you.id : true;
-    const hs = festivalSquad(home, weekMatch, homeIsHomeInMatch);
-    const as = festivalSquad(away, weekMatch, r.managed ? away.id === you.id : false);
-    const mine = home.id === you.id ? hs : away.id === you.id ? as : undefined;
-    if (r.managed && mine === null) {
-      news.push({ kind: 'squad', text: `No development festival this week: it needs ${FESTIVAL_MIN_DEV} from the development group, fit and free.` });
-    }
-    if (!hs || !as) continue;
-    const m = AI_MATCH_ENGINE(festivalSide(home, hs), festivalSide(away, as), Math.floor(rng() * 4294967296));
-    creditFestival(rng, home, null, m, true, hs);
-    creditFestival(rng, away, null, m, false, as);
-    const entry = { seasonNo: league.seasonNo, week: league.week, home: home.name, away: away.name,
-      score: { home: m.score.home, away: m.score.away } };
-    for (const c of [home, away]) c.festivals = [...(c.festivals || []), entry].slice(-12);
-    if (r.managed) {
-      const weHome = home.id === you.id;
-      const us = weHome ? m.score.home : m.score.away;
-      const them = weHome ? m.score.away : m.score.home;
-      const opp = weHome ? away : home;
-      const ourSquad = weHome ? hs : as;
-      const sideKey = weHome ? 'home' : 'away';
-      /* The festival is for the development group, so the news names the
-         best of them; a first-team girl helping out is only mentioned if no
-         development girl did anything worth a line. */
-      const line = (p) => {
-        const st = m.participation[sideKey][p.id]?.stats || {};
-        return { p, g: st.goals || 0, i: st.intercepts || 0, helper: ourSquad.helpers.has(p.id) };
-      };
-      const rows = ourSquad.players.map(line);
-      const devBest = rows.filter((x) => !x.helper && (x.g || x.i))
-        .sort((a, b) => (b.g + b.i * 3) - (a.g + a.i * 3))[0];
-      const anyBest = rows.filter((x) => x.g).sort((a, b) => b.g - a.g)[0];
-      const verdict = us > them ? 'won' : us < them ? 'lost' : 'drew';
-      /* Player of the festival: the best of the development girls on the
-         day, judged as the first team's Players' Player is. */
-      const mainPos = (part) => Object.entries(part.positions || {}).sort((a, b) => b[1] - a[1])[0]?.[0];
-      const potf = ourSquad.players
-        .filter((p) => !ourSquad.helpers.has(p.id))
-        .map((p) => ({ p, part: m.participation[sideKey][p.id] }))
-        .filter((x) => x.part && x.part.quarters && mainPos(x.part))
-        .map((x) => ({ p: x.p, score: performanceScore(x.p, x.part.stats || {}, x.part.quarters, mainPos(x.part)) }))
-        .sort((a, b) => b.score - a.score)[0];
-      if (potf) devHonour(you, potf.p.id).festival += 1;
-      let star = '';
-      if (devBest) star = devBest.g >= devBest.i * 3
-        ? ` ${devBest.p.name} scored ${devBest.g}.`
-        : ` ${devBest.p.name} made ${devBest.i} interception${devBest.i === 1 ? '' : 's'}.`;
-      else if (anyBest) star = ` ${anyBest.p.name}, helping out, scored ${anyBest.g}.`;
-      news.push({ kind: 'squad', dev: true, text: `Development festival v ${opp.name}: ${verdict} ${us}–${them}.${star}`
-        + (potf ? ` Player of the festival: ${potf.p.name}.` : '') });
-    }
-  }
-  return news;
-}
+/* Festivals (development groups playing each other in league weeks) were
+   taken out: development players have their own games outside the club's
+   league. Old saves may still hold `festivals` and `festivalStats`; nothing
+   reads them for play. */
 
 /* ---- AI CLUBS RUN DEVELOPMENT GROUPS TOO --------------------------------
 
    With the same intake (taster sessions, returners), the same weekly
-   session, the same festivals, and the same windows. An AI coach decides on
+   session, and the same windows. An AI coach decides on
    what she can see: she invites the girls who look best on the evening and
    swaps a development girl in when she is clearly better than the weakest
    registered one. */
@@ -7029,28 +6981,21 @@ function seasonAwards(league) {
   }, league);
 }
 
-/* THE DEVELOPMENT GROUP'S SEASON, for the season review: its festivals, and
-   each girl in the group now, with her festival numbers, her honours and
-   whether she came on. Copied out before advanceSeason() clears them. */
+/* THE DEVELOPMENT GROUP'S SEASON, for the season review: each girl in the
+   group now, with her honours and whether she came on. Copied out before
+   advanceSeason() clears them. */
 function developmentSeason(league, you) {
   if (!league.squads) return null;
-  const fest = you.festivalStats || {};
   const hon = you.devHonours || {};
-  const festivals = (you.festivals || []).filter((f) => f.seasonNo === league.seasonNo).map((f) => {
-    const weHome = f.home === you.name;
-    return { week: f.week, opponent: weHome ? f.away : f.home, us: weHome ? f.score.home : f.score.away, them: weHome ? f.score.away : f.score.home };
-  });
   const players = (you.development || []).map((p) => {
-    const st = fest[p.id] || {};
     const h = hon[p.id] || {};
     const d = you.dev && you.dev[p.id];
     return {
       id: p.id, name: p.name, pos: preferredPos(p), age: p.age ?? 12,
-      matches: st.matches || 0, goals: st.goals || 0, shots: st.shots || 0, intercepts: st.intercepts || 0, rebounds: st.rebounds || 0,
-      picks: h.session || 0, potf: h.festival || 0, improvements: d ? (d.seasonImprovements || 0) : 0,
+      picks: h.session || 0, improvements: d ? (d.seasonImprovements || 0) : 0,
     };
   });
-  return { festivals, players };
+  return { players };
 }
 
 
@@ -8213,10 +8158,8 @@ function completeWeeklyLifecycle(rng, league, managedMatch) {
       processAIMatchEnd(rng, result.match, clubById(league, result.away), false, moodOpts);
     }
   }
-  // Anyone who played up goes back to the development group, and then the
-  // development groups play their festival, if it is a festival week.
+  // Anyone who played up goes back to the development group.
   releaseCallUps(you, managedMatch, completedSeasonNo);
-  matchNews.push(...playFestivals(rng, league, results, managedMatch));
 
   lifecycle.fixturesComplete = true;
   managedMatch.completedLeagueWeek = { seasonNo: completedSeasonNo, week: completedWeek };
@@ -8433,10 +8376,10 @@ function fatigueOf(m, playerId, isHome) {
 export {
   aiLineup,
   FIRST_TEAM_MIN, FIRST_TEAM_MAX, DEV_PLACES,
-  developmentOf, registrationWindow, standDown, promote, developmentWeek,
+  developmentOf, registrationWindow, standDown, promote, canPromote, developmentWeek,
   tasterSession, inviteFromTaster, squadProblem, outlookOf, renewOutlook,
-  registeredOf, playUpOptions, callUp, cancelCallUp, isFestivalWeek, schoolVisit,
-  devPlacesOf, askForHelper, squadMood,
+  registeredOf, playUpOptions, callUp, cancelCallUp, schoolVisit,
+  devPlacesOf, askForHelper, helperAskBlock, squadMood,
   registerMatchEngine,
   processAIMatchEnd,
   tacticBlockedBy,
@@ -8623,7 +8566,7 @@ export {
   positionTalk, positionTalkStatus, reviewPositionTalks, managerTrust,
   trustLevel, trustBaseline, trustSnapshot, trustWeek, replyTrust, seedNewcomerTrust, shiftTrust,
   createExpectation, expectationsOf, settleExpectations, withdrawExpectations, noticeFromReply,
-  cushionHardMoment, leftOut, isRegularStarter, trustOnCourt, seasonTrustLines, defeatTrustLine, spreadReach, setTrustEffects,
+  cushionHardMoment, leftOut, shortOfCourtTime, noteCourtTime, flagShort, trustOnCourt, seasonTrustLines, defeatTrustLine, spreadReach, setTrustEffects,
   managedSquadWeek, patienceOf, surprise,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,

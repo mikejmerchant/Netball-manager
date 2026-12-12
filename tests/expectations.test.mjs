@@ -264,15 +264,24 @@ test('a word with her counts for pacing, but does not use up her check-in', () =
   assert.equal(reply.paced, true);
 });
 
-test('a regular starter has played 2+ quarters in each of her last three matches', () => {
-  const { you } = squad();
+test('short of court time: under two quarters a match over three, or no start in four', () => {
+  const { L, you } = squad();
   const p = you.team.players[0];
-  you.morale[p.id].recentQuarters = [4, 2, 3];
-  assert.equal(E.isRegularStarter(you, p), true);
-  you.morale[p.id].recentQuarters = [4, 1, 3];
-  assert.equal(E.isRegularStarter(you, p), false);
-  you.morale[p.id].recentQuarters = [4, 4];
-  assert.equal(E.isRegularStarter(you, p), false);
+  const play = (quarters, started) => E.noteCourtTime(L, you, p, L.seasonNo, { quarters, started });
+  assert.equal(play(4, true), null);
+  assert.equal(play(1, false), null);
+  assert.equal(play(1, false), null, 'two light matches are not yet three');
+  assert.equal(play(0, false), 'fewQuarters');
+  E.flagShort(L, you, p, 'fewQuarters');
+  assert.equal(you.morale[p.id].hardMoment.moment, 'dropped');
+  assert.equal(play(0, false), null, 'not said again straight away');
+  const q = you.team.players[1];
+  const sub = (quarters, started) => E.noteCourtTime(L, you, q, L.seasonNo, { quarters, started });
+  sub(3, false); sub(3, false);
+  assert.equal(sub(2, false), null, 'three without a start is not yet four');
+  assert.equal(sub(2, false), 'notStarting', 'on every week, but never from the first centre pass');
+  const r = you.team.players[2];
+  for (let i = 0; i < 4; i++) assert.equal(E.noteCourtTime(L, you, r, L.seasonNo, { quarters: 2, started: i === 1 }), null);
 });
 
 test('expectations and what she has to say about them are sealed in a save', () => {

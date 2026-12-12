@@ -103,7 +103,7 @@ export const HELP_ENTRIES = [
     image: 'news', caption: 'The News tab after a training session.',
     text: [
       'News has its own tab, and every new week starts there. It tells you what happened this week: who got better in training, who cannot play, how a player felt about moving squad, and anything else worth knowing.',
-      'Every week there is a line about the development group: the session they did, how many came, and who was the pick of the game at the end. In a festival week, the result and the Player of the festival as well.',
+      'Every week there is a line about the development group: the session they did, how many came, and who was the pick of the game at the end.',
     ],
     see: ['week', 'availability', 'session-report'],
   },
@@ -122,6 +122,7 @@ export const HELP_ENTRIES = [
     id: 'availability', term: 'Availability', section: 'The week',
     text: [
       'Some weeks a player cannot play. She might be injured, on holiday, or suspended. Players who cannot play are greyed out in the squad list, with the reason. You cannot pick them.',
+      'A player with a lot on this year, or whose heart is not in it, misses more matches than most. When that leaves the first team short, it is a chance to bring a development player up.',
       'The news tells you who is missing this week.',
     ],
     see: ['news', 'playing-up', 'suspension'],
@@ -548,17 +549,18 @@ export const HELP_ENTRIES = [
     id: 'squads', term: 'First team and development group', section: 'Squads',
     image: 'squads-preseason', caption: 'The Squads panel at the start of a season.',
     text: [
-      'Your club has two groups. The first team are the players registered for league matches. There are between 10 and 12 of them. The development group train together every week and play at festivals.',
+      'Your club has two groups. The first team are the players registered for league matches. There are between 10 and 12 of them. The development group train together every week and play their own matches away from the league.',
       'Only first-team players can be picked for a league match, unless someone plays up.',
       'Both groups are on the Squad tab, in the Squads panel.',
     ],
-    see: ['registration-window', 'stand-down', 'register', 'festival', 'playing-up', 'development-places'],
+    see: ['registration-window', 'stand-down', 'register', 'playing-up', 'development-places'],
   },
   {
     id: 'registration-window', term: 'Registration window', section: 'Squads',
     text: [
       'The weeks when you can change the squads. These are the first week of the season, and the week halfway through it. The Squads panel tells you whether a window is open. If not, it tells you when the next one is.',
       'In a window you can stand players down, register players for the first team, and invite players from the taster session.',
+      'Outside a window, you can still register a development player in any week the first team has fewer than 12.',
     ],
     see: ['stand-down', 'register', 'taster'],
   },
@@ -575,7 +577,7 @@ export const HELP_ENTRIES = [
   {
     id: 'register', term: 'Register', section: 'Squads',
     text: [
-      'This moves a development player into the first team. Press REGISTER next to her name during a registration window. The first team can have up to 12 players.',
+      'This moves a development player into the first team. Press REGISTER next to her name during a registration window, or in any week the first team has fewer than 12. The first team can have up to 12 players.',
     ],
     see: ['stand-down', 'registration-window'],
   },
@@ -611,17 +613,6 @@ export const HELP_ENTRIES = [
     see: ['taster'],
   },
   {
-    id: 'festival', term: 'Festival', section: 'Squads',
-    image: 'squads-festival', caption: 'Festival results and each player’s festival numbers.',
-    text: [
-      'In weeks 3, 7 and 11, your development group plays a festival match. They play the development group of that week’s league opponents.',
-      'A festival team needs at least three development players who are free and did not play in the league match. The rest of the seven are the first-team players who played least in the league match.',
-      'The result is in the news and in the Squads panel. Each development player’s festival numbers are shown next to her name: matches played, goals out of attempts, and intercepts.',
-      'After each festival one development player is named Player of the festival. The season review counts how many times each girl won it.',
-    ],
-    see: ['squads', 'news'],
-  },
-  {
     id: 'playing-up', term: 'Playing up', section: 'Squads',
     text: [
       'If fewer than nine first-team players can play in a week, a box appears on the Line-up tab. Press PLAY UP to bring a development player into the first team for that match. CANCEL undoes it before the match.',
@@ -641,7 +632,7 @@ export const HELP_ENTRIES = [
     id: 'parent-helper', term: 'Parent helper', section: 'Squads',
     text: [
       'A parent who helps run the development group adds two development places. You can have up to two helpers.',
-      'Press ASK FOR A HELPER in the Squads panel during a registration window. You can ask once in each window. Sometimes a parent offers without being asked.',
+      'Press ASK FOR A HELPER in the Squads panel during a registration window, or in any week the development group is full. You can ask once in each window, and every three weeks between windows. Sometimes a parent offers without being asked at a window.',
       'Each helper is the mum or dad of one of your players, named in the panel. If her daughter leaves the club, she stops helping.',
     ],
     see: ['development-places'],
@@ -695,8 +686,8 @@ export const HELP_ENTRIES = [
   {
     id: 'word-with-her', term: 'A word with her', section: 'Squads',
     text: [
-      'At a hard moment you can say something to a player straight away: when you stand her down, when you take the armband from her, and when a girl who has started the last three matches is not in your seven.',
-      'A box appears asking "A word with her?" on the Squad tab, on her player page and, when she is left out, on the Line-up tab. Choose one of the five answers you can give at a check-in, or SKIP IT. Her reaction appears underneath.',
+      'At a hard moment you can say something to a player straight away: when you stand her down, when you take the armband from her, and when a first-team player has been short of court time. That means she has played fewer than two quarters a match over her last three matches she was free for, or has not started any of her last four. You hear about it after the match, at most two players a week, and not again about the same player for four matches.',
+      'A box appears asking "A word with her?" on the Squad tab, on her player page and, when she has been short of court time, on the Line-up tab. Choose one of the five answers you can give at a check-in, or SKIP IT. Her reaction appears underneath.',
       'It does not use up her check-in for the week. It is written in her notebook.',
     ],
     image: 'word-with-her', caption: 'A word with a player just stood down.',
@@ -805,7 +796,7 @@ export const HELP_ENTRIES = [
     image: 'season-review', caption: 'The Season tab at the end of a season.',
     text: [
       'After the last match of the season, the Season tab shows where your club finished and where it goes next. It also shows the awards, who is leaving the club, how the players have grown, and each player’s numbers for the season. When you have read it, press ON TO NEXT SEASON.',
-      'The Development group part shows the group’s festival results, who stood out, and each girl’s festival games, goals, interceptions, Player of the festival awards and picks of the weekly game.',
+      'The Development group part shows who stood out, and each girl’s picks of the weekly game and improvements in training.',
       'Between seasons there is a summer break. Everyone starts the new season fresh, and knocks have healed. A suspension still has to be served.',
       'On the way out tells you how some of the players said goodbye at the end of the season.',
     ],

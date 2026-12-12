@@ -46,22 +46,21 @@ test('a season: development news every week, a development review, and a fresh s
   K.developmentOf(you);
   const rng = K.makeSeededRng(77);
   const weeks = league.fixtures.length;
-  let devWeeks = 0, festivalAwards = 0;
+  let devWeeks = 0, festivalNews = 0;
   while (league.week <= weeks) {
     const hadGroup = you.development.length > 0;
     const news = playWeek(league, you, rng);
     if (hadGroup || you.development.length) {
       if (news.some((n) => n.dev && /^Development group: /.test(n.text))) devWeeks++;
     }
-    festivalAwards += news.filter((n) => /Player of the festival: /.test(n.text)).length;
+    festivalNews += news.filter((n) => /festival/i.test(n.text)).length;
   }
   assert.ok(you.development.length > 0, 'the plain manager should have a development group');
   assert.ok(devWeeks >= weeks - 1, `development news most weeks (${devWeeks} of ${weeks})`);
-  assert.ok(festivalAwards >= 1, 'at least one Player of the festival');
+  assert.equal(festivalNews, 0, 'no festivals: development players have their own games');
 
   const awards = K.seasonAwards(league);
   assert.ok(awards.development, 'the review has a development section');
-  assert.ok(awards.development.festivals.length >= 1);
   assert.equal(awards.development.players.length, you.development.length);
   assert.ok(awards.development.players.some((r) => r.picks > 0));
 
