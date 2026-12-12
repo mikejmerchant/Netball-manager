@@ -18,7 +18,7 @@ The first critique of the draft assumed `src/match.js` was the live engine. **It
 
 | Module | What it is | Who uses it on `main` |
 |---|---|---|
-| `src/match.js` (5,700 lines) | The *simulation branch*: 10 Hz spatial physics, agents in metres, set-play choreography | Only the training-screen rehearsal in `career.js` (`createMatch` with `REHEARSAL_SEED`), plus some helpers and constants that `career.js` imports. |
+| `src/match.js` (5,700 lines) | The *simulation branch*: 10 Hz spatial physics, agents in metres, set-play choreography | Only the training-screen rehearsal in `career.js` (`createMatch` with `REHEARSAL_SEED`), plus some helpers and constants that `career.js` imports. **Since removed:** the rehearsal's set-play interpreter moved to `set-plays.js` and the constants to `court.js`. |
 | `src/emulate.js` (`resolvePossession`, `playMatch`) | The *emulation branch*: one probability draw per possession, 14 possessions per quarter per side | Every real match. `engine.js` re-exports `createMatch`/`tick`/`playAIMatch` from `emulate-match.js`, the adapter that wraps it. The UI and `match-worker.js` drive it through that adapter. |
 | `src/picture.js` | Invents the animation *after* the result is known (`passPlan` makes up who passed to whom) | The court view. |
 

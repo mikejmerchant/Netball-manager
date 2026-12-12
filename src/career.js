@@ -1,12 +1,6 @@
 /* ============================================================
    NETBALL MANAGER — CAREER
    Training, selection, the week, the season, the manager's game.
-
-   Split from a single engine.js at step 12. The three files concatenate back
-   into one, in the order content, match, career, and tools/bundle.mjs does
-   exactly that for the browser build. tests/concat.mjs proves the two forms
-   agree. Nothing here was rewritten: units were moved whole, in their original
-   relative order, and the pinned fingerprint is the acceptance test.
    ============================================================ */
 
 import { logEntry } from './notebook.js';
@@ -21,10 +15,10 @@ import {
 } from './content.js';
 
 import {
-  AWAY_POST, CIRCLE_R, COURT_W, HOME_POST, OPPOSITE, POSITIONS, TACTIC_KEYS,
-  TICK, baseTarget, createMatch, dist, inOwnAttackCircle, legalRange,
-  setPlayReceiver, setPlayTarget
-} from './match.js';
+  AWAY_POST, CIRCLE_R, COURT_L, COURT_W, HOME_POST, OPPOSITE, POSITIONS, TACTIC_KEYS,
+  TICK, dist, legalRange,
+} from './court.js';
+import { baseTarget, setPlayReceiver, setPlayTarget } from './set-plays.js';
 
 
 /* ---------- (c) Lapses: failures of attention and discipline ---------- */
@@ -1875,8 +1869,8 @@ const ROT_HEDGE = 1.00;
 /* ============================================================
    THE REHEARSAL
 
-   The idealised version, for the training screen. It runs the same step
-   interpreter the match runs, at quality 1.0, against a defence that marks
+   The idealised version, for the training screen. It runs the set-play step
+   interpreter (set-plays.js), at quality 1.0, against a defence that marks
    honestly but does not cheat. The design note said the data and the resolver
    were ready and only the rendering was missing; this is the missing piece,
    and it deliberately reuses `snapshot()` so the training animation and the
@@ -1912,6 +1906,54 @@ function rehearsalLineup(team) {
 }
 
 
+/* A quick team sheet: each bib in turn, shooters and keepers first, takes
+   the best fit girl left, less a little for every quarter she has already
+   played. The rehearsal's opposition, and the tests' and dev tools' stand-in
+   for a manager's selection. (The live match picks AI sides with its own
+   version in emulate-match.js.) */
+function aiLineup(team, avail, quartersPlayed) {
+  const used = new Set();
+  const lu = {};
+  const order = ['GS', 'GK', 'GA', 'GD', 'C', 'WA', 'WD'];
+  const fit = team.players.filter((p) => !avail || isAvailable(avail[p.id]));
+  for (const pos of order) {
+    const best = fit
+      .filter((p) => !used.has(p.id))
+      .map((p) => ({ p, s: positionRating(p, pos) - (quartersPlayed ? (quartersPlayed[p.id] || 0) * 2.2 : 0) }))
+      .sort((a, b) => b.s - a.s)[0];
+    if (best) { lu[pos] = best.p.id; used.add(best.p.id); }
+  }
+  return lu;
+}
+
+
+/* The throwaway state the set-play interpreter reads: fourteen girls on
+   court, the ball and the play. No score, no clock that matters, no stats. */
+function rehearsalMatch(home, away) {
+  const agents = (team, isHome, lineup) => POS_ORDER.map((pos) => {
+    const b = baseTarget(pos, 'centre', isHome);
+    return {
+      player: team.players.find((p) => p.id === lineup[pos]),
+      isHome, pos, x: b.x, y: b.y, vx: 0, vy: 0, fatigue: 0,
+      instruction: null, participation: null,
+    };
+  });
+  return {
+    rng: mulberry32(REHEARSAL_SEED),
+    home: agents(home, true, rehearsalLineup(home)),
+    away: agents(away, false, aiLineup(away, null, null)),
+    quarter: 1,
+    clock: 0,
+    ball: { x: COURT_W / 2, y: COURT_L / 2 },
+    ballCarrier: null,
+    shotFlight: null,
+    possession: 'home',
+    phase: 'centre',
+    activePlay: null,
+  };
+}
+
+
 /* Move one cooperative defender.
 
    She marks honestly — goal-side of her attacker at a fixed gap — but she
@@ -1936,7 +1978,7 @@ function rehearsalDefend(m, d, history) {
 }
 
 
-/* Mirrors the hard safety clamps at the bottom of stepMovement: a bib may not
+/* The court's hard limits on where a bib may stand: she may not
    finish a step in a third or a circle it is barred from. Without the circle
    half of this the rehearsal put wing defence inside the shooting circle while
    following her attacker to the edge of it. */
@@ -1983,8 +2025,7 @@ function rehearseTactic(id) {
 
   const home = makeTeam(REHEARSAL_SEED, 'Us', 11.2, '#E2483D');
   const away = makeTeam(REHEARSAL_SEED + 7, 'Them', 11.2, '#2F6FA8');
-  const lu = rehearsalLineup(home);
-  const m = createMatch(home, away, DEFAULT_TACTICS, REHEARSAL_SEED, lu, {}, null, {});
+  const m = rehearsalMatch(home, away);
 
   // Start everyone in attacking shape rather than at a centre pass, so the
   // picture the manager sees is the one the tactic is actually about.
@@ -7515,12 +7556,10 @@ function aiMatchPlayers(club) {
 
 /* THE MATCH ENGINE FOR AI-v-AI FIXTURES.
 
-   Registered from outside rather than imported, because this file must stay
-   concatenable with content.js and match.js (tools/bundle.mjs) and the
-   emulation engine is neither. `engine.js` registers `playAIMatch` from
+   Registered from outside rather than imported, so this file does not depend
+   on the match engine. `engine.js` registers `playAIMatch` from
    `emulate-match.js` on load, so the game always has it. Anything that loads
-   career.js on its own — the concat tests — gets the old quick formula below,
-   unchanged, and every existing pinned result still holds. */
+   career.js on its own gets the old quick formula below. */
 let AI_MATCH_ENGINE = null;
 function registerMatchEngine(engine) {
   AI_MATCH_ENGINE = engine && typeof engine.playAIMatch === 'function' ? engine.playAIMatch : null;
@@ -8390,24 +8429,9 @@ function fatigueOf(m, playerId, isHome) {
 }
 
 
-/* ---------- Circle drama ----------
-   The circle is where a netball match is decided, and where the mechanics
-   are hardest to follow at speed. The UI slows down for these moments.    */
-function circleMoment(m) {
-  if (!m) return null;
-  if (m.shotFlight) return { kind: 'shot', isHome: m.shotFlight.shooter.isHome };
-  const c = m.ballCarrier;
-  if (c && POSITIONS[c.pos].attackCircle && inOwnAttackCircle(c, c.isHome)) {
-    return { kind: 'holding', isHome: c.isHome, player: c };
-  }
-  // A feed travelling into the circle counts too
-  if (m.flight && m.flight.isFeed) {
-    return { kind: 'feed', isHome: m.flight.thrower.isHome };
-  }
-  return null;
-}
 /* --- Exports --- */
 export {
+  aiLineup,
   FIRST_TEAM_MIN, FIRST_TEAM_MAX, DEV_PLACES,
   developmentOf, registrationWindow, standDown, promote, developmentWeek,
   tasterSession, inviteFromTaster, squadProblem, outlookOf, renewOutlook,
@@ -8500,7 +8524,6 @@ export {
   buildRecap,
   canFieldSeven,
   canTrain,
-  circleMoment,
   clubById,
   coachNotes,
   coachOfTheMonth,
