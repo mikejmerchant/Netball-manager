@@ -6,11 +6,12 @@
    underneath it to change, so none of it does.
 
    This module exposes the same functions with the same signatures, backed by
-   `emulate.js` and `picture.js` instead of the simulation.
+   the match engine (`chain.js`, with `emulate.js` for the shared rules) and
+   `picture.js` instead of the simulation.
 
    HOW A MATCH RUNS HERE. The whole thing is resolved the instant it is
-   created — `playMatch` is probability, not physics, so 112 possessions take
-   under a millisecond. What remains is playback: the highlights are replayed as
+   created — the engine is probability, not physics, so a match takes
+   about ten milliseconds. What remains is playback: the highlights are replayed as
    animation and the rest is skipped, with the clock jumping over them. That is
    what was asked for — everything that leads to a goal, enough breakdowns to
    show why a tactic is failing, and none of the uneventful middle.
@@ -43,7 +44,10 @@ import { POSSESSIONS_PER_QUARTER } from './emulate.js';
    independently. Both are one line. */
 const OPPOSITE = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
 const emptyLineup = () => Object.fromEntries(POS_ORDER.map((p) => [p, null]));
-import { playMatch, notability, matchPressure, PRESSURE_MOMENT } from './emulate.js';
+import { notability, matchPressure, PRESSURE_MOMENT } from './emulate.js';
+/* The match engine (src/chain.js). `matchModel` can swap in another, such as
+   the classic one-roll `playMatch` in emulate.js. */
+import { playMatchChain } from './chain.js';
 import {
   buildPicture, selectHighlights, COURT, POST, toWorld, breakdownBibs, BLAME, SHOT_TICKS, passPlan,
 } from './picture.js';
@@ -443,7 +447,7 @@ function resolveRest(m) {
   const homeTrust = trusting.length ? trusting.reduce((t, a) => t + a.trust, 0) / trusting.length : null;
   /* A harness may swap the possession model (tools/dev-harness/pass-chain);
      the game never does. */
-  const full = (m.matchModel || playMatch)({
+  const full = (m.matchModel || playMatchChain)({
     seed: (m.seed + m.resolveCount * 7919) >>> 0,
     home: { onCourt: onCourt(m.home) },
     away: { onCourt: onCourt(m.away) },
@@ -1141,7 +1145,9 @@ function creditPlay(m, p, side, other) {
        interception or a bad pass is the defence being good. The bib most
        likely responsible carries it. */
     /* A girl whose bad habit cost the ball carries the penalty for it. */
-    const bib = p.lapse && BLAME[p.turnoverKind] ? p.lapse.pos : BLAME[p.turnoverKind];
+    /* The engine's own culprit (breakdownBibs reads the chain): the girl on
+       the ball, or whoever's bad habit cost it. */
+    const bib = BLAME[p.turnoverKind] ? ((breakdownBibs(p) || {}).culprit || BLAME[p.turnoverKind]) : null;
     if (bib) {
       s.penalties++;
       const a = squad.find((x) => x.pos === bib);

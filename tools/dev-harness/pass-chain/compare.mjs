@@ -1,13 +1,13 @@
-/* Pass-chain prototype against the live model, on the targets the live model
+/* The pass-chain engine against the classic one-roll model, on the targets the live model
    is fitted to, plus what only the chain can report.
-   Usage: node compare.mjs [leagues=10] [live|chain|both]  */
+   Usage: node compare.mjs [leagues=10] [classic|chain|both]  */
 import * as E from '../../../src/engine.js';
 import { createMatch, applyLineup, tick } from '../../../src/emulate-match.js';
-import { playMatchChain, sideProfile } from './chain.mjs';
+import { playMatchChain, sideProfile, classic } from './chain.mjs';
 
 const LEAGUES = Number(process.argv[2] || 10);
 const WHICH = process.argv[3] || 'both';
-const MODELS = { live: null, chain: playMatchChain };
+const MODELS = { live: classic, classic, chain: playMatchChain };
 
 const strength = (c) => {
   const s = c.team.players.map((p) => Object.values(p.attr).reduce((a, b) => a + b, 0) / 12).sort((a, b) => b - a).slice(0, 7);
@@ -63,7 +63,7 @@ function run(name) {
       margins.push(m.score.home - m.score.away);
       diffs.push(strength(L.clubs[i]) - strength(L.clubs[j]));
       t.matches++;
-      if (model) {
+      if (model !== classic) {
         /* The ball game: passing (B) and getting clear (A), home against away. */
         const game = (tm, lu) => (sideProfile(tm, lu, 'B') + sideProfile(tm, lu, 'A')) / 2;
         const gap = game(m.homeTeam, m.homeLineup) - game(m.awayTeam, m.awayLineup);
@@ -82,7 +82,7 @@ function run(name) {
           shots.filter((p) => p.made).length / Math.max(1, shots.length),
           shots.length / hp.length]);
       }
-      if (model) allPoss.push(...m.possessions);
+      if (model !== classic) allPoss.push(...m.possessions);
       for (const p of m.possessions) {
         t.poss++;
         passes += (p.chain || []).length; worked += p.worked || 0; secs += p.secs || 0; holds += p.holds || 0;
@@ -138,4 +138,4 @@ function run(name) {
     console.log(`possession starts    ${Object.entries(starts).map(([k, v]) => `${k} ${(100 * v / ts).toFixed(0)}%`).join('  ')}`);
   }
 }
-for (const name of WHICH === 'both' ? ['live', 'chain'] : [WHICH]) run(name);
+for (const name of WHICH === 'both' ? ['classic', 'chain'] : [WHICH]) run(name);

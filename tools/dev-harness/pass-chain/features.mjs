@@ -3,10 +3,10 @@
    whole side, a bad habit for one girl.
    Usage: node features.mjs [leagues=3] [reps=4] [live|chain] [feature-regex] */
 import * as E from '../../../src/engine.js';
-import { playMatchChain } from './chain.mjs';
+import { playMatchChain, classic } from './chain.mjs';
 
 const [nl = 3, reps = 4] = process.argv.slice(2, 4).map(Number);
-const model = process.argv[4] === 'live' ? null : playMatchChain;
+const model = process.argv[4] === 'live' || process.argv.includes('classic') ? classic : playMatchChain;
 const only = process.argv[5] ? new RegExp(process.argv[5]) : null;
 const leagues = Array.from({ length: nl }, (_, k) => E.makeLeague(101 + 101 * k));
 for (const L of leagues) for (const c of L.clubs) for (const p of c.team.players) c.avail[p.id].condition = 75;

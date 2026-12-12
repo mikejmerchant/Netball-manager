@@ -191,12 +191,16 @@ test('engine fingerprint', () => {
    Updated 12 Dec 2026: height counts in the circle (HEIGHT_FEED, HEIGHT_SHOT,
    HEIGHT_REB in src/emulate.js): the high ball in, a hand up at the shot,
    the rebound. 10 cm on a GS is worth about 0.2 goals a match. Goals per AI
-   match 43.1 -> 43.0; strength slope 4.64 -> 4.68. */
+   match 43.1 -> 43.0; strength slope 4.64 -> 4.68.
+   Updated 12 Dec 2026: the pass-chain engine (src/chain.js) is the match
+   engine. A possession is a chain of passes between named girls, not one
+   roll, so every result moves. Goals per AI match 43.0 -> 43.5; strength
+   slope 4.68 -> 5.74 (docs/pass-chain-prototype.md). */
 const FINGERPRINT = {
-  ab42: { home: 15, away: 16 },
-  bc7: { home: 13, away: 21 },
-  managed7: { home: 14, away: 19 },
-  wary10: { home: 14, away: 21 },
+  ab42: { home: 21, away: 27 },
+  bc7: { home: 19, away: 22 },
+  managed7: { home: 15, away: 29 },
+  wary10: { home: 15, away: 23 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

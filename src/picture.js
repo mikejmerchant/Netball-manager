@@ -265,6 +265,8 @@ function scriptPlan(p) {
    attacking bib at fault, if anybody is. */
 export function breakdownBibs(p) {
   if (!p || p.outcome !== 'turnover') return null;
+  const cb = chainBreakdown(p);
+  if (cb) return cb;
   const sp = scriptPlan(p);
   const kind = BREAKDOWNS[p.turnoverKind] ? p.turnoverKind : 'bad_pass';
   /* Lost to a girl's bad habit: she is the one who lost it, whatever the
@@ -279,6 +281,22 @@ export function breakdownBibs(p) {
   return { kind, culprit, winner: OPP[culprit], target: sp.target };
 }
 
+/* The pass-chain engine (chain.js) records who really threw the ball that
+   was lost, to whom, and who came away with it, so the possession answers
+   for itself. `holder` is the girl with the ball when it went: the picture
+   moves the ball to her first. A pass picked off is the defence being good,
+   so nobody is the culprit; for everything else the girl on the ball is,
+   unless a bad habit names someone else. */
+function chainBreakdown(p) {
+  const last = p.chain && p.chain[p.chain.length - 1];
+  if (!last || last.ok) return null;
+  const kind = BREAKDOWNS[p.turnoverKind] ? p.turnoverKind : 'bad_pass';
+  const holder = last.thrower;
+  const winner = (p.next && p.next.thrower) || OPP[last.receiver];
+  const culprit = p.lapse && p.lapse.side === 'atk' ? p.lapse.pos : kind === 'intercept' ? null : holder;
+  return { kind, culprit, winner, target: last.receiver, holder };
+}
+
 /* ---- WHO PASSED, AND WHO FED THE SHOOTER -------------------------------- */
 
 /* The passes `buildPicture` draws, read from the possession alone, so a
@@ -288,6 +306,14 @@ export function breakdownBibs(p) {
    caught. Mirrors the picture's own order: centre pass, the ball into the
    third, the pattern's passes up to the break, and the ball into the shooter. */
 export function passPlan(p) {
+  /* The chain engine's own passes, when it played the possession. */
+  if (p.chain && p.chain.length) {
+    const completed = p.chain.filter((c) => c.ok).map((c) => [c.thrower, c.receiver]);
+    const last = p.chain[p.chain.length - 1];
+    const failed = last.ok ? null : [last.thrower, last.receiver];
+    const feeder = p.shooter && last.ok && last.receiver === p.shooter && last.thrower !== p.shooter ? last.thrower : null;
+    return { completed, failed, feeder, shooter: p.shooter };
+  }
   const sp = scriptPlan(p);
   const F = sp.first;
   const R1 = F === 'WA' ? 'GA' : 'WA';
@@ -479,6 +505,12 @@ export function buildPicture(p, opts = {}) {
   let shotInfo = null;
   if (p.outcome !== 'turnover') {
     const shooter = sp.shooter;
+    /* The girl who really fed her, when the engine says. */
+    const feeder = p.chain ? passPlan(p).feeder : null;
+    if (feeder && holder !== feeder && holder !== shooter && wp[feeder]) {
+      lastCatch = pass(Math.max(lastCatch + 2, lastBeat + 1), holder, feeder, 'to the feeder', { cue: `Out to [att ${feeder}]` });
+      holder = feeder;
+    }
     if (holder !== shooter) {
       lastCatch = pass(Math.max(lastCatch + 2, lastBeat + 1), holder, shooter, 'into the shooter', {
         cue: 'Into the circle',
@@ -557,7 +589,13 @@ export function buildPicture(p, opts = {}) {
     }
   } else {
     const bb = breakdownBibs(p);
-    const H = holder;
+    let H = holder;
+    /* The chain names who had the ball: get it to her first. */
+    if (bb.holder && bb.holder !== H && BIBS.includes(bb.holder)) {
+      lastCatch = pass(Math.max(lastCatch + 2, lastBeat + 1), H, bb.holder, 'moved on', { cue: `To [att ${bb.holder}]` });
+      H = bb.holder; holder = H;
+    }
+    const X = bb.culprit && wp[bb.culprit] ? bb.culprit : null;   // the girl penalised, drawn doing it
     const tT = Math.max(Math.round(P0 + cut * P_SPAN), lastCatch + 2, lastBeat + 2);
     const winner = bb.winner;
     const R = bb.target;
@@ -580,53 +618,59 @@ export function buildPicture(p, opts = {}) {
         break;
       }
       case 'held_ball': {
-        const tH = H === 'C' ? tT : pass(tT, H, 'C', 'back to C', { cue: 'Back to [att C]' });
-        overrides.C.push({
+        const c = X || 'C';
+        const tH = H === c ? tT : pass(tT, H, c, `back to ${c}`, { cue: `Back to [att ${c}]` });
+        overrides[OPP[c]].push({
           t0: tH - 1, dur: 3,
-          to: (ctx) => { const c = ctx.att('C', tH); const u = unit(sub(TOP, c)); return [c[0] + u[0] * 0.95, c[1] + u[1] * 0.95]; },
+          to: (ctx) => { const q = ctx.att(c, tH); const u = unit(sub(TOP, q)); return [q[0] + u[0] * 0.95, q[1] + u[1] * 0.95]; },
         });
-        events.push({ t: tH + 1, kind: 'pressure', cue: '[att C] looks for an option — nobody is free' });
+        events.push({ t: tH + 1, kind: 'pressure', cue: `[att ${c}] looks for an option — nobody is free` });
         events.push({
           t: tH + 6, kind: 'turnover', turnoverKind: bb.kind, by: winner,
           note, cue: 'WHISTLE — held ball, over three seconds. Free pass.',
         });
-        tWin = pass(tH + 7, 'att:C', 'def:C', 'free pass', { flight: 2 });
+        tWin = pass(tH + 7, `att:${c}`, `def:${winner}`, 'free pass', { flight: 2 });
         break;
       }
       case 'footwork': {
-        const tH = H === 'WA' ? tT : pass(tT, H, 'WA', 'to WA', { cue: 'To [att WA]' });
-        go('WA', tH + 1, (cur) => [cur[0] + 0.7 * s, cur[1] + 1.3], 2, { travel: true });
+        const c = X || 'WA';
+        const tH = H === c ? tT : pass(tT, H, c, `to ${c}`, { cue: `To [att ${c}]` });
+        go(c, tH + 1, (cur) => [cur[0] + 0.7 * s, cur[1] + 1.3], 2, { travel: true });
         events.push({
           t: tH + 3, kind: 'turnover', turnoverKind: bb.kind, by: winner,
-          note, cue: 'WHISTLE — stepping. [att WA] moved her landing foot. Free pass.',
+          note, cue: `WHISTLE — stepping. [att ${c}] moved her landing foot. Free pass.`,
         });
-        tWin = pass(tH + 5, 'att:WA', 'def:WD', 'free pass', { flight: 2 });
+        tWin = pass(tH + 5, `att:${c}`, `def:${winner}`, 'free pass', { flight: 2 });
         break;
       }
       case 'contact': {
-        go('GA', tT, (cur) => { const u = unit(sub(TOP, cur)); return [cur[0] + u[0] * 2.0, cur[1] + u[1] * 2.0]; }, 3);
-        overrides.GD.push({
+        const c = X || 'GA', d = OPP[c];
+        go(c, tT, (cur) => { const u = unit(sub(TOP, cur)); return [cur[0] + u[0] * 2.0, cur[1] + u[1] * 2.0]; }, 3);
+        overrides[d].push({
           t0: tT + 1, dur: 2,
-          to: (ctx) => { const g = ctx.att('GA', tT + 3); return [g[0] + 0.3, g[1] + 0.35]; },
+          to: (ctx) => { const g = ctx.att(c, tT + 3); return [g[0] + 0.3, g[1] + 0.35]; },
         });
         events.push({
           t: tT + 3, kind: 'turnover', turnoverKind: bb.kind, by: winner,
-          note, cue: 'WHISTLE — contact, [att GA] into [def GD]. Penalty pass.',
+          note, cue: `WHISTLE — contact, [att ${c}] into [def ${d}]. Penalty pass.`,
         });
-        tWin = pass(tT + 5, `att:${H}`, 'def:GD', 'penalty pass', { flight: 3 });
+        tWin = pass(tT + 5, `att:${H}`, `def:${winner}`, 'penalty pass', { flight: 3 });
         break;
       }
       case 'offside': {
-        go('WD', tT - 3, (cur) => [cur[0], 2 * THIRD + 1.3], 4, { free: true });
+        const c = X || 'WD';
+        /* The WD over the transverse line, as before; anyone else a stride
+           into a third or a circle she may not enter. */
+        go(c, tT - 3, c === 'WD' ? (cur) => [cur[0], 2 * THIRD + 1.3] : (cur) => [cur[0], Math.min(L - 0.5, cur[1] + 2.5)], 4, { free: true });
         events.push({
           t: tT + 1, kind: 'turnover', turnoverKind: bb.kind, by: winner,
-          note, cue: 'WHISTLE — offside, [att WD] over the transverse line. Free pass.',
+          note, cue: `WHISTLE — offside, [att ${c}] ${c === 'WD' ? 'over the transverse line' : 'where she may not go'}. Free pass.`,
         });
-        tWin = pass(tT + 3, `att:${H}`, 'def:WA', 'free pass', { flight: 3 });
+        tWin = pass(tT + 3, `att:${H}`, `def:${winner}`, 'free pass', { flight: 3 });
         break;
       }
       default: { /* bad_pass */
-        go(R, tT + 1, (cur) => [cur[0] < W / 2 ? cur[0] - 2.2 : cur[0] + 2.2, cur[1] + 0.6], 4);
+        if (wp[R]) go(R, tT + 1, (cur) => [cur[0] < W / 2 ? cur[0] - 2.2 : cur[0] + 2.2, cur[1] + 0.6], 4);   // the GK has no run
         const outPt = (ctx) => {
           const a = ctx.att(H, tT);
           const r = ctx.att(R, tT + 4);

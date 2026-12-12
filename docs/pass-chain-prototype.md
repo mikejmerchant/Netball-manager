@@ -1,8 +1,10 @@
-# Pass-chain prototype: results
+# Pass-chain engine: results
 
-11 December 2026; version 2 the same day, versions 3 to 7 on 12 December. A measurement prototype; the game doesn't use it. The code
-is in `tools/dev-harness/pass-chain/`, and how the live engine works is in
-`docs/match-emulation.md`.
+11 December 2026; version 2 the same day, versions 3 to 7 on 12 December.
+It began as a measurement prototype in `tools/dev-harness/pass-chain/` and
+became the game's match engine on 12 December (`src/chain.js`; see
+"Adopted" near the end). The adapter, playback and the classic engine are
+described in `docs/match-emulation.md`.
 
 ## What it is
 
@@ -634,11 +636,71 @@ Verdicts by temperament (12-league seasons, girls with a verdict):
 | nervy | 52% | 20% | 42% | 20% |
 
 In the chain a nervy girl stands up least often and a front-runner wilts
-most, as their composure dials say. The live engine has no composure dial,
-so there the verdict is mostly noise, and the arcs move at about the old
-pace. That is one more reason to adopt the chain.
+most, as their composure dials say. The classic engine has no composure
+dial, so there the verdict was mostly noise. Since the chain went live
+(below), the verdict follows her nerve.
 
-## What would be needed to adopt it
+## Adopted: the chain is the match engine (12 Dec 2026)
+
+`src/chain.js` is the live match engine. `createMatch` and `playAIMatch`
+use `playMatchChain` unless they are given another `matchModel`. The
+classic model, `playMatch` in `src/emulate.js`, is kept for comparison:
+`tools/dev-harness/pass-chain/chain.mjs` re-exports the engine and exports
+the classic one as `classic`, and the harnesses take `classic` (or `live`,
+as before) to play it.
+
+What changed to make it live:
+
+- **Speed.** A girl's profile score (the geometric mean over her skills,
+  times her fit for the bib) cannot change during a match, so it is worked
+  out once per girl, bib and profile and kept against the match's own
+  agent. 33 ms a match fell to 11 (the classic engine takes 7, cloning the
+  clubs included), with identical results.
+- **Stats from the real passes.** `passPlan` and `breakdownBibs`
+  (`src/picture.js`) read the chain when the possession has one. Passes are
+  credited to the girls who threw them, and the feed to the girl whose pass
+  the shooter caught. The ball lost goes against the girl who had it, the
+  interception or the ball forced to the defender who came away with it,
+  and a penalty to the girl on the ball. Under the classic model a held
+  ball was always the C's and stepping always the WA's.
+- **The picture follows.** The court still draws a set-play pattern, but
+  the ball is moved to the chain's feeder before the shot, and to the
+  chain's girl before a breakdown. Held ball, stepping, contact and offside
+  are drawn on the girl who really did it. Checked on 5,456 possessions:
+  every one draws.
+- **Players' player refitted.** Crediting the real passes moved the feeds:
+  the C and GA now feed the circle more and the WA less. Without a refit the
+  award went to the WA or C 45% of the time and the GS 4%. `BIB_DAY`
+  (`src/content.js`) was refitted so each bib wins 13-16% (WD 11%).
+- **Expected margin.** `expectedMargin` (`src/career.js`) went from 5.3 to
+  6.5 goals a point of squad strength. On the same fixtures the chain gives
+  5.74 where the classic gave 4.68.
+- **Fingerprints** were updated (`tests/engine.test.mjs`,
+  `tests/trust-on-court.test.mjs`), and the help screenshots were retaken
+  from the game itself.
+
+- **Training scales**: being remeasured on the chain (`tools/dev-harness/training-value`).
+
+On 12 leagues (672 matches):
+
+| | classic | chain |
+|---|---|---|
+| goals a match | 43.0 | 43.5 |
+| home edge | 0.42 | 0.45 (paired 0.62) |
+| shooting accuracy | 64% | 63% |
+| turnovers a side | 23.0 | 23.0 |
+| strength slope | 4.68 (r² 0.53) | 5.74 (r² 0.66) |
+| drilling dial | 6.93 | 8.11 |
+
+Left for later:
+
+- **Draw the whole chain.** The court draws the chain's feeder and the
+  chain's breakdown, but the passes before them still follow the set play's
+  pattern, not the chain's route up the court.
+- **Report the chain.** The stats could show circle entries, where each side
+  lost the ball, and the duels by name (as `report.mjs` does).
+
+## What was needed to adopt it
 
 1. ~~Choose the shooting–midcourt balance~~: version 3 sets the centre
    court at about 0.9 of the shooters. Confirm it is wanted, since a great
@@ -646,12 +708,9 @@ pace. That is one more reason to adopt the chain.
 2. ~~Strengthen the WD~~ and ~~possession time~~: done in version 2.
 3. ~~Flatten the strength slope~~ and ~~check the home edge~~: version 5.
    ~~The drilling dial and ball choice~~: version 6.
-4. **Speed.** 52 ms a match against 5: fine for a weekly league, slow for
-   the harnesses. Profile scores can be worked out once a quarter instead
-   of every pass; the side's passing level once a match.
-5. **Height in the live engine**, if the chain isn't adopted: the results
-   engine ignores height today, though the notes after a match cite it.
-6. **Display.** The highlights can draw the actual chain of passes, and
-   the stats can count real feeds, circle entries and intercepts.
-7. **Refit** the training scales, the fingerprint tests and the career's
-   expected margin, as for any engine change.
+4. ~~Speed~~: profile scores cached, 11 ms a match.
+5. ~~Height in the live engine~~: done in both engines.
+6. **Display.** ~~Real feeds and intercepts in the stats~~; the court
+   draws the real feeder and breakdown, but not yet the whole chain.
+7. ~~Refit~~ the training scales, the fingerprint tests and the career's
+   expected margin.

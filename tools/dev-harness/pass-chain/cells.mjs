@@ -4,10 +4,10 @@
    Usage: node cells.mjs <shard> <nshards> <reps> [live] > cells.<shard>.jsonl */
 import * as E from '../../../src/engine.js';
 import { createMatch, applyLineup, tick, aiBriefsFor } from '../../../src/emulate-match.js';
-import { playMatchChain } from './chain.mjs';
+import { playMatchChain, classic } from './chain.mjs';
 
 const [shard, nshards, reps] = process.argv.slice(2, 5).map(Number);
-const model = process.argv[5] === 'live' ? null : playMatchChain;
+const model = process.argv[5] === 'live' || process.argv.includes('classic') ? classic : playMatchChain;
 const only = process.argv[6] ? new RegExp(process.argv[6]) : null;   // e.g. 'WA:feed|WD:marking'
 const leagues = [101, 202, 303].map((s) => { const L = E.makeLeague(s); for (const c of L.clubs) for (const p of c.team.players) c.avail[p.id].condition = 75; return L; });
 const games = [];

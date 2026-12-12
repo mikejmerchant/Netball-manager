@@ -1645,11 +1645,14 @@ function staminaDrain(stamina) {
    the GK and GD win nearly all of those just by where they stand, so the
    other team chose a GK almost half the time and a C about once a season.
    Now it is mostly how far she stood out against an ordinary match in her
-   own bib (the BIB_DAY table: the mean and spread of ppomImpact for a girl
-   who plays a whole match there, measured over 3,200 simulated matches,
-   9 Dec 2026), plus a little of the raw impact (PPOM_RAW_SHARE), because the
-   other team really does notice whoever took the ball off them. Every bib
-   wins it now: the circle defenders and shooters a little more often.
+   own bib (the BIB_DAY table: a typical score and spread of ppomImpact in
+   that bib), plus a little of the raw impact (PPOM_RAW_SHARE), because the
+   other team really does notice whoever took the ball off them. Refitted for
+   the pass-chain engine on 12 Dec 2026, crediting its real passes. The
+   spreads were measured on girls who played a whole match. The typical
+   scores were then set so the award lands 13-16% on each bib over 960
+   matches, and 11% on the WD, whose work shows least in the numbers. The
+   circle defenders and shooters win it a little more often.
 
    The impact itself counts what an opponent feels: the ball taken off her
    (intercepts, rebounds), being made to give it away (forced), feeds and
@@ -1662,9 +1665,9 @@ function ppomImpact(st, quarters) {
     + perQ(st.forced) * 2.5 + perQ(st.passes) * 0.12 - perQ(st.turnovers) * 1.0;
 }
 const BIB_DAY = {
-  GS: { mean: 14.18, sd: 4.56 }, GA: { mean: 5.95, sd: 3.47 }, WA: { mean: 12.75, sd: 5.69 },
-  C: { mean: 3.65, sd: 1.91 }, WD: { mean: 2.98, sd: 3.93 }, GD: { mean: 10.47, sd: 5.60 },
-  GK: { mean: 16.36, sd: 6.61 },
+  GS: { mean: 11.41, sd: 4.11 }, GA: { mean: 9.44, sd: 4.99 }, WA: { mean: 7.93, sd: 3.02 },
+  C: { mean: 13.81, sd: 4.21 }, WD: { mean: 2.58, sd: 3.18 }, GD: { mean: 13.97, sd: 5.06 },
+  GK: { mean: 13.54, sd: 5.13 },
 };
 const BIB_DAY_ALL = Object.values(BIB_DAY).reduce((t, b) => t + b.mean, 0) / 7;
 const PPOM_RAW_SHARE = 0.3;

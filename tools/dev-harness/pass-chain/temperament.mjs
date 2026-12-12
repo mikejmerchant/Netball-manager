@@ -4,11 +4,11 @@
    live model's margin the same way.
    Usage: node temperament.mjs [bib=C] [leagues=3] [reps=4] [live] */
 import * as E from '../../../src/engine.js';
-import { playMatchChain } from './chain.mjs';
+import { playMatchChain, classic } from './chain.mjs';
 
 const bib = process.argv[2] || 'C';
 const [nl = 3, reps = 4] = process.argv.slice(3, 5).map(Number);
-const model = process.argv[5] === 'live' ? null : playMatchChain;
+const model = process.argv[5] === 'live' || process.argv.includes('classic') ? classic : playMatchChain;
 const leagues = Array.from({ length: nl }, (_, k) => E.makeLeague(101 + 101 * k));
 const TYPES = ['steady', 'nervy', 'frontrunner', 'battler', 'leader', 'bigGame'];
 

@@ -7843,8 +7843,14 @@ function expectedMargin(league, ourId, theirId, atHome) {
      It was 2.2, fitted to an older engine. Against the current one that
      under-predicted every mismatch by more than half, so a strong squad
      beating a weak one by the expected 16 was scored as 9 goals of good
-     coaching, and a weak squad was blamed for losing by what anyone would. */
-  return (strength(us) - strength(them)) * 5.3 + (atHome ? 0.5 : -0.5);
+     coaching, and a weak squad was blamed for losing by what anyone would.
+
+     6.5 since the pass-chain engine went live (12 Dec 2026). On the same 672
+     fresh-league fixtures it gives 5.74 goals a point where the classic
+     engine gave 4.68, so the 5.3 fitted across all three age bands was
+     scaled by the same 1.23. Strength also explains more of the margin now
+     (r² 0.66, was 0.53): the better squad wins more reliably. */
+  return (strength(us) - strength(them)) * 6.5 + (atHome ? 0.5 : -0.5);
 }
 
 

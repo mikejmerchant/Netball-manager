@@ -1,5 +1,16 @@
 # How match emulation works
 
+> **12 December 2026: the live engine is now the pass-chain engine**
+> (`src/chain.js`, `playMatchChain`). Each possession is played as a chain
+> of passes between named girls, each pass a duel, instead of one roll; the
+> design and the measurements are in `docs/pass-chain-prototype.md`.
+> Everything else below still holds: the adapter, playback, crediting and
+> the picture work the same way, and the chain borrows this model's
+> pictures, set plays, plan fit, habits and shot. `playMatch`, described
+> here, is kept as the "classic" engine: pass it as `matchModel` to compare.
+> The figures below (112 possessions, the strength slope) are the classic
+> engine's. The chain plays to a clock, about 113 possessions a match.
+
 11 December 2026. This describes the live match engine: `src/emulate.js` (the
 model) and `src/emulate-match.js` (the adapter the game talks to). The older
 physics simulation, `src/match.js`, is covered at the end. These days it's
