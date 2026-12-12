@@ -410,25 +410,56 @@ The GA shoots slightly further out on average.
 | | Emulation | Chain | Target |
 |---|---|---|---|
 | **Even, strength 11** | | | |
-| Goals / match | 48.2 | 44.8 | 40–60 |
-| Home margin | −0.2 | 0.7 | about 0 |
-| Shots / side | 36.0 | 33.8 | |
-| Shooting % | 66.9 | 66.1 | about 66 |
-| Turnovers / side | 20.0 | 22.2 | about 20–26 |
-| Passes / possession | — | 2.8 | 3–5 (junior) |
-| **Stronger home, 13 v 9** — home margin | 19.4 | 24.1 | close to the emulation |
-| **Drilled 90 v raw 10** — home margin | 5.3 | 2.3 | **about 5–7** |
+| Goals / match | 48.2 | 47.7 | 40–60 |
+| Home margin (neutral venue) | −0.2 | 0.4 | about 0 |
+| Shots / side | 36.0 | 35.4 | |
+| Shooting % | 66.9 | 67.3 | about 66 |
+| Turnovers / side | 20.0 | 20.6 | about 20–26 |
+| Passes / possession | — | 2.7 | 3–5 (junior) |
+| **Stronger home, 13 v 9** — home margin | 19.4 | 16.3 | below the emulation: strength matters less in junior netball |
+| **Drilled 90 v raw 10** — home margin | 5.3 | 6.9 | above the emulation: drilling matters more |
+| **Home advantage** (venue against neutral) | about 1.5 | about 0.4 | small |
 
-Chain turnover kinds: intercept 66% (tipped, lane, contested, and feeds lost), bad pass 22%, footwork 6%, contact 4%, offside 2%.
+Chain turnover kinds: intercept 63% (tipped, lane, contested, and feeds lost), bad pass 24%, footwork 6%, contact 5%, offside 2%.
+
+### The balance: less strength, more drilling, little home advantage
+
+At the designer's request, the chain now weights things differently from the live engine.
+
+**Strength counts for less.** Every pass compounded the skill gap, so 13 v 9 won by 24. Four slopes were lowered:
+
+| Constant | Was | Now |
+|---|---|---|
+| `SEP_SLOPE` | 4.0 | 2.6 |
+| `CONTEST_SLOPE` | 3.2 | 2.2 |
+| `RELEASE_SLOPE` | 4.0 | 2.8 |
+| `SHOT_SLOPE` | 0.06 | 0.045 |
+
+**Drilling counts for more.** A suited play used to free one receiver at one step and nothing else. Two new terms make it pay off:
+
+- `PLAY_LANE` (0.7): the play's scripted pass is choreographed. The passer's marker and the help defenders read it less, by this × execution. Choreography beats help defence.
+- `PLAY_SHOT` (0.22): a suited play run to its end gives the shooter the look it was built for. P(goal) rises by this × execution. It answers the live engine's `0.10 × tacticEdge`.
+
+`PLAY_SUITED` rose from 2.4 to 3.0 and `PLAY_UNSUITED` from 0.9 to 1.2: a raw side that calls the wrong play is caught out more. `SHOT_BASE` came down from 0.67 to 0.625 to keep shooting near 67%.
+
+**Home advantage is small.** `VENUE_EDGE` (0.012) is added to P(goal) for the side at its own venue (`cfg.venue`, as in `emulate.js`). Over about 35 shots that is worth about 0.4 goals. The live engine's is worth about 1.5 goals, 1.1 in a recent 600-match measure. With no venue set, the match is neutral.
+
+`tests/chain.test.mjs` holds the balance:
+
+- 13 v 9 wins by between 8 and 21;
+- drilling is worth more than 3 goals;
+- the venue edge is under 0.02 and goes only to the home side.
 
 ### Known gaps, in priority order
 
-1. **The drilling signal is too weak (2.3 against 5.3 goals).** A suited play only frees one receiver at one step. Options:
+1. *(Addressed: see the balance above.)* The drilling signal was too weak. It was 2.3 goals against the live engine's 5.3, because a suited play freed only one receiver at one step. Options considered:
    - let `execution` also cut the lane read against the play's pass (choreography beats help defence);
    - make a play's last step lead straight to a shot-quality bonus, as `emulate.js` does with `0.10·tacticEdge`.
-2. **Strength is too decisive** (24.1 against 19.4), and a mismatched pair of shooters is punished more than the live engine punishes them (one squad pair: 9.4–19.4 in the chain against 19.1–22.3 live). Every pass compounds the skill gap. `SEP_SLOPE`, `CONTEST_SLOPE` and the circle separation terms are the levers.
+
+   Both were done (`PLAY_LANE`, `PLAY_SHOT`).
+2. *(Addressed: see the balance above.)* **Strength was too decisive** (24.1 against 19.4), and a mismatched pair of shooters is punished more than the live engine punishes them (one squad pair: 9.4–19.4 in the chain against 19.1–22.3 live). Every pass compounds the skill gap. `SEP_SLOPE`, `CONTEST_SLOPE` and the circle separation terms are the levers.
 3. **The style matrix** (§4b): the zone is too strong across the board, and pressure on the feed too weak.
-4. **Possessions are short** (2.8 passes).
+4. **Possessions are short** (2.7 passes).
 5. **`V_*` are hand-set.** `VALUE_REL` and `STALE` patch the worst consequence. The real fix is to feed the batch's own band-to-goal rates back into the values (value iteration): the natural "Markov chain" step.
 6. *(Fixed on this branch, in its own commit that applies cleanly to `main`.)* Squads used to differ between browsers, because `makePlayer` shuffled lapses with `sort(() => rng() − 0.5)`. Generation now uses a seeded Fisher–Yates shuffle (`shuffled` in `career.js`), so the same seed gives the same players in Node and in every browser. The figures above are on the new squads.
 

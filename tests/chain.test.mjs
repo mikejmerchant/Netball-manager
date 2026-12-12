@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mulberry32 } from '../src/content.js';
 import {
   resolveChain, playChainMatch, STATES, EDGES, LEGAL, THIRD_OF_BAND, OPPOSITE, ZONE_OF_BAND, K, K_INFO,
-  insPull,
+  insPull, shotOdds,
 } from '../src/chain.js';
 import { INSTRUCTIONS } from '../src/content.js';
 import { squad, cfgFor, PLAYS } from '../src/chain-fixtures.js';
@@ -215,4 +215,33 @@ test('with temperament off, nobody is moved by the situation', () => {
     const p = resolveChain(mulberry32(3), { ...ctx(), situation: sit }, { type: 'centre' });
     for (const side of ['atk', 'def']) for (const m of Object.values(p.chain[1].moods[side])) assert.equal(m.f, 1);
   } finally { K.TEMPER = keep; }
+});
+
+test('balance: strength matters less than it did, drilling more (junior netball)', () => {
+  const N = 60;
+  let strong = 0, drilled = 0;
+  for (let i = 0; i < N; i++) {
+    const s = playChainMatch(cfgFor(squad(1000 + i, 13), squad(5000 + i, 9)), mulberry32(300 + i));
+    strong += s.score.home - s.score.away;
+    const d = playChainMatch(cfgFor(squad(1000 + i, 11), squad(5000 + i, 11), { homeSharp: 90, homeFam: 0.9, awaySharp: 10, awayFam: 0.1 }), mulberry32(300 + i));
+    drilled += d.score.home - d.score.away;
+  }
+  /* The live engine: about 19 for 13 v 9, about 5 for drilling. */
+  assert.ok(strong / N > 8 && strong / N < 21, `13 v 9 margin ${strong / N}`);
+  assert.ok(drilled / N > 3, `drilled margin ${drilled / N}`);
+});
+
+test('home advantage is a small edge on the shot, for the side at its own venue only', () => {
+  const S = { attack: H.onCourt, defence: A.onCourt, situation: null, sel: null };
+  const away = shotOdds(S, 'GS', 0.5).pGoal;
+  const home = shotOdds({ ...S, atVenue: true }, 'GS', 0.5).pGoal;
+  assert.ok(Math.abs(home - away - K.VENUE_EDGE) < 1e-9);
+  assert.ok(K.VENUE_EDGE > 0 && K.VENUE_EDGE < 0.02);
+});
+
+test('a suited play run to its end improves the shot by PLAY_SHOT x execution', () => {
+  const S = { attack: H.onCourt, defence: A.onCourt, situation: null, sel: { tactic: 'screen_and_free', suited: true }, execution: 0.8 };
+  const before = shotOdds({ ...S, playStep: 0 }, 'GS', 0.5).pGoal;
+  const done = shotOdds({ ...S, playStep: 1 }, 'GS', 0.5).pGoal;
+  assert.ok(Math.abs(done - before - K.PLAY_SHOT * 0.8) < 1e-9);
 });

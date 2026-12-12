@@ -173,7 +173,7 @@ function matchCfg() {
     homePlan: planOf('home'), awayPlan: planOf('away'),
     homeEmphasis: ui.plan.home.emphasis || null, awayEmphasis: ui.plan.away.emphasis || null,
     homeInstructions: insOf('home'), awayInstructions: insOf('away'),
-    homeGap: manualGap() ?? undefined, explain: true,
+    homeGap: manualGap() ?? undefined, explain: true, venue: $('venue').value || null,
   };
 }
 

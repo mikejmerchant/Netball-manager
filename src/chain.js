@@ -83,15 +83,16 @@ export function bandOf(bib, ball) {
    what each one does and which states read it. */
 export const K = {
   /* Separation: how free a receiver is. */
-  SEP_SLOPE: 4.0, SEP_BIAS: 0.35, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, SEP_FORWARD: 0.32,
+  SEP_SLOPE: 2.6, SEP_BIAS: 0.35, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, SEP_FORWARD: 0.32,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
-  PLAY_SUITED: 2.4, PLAY_UNSUITED: 0.9, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
+  PLAY_SUITED: 3.0, PLAY_UNSUITED: 1.2, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
+  PLAY_LANE: 0.7, PLAY_SHOT: 0.22,
   TRANSITION: 0.8,
   /* An ordinary pass. */
-  RELEASE_BASE: 0.018, RELEASE_SLOPE: 4.0, WILD_BASE: 0.012,
+  RELEASE_BASE: 0.018, RELEASE_SLOPE: 2.8, WILD_BASE: 0.012,
   LANE_D0: 0.006, LANE_D1: 0.016, LANE_D2: 0.035,
-  CONTEST_SLOPE: 3.2, CONTEST_BIAS: -1.0, DROP_BASE: 0.014,
+  CONTEST_SLOPE: 2.2, CONTEST_BIAS: -1.0, DROP_BASE: 0.014,
   FOOTWORK_BASE: 0.008, OFFSIDE_BASE: 0.004, ATK_CONTACT: 0.008, DEF_CONTACT: 0.035,
   /* Defensive third: the clear. */
   CLEAR_PRESS: 0.022, CLEAR_LANE: 1.25,
@@ -104,8 +105,8 @@ export const K = {
   PATIENCE_T0: -0.08, PATIENCE_T1: 0.0, PATIENCE_T2: 0.03, PATIENCE_T3: 0.05,
   VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9,
   /* The shot. */
-  SHOT_BASE: 0.67, SHOT_SLOPE: 0.06, SHOT_SEP: 0.12, SHOT_PRESSURE: 0.22, SHOT_TIRED: 0.20,
-  SHOT_CLOSE: 0.05, SHOT_LONG: 0.08, CLOSE_BIAS: 0.0,
+  SHOT_BASE: 0.625, SHOT_SLOPE: 0.045, SHOT_SEP: 0.12, SHOT_PRESSURE: 0.22, SHOT_TIRED: 0.20,
+  SHOT_CLOSE: 0.05, SHOT_LONG: 0.08, CLOSE_BIAS: 0.0, VENUE_EDGE: 0.012,
   PUTBACK_BASE: 0.16, PUTBACK_BOX: 0.30, RUSH_RATE: 0.3, RUSH_HIT: 0.22,
   LAPSE_RATE: 0.022,
   /* Temperament: 1 = exactly the live engine's factors, 0 = off. */
@@ -185,11 +186,14 @@ export const K_INFO = {
   PATIENCE_T1: info('ballChoice tier 1: added to her threshold.', CHOOSES),
   PATIENCE_T2: info('ballChoice tier 2 ("waits an extra second"): added to her threshold.', CHOOSES),
   PATIENCE_T3: info('ballChoice tier 3: added to her threshold.', CHOOSES),
+  PLAY_LANE: info('A suited play\'s scripted pass is choreographed: the passer\'s marker and the help defenders read it this share less (× execution).', [...PASS_ODDS, 'FEED', 'TIPPED', 'LANE_INT']),
+  PLAY_SHOT: info('A suited play run to its end gives the shooter the look it was built for: P(goal) up by this × execution (the live engine\'s 0.10 × tactic edge).', SHOT),
   PLAY_PULL: info('A drilled side looks for the play\'s receiver: this × familiarity on her perceived value.', CHOOSES),
   SHOOT_BIAS: info('Shooters are told to shoot: a pass inside the circle must be clearly better.', ['CIRCLE']),
   MAX_HELD: info('The three-second rule.', [...HOLDS, 'HELD_BALL']),
   HALF: info('Seconds per scan: how long each hold lasts.', HOLDS),
   FLIGHT: info('Seconds a pass is in the air, for the clock only.', ['FLIGHT']),
+  VENUE_EDGE: info('Home advantage: the side at its own venue (cfg.venue) scores this much more often. Small on purpose: it matters little in junior netball. The live engine\'s is worth about 1.5 goals; this about half a goal.', SHOT),
   SHOT_BASE: info('Chance an average shooter scores, all else even.', SHOT),
   SHOT_SLOPE: info('Per point of shooting/accuracy mix above 10.', SHOT),
   SHOT_SEP: info('A shooter who caught it free shoots better (per unit of separation above 0.5).', SHOT),
@@ -438,6 +442,11 @@ export const PLAY_SCRIPTS = {
   screen_and_free: [{ bib: 'GS', band: 4 }],
   feed_the_pocket: [{ bib: 'WA', band: 3 }, { bib: 'GS', band: 4 }],
 };
+/* Drilling, made concrete: is this pass the suited play's next scripted
+   pass, and has the suited play been run to its end? */
+const onScript = (S, bib) => !!(S.sel?.suited && PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === bib);
+const playDone = (S) => !!(S.sel?.suited && PLAY_SCRIPTS[S.sel.tactic] && S.playStep >= PLAY_SCRIPTS[S.sel.tactic].length);
+
 const HABIT_SUITS = {
   the_hold: ['fronted', 'held_shooter'], front_cut: ['one_on_one', 'fronted'],
   roll_off: ['one_on_one', 'held_shooter'], give_and_go: ['open', 'centre_pass', 'packed_circle'],
@@ -757,7 +766,8 @@ export function passOdds(S, bib, sep, opts = {}) {
   let base = K.RELEASE_BASE;
   if (kind === 'clear') base = K.CLEAR_PRESS * (S.defEmphasis === 'attack' ? 1.4 : 1);
   if (kind === 'feed') base = K.FEED_TIP * (S.defPlan?.defenceStyle === 'pressureFeed' ? 1 + K.PRESS_FEED * S.defPull * (1 + S.held / K.HALF) : 1);
-  const pTip = S.penaltyOff === pMarkBib ? 0 : sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ));
+  const choreo = onScript(S, bib) ? 1 - K.PLAY_LANE * (S.execution || 0) : 1;
+  const pTip = S.penaltyOff === pMarkBib ? 0 : choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ));
 
   const acc = eff(passer, 'accuracy', S.carrier, situation);
   const pWild = clamp(K.WILD_BASE * (1.6 - acc) * (1 + 0.5 * dist)
@@ -773,13 +783,13 @@ export function passOdds(S, bib, sep, opts = {}) {
     for (const h of ['GK', 'GD']) {
       if (h === rMarkBib || !defence[h]) continue;
       const read = laneRead(S, h, 4);
-      const p = clamp(K.FEED_INT * read * (1.5 - sep) * (lob ? 0.7 : 1) * (feedType === 'bounce' ? K.BOUNCE_LANE : 1) * (1 - 0.3 * early), 0, 0.5);
+      const p = clamp(K.FEED_INT * read * (1.5 - sep) * (lob ? 0.7 : 1) * (feedType === 'bounce' ? K.BOUNCE_LANE : 1) * (1 - 0.3 * early) * choreo, 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
   } else {
     for (const h of laneDefenders(S, from, to, bib)) {
       const p = clamp([K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, dist)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
-        * (kind === 'clear' ? K.CLEAR_LANE : 1) * (1 - 0.3 * early), 0, 0.5);
+        * (kind === 'clear' ? K.CLEAR_LANE : 1) * (1 - 0.3 * early) * choreo, 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
   }
@@ -837,8 +847,9 @@ export function shotOdds(S, bib, sep, range = 'mid') {
     + 0.3 * heightOf(d) - 0.25 * (heightOf(sh) - 0.5), 0, 1) * (1 - 0.6 * sep);
   const tired = K.SHOT_TIRED * (sh.fatigue || 0);
   const r = range === 'close' ? K.SHOT_CLOSE : range === 'long' ? -K.SHOT_LONG : 0;
-  const pGoal = clamp(K.SHOT_BASE + K.SHOT_SLOPE * (acc - 10) + K.SHOT_SEP * (sep - 0.5) - press - tired + r, 0.15, 0.95);
-  return { pGoal, acc, press, tired, range };
+  const play = (playDone(S) ? K.PLAY_SHOT * (S.execution || 0) : 0) + (S.atVenue ? K.VENUE_EDGE : 0);
+  const pGoal = clamp(K.SHOT_BASE + K.SHOT_SLOPE * (acc - 10) + K.SHOT_SEP * (sep - 0.5) - press - tired + r + play, 0.15, 0.95);
+  return { pGoal, acc, press, tired, range, play };
 }
 
 /* What a shot is worth, counting the putback and what a miss hands over. */
@@ -861,7 +872,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     attack, defence, repertoire = [], familiarity = 0.5, understanding = {}, sharpness = {},
     habits = null, team = null, situation = null, defUnderstanding = null,
     atkPlan = null, defPlan = null, defFamiliarity = 0.5, atkEmphasis = null, defEmphasis = null,
-    instructions = {}, defInstructions = {}, explain = false,
+    instructions = {}, defInstructions = {}, explain = false, atVenue = false,
   } = ctx;
   const defU = defUnderstanding || {};
   const trace = [];
@@ -881,7 +892,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     carrier: start.carrier || 'C', ball: start.band ?? 2,
     bands: {}, held: 0, clock: 0, passes: 0, width: 1,
     lastPasser: null, penaltyOff: null, clogged: false, sepAtCatch: 0.5,
-    vScale: 1, stale: 1, moment: null, sel: null, execution: 0, playStep: 0, lapse: null, transitionEdge: 0,
+    atVenue, vScale: 1, stale: 1, moment: null, sel: null, execution: 0, playStep: 0, lapse: null, transitionEdge: 0,
   };
   const startState = start.type === 'centre' ? 'START_CENTRE' : start.type === 'rebound' ? 'START_REBOUND' : 'START_TURNOVER';
   go(startState, { note: start.why || '' });
@@ -1288,7 +1299,7 @@ export function playChainMatch(cfg, rng) {
         atkEmphasis: me.emphasis, defEmphasis: them.emphasis,
         instructions: me.instructions, defInstructions: them.instructions,
         situation: { margin: score[att] - score[other], gap: att === 'home' ? homeGap : -homeGap, quarter: q },
-        explain: cfg.explain,
+        explain: cfg.explain, atVenue: !!cfg.venue && att === cfg.venue,
       }, start);
       p.quarter = q; p.side = att;
       const st = stats[att];
