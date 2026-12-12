@@ -640,6 +640,61 @@ most, as their composure dials say. The classic engine has no composure
 dial, so there the verdict was mostly noise. Since the chain went live
 (below), the verdict follows her nerve.
 
+## Version 8: patience that pays, and marking trimmed (12 Dec 2026)
+
+The training-value measurement on the live chain found the passing skills
+worth nothing or less: +2 accuracy for a WD cost 0.12 goals a match. The
+whole side +3 in accuracy, feed and vision was worth 0.9 goals, and +3
+marking alone 4.0. Two causes:
+
+- **Patience didn't pay.** A side's bar for "good enough" rose with its
+  passing (`WORK_SKILL`), so good passers turned down options, held and
+  recycled. Possessions went from 32 s to 44 s and the leads faded.
+- **Marking counted several times in every pass.** It weighed 40-45% of a
+  defender's contest, and the contest counts in each lead duel, the help,
+  the shot and the circle. The pressure on the thrower was also the
+  presser's alone.
+
+What changed (`src/chain.js`):
+
+- **A judged decision.** The side compares the chance of the pass in front
+  of it with the chance of a safe pass back followed by a fresh look (the
+  best lead its girls would usually get). It recycles when that is clearly
+  better (`WORK_EDGE` 0.1). Ball-choice understanding sharpens the
+  judgement, a risk-taker forces more, and the clock tactics still lean it.
+  A good side is now patient only when nothing is on.
+- **Pressure is a duel.** The thrower's passing counts against the girl
+  pressing her (`PRESS_DUEL`).
+- **Reading the play** (vision) takes part of marking's share of a contest.
+  Marking goes from 0.40-0.45 to 0.22-0.24.
+- **Recalibrated.** The new rules made skill count for more, so every
+  skill effect was scaled by 0.62 and then 0.88. The shot's slope went to
+  0.016, the bases up 0.08, the shot's base to 0.65 and a pass's time to
+  3.5 s.
+
+Whole side +3, by paired seeds (goals of margin a match):
+
+| skill | before | after |
+|---|---|---|
+| accuracy + feed + vision | 0.9 | 5.2 (before the rescale) |
+| accuracy | about 0 | 1.6 (672 fixtures) |
+| marking | 4.0 (5.8 with patience fixed) | 2.0 (672 fixtures) |
+| vision | | 2.9 |
+| intercepting | | 2.4 |
+| leading | | 1.1 |
+| shooting | | 0.9 |
+
+Vision is now the most valuable single skill: it counts in getting clear,
+passing, decisions and, now, defending.
+
+On 12 leagues (672 matches): goals 43.4, home edge 0.53, shooting 64%,
+turnovers 24.0 a side, strength slope 5.79, drilling dial 9.0. Better
+passing sides shoot directly more (58% of shots against 38% for the
+worse), take less time over it and recycle less. The centre court is at
+0.85 of the shooters (10 leagues; it had risen to 1.16). Matches take
+15.6 ms, as the side now looks again before each possible recycle.
+`passing.mjs` measures this.
+
 ## Adopted: the chain is the match engine (12 Dec 2026)
 
 `src/chain.js` is the live match engine. `createMatch` and `playAIMatch`

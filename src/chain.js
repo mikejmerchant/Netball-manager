@@ -64,13 +64,17 @@ const PROFILE = {
     GK: { feed: 0.10, accuracy: 0.55, vision: 0.35 },
   },
   C: {
-    GS: { marking: 0.45, intercepting: 0.40, speed: 0.15 },
-    GA: { marking: 0.40, intercepting: 0.40, speed: 0.20 },
-    WA: { marking: 0.40, intercepting: 0.35, speed: 0.25 },
-    C: { marking: 0.40, intercepting: 0.35, speed: 0.25 },
-    WD: { marking: 0.40, intercepting: 0.35, speed: 0.25 },
-    GD: { marking: 0.45, intercepting: 0.35, speed: 0.20 },
-    GK: { marking: 0.45, intercepting: 0.35, speed: 0.20 },
+    /* Reading the play (vision) takes a share of marking's weight since
+       12 Dec 2026: marking alone carried 40-45% of every contest, and every
+       pass has several, so a point of it was worth twice a point of passing. Now about a
+       quarter, as much as reading the play. */
+    GS: { marking: 0.24, intercepting: 0.40, speed: 0.15, vision: 0.21 },
+    GA: { marking: 0.22, intercepting: 0.40, speed: 0.20, vision: 0.18 },
+    WA: { marking: 0.22, intercepting: 0.35, speed: 0.25, vision: 0.18 },
+    C: { marking: 0.22, intercepting: 0.35, speed: 0.25, vision: 0.18 },
+    WD: { marking: 0.22, intercepting: 0.35, speed: 0.25, vision: 0.18 },
+    GD: { marking: 0.24, intercepting: 0.35, speed: 0.20, vision: 0.21 },
+    GK: { marking: 0.24, intercepting: 0.35, speed: 0.20, vision: 0.21 },
   },
 };
 const SKILL_FLOOR = 4;
@@ -144,40 +148,54 @@ const START_ZONE = { centre: 'mid', back: 'back', mid: 'mid', front: 'front' };
    Every skill effect (the duels, the shot, the rebound, height, patience)
    was scaled by 0.72 on 12 Dec 2026, so that a point of squad strength is
    worth about 5 goals of margin, as live (4.6), not 6.4. Scaling them all
-   alike keeps the centre court at 0.85 of the shooters. */
+   alike keeps the centre court at 0.85 of the shooters.
+   Scaled again by 0.62, later that day, once patience paid and pressure on
+   the thrower became a duel (passing then counted for much more): the
+   strength slope back to 5.8, with the bases up 0.08, the shot's base at
+   0.65 and a pass's time at 3.5 s, for 43 goals a match from 57
+   possessions a side at 64% shooting. Then the shot's slope raised to
+   0.016 and the rest trimmed by 0.88, to keep the centre court at 0.85
+   of the shooters (10 leagues; it had risen to 1.16). */
 export const P = {
-  BASE: { cp: 3.0, back: 3.2, mid: 2.8, front: 2.3, circle: 1.33, keep: 3.6 },
+  BASE: { cp: 3.08, back: 3.28, mid: 2.88, front: 2.38, circle: 1.41, keep: 3.6 },
   LEAD_SCALE: 4,      // points of A-minus-C for one unit of lead
   LEAD_NOISE: 0.6,    // how much each lead varies attempt to attempt: girls moving
-  K_LEAD: 0.2376,       // log-odds per unit of the chosen receiver's lead
+  K_LEAD: 0.12963,       // log-odds per unit of the chosen receiver's lead
   PASS_SCALE: 4,      // points of B-minus-defence for one unit of pass
-  K_PASS: 0.2592,
+  K_PASS: 0.14142,
+  PRESS_DUEL: 1,      // 1: the thrower's passing counts against the girl pressing her
   W_PRESS: 0.55,      // share of the pass defence that is the thrower's own marker
-  K_PRESS: 0.468,      // and her own pull on top: hands over the ball, the lane blocked
+  K_PRESS: 0.25534,      // and her own pull on top: hands over the ball, the lane blocked
   BETA: 1.4,          // how well an average thrower picks the open girl
   BETA_CHOICE: 0.7,   // plus this per unit of ball-choice understanding over average
   /* Working the ball. With no good forward lead, a side may pass back or
      square and try again; with a poor position in the circle, a shooter may
      pass out and be fed again. Better ball choice and composure make it more
      likely, and better passing makes it safer. */
-  /* Each side sets its own bar: a forward lead below it is not forced. A side
-     that passes well and reads the game sets it higher, because it can afford
-     to recycle the ball safely; a poor side forces whatever is on. */
-  WORK_AT: -0.1,      // an average side's bar, in units of lead
-  WORK_SKILL: 1.8,    // the bar rises this much per unit of the side's passing over average
-  WORK_CHOICE: 0.15,   // and this much per unit of ball-choice understanding over average
-  WORK_K: 2.0,        // how sharply the choice turns on how far the lead is under the bar
+  /* Patience that pays (12 Dec 2026). The side weighs the pass in front of
+     it against starting again: a safe pass back, then a fresh look. It
+     recycles when that is likelier to get the ball through, so a good side
+     is patient only when nothing is on, and a poor one, whose pass back is
+     itself a risk, forces more. It used to set a bar that rose with its
+     passing, which made good passers turn down options their team-mates
+     could use: passing skill was worth almost nothing. */
+  WORK_K: 12,         // how sharply the choice turns on the difference in chance (per 1.0)
+  WORK_CHOICE: 0.5,   // ball-choice understanding sharpens the judgement (per unit over average)
+  WORK_EDGE: 0.1,     // starting again must be this much likelier to be worth a pass
+  FRESH_GAIN: [0, 0, 0.56, 0.85, 1.03, 1.16],   // expected best of k fresh leads, in noise units
   MAX_WORK: 4,        // passes spent working the ball, a possession
-  SHOT_READY: 0.15,   // the bar for a position in the circle, for an average side
-  K_POS: 0.0432,        // chance of scoring per unit of position in the circle
+  SHOT_READY: 0.15,   // a position in the circle below this is worth passing out of, for an average side
+  SHOT_WORK_K: 2.0,   // how sharply that turns on how far below it she is
+  K_POS: 0.02357,        // chance of scoring per unit of position in the circle
   LAPSE_STEP: 0.011,  // chance per pass that one habit of one involved girl shows
   LAPSE_ATK: 2.2,     // log-odds off when an attacker's habit shows
   LAPSE_DEF: 1.6,     // log-odds on when her marker's does
-  KEEPER_K: 0.04,     // chance off the shot per point of her marker's contest
+  KEEPER_K: 0.02182,     // chance off the shot per point of her marker's contest
   PLAY_MUL: 0.8,         // share of the live model's set-play edges carried over (the drilling dial)
   VENUE_MUL: 1,       // share of the live model's home edge carried over
-  REB_K: 0.0144,        // rebound chance per point of rebounding difference
-  SHOT_SLOPE: 0.0108,  // chance of scoring per point of shooting accuracy (live: 0.07):
+  REB_K: 0.00786,        // rebound chance per point of rebounding difference
+  SHOT_BASE: 0.65,    // an average shooter's chance from an average position, unpressed
+  SHOT_SLOPE: 0.016,  // chance of scoring per point of shooting accuracy (live: 0.07):
                       // low, so the centre court is worth about what the shooters are
   /* Timing. How long the thrower holds the ball before releasing it, and
      what that costs: every lead fades while she holds. */
@@ -193,10 +211,10 @@ export const P = {
   /* HEIGHT, in units of 10 cm between the two girls in a duel. Height
      cannot be trained, so each is about what 2-3 points of the matching
      skill is worth. */
-  H_CIRCLE: 0.18,     // units of lead for a shooter over her marker: the high ball in
-  H_AIR: 0.036,        // the same outside the circle, where speed and timing matter more
-  H_SHOT: 0.0216,       // chance off the shot when her marker is taller
-  H_REB: 0.0288,        // chance of the rebound, circle against circle
+  H_CIRCLE: 0.09821,     // units of lead for a shooter over her marker: the high ball in
+  H_AIR: 0.01964,        // the same outside the circle, where speed and timing matter more
+  H_SHOT: 0.01178,       // chance off the shot when her marker is taller
+  H_REB: 0.01572,        // chance of the rebound, circle against circle
   /* CONCEPTS, acting through the mechanics rather than as a flat edge. In
      units of grasp over the league average (about -0.6 to +0.4). */
   LT_FADE: 0.12,       // lead timing: leads fade this much slower per unit
@@ -235,7 +253,7 @@ export const P = {
   QUARTER_SECS: 15 * 60,
   CENTRE_SECS: 12,    // setting up for a centre pass
   RESTART_SECS: 4,    // picking the ball up after a turnover or rebound
-  PASS_SECS: 4,       // a pass's lead, flight and landing, besides the hold
+  PASS_SECS: 3.5,       // a pass's lead, flight and landing, besides the hold
   SHOT_SECS: 4,
 };
 /* Tuning runs override these with CHAIN_P (tools/dev-harness/pass-chain/chain.mjs). */
@@ -480,11 +498,9 @@ export function resolveChain(rng, ctx) {
   let defLapse = null;
   let worked = 0, position = 0, secs = 0;
   const choice = (u.ballChoice ?? AVG_GRASP) - AVG_GRASP;
-  const passers = Object.keys(attack).filter((pos) => attack[pos] && PROFILE.B[pos]);
-  const passing = passers.length
-    ? (passers.reduce((t, pos) => t + score(attack[pos], pos, 'B', situation), 0) / passers.length - 10) / P.PASS_SCALE : 0;
-  const bar = P.WORK_SKILL * passing + P.WORK_CHOICE * choice
-    + (manage > 0 ? P.CLOCK_BAR * manage : manage < 0 ? P.CLOCK_RUSH * manage : 0);
+  /* Late in a close game, the side ahead keeps the ball and the side behind
+     forces it (in units of lead, as the clock tactics were tuned). */
+  const bar = manage > 0 ? P.CLOCK_BAR * manage : manage < 0 ? P.CLOCK_RUSH * manage : 0;
   const beta = P.BETA + P.BETA_CHOICE * choice;
   const coverMul = 1 + 0.6 * ((du.helpCover ?? AVG_GRASP) - AVG_GRASP) - P.SPACE_HELP * g(u, 'spacing');
   const fade = P.FADE * Math.max(0.2, 1 - P.LT_FADE * g(u, 'leadTiming'));
@@ -497,9 +513,12 @@ export function resolveChain(rng, ctx) {
      profile A) has good options at once; the noise is girls moving. */
   const look = (zone) => {
     const cands = ALLOWED[zone].filter((pos) => pos !== thrower && attack[pos]);
+    const det = [];
     const leads = cands.map((pos) => {
       const a = attack[pos], d = defence[MARK[pos]];
-      let l = (score(a, pos, 'A', situation) - score(d, MARK[pos], 'C', dsit)) / P.LEAD_SCALE + P.LEAD_NOISE * gauss(rng);
+      const duel = (score(a, pos, 'A', situation) - score(d, MARK[pos], 'C', dsit)) / P.LEAD_SCALE;
+      det.push(duel);
+      let l = duel + P.LEAD_NOISE * gauss(rng);
       if (d) l += (zone === 'circle' ? P.H_CIRCLE : P.H_AIR) * (tall(a) - tall(d)) / 10;
       if (reset) l -= P.SWITCH_K * g(du, 'switching');
       l += P.APP_LEAD * mind(a).app;
@@ -507,7 +526,11 @@ export function resolveChain(rng, ctx) {
       if (has(a, 'ball_lead') && rng() < P.HABIT_RATE) l -= P.BALL_LEAD;
       return l;
     });
-    return { cands, leads, best: leads.length ? Math.max(...leads) : -Infinity };
+    /* What a fresh look would offer on average: the best of the girls'
+       leads before the noise of who happens to be moving. */
+    const k = Math.min(det.length, P.FRESH_GAIN.length - 1);
+    const fresh = det.length ? Math.max(Math.max(...det), det.reduce((t, x) => t + x, 0) / det.length + P.LEAD_NOISE * P.FRESH_GAIN[k]) : -Infinity;
+    return { cands, leads, best: leads.length ? Math.max(...leads) : -Infinity, fresh };
   };
   /* How long she holds before releasing: quick with vision and ball-choice
      understanding, slower when nothing is clearly on. Every lead fades while
@@ -545,7 +568,10 @@ export function resolveChain(rng, ctx) {
     const help = around.length ? around.reduce((t, pos) => t + score(defence[pos], pos, 'C', dsit), 0) / around.length : 10;
     const against = press == null ? help * coverMul : P.W_PRESS * press + (1 - P.W_PRESS) * help * coverMul;
     let logit = base + P.K_LEAD * lead + P.K_PASS * (score(attack[thrower], thrower, 'B', situation) - against) / P.PASS_SCALE
-      - (press == null ? 0 : P.K_PRESS * (press - 10) / P.PASS_SCALE);
+      /* Her own marker on the ball: a duel, so a fine passer beats the
+         pressure as a fine presser forces the error (it was the presser's
+         alone, which made marking worth several times passing). */
+      - (press == null ? 0 : P.K_PRESS * (press - (P.PRESS_DUEL ? score(attack[thrower], thrower, 'B', situation) : 10)) / P.PASS_SCALE);
     if (flat) logit -= P.FLAT_PASS;
     if (panic) logit -= P.PANIC;
     const clog = lastThrower && has(attack[lastThrower], 'no_clear') && rng() < 2 * P.HABIT_RATE;
@@ -587,24 +613,42 @@ export function resolveChain(rng, ctx) {
     if (held || !attack[thrower] || has(attack[thrower], 'panics')) return false;
     return rng() < sig(P.HOLD_AT + P.HOLD_K * (score(attack[thrower], thrower, 'B', situation) - 10) / P.PASS_SCALE);
   };
-  /* Is the side willing to spend a pass rather than force this one? */
-  const wantsToWork = (quality, at) => worked < P.MAX_WORK
+  /* The chance a pass with this lead comes off, as the thrower judges it:
+     the step's base, the lead, and her own passing. */
+  const passOdds = (base, lead) => sig(base + P.K_LEAD * lead
+    + P.K_PASS * (score(attack[thrower], thrower, 'B', situation) - 10) / P.PASS_SCALE);
+  /* Is starting again likelier to get the ball through than forcing this?
+     `now` and `again` are chances; a risk-taker forces more, and a side
+     running the clock (or chasing it) leans the other way. */
+  const judge = (now, again) => worked < P.MAX_WORK
     && !(has(attack[thrower], 'flat_pass') && rng() < 3 * P.HABIT_RATE)
-    && rng() < sig(P.WORK_K * (at + bar - P.RISK_BAR * mind(attack[thrower]).risk - quality));
+    && rng() < sig(P.WORK_K * (1 + P.WORK_CHOICE * choice) * (again - now - P.WORK_EDGE)
+      + P.SHOT_WORK_K * (bar - P.RISK_BAR * mind(attack[thrower]).risk));   // as when it was a bar, in units of lead
+  const wantsToWork = (step, view) => {
+    const keep = look(where);
+    const back = passOdds(P.BASE.keep + shift, keep.fresh);
+    return judge(passOdds(P.BASE[step] + shift, view.best), back * passOdds(P.BASE[step] + shift, view.fresh));
+  };
+
+  /* A shooter in a poor position may pass out and be fed again: the same
+     judgement, on the shot. */
+  const wantsBetterShot = (pos) => worked < P.MAX_WORK
+    && !(has(attack[thrower], 'flat_pass') && rng() < 3 * P.HABIT_RATE)
+    && rng() < sig(P.SHOT_WORK_K * (P.SHOT_READY + bar - P.RISK_BAR * mind(attack[thrower]).risk - pos));
 
   while (s < route.length) {
     const step = route[s];
     const zone = STEP_ZONE[step];
     let view = look(zone);
     /* The centre pass must go: there is nothing to work it from. */
-    if (step !== 'cp' && view.best < P.WORK_AT + bar) {
+    if (step !== 'cp' && view.best < view.fresh) {
       if (wantsToHold()) {
         held = true; holds++;
         secs += P.HOLD_SECS;
         reset = true;
         view = look(zone);
       }
-      if (view.best < P.WORK_AT + bar && wantsToWork(view.best, P.WORK_AT)) {
+      if (wantsToWork(step, view)) {
         worked++;
         const r = pass('keep', where, P.BASE.keep + shift, look(where));
         if (r.lost) return turnover(r.lost);
@@ -617,7 +661,7 @@ export function resolveChain(rng, ctx) {
     if (step === 'circle') {
       position = r.lead;
       /* A poor position: pass back out to a feeder and be fed again. */
-      if (position < P.SHOT_READY + bar && wantsToWork(position, P.SHOT_READY)) {
+      if (position < P.SHOT_READY + bar && wantsBetterShot(position)) {
         worked++;
         const out = pass('keep', 'front', P.BASE.keep + shift, look('front'));
         if (out.lost) return turnover(out.lost);
@@ -636,7 +680,7 @@ export function resolveChain(rng, ctx) {
   const pressure = clamp((score(keeper, MARK[shooter], 'C', dsit) - 10) * P.KEEPER_K
     + (keeper && sh ? P.H_SHOT * (tall(keeper) - tall(sh)) / 10 : 0), 0, 0.33);
   const tired = sh ? 0.20 * sh.fatigue : 0;
-  let pGoal = clamp(0.65 + P.SHOT_SLOPE * (acc - 10) + P.COMP_SHOT * mind(sh).comp - pressure - tired + 0.10 * tEdge + P.K_POS * clamp(position, -1.5, 1.5), 0.15, 0.95);
+  let pGoal = clamp(P.SHOT_BASE + P.SHOT_SLOPE * (acc - 10) + P.COMP_SHOT * mind(sh).comp - pressure - tired + 0.10 * tEdge + P.K_POS * clamp(position, -1.5, 1.5), 0.15, 0.95);
   secs += P.SHOT_SECS;
   const rushed = !!(sh && (sh.player.lapses || []).includes('rush_shot') && rng() < EM.RUSH_SHOT_RATE);
   if (rushed) pGoal = Math.max(0.1, pGoal - EM.RUSH_SHOT_HIT);

@@ -1651,7 +1651,8 @@ function staminaDrain(stamina) {
    the pass-chain engine on 12 Dec 2026, crediting its real passes. The
    spreads were measured on girls who played a whole match. The typical
    scores were then set so the award lands 13-16% on each bib over 960
-   matches, and 11% on the WD, whose work shows least in the numbers. The
+   matches (the C 12.7%), and 11% on the WD, whose work shows least in the
+   numbers; reset again once patience paid and marking was trimmed. The
    circle defenders and shooters win it a little more often.
 
    The impact itself counts what an opponent feels: the ball taken off her
@@ -1665,9 +1666,9 @@ function ppomImpact(st, quarters) {
     + perQ(st.forced) * 2.5 + perQ(st.passes) * 0.12 - perQ(st.turnovers) * 1.0;
 }
 const BIB_DAY = {
-  GS: { mean: 11.41, sd: 4.11 }, GA: { mean: 9.44, sd: 4.99 }, WA: { mean: 7.93, sd: 3.02 },
-  C: { mean: 13.81, sd: 4.21 }, WD: { mean: 2.58, sd: 3.18 }, GD: { mean: 13.97, sd: 5.06 },
-  GK: { mean: 13.54, sd: 5.13 },
+  GS: { mean: 11.34, sd: 4.11 }, GA: { mean: 9.58, sd: 4.99 }, WA: { mean: 7.78, sd: 3.02 },
+  C: { mean: 12.51, sd: 4.21 }, WD: { mean: 2.69, sd: 3.18 }, GD: { mean: 15.12, sd: 5.06 },
+  GK: { mean: 13.38, sd: 5.13 },
 };
 const BIB_DAY_ALL = Object.values(BIB_DAY).reduce((t, b) => t + b.mean, 0) / 7;
 const PPOM_RAW_SHARE = 0.3;

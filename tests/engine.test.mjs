@@ -195,12 +195,16 @@ test('engine fingerprint', () => {
    Updated 12 Dec 2026: the pass-chain engine (src/chain.js) is the match
    engine. A possession is a chain of passes between named girls, not one
    roll, so every result moves. Goals per AI match 43.0 -> 43.5; strength
-   slope 4.68 -> 5.74 (docs/pass-chain-prototype.md). */
+   slope 4.68 -> 5.74 (docs/pass-chain-prototype.md).
+   Updated again the same day: patience pays (a side recycles when starting
+   again is likelier to get the ball through), the thrower's passing counts
+   against the girl pressing her, and marking's share of a contest was
+   trimmed, with everything rescaled for goals 43.4, slope 5.79. */
 const FINGERPRINT = {
-  ab42: { home: 21, away: 27 },
-  bc7: { home: 19, away: 22 },
-  managed7: { home: 15, away: 29 },
-  wary10: { home: 15, away: 23 },
+  ab42: { home: 13, away: 19 },
+  bc7: { home: 16, away: 25 },
+  managed7: { home: 9, away: 22 },
+  wary10: { home: 12, away: 20 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
