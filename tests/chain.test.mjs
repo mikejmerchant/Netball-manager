@@ -1,0 +1,272 @@
+/* The pass-chain prototype (src/chain.js): the rules of netball hold, the
+   trace only walks declared edges, it is deterministic, and its record has
+   the shape emulate.js's resolvePossession returns. */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mulberry32 } from '../src/content.js';
+import {
+  resolveChain, playChainMatch, STATES, EDGES, LEGAL, THIRD_OF_BAND, OPPOSITE, ZONE_OF_BAND, K, K_INFO,
+  insPull, shotOdds,
+} from '../src/chain.js';
+import { INSTRUCTIONS } from '../src/content.js';
+import { squad, cfgFor, drillOpts, PLAYS } from '../src/chain-fixtures.js';
+
+const H = squad(11, 11), A = squad(22, 11);
+const ctx = (extra = {}) => ({
+  ...extra,
+  attack: H.onCourt, defence: A.onCourt, repertoire: PLAYS, familiarity: 0.55,
+  understanding: H.understanding, sharpness: {}, defUnderstanding: A.understanding,
+});
+const STARTS = [{ type: 'centre' }, { type: 'turnover', band: 1, carrier: 'GD' },
+  { type: 'turnover', band: 3, carrier: 'WA' }, { type: 'rebound', band: 0, carrier: 'GK' },
+  { type: 'turnover', band: 4, carrier: 'GS' }];
+
+function many(n, seed = 1) {
+  const rng = mulberry32(seed);
+  return Array.from({ length: n }, (_, i) => resolveChain(rng, ctx(), STARTS[i % STARTS.length]));
+}
+
+test('every step of every trace follows a declared edge from a start to an end', () => {
+  const edges = new Set(EDGES.map(([a, b]) => `${a}>${b}`));
+  const ends = new Set(Object.entries(STATES).filter(([, s]) => s.kind === 'turnover' || s.kind === 'goal').map(([k]) => k));
+  for (const p of many(1500)) {
+    assert.equal(STATES[p.chain[0].to].kind, 'start');
+    for (const t of p.chain.slice(1)) assert.ok(edges.has(`${t.from}>${t.to}`), `${t.from}>${t.to}`);
+    assert.ok(ends.has(p.chain.at(-1).to), p.chain.at(-1).to);
+  }
+});
+
+test('every declared edge is reachable', () => {
+  const seen = new Set();
+  for (const p of many(6000, 3)) for (const t of p.chain) if (t.from) seen.add(`${t.from}>${t.to}`);
+  /* Holding the ball in the circle is rare by design (a shooter with it nearly
+     always shoots or passes): look for it from circle starts. */
+  const rng = mulberry32(3);
+  for (let i = 0; i < 30000 && !seen.has('CIRCLE>CIRCLE_HOLD'); i++) {
+    for (const t of resolveChain(rng, ctx(), { type: 'turnover', band: 4, carrier: 'GS' }).chain) if (t.from) seen.add(`${t.from}>${t.to}`);
+  }
+  const missing = EDGES.map(([a, b]) => `${a}>${b}`).filter((k) => !seen.has(k));
+  /* A held ball needs three seconds with no legal option, which is rare by design. */
+  assert.deepEqual(missing.filter((k) => !k.endsWith('>HELD_BALL')), []);
+});
+
+test('the rules: legal bands, no pass over a whole third, centre pass caught in the centre third', () => {
+  for (const p of many(1500, 5)) {
+    let first = true;
+    for (const t of p.chain) {
+      if (t.bands) for (const [bib, band] of Object.entries(t.bands)) assert.ok(LEGAL[bib].includes(band), `${bib} in ${band}`);
+      if (t.to === 'RELEASE' || t.to === 'CLEAR' || t.to === 'FEED') {
+        assert.ok(Math.abs(THIRD_OF_BAND[t.ball] - THIRD_OF_BAND[t.band]) <= 1, `pass ${t.ball} -> ${t.band}`);
+        if (first && p.chain[0].to === 'START_CENTRE') assert.equal(t.band, 2);
+        first = false;
+      }
+      if (t.to === 'SHOOT') { assert.ok(['GS', 'GA'].includes(t.shooter)); assert.equal(t.ball, 4); }
+      /* The zone-specific states only ever run in their own zone. */
+      const lane = STATES[t.to].lane;
+      if (/_(SCAN|CHOOSE|HOLD)$/.test(t.to) || t.to === 'CIRCLE') assert.equal(ZONE_OF_BAND[t.ball], lane, `${t.to} with the ball in ${t.ball}`);
+      if (t.to === 'CLEAR') { assert.ok(t.ball <= 1 && t.band >= 2); }
+      if (t.to === 'FEED') { assert.equal(t.ball, 3); assert.equal(t.band, 4); }
+    }
+  }
+});
+
+test('probabilities stay probabilities', () => {
+  for (const p of many(800, 7)) {
+    for (const t of p.chain) {
+      for (const k of ['pTip', 'pWild', 'pLane', 'pContest', 'pDrop', 'caught', 'pGoal', 'pBack', 'sep']) {
+        if (t[k] != null) assert.ok(t[k] >= 0 && t[k] <= 1, `${t.to}.${k} = ${t[k]}`);
+      }
+    }
+  }
+});
+
+test('deterministic for a seed', () => {
+  const a = many(200, 9).map((p) => JSON.stringify(p.chain));
+  const b = many(200, 9).map((p) => JSON.stringify(p.chain));
+  assert.deepEqual(a, b);
+});
+
+test('returns the record emulate.js returns, and where the next possession starts', () => {
+  const keys = ['outcome', 'turnoverKind', 'moment', 'lapse', 'tactic', 'suited', 'execution', 'breakAt', 'shooter', 'made', 'rushed', 'putback'];
+  for (const p of many(400, 11)) {
+    for (const k of keys) assert.ok(k in p, k);
+    assert.ok(['goal', 'miss', 'turnover'].includes(p.outcome));
+    if (p.outcome === 'goal') assert.deepEqual(p.end, { type: 'centre' });
+    else {
+      /* The girl who won it may stand where she won it. */
+      assert.ok(LEGAL[p.end.carrier].includes(p.end.band), `${p.end.carrier} starts in ${p.end.band}`);
+    }
+    if (p.outcome === 'turnover') assert.ok(Object.values(OPPOSITE).includes(p.end.carrier));
+  }
+});
+
+test('a match lands near the emulation\'s calibration band', () => {
+  let goals = 0, turnovers = 0, shots = 0, made = 0;
+  const N = 40;
+  for (let i = 0; i < N; i++) {
+    const m = playChainMatch(cfgFor(squad(100 + i, 11), squad(500 + i, 11)), mulberry32(i + 1));
+    goals += m.score.home + m.score.away;
+    turnovers += m.stats.home.turnovers + m.stats.away.turnovers;
+    shots += m.stats.home.shots + m.stats.away.shots; made += m.stats.home.goals + m.stats.away.goals;
+  }
+  assert.ok(goals / N > 34 && goals / N < 60, `goals ${goals / N}`);
+  assert.ok(made / shots > 0.55 && made / shots < 0.75, `accuracy ${made / shots}`);
+  assert.ok(turnovers / N / 2 > 15 && turnovers / N / 2 < 32, `turnovers ${turnovers / N / 2}`);
+});
+
+test('every constant says what it does and which states read it', () => {
+  for (const k of Object.keys(K)) {
+    assert.ok(K_INFO[k], `K.${k} has no K_INFO entry`);
+    assert.ok(K_INFO[k].tip.length > 10, k);
+    for (const st of K_INFO[k].states) assert.ok(STATES[st], `K.${k} names unknown state ${st}`);
+  }
+});
+
+test('an instruction pulls in full, stretched by half, and floundering the wrong way', () => {
+  const agent = (tier) => ({ player: { understanding: { ballChoice: tier } } });
+  const key = 'wait_for_the_better_ball';   // rung 2
+  assert.equal(insPull(agent(3), key).grade, 'executes');
+  assert.equal(insPull(agent(1), key).grade, 'stretched');
+  assert.equal(insPull(agent(0), key).grade, 'flounders');
+  assert.ok(insPull(agent(3), key).f > insPull(agent(1), key).f);
+  assert.ok(insPull(agent(0), key).f < 0);
+  assert.ok(INSTRUCTIONS[key]);
+});
+
+function rate(n, seed, extra, start, f) {
+  const rng = mulberry32(seed);
+  let hits = 0;
+  for (let i = 0; i < n; i++) if (f(resolveChain(rng, ctx(extra), start))) hits++;
+  return hits / n;
+}
+
+test('a patient plan passes more and loses less per pass than a fast one', () => {
+  const run = (plan) => {
+    const rng = mulberry32(21);
+    let p = 0, lost = 0;
+    for (let i = 0; i < 4000; i++) {
+      const r = resolveChain(rng, ctx({ atkPlan: { attackStyle: plan }, familiarity: 0.9 }), STARTS[1]);
+      p += r.passes; if (r.outcome === 'turnover') lost++;
+    }
+    return { p: p / 4000, perPass: lost / p };
+  };
+  const pat = run('patient'), fast = run('fast');
+  assert.ok(pat.p > fast.p, `passes: patient ${pat.p}, fast ${fast.p}`);
+  assert.ok(pat.perPass < fast.perPass, `lost per pass: patient ${pat.perPass}, fast ${fast.perPass}`);
+});
+
+test('pressure on the feed loses more feeds; a zone picks off more early balls', () => {
+  const lostFeed = (style) => rate(4000, 31, { defPlan: style && { defenceStyle: style }, defFamiliarity: 0.9 }, STARTS[2],
+    (p) => p.chain.some((t) => t.to === 'FEED_LOST'));
+  assert.ok(lostFeed('pressureFeed') > lostFeed('oneOnOne'));
+  assert.ok(lostFeed('pressureFeed') > lostFeed(null));
+  const laneInt = (style) => rate(4000, 33, { defPlan: { defenceStyle: style }, defFamiliarity: 0.9 }, STARTS[1],
+    (p) => p.chain.some((t) => t.to === 'LANE_INT'));
+  assert.ok(laneInt('zone') > laneInt('oneOnOne'));
+});
+
+test('"take the safe ball", executed, picks the safer first pass', () => {
+  /* The GD's understanding of ballChoice decides how she manages it. What
+     the brief controls is her choice, so that is what is measured: the
+     chance her chosen pass is caught. (Losses themselves move by less than
+     the noise in a few thousand possessions: it is a first-rung brief.) */
+  const gd = { ...H.onCourt.GD, player: { ...H.onCourt.GD.player, understanding: { ...H.onCourt.GD.player.understanding, ballChoice: 3 } } };
+  const attack = { ...H.onCourt, GD: gd };
+  const caught = (ins) => {
+    const rng = mulberry32(41);
+    let sum = 0, n = 0;
+    for (let i = 0; i < 3000; i++) {
+      const p = resolveChain(rng, { ...ctx(), attack, instructions: ins }, { type: 'turnover', band: 1, carrier: 'GD' });
+      const c = p.chain.find((t) => t.to === 'D_CHOOSE' && t.chosen);
+      if (c) { sum += c.options.find((o) => o.bib === c.chosen).pArrive; n++; }
+    }
+    return sum / n;
+  };
+  assert.ok(caught({ GD: 'take_the_safe_ball' }) > caught({}) + 0.002, 'her chosen pass is safer');
+});
+
+test('temperament: the chain uses the live engine\'s factor, for attackers and (mirrored) defenders', async () => {
+  const { temperamentOnCourt } = await import('../src/emulate.js');
+  const { temperamentRule, moodOf, mirror } = await import('../src/chain.js');
+  for (const t of ['steady', 'battler', 'frontrunner', 'nervy', 'bigGame', 'leader']) {
+    const player = { hidden: { temperament: t } };
+    for (const margin of [-14, -5, -3, 0, 4, 7, 13]) for (const gap of [-2, 0, 1.5]) for (const quarter of [1, 4]) {
+      const sit = { margin, gap, quarter };
+      const live = temperamentOnCourt(player, margin, gap, quarter);
+      assert.equal(temperamentRule(player, sit).f, live, `${t} ${margin} ${gap} Q${quarter}`);
+      assert.equal(moodOf(player, sit), live);
+      assert.equal(moodOf(player, mirror(sit)), temperamentOnCourt(player, -margin, -gap, quarter));
+    }
+  }
+});
+
+test('explain adds the no-temperament view without changing what happens', () => {
+  const sit = { margin: -1, gap: -1.2, quarter: 4 };
+  const run = (explain) => {
+    const rng = mulberry32(77);
+    return Array.from({ length: 300 }, (_, i) => resolveChain(rng, { ...ctx(), situation: sit, explain }, STARTS[i % STARTS.length]));
+  };
+  const plain = run(false), explained = run(true);
+  assert.deepEqual(explained.map((p) => p.chain.map((t) => t.to).join()), plain.map((p) => p.chain.map((t) => t.to).join()));
+  const ch = explained.flatMap((p) => p.chain).find((t) => t.noTemper);
+  assert.ok(ch && ch.noTemper.decision && ch.noTemper.options, 'a choice carries its no-temperament assessment');
+  assert.ok(explained[0].chain[1].moods.atk.GS.trait, 'READ lists every girl\'s temperament');
+});
+
+test('with temperament off, nobody is moved by the situation', () => {
+  const sit = { margin: -9, gap: -2, quarter: 4 };
+  const keep = K.TEMPER;
+  K.TEMPER = 0;
+  try {
+    const p = resolveChain(mulberry32(3), { ...ctx(), situation: sit }, { type: 'centre' });
+    for (const side of ['atk', 'def']) for (const m of Object.values(p.chain[1].moods[side])) assert.equal(m.f, 1);
+  } finally { K.TEMPER = keep; }
+});
+
+test('balance: strength matters less than it did, drilling more (junior netball)', () => {
+  const N = 60;
+  let strong = 0, drilled = 0;
+  for (let i = 0; i < N; i++) {
+    const s = playChainMatch(cfgFor(squad(1000 + i, 13), squad(5000 + i, 9)), mulberry32(300 + i));
+    strong += s.score.home - s.score.away;
+    const d = playChainMatch(cfgFor(squad(1000 + i, 11), squad(5000 + i, 11), { homeSharp: 90, homeFam: 0.9, awaySharp: 10, awayFam: 0.1 }), mulberry32(300 + i));
+    drilled += d.score.home - d.score.away;
+  }
+  /* The live engine: about 19 for 13 v 9, about 5 for drilling. */
+  assert.ok(strong / N > 8 && strong / N < 21, `13 v 9 margin ${strong / N}`);
+  assert.ok(drilled / N > 3, `drilled margin ${drilled / N}`);
+});
+
+test('home advantage is a small edge on the shot, for the side at its own venue only', () => {
+  const S = { attack: H.onCourt, defence: A.onCourt, situation: null, sel: null };
+  const away = shotOdds(S, 'GS', 0.5).pGoal;
+  const home = shotOdds({ ...S, atVenue: true }, 'GS', 0.5).pGoal;
+  assert.ok(Math.abs(home - away - K.VENUE_EDGE) < 1e-9);
+  assert.ok(K.VENUE_EDGE > 0 && K.VENUE_EDGE < 0.02);
+});
+
+test('a suited play run to its end improves the shot by PLAY_SHOT x execution', () => {
+  const S = { attack: H.onCourt, defence: A.onCourt, situation: null, sel: { tactic: 'screen_and_free', suited: true }, execution: 0.8 };
+  const before = shotOdds({ ...S, playStep: 0 }, 'GS', 0.5).pGoal;
+  const done = shotOdds({ ...S, playStep: 2 }, 'GS', 0.5).pGoal;
+  assert.ok(Math.abs(done - before - K.PLAY_SHOT * 0.8) < 1e-9);
+});
+
+test('drilling: a drilled side beats a raw one, familiarity carries more than sharpness, and it is worth about two strength points', () => {
+  const N = 80;
+  const margin = (mk) => {
+    let m = 0;
+    for (let i = 0; i < N; i++) { const c = playChainMatch(mk(i), mulberry32(900 + i)); m += c.score.home - c.score.away; }
+    return m / N;
+  };
+  const even = (h, a, x) => (i) => cfgFor(squad(1000 + i, 11), squad(5000 + i, 11), drillOpts(h, a, x));
+  const dr = margin(even('drilled', 'raw'));
+  const ar = margin(even('average', 'raw'));
+  const fam = margin(even('average', 'average', { homeFam: 0.9, awayFam: 0.1 }));
+  const sharp = margin(even('average', 'average', { homeSharp: 90, awaySharp: 10 }));
+  const up = margin((i) => cfgFor(squad(1000 + i, 11), squad(5000 + i, 13), drillOpts('drilled', 'raw')));
+  assert.ok(dr > 6 && dr < 13, `drilled v raw ${dr}`);
+  assert.ok(ar > 2 && ar < dr, `average v raw ${ar}`);
+  assert.ok(fam > sharp + 2, `familiarity ${fam} v sharpness ${sharp}`);
+  assert.ok(Math.abs(up) < 5, `drilled 11 v raw 13: ${up}`);
+});

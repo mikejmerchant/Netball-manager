@@ -1,0 +1,1393 @@
+/* THE PASS-CHAIN MODEL — a prototype, not wired into the game.
+
+   Spec: docs/pass-chain-engine.md. Visualiser: chain.html.
+
+   WHERE IT SITS. The live match engine is `emulate.js`: a possession is one
+   probability draw, decided from the management state, and the picture is
+   invented afterwards (`picture.js` makes up the passes). This module resolves
+   the SAME possession as a chain of passes. It takes the same context object as
+   `resolvePossession` (plus per-bib instructions) and returns the same record,
+   with a `chain` trace of every state it visited and why. So it can be swapped
+   in behind `playMatch` without the adapter, the UI or the safety property
+   noticing, and the picture could later draw the passes that really happened.
+
+   WHAT IT KEEPS FROM THE EMULATION BRANCH, on purpose:
+     - the moment (the defence's picture) and the tactic call, drawn the same
+       way: drilling changes what the side does together (which play,
+       how well run, how well they know each other's runs), never a
+       player's skill;
+     - a suited play is worth real value and a wrong one run faithfully costs;
+     - bad habits (`player.lapses`) bite at the moment that matters;
+     - the calibration targets: ~112 possessions, 40-60 goals, about two in
+       three shots scored, about 20-26 turnovers a side.
+
+   THE COURT IN FOUR ZONES. The chain is not the same everywhere:
+     defensive third   getting it out: the opposition's shooters press, and the
+                       first ball over the line (the CLEAR) has its own risks;
+     centre third      transit, and the centre pass;
+     attacking third   the feeder on the circle edge and the shooters working
+                       for position: the ball into the circle is a FEED, with
+                       its own types (flat, lob, bounce) and its own defenders;
+     circle            the shooter with the ball: shoot (and from where), pass
+                       across to the other shooter, or recycle it out.
+
+   THE STATE (what makes it Markov): who has the ball, which band of the court
+   it is in, how free she was when she caught it, how long she has held it,
+   which play is running and at which step, who passed last (give-and-go,
+   clearing), which lapse is still to show, and how many passes have been made
+   (a zone defence tires of a patient attack). Nothing else is remembered.
+
+   Pure and seeded: every draw comes from the rng passed in. No DOM. */
+
+import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, clamp, instructionOutcome } from './content.js';
+import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
+
+/* ---- THE COURT, AS FIVE BANDS ------------------------------------------- */
+
+/* Always seen from the attacking side: 0 is the circle it defends, 4 the one
+   it shoots into. A defender's band is the same physical place, so the
+   pairings mirror cleanly (a GS in band 4 is marked by a GK in band 4). */
+export const BANDS = ['D circle', 'D third', 'Centre third', 'A third', 'A circle'];
+export const THIRD_OF_BAND = [0, 0, 1, 2, 2];
+/* Which part of the chain runs with the ball in each band. */
+export const ZONE_OF_BAND = ['D', 'D', 'C', 'A', 'CIRCLE'];
+export const ZONES = { D: 'Defensive third', C: 'Centre third', A: 'Attacking third', CIRCLE: 'Shooting circle' };
+
+/* The rules of netball, in the attacking side's frame. A defender's legal
+   bands are the mirror of her bib's (GK = 4 - GS's), which is the same set
+   as her opposite number's, so a marker can always follow her player. */
+export const LEGAL = {
+  GS: [3, 4], GA: [2, 3, 4], WA: [2, 3], C: [1, 2, 3], WD: [1, 2], GD: [0, 1, 2], GK: [0, 1],
+};
+export const OPPOSITE = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
+export const ATTACK_BIBS = ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'];
+
+/* The ball may not cross a whole third without being touched. */
+export const legalPass = (from, to) => Math.abs(THIRD_OF_BAND[from] - THIRD_OF_BAND[to]) <= 1;
+
+/* Where each attacker stands, given where the ball is: the attack pushes
+   forward, inside what the rules allow. Shape, not physics — the separation
+   score carries the rest. */
+const AHEAD = { GS: 2, GA: 1, WA: 1, C: 0, WD: -1, GD: -1, GK: -2 };
+export function bandOf(bib, ball) {
+  const want = clamp(ball + AHEAD[bib], 0, 4);
+  const legal = LEGAL[bib];
+  let best = legal[0];
+  for (const b of legal) if (Math.abs(b - want) < Math.abs(best - want)) best = b;
+  return best;
+}
+
+/* ---- TUNABLE CONSTANTS -------------------------------------------------- */
+
+/* One object, so the visualiser can show and adjust them live. Every number
+   is a first guess fitted against the emulation's targets
+   (tools/chain-compare.mjs), not a claim about netball. `K_INFO` below says
+   what each one does and which states read it. */
+export const K = {
+  /* Separation: how free a receiver is. */
+  SEP_SLOPE: 2.6, SEP_BIAS: 0.35, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, SEP_FORWARD: 0.32,
+  SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
+  /* Tactics. */
+  PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
+  PLAY_LANE: 0.4, PLAY_SHOT: 0.12, PLAY_FADE: 0.6,
+  /* Drilling as cohesion: how well the side knows its plan and each other's
+     runs (familiarity), on every pass, centred on an average side (0.55). */
+  COH_SEP: 0.06, COH_ERR: 0.1, COH_READ: 0.4, DCOH_SEP: 0.05, DCOH_LANE: 0.06, DCOH_PLAY: 0.3,
+  TRANSITION: 0.8,
+  /* An ordinary pass. */
+  RELEASE_BASE: 0.018, RELEASE_SLOPE: 2.8, WILD_BASE: 0.012,
+  LANE_D0: 0.006, LANE_D1: 0.016, LANE_D2: 0.035,
+  CONTEST_SLOPE: 2.2, CONTEST_BIAS: -1.0, DROP_BASE: 0.014,
+  FOOTWORK_BASE: 0.008, OFFSIDE_BASE: 0.004, ATK_CONTACT: 0.008, DEF_CONTACT: 0.035,
+  /* Defensive third: the clear. */
+  CLEAR_PRESS: 0.022, CLEAR_LANE: 1.25,
+  /* Attacking third and circle: the feed. */
+  FEED_TIP: 0.025, FEED_INT: 0.05, LOB_WILD: 1.5, LOB_HEIGHT: 0.55, BOUNCE_LANE: 0.6,
+  BOUNCE_WILD: 1.3, CIRCLE_CONTACT: 0.05,
+  /* The choice. */
+  V_D_CIRCLE: 0.24, V_D_THIRD: 0.32, V_CENTRE: 0.40, V_A_THIRD: 0.50, V_CIRCLE: 0.56,
+  PERCEIVE_NOISE: 0.12, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
+  PATIENCE_T0: -0.08, PATIENCE_T1: 0.0, PATIENCE_T2: 0.03, PATIENCE_T3: 0.05,
+  VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9,
+  /* The shot. */
+  SHOT_BASE: 0.675, SHOT_SLOPE: 0.045, SHOT_SEP: 0.12, SHOT_PRESSURE: 0.22, SHOT_TIRED: 0.20,
+  SHOT_CLOSE: 0.05, SHOT_LONG: 0.08, CLOSE_BIAS: 0.0, VENUE_EDGE: 0.012,
+  PUTBACK_BASE: 0.16, PUTBACK_BOX: 0.30, RUSH_RATE: 0.3, RUSH_HIT: 0.22,
+  LAPSE_RATE: 0.022,
+  /* Temperament: 1 = exactly the live engine's factors, 0 = off. */
+  TEMPER: 1.0,
+  MUDDLE_COH: 1.2,
+  /* The team plan, scaled by how well drilled the side is in it. */
+  PATIENT_WAIT: 0.03, PATIENT_SAFE: 0.25, PATIENT_SHOW: 0.4,
+  FAST_FORWARD: 0.03, FAST_HURRY: 0.04, FAST_RUN: 0.15, FAST_TRANSITION: 1.2, FAST_WILD: 1.6,
+  ONE_ON_ONE_DENY: 0.025, ZONE_DEEP: 0.3, ZONE_GIVE: 0.45, ZONE_LANE: 1.3, ZONE_DECAY: 0.35,
+  PRESS_FEED: 1.5, PRESS_SPACE: 0.1,
+  /* Sideline emphasis. */
+  EMPH_SEP: 0.3, EMPH_RISK: 0.03, EMPH_SAFE: 0.2, EMPH_DENY: 0.25, EMPH_LANE: 0.2,
+  /* Player instructions (lineup screen), by rung and how she manages it. */
+  INS_W1: 0.23, INS_W2: 0.33, INS_W3: 0.43, INS_STRETCHED: 0.5, INS_FLOUNDER: -0.6,
+  INS_SAFE: 4.0, INS_SAFE_GO: 0.25, INS_WAIT: 0.12, INS_EARLY: 1.6, INS_LEAD: 1.6, INS_CIRCLE: 1.6,
+  INS_DENY: 1.4, INS_COVER: 1.0, INS_SWITCH: 1.2, INS_SPACE: 0.8, INS_BOX: 0.25,
+  INS_TRANSITION: 0.9,
+};
+
+/* What each constant does, and the states that read it. The visualiser shows
+   `tip` as the constant's tooltip and lights up the constants of a selected
+   state. Kept beside K so a new constant without an entry fails the tests. */
+const SCANS = ['D_SCAN', 'C_SCAN', 'A_SCAN', 'CIRCLE'];
+const CHOOSES = ['D_CHOOSE', 'C_CHOOSE', 'A_CHOOSE', 'CIRCLE'];
+const HOLDS = ['D_HOLD', 'C_HOLD', 'A_HOLD', 'CIRCLE_HOLD'];
+const PASS_ODDS = [...CHOOSES, 'RELEASE', 'CLEAR', 'FLIGHT', 'ARRIVE'];
+const FEED_ODDS = ['A_CHOOSE', 'FEED'];
+const SHOT = ['CIRCLE', 'A_CHOOSE', 'SHOOT'];
+const info = (tip, states) => ({ tip, states });
+export const K_INFO = {
+  SEP_SLOPE: info('How much the gap between her freeing skills and her marker\'s denial moves separation (logit per unit of 0..1 difference).', SCANS),
+  SEP_BIAS: info('Separation of an average receiver against an average marker, as a logit. Higher: everyone is freer.', SCANS),
+  SEP_NOISE: info('Randomness in each half-second\'s separation (logit sd): a lead that comes off, or does not.', SCANS),
+  SEP_DRIVE: info('What every half-second of driving is worth while the ball is held, per unit of driving − marking.', [...SCANS, ...HOLDS]),
+  SEP_FORWARD: info('Harder to get free the further up the court: more defenders goal-side. Logit per band beyond the centre.', SCANS),
+  SEP_CIRCLE: info('Extra difficulty of getting free inside the circle.', ['A_SCAN', 'CIRCLE']),
+  CIRCLE_HEIGHT: info('In the circle, height against her keeper counts towards getting free (logit per unit of height difference).', ['A_SCAN', 'CIRCLE']),
+  MOMENT_TIGHT: info('The defence\'s picture (fronted, held, one-on-one, packed) tightens the bibs it names by this much.', ['READ', ...SCANS]),
+  DEFENCE_FRONT: info('A defence that understands fronting (denyFront above average) tightens fronted bibs further; the right play takes most of it away.', SCANS),
+  LAPSE_SEP: info('A bad habit showing on separation: ball_lead, drifts lose it; loses_mark, ball_watch give it away.', ['READ', ...SCANS]),
+  PLAY_SUITED: info('The called play frees its next receiver by this much × execution, if the play suits the picture.', ['READ', ...SCANS]),
+  PLAY_UNSUITED: info('The wrong play, run faithfully: everyone except its receiver is in the wrong shape and loses this much.', ['READ', ...SCANS]),
+  HABIT: info('A player habit (the_hold, front_cut, roll_off) in a picture it suits.', SCANS),
+  TEAM_TACTIC: info('A team tactic (channelling outside the circle, circle rotation in it) in a picture it suits.', SCANS),
+  GIVE_GO: info('Give and go: the passer is freer for her next lead.', SCANS),
+  TRANSITION: info('After a turnover, the difference in the two sides\' understanding of the turnover moment, as separation for the first passes.', ['START_TURNOVER', 'READ', ...SCANS]),
+  RELEASE_BASE: info('Chance an ordinary pass is tipped at release by the passer\'s own marker, when they are evenly matched.', ['RELEASE', ...CHOOSES]),
+  RELEASE_SLOPE: info('How much the marker\'s reach (marking, intercepting, height) against the passer\'s release (accuracy, feed, vision) moves the tip.', ['RELEASE', 'CLEAR', 'FEED', ...CHOOSES]),
+  WILD_BASE: info('Chance a pass is simply off target (scaled by accuracy and distance).', [...PASS_ODDS, 'FEED']),
+  LANE_D0: info('Interception chance per help defender in the lane, for a pass within one band.', PASS_ODDS),
+  LANE_D1: info('Interception chance per help defender, for a pass one band away.', PASS_ODDS),
+  LANE_D2: info('Interception chance per help defender, for a pass two bands away.', PASS_ODDS),
+  CONTEST_SLOPE: info('When the ball arrives at a marked receiver: how much marker (marking, intercepting, height) against receiver (holding, leading, height) matters.', [...PASS_ODDS, 'FEED']),
+  CONTEST_BIAS: info('Logit of the marker winning an even contest. Applied to (1 − separation)².', [...PASS_ODDS, 'FEED']),
+  DROP_BASE: info('Chance she fumbles a clean ball (scaled by holding).', [...PASS_ODDS, 'FEED']),
+  FOOTWORK_BASE: info('Chance of stepping on the catch (more if she caught it under pressure).', ['CAUGHT', 'FEED']),
+  OFFSIDE_BASE: info('Chance of an offside on the catch.', ['CAUGHT']),
+  ATK_CONTACT: info('Chance the attacker makes contact on the catch: free pass to the defence.', ['CAUGHT']),
+  DEF_CONTACT: info('Chance the defender makes contact on a catch: a penalty pass, and the attack keeps it.', ['ARRIVE', 'PENALTY']),
+  CLEAR_PRESS: info('Defensive third: chance the clear out of defence is picked off by the opposition\'s pressing shooters, before skills.', ['D_CHOOSE', 'CLEAR', 'PRESSED']),
+  CLEAR_LANE: info('Defensive third: the lanes out of defence are busier; lane interceptions on the clear are multiplied by this.', ['D_CHOOSE', 'CLEAR']),
+  FEED_TIP: info('Attacking third: chance the feed is tipped by the feeder\'s marker, before skills and pressure on the feed.', FEED_ODDS),
+  FEED_INT: info('Attacking third: chance a circle defender (GK/GD) picks off the feed, before skills, separation and feed type.', FEED_ODDS),
+  LOB_WILD: info('A lob over a fronting defender is this much more likely to be off target.', FEED_ODDS),
+  LOB_HEIGHT: info('Weight of height in the contest for a lob (0.30 for other balls).', FEED_ODDS),
+  BOUNCE_LANE: info('A bounce pass is harder for the circle defenders to read: their interception × this.', FEED_ODDS),
+  BOUNCE_WILD: info('...and a little more likely to go astray.', FEED_ODDS),
+  CIRCLE_CONTACT: info('Chance of contact by a circle defender on the feed: a penalty pass or shot to the attack.', ['FEED', 'PENALTY']),
+  V_D_CIRCLE: info('Value of having the ball in your own defending circle: the chance the possession becomes a goal from there.', [...CHOOSES]),
+  V_D_THIRD: info('Value of the ball in your defensive third.', [...CHOOSES]),
+  V_CENTRE: info('Value of the ball in the centre third.', [...CHOOSES]),
+  V_A_THIRD: info('Value of the ball in your attacking third. Losing it at band b hands the other side the value of band 4 − b.', [...CHOOSES]),
+  V_CIRCLE: info('Value of the ball in the circle, used when no shooter is named (feeds and circle passes are valued by the shot instead).', [...CHOOSES]),
+  PERCEIVE_NOISE: info('How wrong a passer with no vision is about a pass\'s value (sd); vision removes up to three quarters of it.', CHOOSES),
+  ACCEPT_START: info('She lets go once the best option beats keeping the ball by this much.', CHOOSES),
+  ACCEPT_DROP: info('...and asks for this much less with every half-second held: desperation.', [...CHOOSES, ...HOLDS]),
+  PATIENCE_T0: info('ballChoice tier 0 ("throws the first thing she sees"): added to her threshold.', CHOOSES),
+  PATIENCE_T1: info('ballChoice tier 1: added to her threshold.', CHOOSES),
+  PATIENCE_T2: info('ballChoice tier 2 ("waits an extra second"): added to her threshold.', CHOOSES),
+  PATIENCE_T3: info('ballChoice tier 3: added to her threshold.', CHOOSES),
+  PLAY_LANE: info('A suited play\'s scripted pass is choreographed: the passer\'s marker and the help defenders read it this share less (× execution).', [...PASS_ODDS, 'FEED', 'TIPPED', 'LANE_INT']),
+  PLAY_SHOT: info('A suited play run to its end gives the shooter the look it was built for: P(goal) up by this × execution (the live engine\'s 0.10 × tactic edge).', SHOT),
+  PLAY_FADE: info('A play runs through the possession: each later step of its script frees its receiver this share of the step before (×execution each time).', [...SCANS, 'CIRCLE']),
+  COH_SEP: info('Cohesion (attack): a side that knows its plan knows each other\'s runs. Every receiver\'s separation moves by this × cohesion (logit). Cohesion is plan familiarity centred on average: +0.78 at 90, 0 at 55, −1 at 10.', SCANS),
+  COH_ERR: info('Cohesion (attack): wayward passes, drops, stepping, offside and contact are cut (or, below average, raised) by this share × cohesion: the ball goes where she is running.', [...PASS_ODDS, 'CAUGHT', 'FEED', 'WAYWARD', 'DROPPED', 'INFRINGE']),
+  COH_READ: info('Cohesion (attack): her misjudgement of each option shrinks by this share × cohesion: she knows where everyone will be.', CHOOSES),
+  DCOH_SEP: info('Cohesion (defence): a drilled defence switches and talks. Every marker\'s denial is worth this × its cohesion (logit) against her player.', SCANS),
+  DCOH_LANE: info('Cohesion (defence): help defenders read the lanes this share better × cohesion: rotations they have drilled.', [...PASS_ODDS, 'FEED', 'LANE_INT']),
+  DCOH_PLAY: info('Cohesion (defence): a drilled defence recognises a set play. A suited play frees its receiver this share less × cohesion.', SCANS),
+  PLAY_PULL: info('A drilled side looks for the play\'s receiver: this × familiarity on her perceived value.', CHOOSES),
+  SHOOT_BIAS: info('Shooters are told to shoot: a pass inside the circle must be clearly better.', ['CIRCLE']),
+  MAX_HELD: info('The three-second rule.', [...HOLDS, 'HELD_BALL']),
+  HALF: info('Seconds per scan: how long each hold lasts.', HOLDS),
+  FLIGHT: info('Seconds a pass is in the air, for the clock only.', ['FLIGHT']),
+  VENUE_EDGE: info('Home advantage: the side at its own venue (cfg.venue) scores this much more often. Small on purpose: it matters little in junior netball. The live engine\'s is worth about 1.5 goals; this about half a goal.', SHOT),
+  SHOT_BASE: info('Chance an average shooter scores, all else even.', SHOT),
+  SHOT_SLOPE: info('Per point of shooting/accuracy mix above 10.', SHOT),
+  SHOT_SEP: info('A shooter who caught it free shoots better (per unit of separation above 0.5).', SHOT),
+  SHOT_PRESSURE: info('The most the named circle defender\'s pressure can take off (marking, intercepting, height), less if the shooter is free.', SHOT),
+  SHOT_TIRED: info('Off for fatigue.', SHOT),
+  SHOT_CLOSE: info('Added for a close shot, under the post.', ['CIRCLE', 'SHOOT']),
+  SHOT_LONG: info('Taken off for a long shot from the edge of the circle.', ['CIRCLE', 'SHOOT']),
+  CLOSE_BIAS: info('Logit of a close shot rather than a mid-range one; holding, separation and the GS bib move it.', ['CIRCLE', 'FEED']),
+  PUTBACK_BASE: info('Chance the attack wins its own missed shot back.', ['MISS']),
+  PUTBACK_BOX: info('Taken off it per unit of the defence\'s boxing-out above average.', ['MISS']),
+  RUSH_RATE: info('A shooter with the rush_shot habit rushes this share of her shots...', ['SHOOT']),
+  RUSH_HIT: info('...and loses this much off the chance of scoring.', ['SHOOT']),
+  LAPSE_RATE: info('Chance per possession that one particular bad habit on one particular girl shows.', ['READ']),
+  PATIENT_WAIT: info('Team plan "patient": she waits for a better ball (added to the threshold).', CHOOSES),
+  PATIENT_SAFE: info('Team plan "patient": losing the ball weighs this much more in her choice.', CHOOSES),
+  PATIENT_SHOW: info('Team plan "patient": team-mates level or behind the ball show for it (separation).', SCANS),
+  FAST_FORWARD: info('Team plan "fast": value added per band a pass gains.', CHOOSES),
+  FAST_HURRY: info('Team plan "fast": taken off her threshold: release early.', CHOOSES),
+  FAST_RUN: info('Team plan "fast": team-mates ahead of the ball are running (separation).', SCANS),
+  FAST_TRANSITION: info('Team plan "fast": the turnover moment is worth this much more.', ['READ']),
+  FAST_WILD: info('Team plan "fast": balls thrown on the run go astray this share more often: the price of speed.', PASS_ODDS),
+  ONE_ON_ONE_DENY: info('Defence plan "one-on-one": every marker\'s denial up by this (0..1 units).', SCANS),
+  ZONE_DEEP: info('Defence plan "zone": it sits deep, so receivers ahead of the ball are this much tighter (logit)...', SCANS),
+  ZONE_GIVE: info('...and it gives away the short ball: receivers level with or behind the ball this much freer (logit)...', SCANS),
+  ZONE_LANE: info('...but the lanes are covered: help-defender reads up by this share (a third of it for a short ball within a band)...', PASS_ODDS),
+  ZONE_DECAY: info('...the lanes and the deep line fading by this share with each pass the attack makes: a patient attack pulls a zone apart.', [...SCANS, ...PASS_ODDS]),
+  PRESS_FEED: info('Defence plan "pressure on the feed": the feed tip goes up by this share per half-second the feeder holds it. A quick feeder is through it.', FEED_ODDS),
+  PRESS_SPACE: info('Defence plan "pressure on the feed": the press leaves space behind; shooters freer by this (logit).', ['A_SCAN']),
+  EMPH_SEP: info('Sideline emphasis "attack": attackers in the attacking third and circle freer by this (logit); "defence": less, by half.', SCANS),
+  EMPH_RISK: info('Emphasis "attack": a bolder passer (taken off her threshold).', CHOOSES),
+  EMPH_SAFE: info('Emphasis "defence": losing the ball weighs this much more.', CHOOSES),
+  EMPH_DENY: info('The DEFENDING side\'s emphasis: "defence" tightens every receiver by this (logit), "attack" loosens them.', SCANS),
+  EMPH_LANE: info('The defending side\'s emphasis: "defence" reads the lanes this much better, "attack" this much worse.', PASS_ODDS),
+  INS_W1: info('How hard a rung-1 instruction pulls on her play.', ['READ']),
+  INS_W2: info('How hard a rung-2 instruction pulls.', ['READ']),
+  INS_W3: info('How hard a rung-3 instruction pulls.', ['READ']),
+  INS_STRETCHED: info('An instruction one tier beyond her: this share of the effect.', ['READ']),
+  INS_FLOUNDER: info('An instruction two or more tiers beyond her: this share of the effect (negative: worse than no instruction).', ['READ']),
+  INS_SAFE: info('"Take the safe ball": losing the ball weighs this much more, and she looks at the safest options first.', CHOOSES),
+  VALUE_REL: info('How far the value of having the ball (outside the circle) follows this side\'s own shooters: 0 = the fixed table V_*, 1 = scaled by the best shooter\'s shot value at average separation over V_CIRCLE. Stops a side with a poor GS valuing endless circulation above any feed.', CHOOSES),
+  V_REF: info('The best shot value of an average pair of shooters at average separation. A side above it values the ball more, below it less (with VALUE_REL).', CHOOSES),
+  STALE: info('Each pass that goes round the attacking third instead of into the circle takes this share off the value of keeping it there: the defence settles, and the feed has to go in sooner or later.', ['A_CHOOSE', 'A_SCAN', 'CAUGHT']),
+  INS_SAFE_GO: info('"Take the safe ball": taken off her threshold, so she takes the simple pass that is on instead of holding for something better.', CHOOSES),
+  MUDDLE_COH: info('Muddle (a change of plan mid-match, or a plan the side does not know as well as its old one) takes this much off cohesion, a unit of muddle at a time, until the side settles. Only the live game has muddle; the visualiser never sets it.', ['READ']),
+  TEMPER: info('How far temperament moves her from 1: 1 is exactly the live engine (battler, frontrunner, nervy, big-game, leader, by score, quarter and who is the underdog), 0 switches it off. Scales every skill she uses, attacking or defending, and the shooter\'s accuracy.', [...SCANS, ...CHOOSES, 'READ', 'CLEAR', 'RELEASE', 'FEED', 'FLIGHT', 'ARRIVE', 'CAUGHT', 'SHOOT', 'MISS']),
+  INS_WAIT: info('"Wait for the better ball": added to her threshold.', CHOOSES),
+  INS_EARLY: info('"Throw it early": she passes to where the receiver will be: separation used for the pass up by this (logit). Floundering, she throws to where the receiver is not.', CHOOSES),
+  INS_LEAD: info('"Show for the ball", "Time your lead", "Double-lead": her own separation (logit).', SCANS),
+  INS_CIRCLE: info('"Hold the front", "Work the circle", "Read the feeder": her separation in the circle (logit).', ['A_SCAN', 'CIRCLE']),
+  INS_DENY: info('A defender\'s fronting instruction: her player\'s separation down by this (logit).', SCANS),
+  INS_COVER: info('A defender\'s cover instruction: her reads in the lanes up by this share.', PASS_ODDS),
+  INS_SWITCH: info('A defender\'s switching instruction: takes this share off a play\'s bonus for her player.', SCANS),
+  INS_SPACE: info('Spacing instructions: "Give her room" and "Clear early" free team-mates (logit); "Hold the width" thins the lanes.', [...SCANS, ...PASS_ODDS]),
+  INS_BOX: info('A circle defender\'s boxing-out instruction: off the attack\'s rebound chance.', ['MISS']),
+  INS_TRANSITION: info('Turnover-moment instructions: "Go the moment we win it" adds to the attack\'s edge, "Turn and go back" takes it off.', ['READ']),
+};
+
+/* ---- READING A PLAYER --------------------------------------------------- */
+
+/* How much each skill tires. Legs go first, hands later, the head last; how
+   fast the head goes depends on the girl. */
+const PHYSICAL = new Set(['speed', 'driving', 'leading', 'stamina', 'rebounding']);
+const MENTAL_FADE = { nervy: 0.25, frontrunner: 0.15, bigGame: 0.10, steady: 0.05, leader: 0.05, battler: 0 };
+
+/* TEMPERAMENT ON COURT, as the live engine has it (emulate.js
+   `temperamentOnCourt`): one factor per girl for the match situation, the
+   score margin from HER side, her side's strength on paper against the
+   other's (`gap`, negative for the underdog) and the quarter. The live engine
+   scales each unit's strength and the shooter's accuracy by it; here it
+   scales every skill she uses, for both sides (a defender reads the situation
+   from her own side: margin and gap reversed). TEMPER scales how far it
+   moves from 1, so the visualiser can switch it off to show what it did. */
+export function moodOf(player, situation) {
+  if (!situation || !player) return 1;
+  return 1 + K.TEMPER * (temperamentOnCourt(player, situation.margin, situation.gap, situation.quarter) - 1);
+}
+export const mirror = (sit) => (sit ? { ...sit, margin: -sit.margin, gap: -sit.gap } : null);
+
+/* The same factor, with the rule that set it, for the visualiser. The factor
+   itself always comes from the live engine's function, so they cannot drift. */
+export const TEMPERAMENTS = {
+  steady: { label: 'Steady', rule: 'Never moved by the situation.', fade: 'Vision fades 5% of fatigue.' },
+  battler: { label: 'Battler', rule: 'Behind by 3 or more: ×1.06, plus 0.012 a goal behind, up to ×1.18. Otherwise ×0.99.', fade: 'Vision never fades.' },
+  frontrunner: { label: 'Frontrunner', rule: 'Ahead by 7 or more: ×1.10. Behind by 5 or more: ×0.86. Otherwise ×0.97.', fade: 'Vision fades 15% of fatigue.' },
+  nervy: { label: 'Nervy', rule: 'Within 6 in the 3rd or 4th quarter: ×0.85. More than 12 either way: ×1.04. Otherwise ×0.96.', fade: 'Vision fades 25% of fatigue.' },
+  bigGame: { label: 'Big-game', rule: 'Underdog: ×1 + 0.075 a point of paper strength, up to ×1.14. Favourite: ×1 − 0.03 a point, down to ×0.93.', fade: 'Vision fades 10% of fatigue.' },
+  leader: { label: 'Leader', rule: 'Within 6 in the 3rd or 4th quarter: ×1.05. Otherwise ×1.', fade: 'Vision fades 5% of fatigue.' },
+};
+export function temperamentRule(player, sit) {
+  const trait = player?.hidden?.temperament || 'steady';
+  if (!sit) return { trait, raw: 1, f: 1, why: 'no match situation' };
+  const { margin, gap, quarter } = sit;
+  const late = quarter >= 3, tight = Math.abs(margin) <= 6;
+  const sc = margin > 0 ? `ahead by ${margin}` : margin < 0 ? `behind by ${-margin}` : 'level';
+  let why;
+  switch (trait) {
+    case 'battler': why = margin < -2 ? `${sc}: digs in` : `${sc}: a touch flat`; break;
+    case 'frontrunner': why = margin > 6 ? `${sc}: flying` : margin < -4 ? `${sc}: head drops` : `${sc}: a touch below her best`; break;
+    case 'nervy': why = tight && late ? `${sc} in Q${quarter}: tightens up` : Math.abs(margin) > 12 ? `${sc}: decided, so she relaxes` : `${sc}: on edge`; break;
+    case 'bigGame': why = gap < 0 ? `underdog by ${(-gap).toFixed(1)}: rises to it` : gap > 0 ? `favourite by ${gap.toFixed(1)}: coasts` : 'evenly matched'; break;
+    case 'leader': why = tight && late ? `${sc} in Q${quarter}: takes charge` : 'not tight and late'; break;
+    default: why = 'steady';
+  }
+  const raw = temperamentOnCourt(player, margin, gap, quarter);
+  return { trait, raw, f: moodOf(player, sit), why };
+}
+
+/* A side's strength on paper, as emulate.js's playMatch measures it for
+   "who is the underdog": its attacking and defending units' key attributes,
+   with fatigue, bib fit and trust, and no temperament. */
+const ATK_UNIT = ['GS', 'GA', 'WA', 'C'], DEF_UNIT = ['GK', 'GD', 'WD', 'C'];
+function unitPaper(on, positions) {
+  let sum = 0, n = 0;
+  for (const pos of positions) {
+    const a = on[pos];
+    if (!a) continue;
+    const keys = POS_KEY_ATTRS[pos];
+    let s = 0;
+    for (const k of keys) s += a.player.attr[k] || 10;
+    sum += (s / keys.length) * (1 - 0.35 * (a.fatigue || 0)) * fitOf(a, pos) * trustConfidence(a);
+    n++;
+  }
+  return n ? sum / n : 11;
+}
+export const paperStrength = (on) => (unitPaper(on, ATK_UNIT) + unitPaper(on, DEF_UNIT)) / 2;
+
+/* Skill k of agent a, 0..1, with fatigue, bib fit, temperament and trust.
+   `situation` is HER side's (use `mirror` for a defender). */
+/* Bib fit is asked for on every read of every skill and cannot change
+   within a possession, so it is kept per agent (the agent objects are made
+   afresh for each match roll). */
+const FIT = new WeakMap();
+function fitOf(a, pos) {
+  let m = FIT.get(a);
+  if (!m) { m = {}; FIT.set(a, m); }
+  return m[pos] ?? (m[pos] = fitFactor(a.player, pos));
+}
+export function eff(a, k, pos, situation) {
+  if (!a) return 0.5;
+  const raw = (a.player.attr?.[k] ?? 10) / 20;
+  const fade = PHYSICAL.has(k) ? 0.35 : k === 'vision' ? MENTAL_FADE[a.player.hidden?.temperament || 'steady'] ?? 0.05 : 0.15;
+  return clamp(raw * (1 - fade * (a.fatigue || 0)) * fitOf(a, pos) * moodOf(a.player, situation) * trustConfidence(a), 0, 1.2);
+}
+
+/* Understanding tier of agent a in concept k, 0..1, fading like the head. */
+export function grasp(a, k) {
+  if (!a) return 0.4;
+  const t = (a.player.understanding?.[k] ?? 1) / 3;
+  const fade = MENTAL_FADE[a.player.hidden?.temperament || 'steady'] ?? 0.05;
+  return clamp(t * (1 - fade * (a.fatigue || 0)), 0, 1);
+}
+
+export const heightOf = (a) => (a ? clamp((a.player.heightCm - 145) / 30, 0, 1) : 0.5);
+const avg = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
+const sig = (x) => 1 / (1 + Math.exp(-x));
+const logit = (p) => Math.log(p / (1 - p));
+const value = (band) => [K.V_D_CIRCLE, K.V_D_THIRD, K.V_CENTRE, K.V_A_THIRD, K.V_CIRCLE][band];
+
+function gauss(rng) {
+  const u = Math.max(1e-9, rng());
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rng());
+}
+
+/* ---- INSTRUCTIONS FROM THE LINEUP SCREEN -------------------------------- */
+
+/* A brief belongs to a bib. Its pull is its rung's weight, times how she
+   manages it: in full if it is within her understanding, half if it stretches
+   her, and NEGATIVE if it is two tiers beyond her: she tries, gets it wrong,
+   and is worse off than if she had been left alone (content.js: "flounders").
+
+   NOTE: in the live engine (emulate-match.js) briefs change only what a girl
+   learns, never the match. Here they change the match. See the spec. */
+export function insPull(agent, key) {
+  if (!agent || !key || !INSTRUCTIONS[key]) return { f: 0, grade: null };
+  const grade = instructionOutcome(agent.player, key);
+  const w = [0, K.INS_W1, K.INS_W2, K.INS_W3][INSTRUCTIONS[key].tier || 1];
+  const g = grade === 'executes' ? 1 : grade === 'stretched' ? K.INS_STRETCHED : K.INS_FLOUNDER;
+  return { f: w * g, grade };
+}
+/* The pull of `bib`'s brief if it is one of `keys`, else 0. */
+function brief(S, side, bib, keys) {
+  const key = (side === 'atk' ? S.ins : S.defIns)[bib];
+  if (!key || !keys.includes(key)) return { f: 0, key: null };
+  const agent = (side === 'atk' ? S.attack : S.defence)[bib];
+  return { ...insPull(agent, key), key };
+}
+const LEAD_INS = ['show_for_it', 'time_your_lead', 'double_lead'];
+const CIRCLE_INS = ['hold_the_front', 'work_the_circle', 'read_the_feeder'];
+const DENY_INS = ['stay_goalside', 'front_her', 'force_her_wide'];
+const COVER_INS = ['watch_the_gap', 'cover_across', 'organise_the_cover'];
+const BOX_INS = ['turn_and_find', 'box_out', 'take_it_high'];
+const SWITCH_INS = ['take_the_call', 'switch_call', 'trade_early'];
+const CHOICE_INS = ['take_the_safe_ball', 'wait_for_the_better_ball', 'throw_it_early'];
+
+/* What each instruction does in the chain, for the visualiser. */
+export const INS_EFFECT = {
+  take_the_safe_ball: 'Choose: losing the ball weighs more (INS_SAFE), she looks at the safest options first, and she takes the one that is on instead of holding (INS_SAFE_GO).',
+  wait_for_the_better_ball: 'Choose: her threshold rises (INS_WAIT), so she holds for a better option.',
+  throw_it_early: 'Choose: she passes into space before it opens (INS_EARLY). Floundering, she throws where the receiver is not.',
+  show_for_it: 'Scan: her separation (INS_LEAD).', time_your_lead: 'Scan: her separation (INS_LEAD).',
+  double_lead: 'Scan: her separation (INS_LEAD), a third more against a tight one-on-one.',
+  hold_the_front: 'Scan in the circle: her separation (INS_CIRCLE), a third more when fronted or held.',
+  work_the_circle: 'Scan in the circle: her separation (INS_CIRCLE).',
+  read_the_feeder: 'Scan in the circle: her separation (INS_CIRCLE), and harder to contest on the feed.',
+  stay_goalside: 'Defending: her player\'s separation down (INS_DENY).', front_her: 'Defending: her player\'s separation down (INS_DENY), a third more in tight pictures.',
+  force_her_wide: 'Defending: her player\'s separation down (INS_DENY), a third more in the circle.',
+  watch_the_gap: 'Defending: her lane reads (INS_COVER).', cover_across: 'Defending: her lane reads (INS_COVER).', organise_the_cover: 'Defending: her lane reads (INS_COVER), and a little for every help defender.',
+  turn_and_find: 'Defending a miss: the attack\'s rebound chance (INS_BOX).', box_out: 'Defending a miss: (INS_BOX).', take_it_high: 'Defending a miss: (INS_BOX).',
+  take_the_call: 'Defending: takes a share off a play\'s bonus for her player (INS_SWITCH).', switch_call: 'As take_the_call (INS_SWITCH).', trade_early: 'As take_the_call (INS_SWITCH).',
+  give_her_room: 'Attacking: team-mates freer (INS_SPACE, half).', hold_width: 'Attacking: lanes thinner for everyone (INS_SPACE).', clear_early: 'Attacking: after her pass, everyone freer (INS_SPACE).',
+  turn_and_go_back: 'Defending a turnover: takes off the attack\'s turnover edge (INS_TRANSITION).',
+  look_up_first: 'After winning it: her first choice sees more (vision).',
+  go_at_once: 'After winning it: adds to the turnover edge (INS_TRANSITION), and she releases sooner.',
+};
+
+/* ---- THE MOMENT AND THE CALL -------------------------------------------- */
+
+/* Mirrors `readMoment` and `selectTactic` in emulate.js, deliberately copied
+   rather than imported so the live engine's internals stay private. */
+const FRONT_SHIFT = 0.03;
+export function readMoment(rng, startType, defSharp, front) {
+  if (startType === 'centre') return 'centre_pass';
+  const f = FRONT_SHIFT * front;
+  const r = rng();
+  if (r < 0.14 + 0.16 * defSharp + f) return 'fronted';
+  if (r < 0.30 + 0.24 * defSharp + f) return 'one_on_one';
+  if (r < 0.40 + 0.28 * defSharp + f) return 'packed_circle';
+  if (r < 0.48 + 0.30 * defSharp + f) return 'held_shooter';
+  return 'open';
+}
+export function selectTactic(rng, moment, repertoire, familiarity, ballChoice) {
+  const wants = MOMENTS[moment].wants;
+  const have = wants && repertoire.includes(wants);
+  const read = clamp(0.18 + 0.62 * familiarity + 0.20 * ballChoice, 0, 0.95);
+  if (have && rng() < read) return { tactic: wants, suited: true };
+  if (repertoire.length && rng() < 0.55) {
+    const pick = repertoire[Math.floor(rng() * repertoire.length)];
+    return { tactic: pick, suited: pick === wants };
+  }
+  return { tactic: null, suited: false };
+}
+
+/* Which bibs a moment tightens: the defence's picture, made concrete. */
+const MOMENT_TIGHTENS = {
+  fronted: ['GS'], held_shooter: ['GS', 'GA'], one_on_one: ['GA', 'WA', 'C'],
+  packed_circle: ['GS', 'GA'], centre_pass: [], open: [],
+};
+const TIGHT_MOMENTS = new Set(['fronted', 'held_shooter', 'one_on_one']);
+
+/* What each set play is, as a short script of receptions: the bib meant to
+   catch, and where. The step pointer lives in the state. */
+export const PLAY_SCRIPTS = {
+  split_line: [{ bib: 'WA', band: 2 }, { bib: 'GA', band: 3 }, { bib: 'GS', band: 4 }],
+  overload_double_drive: [{ bib: 'GA', band: 3 }, { bib: 'WA', band: 3 }, { bib: 'GS', band: 4 }],
+  clear_and_drive: [{ bib: 'WA', band: 3 }, { bib: 'GA', band: 4 }],
+  screen_and_free: [{ bib: 'GA', band: 3 }, { bib: 'GS', band: 4 }],
+  feed_the_pocket: [{ bib: 'WA', band: 3 }, { bib: 'GS', band: 4 }],
+};
+/* Drilling, made concrete: is this pass the suited play's next scripted
+   pass, and has the suited play been run to its end? */
+const onScript = (S, bib) => !S.noDrill && !!(S.sel?.suited && PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === bib);
+const playDone = (S) => !S.noDrill && !!(S.sel?.suited && PLAY_SCRIPTS[S.sel.tactic] && S.playStep >= PLAY_SCRIPTS[S.sel.tactic].length);
+
+/* Cohesion: plan familiarity centred on an average side, so an average side
+   plays exactly as before: +0.78 at 90, 0 at 55, −1 at 10. */
+export const cohesionOf = (fam) => clamp(((fam ?? 0.55) - 0.55) / 0.45, -1.25, 1);
+const coh = (S) => (S.noDrill ? 0 : S.coh || 0);
+const dcoh = (S) => (S.noDrill ? 0 : S.dcoh || 0);
+
+const HABIT_SUITS = {
+  the_hold: ['fronted', 'held_shooter'], front_cut: ['one_on_one', 'fronted'],
+  roll_off: ['one_on_one', 'held_shooter'], give_and_go: ['open', 'centre_pass', 'packed_circle'],
+};
+const TEAM_SUITS = {
+  channelling: ['open', 'centre_pass', 'one_on_one'],
+  circle_rotation: ['packed_circle', 'held_shooter', 'fronted'],
+};
+
+/* Bad habits, and the event each one bites on. */
+export const LAPSE_EVENT = {
+  flat_pass: 'choose', panics: 'choose', ball_lead: 'separation', drifts: 'separation',
+  no_clear: 'separation', loses_mark: 'separation', ball_watch: 'separation',
+  slow_recover: 'separation', stops_watching: 'separation',
+};
+const ATK_LAPSES = new Set(['flat_pass', 'ball_lead', 'panics', 'no_clear', 'drifts']);
+const DEF_LAPSES = new Set(['loses_mark', 'ball_watch', 'drifts']);
+const TRANSITION_LAPSES = new Set(['slow_recover', 'stops_watching']);
+
+function drawLapse(rng, attack, defence, startType) {
+  const cands = [];
+  for (const pos of ['GS', 'GA', 'WA', 'C']) {
+    for (const l of attack[pos]?.player.lapses || []) if (ATK_LAPSES.has(l)) cands.push({ side: 'atk', pos, key: l });
+  }
+  for (const pos of ['GK', 'GD', 'WD', 'C']) {
+    for (const l of defence[pos]?.player.lapses || []) if (DEF_LAPSES.has(l)) cands.push({ side: 'def', pos, key: l });
+  }
+  if (startType === 'turnover') {
+    for (const pos of ATTACK_BIBS) {
+      for (const l of defence[pos]?.player.lapses || []) if (TRANSITION_LAPSES.has(l)) cands.push({ side: 'def', pos, key: l });
+    }
+  }
+  const i = Math.floor(rng() / K.LAPSE_RATE);
+  return i < cands.length ? cands[i] : null;
+}
+
+/* ---- THE STATE MACHINE, DECLARED ---------------------------------------- */
+
+/* The graph the engine walks, as data, so the visualiser draws exactly what
+   the code does. `col` and `row` place it; `lane` is its zone. `reads` lists
+   the inputs the state uses, by kind. The constants it uses are in K_INFO. */
+const R = (skills = [], understanding = [], team = [], instructions = [], other = []) => ({ skills, understanding, team, instructions, other });
+const SEP_READS = R(['speed', 'leading', 'driving', 'marker: marking, speed'], ['leadTiming', 'spacing', 'marker: denyFront'],
+  ['called play + execution', 'habits', 'team tactics', 'plan style', 'emphasis (both sides)', 'defence: denyFront, helpCover'],
+  ['leading briefs', 'spacing briefs', 'marker\'s fronting & switching briefs'], ['moment', 'lapse', 'fatigue', 'bib fit', 'temperament', 'trust', 'held time']);
+const CHOOSE_READS = R(['vision', 'accuracy, feed (pass odds)', 'markers\' marking, intercepting, height'], ['ballChoice (patience)'],
+  ['plan style (patient / fast)', 'emphasis', 'familiarity (pull to the play)'], ['take_the_safe_ball', 'wait_for_the_better_ball', 'throw_it_early', 'look_up_first, go_at_once'],
+  ['separation of each option', 'value of each band', 'lapse: flat_pass, panics', 'held time']);
+const HOLD_READS = R(['driving', 'marker: marking'], [], [], [], ['held time']);
+export const STATES = {
+  START_REBOUND: { label: 'Defensive rebound', lane: 'D', col: 0, row: 0, kind: 'start', what: 'A missed shot taken by the defending circle pair. GK or GD has it in the circle; the chain starts in the defensive third.', reads: R(['rebounding'], ['reboundBox'], [], ['boxing-out briefs']) },
+  START_TURNOVER: { label: 'Gained ball', lane: 'ANY', col: 0, row: 2, kind: 'start', what: 'Won it where it was lost: an interception, a loose ball, a free pass. The girl who won it carries it, in that band, and the chain starts in that zone.', reads: R([], ['transition (both sides)'], ['plan style: fast'], ['turnover briefs']) },
+  START_CENTRE: { label: 'Centre pass', lane: 'ANY', col: 0, row: 3, kind: 'start', what: 'After a goal, and at each quarter. GA, WA, WD and GD break into the centre third; the first catch must be there.', reads: R() },
+  READ: { label: 'Read the moment', lane: 'ANY', col: 1, row: 3.5, kind: 'step', what: 'The defence sets its picture (fronted, one-on-one, packed circle...). The attack calls a play, or does not. Drilling acts here first: familiarity decides WHICH play is called, sharpness how well it is run, and familiarity also sets each side\'s cohesion for the whole possession. A bad habit may be drawn, to show later. Instructions are graded against each girl\'s understanding (executes / stretched / flounders).', reads: R(['defence: marking, intercepting, speed'], ['ballChoice', 'transition', 'the play\'s concept'], ['repertoire', 'familiarity', 'sharpness', 'plan style', 'defence: denyFront'], ['every brief, graded'], ['lapses']) },
+
+  D_SCAN: { label: 'Scan: clear out', lane: 'D', col: 2, row: 0, kind: 'step', what: 'Defensive third. The opposition\'s shooters mark our GK and GD, and their wings and centre mark the receivers of the clear. Separation for every legal receiver, as everywhere, but the receivers are WD, C and GD showing to get the ball out.', reads: SEP_READS },
+  D_CHOOSE: { label: 'Choose: clear/reset', lane: 'D', col: 3, row: 0, kind: 'step', what: 'Defensive third. A ball into the centre third is a CLEAR (pressed, busier lanes); a ball across or back to the GK is a reset. Losing it here hands the other side the ball in their attacking third, so the value model makes her careful.', reads: CHOOSE_READS },
+  D_HOLD: { label: 'Hold (defence)', lane: 'D', col: 2, row: 1, kind: 'step', what: 'Nothing good enough yet. Half a second passes; drivers keep working.', reads: HOLD_READS },
+  CLEAR: { label: 'Clear', lane: 'D', col: 4, row: 0, kind: 'step', what: 'The first ball out of defence, into the centre third. Her marker (usually their GS or GA) and their press try to pick it off at release; the lanes out are busier.', reads: R(['passer: accuracy, feed, vision', 'marker: marking, intercepting, height'], [], ['defence emphasis "attack" (pushing up)'], [], ['penalty: marker out']) },
+  PRESSED: { label: 'Clear picked off', lane: 'D', col: 5, row: 1, kind: 'turnover', what: 'The press won it. Turnover to the presser, deep in our half: their best place to have it.', reads: R() },
+
+  C_SCAN: { label: 'Scan: transit', lane: 'C', col: 2, row: 2, kind: 'step', what: 'Centre third. Every legal receiver\'s separation. At a centre pass, only receivers in the centre third count.', reads: SEP_READS },
+  C_CHOOSE: { label: 'Choose: transit', lane: 'C', col: 3, row: 2, kind: 'step', what: 'Centre third: value, not bib. Forward options seen first; a low-vision passer may not see the ball back to the WD.', reads: CHOOSE_READS },
+  C_HOLD: { label: 'Hold (centre)', lane: 'C', col: 2, row: 3, kind: 'step', what: 'Half a second passes; drivers keep working.', reads: HOLD_READS },
+
+  A_SCAN: { label: 'Scan: position', lane: 'A', col: 2, row: 4, kind: 'step', what: 'Attacking third. The feeder is on the circle edge. Shooters work for position against their keeper: holding, circle work and height count, as do the hold, roll-off and fronting. Pressure on the feed leaves the shooters a little freer.', reads: R(['shooters: holding, leading, driving, height', 'keepers: marking, speed, height'], ['circleWork', 'leadTiming', 'keepers: denyFront'], ['plan style', 'emphasis', 'called play'], ['circle briefs', 'keepers\' fronting briefs'], ['moment', 'lapse']) },
+  A_CHOOSE: { label: 'Choose: feed/keep', lane: 'A', col: 3, row: 4, kind: 'step', what: 'Attacking third. A ball into the circle is a FEED, valued by the shot it should lead to (the free shooter is worth more than the marked one). Otherwise a pass across the edge, or back out to reset.', reads: CHOOSE_READS },
+  A_HOLD: { label: 'Hold (edge)', lane: 'A', col: 2, row: 5, kind: 'step', what: 'The feeder holds on the edge; shooters keep working. Against pressure on the feed every half-second held makes the feed riskier.', reads: HOLD_READS },
+  FEED: { label: 'Feed', lane: 'A', col: 4, row: 4, kind: 'step', what: 'The ball into the circle. Flat to a free shooter; a lob over a fronting keeper (height counts more, wilder); a bounce past tight marking (harder to read, wilder). Tipped by the feeder\'s marker (more under pressure on the feed), picked off by GK/GD, contested, dropped, or stepped with. Contact gives a penalty.', reads: R(['feeder: accuracy, feed, vision', 'shooter: holding, leading, height', 'keepers: marking, intercepting, height'], ['keepers: helpCover', 'read_the_feeder'], ['defence plan: pressure on the feed, zone', 'emphasis'], ['cover briefs', 'circle briefs'], ['feed type', 'held time', 'moment: packed circle']) },
+  FEED_LOST: { label: 'Feed lost', lane: 'A', col: 5, row: 5, kind: 'turnover', what: 'Tipped, intercepted, contested, astray or stepped. Turnover in the circle or on its edge.', reads: R() },
+
+  CIRCLE: { label: 'Circle: shoot/pass', lane: 'CIRCLE', col: 3, row: 6, kind: 'step', what: 'The shooter has it. Where she caught it (close, mid, long) comes from her separation, her holding and her bib. Shoot, pass across to the other shooter for a closer shot, or recycle it to the edge. Shooters are told to shoot (SHOOT_BIAS).', reads: R(['shooting', 'accuracy', 'holding', 'keeper: marking, intercepting, height'], ['circleWork'], [], ['circle briefs'], ['separation at the catch', 'fatigue', 'temperament', 'trust', 'rush_shot']) },
+  CIRCLE_HOLD: { label: 'Hold (circle)', lane: 'CIRCLE', col: 2, row: 7, kind: 'step', what: 'She looks for better; the other shooter works.', reads: HOLD_READS },
+  SHOOT: { label: 'Shoot', lane: 'CIRCLE', col: 4, row: 6, kind: 'step', what: 'pGoal from her shooting and accuracy, the range, how free she caught it, the named keeper\'s pressure, fatigue, and rushing it.', reads: R(['shooting', 'accuracy', 'keeper: marking, intercepting, height'], [], [], [], ['range', 'rush_shot habit']) },
+  MISS: { label: 'Missed', lane: 'CIRCLE', col: 5, row: 6, kind: 'step', what: 'Off the ring. The attack wins its own rebound unless the defence boxes out.', reads: R(['GS rebounding'], ['defence: reboundBox'], [], ['boxing-out briefs']) },
+  PUTBACK: { label: 'Offensive rebound', lane: 'CIRCLE', col: 4, row: 7, kind: 'step', what: 'The attack has it back, in the circle, under pressure.', reads: R() },
+  GOAL: { label: 'GOAL', lane: 'CIRCLE', col: 5, row: 7, kind: 'goal', what: 'Centre pass to the other side.', reads: R() },
+  DEF_REBOUND: { label: 'Defence rebounds', lane: 'CIRCLE', col: 6, row: 6, kind: 'turnover', what: 'Possession ends; the other side starts in its defensive third.', reads: R() },
+
+  RELEASE: { label: 'Release', lane: 'PASS', col: 6, row: 2, kind: 'step', what: 'An ordinary pass (not a clear, not a feed). Her own marker, at three feet, tries to tip it.', reads: R(['passer: accuracy, feed, vision', 'marker: marking, intercepting, height'], [], [], [], ['penalty: marker out']) },
+  TIPPED: { label: 'Tipped at release', lane: 'PASS', col: 7, row: 1, kind: 'turnover', what: 'Her marker got a hand to it.', reads: R() },
+  FLIGHT: { label: 'In flight', lane: 'PASS', col: 7, row: 2, kind: 'step', what: 'Off target with nobody near it, or picked off by a help defender in the lane. Zone defences cover the lanes (until a patient attack wears them down); a defensive emphasis reads them better.', reads: R(['passer: accuracy', 'help: intercepting'], ['help: helpCover'], ['defence plan: zone', 'emphasis'], ['cover briefs', 'hold_the_width'], ['distance', 'receiver\'s separation', 'passes so far']) },
+  WAYWARD: { label: 'Wayward / out', lane: 'PASS', col: 8, row: 1, kind: 'turnover', what: 'Off target. Out of court or loose; the receiver\'s marker restarts it.', reads: R() },
+  LANE_INT: { label: 'Lane interception', lane: 'PASS', col: 8, row: 0, kind: 'turnover', what: 'A help defender read it.', reads: R() },
+  ARRIVE: { label: 'Arrives', lane: 'PASS', col: 8, row: 2, kind: 'step', what: 'If she is not free, her marker contests it. Then she must hold it; contact by the marker is a penalty.', reads: R(['receiver: holding, leading, height', 'marker: marking, intercepting, height'], [], [], [], ['separation']) },
+  CONTESTED: { label: 'Won by marker', lane: 'PASS', col: 9, row: 1, kind: 'turnover', what: 'The marker took it off her.', reads: R() },
+  DROPPED: { label: 'Dropped', lane: 'PASS', col: 9, row: 0, kind: 'turnover', what: 'Arrived clean, and she fumbled it.', reads: R() },
+  PENALTY: { label: 'Penalty pass', lane: 'PASS', col: 8, row: 3, kind: 'step', what: 'Contact by the defender. The attack keeps it, and the offender stands out for the next pass.', reads: R() },
+  CAUGHT: { label: 'Caught', lane: 'PASS', col: 9, row: 2, kind: 'step', what: 'She has it, with the separation she caught it with. Footwork, offside and her own contact lose it. The play moves on a step if she was its receiver. The chain carries on in the zone she caught it in.', reads: R(['holding'], [], [], [], ['separation']) },
+  INFRINGE: { label: 'Footwork / offside', lane: 'PASS', col: 10, row: 2, kind: 'turnover', what: 'Free pass to the other side.', reads: R() },
+  HELD_BALL: { label: 'Held ball (3s)', lane: 'ANY', col: 1, row: 6, kind: 'turnover', what: 'Three seconds gone with no legal option. Free pass to her marker. Rare by design: she is forced into a bad pass first.', reads: R() },
+};
+
+export const EDGES = [
+  ['START_REBOUND', 'READ'], ['START_TURNOVER', 'READ'], ['START_CENTRE', 'READ'],
+  ['READ', 'D_SCAN'], ['READ', 'C_SCAN'], ['READ', 'A_SCAN'], ['READ', 'CIRCLE'],
+  ['D_SCAN', 'D_CHOOSE'], ['D_CHOOSE', 'D_HOLD'], ['D_HOLD', 'D_SCAN'], ['D_HOLD', 'HELD_BALL'],
+  ['D_CHOOSE', 'CLEAR'], ['D_CHOOSE', 'RELEASE'], ['CLEAR', 'PRESSED'], ['CLEAR', 'FLIGHT'],
+  ['C_SCAN', 'C_CHOOSE'], ['C_CHOOSE', 'C_HOLD'], ['C_HOLD', 'C_SCAN'], ['C_HOLD', 'HELD_BALL'],
+  ['C_CHOOSE', 'RELEASE'],
+  ['A_SCAN', 'A_CHOOSE'], ['A_CHOOSE', 'A_HOLD'], ['A_HOLD', 'A_SCAN'], ['A_HOLD', 'HELD_BALL'],
+  ['A_CHOOSE', 'FEED'], ['A_CHOOSE', 'RELEASE'],
+  ['FEED', 'FEED_LOST'], ['FEED', 'PENALTY'], ['FEED', 'CIRCLE'],
+  ['CIRCLE', 'CIRCLE_HOLD'], ['CIRCLE_HOLD', 'CIRCLE'], ['CIRCLE_HOLD', 'HELD_BALL'],
+  ['CIRCLE', 'SHOOT'], ['CIRCLE', 'RELEASE'],
+  ['SHOOT', 'GOAL'], ['SHOOT', 'MISS'], ['MISS', 'PUTBACK'], ['MISS', 'DEF_REBOUND'], ['PUTBACK', 'CIRCLE'],
+  ['RELEASE', 'TIPPED'], ['RELEASE', 'FLIGHT'],
+  ['FLIGHT', 'WAYWARD'], ['FLIGHT', 'LANE_INT'], ['FLIGHT', 'ARRIVE'],
+  ['ARRIVE', 'CONTESTED'], ['ARRIVE', 'DROPPED'], ['ARRIVE', 'PENALTY'], ['ARRIVE', 'CAUGHT'],
+  ['PENALTY', 'CAUGHT'],
+  ['CAUGHT', 'INFRINGE'], ['CAUGHT', 'D_SCAN'], ['CAUGHT', 'C_SCAN'], ['CAUGHT', 'A_SCAN'], ['CAUGHT', 'CIRCLE'],
+];
+const EDGE_SET = new Set(EDGES.map(([a, b]) => `${a}>${b}`));
+
+/* The constants a state reads, from K_INFO. */
+export function constantsOf(state) {
+  return Object.keys(K).filter((k) => K_INFO[k]?.states.includes(state));
+}
+
+/* ---- THE TEAM PLAN AND EMPHASIS ----------------------------------------- */
+
+/* How much of a plan a side can pull off: nothing below 30 familiarity, all
+   of it from 90 (emulate.js's `pullOff`), on a floor of 0.3 so a plan always
+   changes something about how a side plays, drilled or not. */
+const pullOf = (fam) => 0.3 + 0.7 * clamp((fam - 0.3) / 0.6, 0, 1);
+
+/* ---- THE PIECES --------------------------------------------------------- */
+
+/* How free attacker `bib` is, in band `band`, this half-second. Returns the
+   separation and every term that went into it, so the visualiser can show
+   the sum. */
+export function separation(rng, S, bib, band, opts = {}) {
+  const { attack, defence, moment, sel, execution, situation, defU } = S;
+  const a = attack[bib];
+  const dBib = OPPOSITE[bib];
+  const d = defence[dBib];
+  const inCircle = band === 4;
+  const dSit = mirror(situation);
+  const free = inCircle
+    ? 0.6 * avg([eff(a, 'holding', bib, situation), eff(a, 'leading', bib, situation), eff(a, 'driving', bib, situation)])
+      + 0.4 * avg([grasp(a, 'circleWork'), grasp(a, 'leadTiming')])
+    : 0.6 * avg([eff(a, 'speed', bib, situation), eff(a, 'leading', bib, situation), eff(a, 'driving', bib, situation)])
+      + 0.4 * avg([grasp(a, 'leadTiming'), grasp(a, 'spacing')]);
+  let deny = 0.6 * avg([eff(d, 'marking', dBib, dSit), eff(d, 'speed', dBib, dSit)]) + 0.4 * grasp(d, 'denyFront');
+  const terms = [];
+  /* The defending side's plan changes what a marker is asked to do. */
+  const dStyle = S.defPlan?.defenceStyle;
+  if (dStyle === 'oneOnOne') deny += K.ONE_ON_ONE_DENY * S.defPull;
+  terms.push(['freeing − denial', K.SEP_SLOPE * (free - deny)]);
+  /* Drilling: the attack knows each other's runs, the defence its switches. */
+  if (coh(S)) terms.push(['drill: knows the runs', K.COH_SEP * coh(S)]);
+  if (dcoh(S)) terms.push(['drill: their defence talks', -K.DCOH_SEP * dcoh(S)]);
+  terms.push(['base', K.SEP_BIAS]);
+  if (band >= 3) terms.push(['up the court', -K.SEP_FORWARD * (band - 2)]);
+  if (inCircle) {
+    terms.push(['in the circle', -K.SEP_CIRCLE]);
+    terms.push(['height v her keeper', K.CIRCLE_HEIGHT * (heightOf(a) - heightOf(d))]);
+    if (dStyle === 'pressureFeed') terms.push(['space behind the press', K.PRESS_SPACE * S.defPull]);
+  }
+  if (MOMENT_TIGHTENS[moment]?.includes(bib)) {
+    terms.push([`moment: ${moment}`, -K.MOMENT_TIGHT]);
+    if (TIGHT_MOMENTS.has(moment)) {
+      const f = (defU.denyFront ?? 0.55) - 0.55;
+      if (f) terms.push(['defence fronts', -K.DEFENCE_FRONT * f * (sel.suited ? 0.35 : 1)]);
+    }
+  }
+  /* The attacking plan: a fast side's runners ahead of the ball, a patient
+     side's players level or behind showing for it. */
+  const aStyle = S.atkPlan?.attackStyle;
+  if (aStyle === 'fast' && band > S.ball) terms.push(['plan: fast, running', K.FAST_RUN * S.atkPull]);
+  if (aStyle === 'patient' && band <= S.ball) terms.push(['plan: patient, showing', K.PATIENT_SHOW * S.atkPull]);
+  /* A zone guards space, not players: it sits deep, so runners ahead of the
+     ball find no room, and gives away the short ball level or behind. */
+  if (dStyle === 'zone') {
+    const holds = Math.max(0, 1 - K.ZONE_DECAY * S.passes);
+    if (band > S.ball) terms.push(['their zone: sits deep', -K.ZONE_DEEP * S.defPull * holds]);
+    else terms.push(['their zone: gives the short ball', K.ZONE_GIVE * S.defPull]);
+  }
+  /* Sideline emphasis, both sides. */
+  if (band >= 3 && S.atkEmphasis === 'attack') terms.push(['emphasis: attack', K.EMPH_SEP]);
+  if (band >= 3 && S.atkEmphasis === 'defence') terms.push(['emphasis: defence (fewer forward)', -K.EMPH_SEP / 2]);
+  if (S.defEmphasis === 'defence') terms.push(['their emphasis: defence', -K.EMPH_DENY]);
+  if (S.defEmphasis === 'attack') terms.push(['their emphasis: attack (pushed up)', K.EMPH_DENY]);
+  /* The play: its receiver is freed if it suits the picture; if it does not,
+     four girls are in the wrong shape and everyone else pays. A defender
+     told to switch takes some of it off. */
+  if (sel.tactic && PLAY_SCRIPTS[sel.tactic] && !S.noDrill) {
+    const step = PLAY_SCRIPTS[sel.tactic][S.playStep];
+    if (step && step.bib === bib) {
+      const sw = brief(S, 'def', dBib, SWITCH_INS);
+      const swCut = clamp(1 - K.INS_SWITCH * sw.f, 0, 1.5);
+      if (sel.suited) {
+        terms.push([`drill: play ${sel.tactic}, step ${S.playStep + 1}`, K.PLAY_SUITED * execution * K.PLAY_FADE ** S.playStep
+          * (1 - 0.38 * ((defU.helpCover ?? 0.55) - 0.55)) * (1 - K.DCOH_PLAY * Math.max(0, dcoh(S))) * swCut]);
+      }
+      else terms.push([`drill: wrong play ${sel.tactic}`, K.PLAY_SUITED * 0.2 * execution]);
+      if (sw.f) terms.push([`marker's brief: ${sw.key} (${sw.grade})`, 0]);
+    } else if (!sel.suited && step) {
+      terms.push(['drill: wrong play, wrong shape', -K.PLAY_UNSUITED * (0.4 + 0.6 * execution)]);
+    }
+  }
+  /* A habit she carries, in a picture it suits. */
+  const habit = S.noDrill ? null : S.habits?.[bib];
+  if (habit && HABIT_SUITS[habit]?.includes(moment) && habit !== 'give_and_go') {
+    const sharp = clamp((S.sharpness[habit] || 0) / 100, 0, 1);
+    terms.push([`drill: habit ${habit}`, K.HABIT * (0.3 + 0.5 * sharp + 0.2 * grasp(a, TACTICS[habit]?.teaches || 'spacing'))]);
+  }
+  if (!S.noDrill && bib === S.lastPasser && S.habits?.[bib] === 'give_and_go') {
+    terms.push(['drill: give and go', K.GIVE_GO * (0.3 + 0.7 * clamp((S.sharpness.give_and_go || 0) / 100, 0, 1))]);
+  }
+  for (const id of S.noDrill ? [] : S.team || []) {
+    if (!TEAM_SUITS[id]?.includes(moment)) continue;
+    if (id === 'circle_rotation' && band < 4) continue;
+    if (id === 'channelling' && band === 4) continue;
+    terms.push([`drill: team ${id}`, K.TEAM_TACTIC * (0.3 + 0.7 * clamp((S.sharpness[id] || 0) / 100, 0, 1))]);
+  }
+  /* Briefs: her own leading or circle brief, her marker's fronting brief,
+     and the team's spacing briefs. */
+  const lead = brief(S, 'atk', bib, LEAD_INS);
+  if (lead.f) terms.push([`brief: ${lead.key} (${lead.grade})`, K.INS_LEAD * lead.f * (lead.key === 'double_lead' && moment === 'one_on_one' ? 1.33 : 1)]);
+  if (inCircle) {
+    const cw = brief(S, 'atk', bib, CIRCLE_INS);
+    if (cw.f) terms.push([`brief: ${cw.key} (${cw.grade})`, K.INS_CIRCLE * cw.f * (cw.key === 'hold_the_front' && (moment === 'fronted' || moment === 'held_shooter') ? 1.4 : 1)]);
+  }
+  const dn = brief(S, 'def', dBib, DENY_INS);
+  if (dn.f) {
+    const x = (dn.key === 'front_her' && TIGHT_MOMENTS.has(moment)) || (dn.key === 'force_her_wide' && inCircle) ? 1.33 : 1;
+    terms.push([`marker's brief: ${dn.key} (${dn.grade})`, -K.INS_DENY * dn.f * x]);
+  }
+  for (const mate of ATTACK_BIBS) {
+    if (mate === bib) continue;
+    const sp = brief(S, 'atk', mate, ['give_her_room', 'clear_early']);
+    if (!sp.f) continue;
+    if (sp.key === 'give_her_room') terms.push([`${mate}'s brief: give_her_room (${sp.grade})`, K.INS_SPACE * 0.5 * sp.f]);
+    if (sp.key === 'clear_early' && mate === S.lastPasser) terms.push([`${mate}'s brief: clear_early (${sp.grade})`, K.INS_SPACE * sp.f]);
+  }
+  /* The defender who stood out of play for a penalty pass. */
+  if (S.penaltyOff && S.penaltyOff === dBib) terms.push(['marker out of play', 2.0]);
+  /* A girl who did not clear after passing clogs the space. */
+  if (S.clogged && bib !== S.carrier) terms.push(['passer did not clear', -0.35]);
+  /* A lapse, if it is this girl's and still to show. */
+  const L = S.lapse;
+  if (L && !L.shown && LAPSE_EVENT[L.key] === 'separation') {
+    if (L.side === 'atk' && L.pos === bib) { terms.push([`lapse: ${L.key}`, -K.LAPSE_SEP]); if (!opts.dry) L.shown = true; }
+    if (L.side === 'def' && L.pos === dBib) { terms.push([`lapse (marker): ${L.key}`, K.LAPSE_SEP]); if (!opts.dry) L.shown = true; }
+  }
+  /* Driving while the ball is held: the better driver gains with every
+     half-second. */
+  if (S.held > 0) {
+    const gap = eff(a, 'driving', bib, situation) - eff(d, 'marking', dBib, dSit);
+    terms.push([`drives ${S.held.toFixed(1)}s`, K.SEP_DRIVE * gap * (S.held / K.HALF) * 0.5]);
+  }
+  if (S.transitionEdge) terms.push(['turnover moment', S.transitionEdge]);
+  const noise = opts.noNoise ? 0 : gauss(rng) * K.SEP_NOISE;
+  terms.push(['this moment (noise)', noise]);
+  const z = terms.reduce((s, t) => s + t[1], 0);
+  return { s: sig(z), z, terms };
+}
+
+/* The help defenders standing between `from` and `to`: those whose band lies
+   on the way, other than the two markers already counted. */
+function laneDefenders(S, from, to, receiverBib) {
+  const lo = Math.min(from, to), hi = Math.max(from, to);
+  const out = [];
+  for (const [atkBib, dBib] of Object.entries(OPPOSITE)) {
+    if (atkBib === receiverBib || atkBib === S.carrier || !S.defence[dBib]) continue;
+    const b = S.bands[atkBib];
+    if (b >= lo && b <= hi) out.push(dBib);
+  }
+  return out;
+}
+
+/* How well one help defender reads a lane, with the plan, emphasis and her
+   brief. */
+function laneRead(S, h, to) {
+  const hd = S.defence[h];
+  const dist = Math.abs(to - S.ball);
+  let read = eff(hd, 'intercepting', h, mirror(S.situation)) * (0.6 + 0.8 * grasp(hd, 'helpCover'));
+  if (S.moment === 'packed_circle' && to === 4) read *= 1.5;
+  /* A zone sits in the lanes: it punishes the long ball most, and a patient
+     side's short passes pull it apart. */
+  if (S.defPlan?.defenceStyle === 'zone') read *= 1 + K.ZONE_LANE * S.defPull * Math.max(0, 1 - K.ZONE_DECAY * S.passes) * (dist >= 1 ? 1 : 0.35);
+  read *= 1 + K.DCOH_LANE * dcoh(S);
+  if (S.defEmphasis === 'defence') read *= 1 + K.EMPH_LANE;
+  if (S.defEmphasis === 'attack') read *= 1 - K.EMPH_LANE;
+  const cv = brief(S, 'def', h, COVER_INS);
+  if (cv.f) read *= 1 + K.INS_COVER * cv.f;
+  read *= S.width;
+  return read;
+}
+
+/* The pass's kind: a CLEAR out of the defensive third, a FEED into the
+   circle, or an ordinary pass. */
+export function passKind(from, to) {
+  if (from <= 1 && to >= 2) return 'clear';
+  if (from === 3 && to === 4) return 'feed';
+  return 'pass';
+}
+
+/* Every way a pass from the carrier to `bib` can end, with its probability.
+   Analytic, so CHOOSE can value it and the pass states can then draw it. */
+export function passOdds(S, bib, sep, opts = {}) {
+  const { attack, defence, situation } = S;
+  const passer = attack[S.carrier];
+  const recv = attack[bib];
+  const from = S.ball, to = S.bands[bib];
+  const dist = Math.abs(to - from);
+  const kind = passKind(from, to);
+  const pMarkBib = OPPOSITE[S.carrier], rMarkBib = OPPOSITE[bib];
+  const pMark = defence[pMarkBib];
+  const rMark = defence[rMarkBib];
+  /* The feed's type. */
+  let feedType = null;
+  if (kind === 'feed') {
+    if (S.moment === 'fronted' || S.moment === 'held_shooter' || heightOf(recv) - heightOf(rMark) > 0.25) feedType = 'lob';
+    else if (sep < 0.35) feedType = 'bounce';
+    else feedType = 'flat';
+  }
+  const lob = feedType === 'lob';
+
+  const throwQ = avg([eff(passer, 'accuracy', S.carrier, situation), eff(passer, 'feed', S.carrier, situation), eff(passer, 'vision', S.carrier, situation)]);
+  const dSit = mirror(situation);
+  const tipQ = 0.4 * eff(pMark, 'marking', pMarkBib, dSit) + 0.35 * eff(pMark, 'intercepting', pMarkBib, dSit) + 0.25 * heightOf(pMark);
+  let base = K.RELEASE_BASE;
+  if (kind === 'clear') base = K.CLEAR_PRESS * (S.defEmphasis === 'attack' ? 1.4 : 1);
+  if (kind === 'feed') base = K.FEED_TIP * (S.defPlan?.defenceStyle === 'pressureFeed' ? 1 + K.PRESS_FEED * S.defPull * (1 + S.held / K.HALF) : 1);
+  const choreo = onScript(S, bib) ? 1 - K.PLAY_LANE * (S.execution || 0) : 1;
+  const pTip = S.penaltyOff === pMarkBib ? 0 : choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ));
+
+  const acc = eff(passer, 'accuracy', S.carrier, situation);
+  const pWild = clamp(K.WILD_BASE * (1.6 - acc) * (1 + 0.5 * dist)
+    * (lob ? K.LOB_WILD : 1) * (feedType === 'bounce' ? K.BOUNCE_WILD : 1)
+    * (S.atkPlan?.attackStyle === 'fast' ? 1 + K.FAST_WILD * S.atkPull : 1) * (1 - K.COH_ERR * coh(S)), 0, 0.4);
+
+  /* The lanes: help defenders on the way. A feed's lane is the circle
+     defenders other than her own keeper. */
+  const lane = [];
+  let pLaneClear = 1;
+  const early = opts.early || 0;
+  if (kind === 'feed') {
+    for (const h of ['GK', 'GD']) {
+      if (h === rMarkBib || !defence[h]) continue;
+      const read = laneRead(S, h, 4);
+      const p = clamp(K.FEED_INT * read * (1.5 - sep) * (lob ? 0.7 : 1) * (feedType === 'bounce' ? K.BOUNCE_LANE : 1) * (1 - 0.3 * early) * choreo, 0, 0.5);
+      lane.push([h, p]); pLaneClear *= 1 - p;
+    }
+  } else {
+    for (const h of laneDefenders(S, from, to, bib)) {
+      const p = clamp([K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, dist)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
+        * (kind === 'clear' ? K.CLEAR_LANE : 1) * (1 - 0.3 * early) * choreo, 0, 0.5);
+      lane.push([h, p]); pLaneClear *= 1 - p;
+    }
+  }
+  const pLane = 1 - pLaneClear;
+
+  const hRecv = lob ? K.LOB_HEIGHT : 0.30;
+  const contestA = (1 - hRecv) * avg([eff(recv, 'holding', bib, situation), eff(recv, 'leading', bib, situation)]) + hRecv * heightOf(recv);
+  const contestD = (1 - hRecv) * avg([eff(rMark, 'marking', rMarkBib, dSit), eff(rMark, 'intercepting', rMarkBib, dSit)]) + hRecv * heightOf(rMark);
+  let pContestWin = sig(K.CONTEST_BIAS + K.CONTEST_SLOPE * (contestD - contestA));
+  if (kind === 'feed') {
+    const rf = brief(S, 'atk', bib, ['read_the_feeder']);
+    if (rf.f) pContestWin = clamp(pContestWin * (1 - rf.f), 0, 1);
+  }
+  /* Squared: a girl half free is contested a quarter of the time, one who
+     is tightly marked nearly always. This is where separation earns its keep. */
+  const pContest = (1 - sep) ** 2 * pContestWin;
+  const errs = 1 - K.COH_ERR * coh(S);
+  const pDrop = clamp(K.DROP_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * errs, 0, 0.3);
+  const pFootFeed = kind === 'feed' ? K.FOOTWORK_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * (sep < 0.4 ? 1.5 : 1) * errs : 0;
+
+  const tipped = pTip;
+  const wayward = (1 - pTip) * pWild;
+  const laneInt = (1 - pTip) * (1 - pWild) * pLane;
+  const arrive = (1 - pTip) * (1 - pWild) * (1 - pLane);
+  const contested = arrive * pContest;
+  const dropped = arrive * (1 - pContest) * pDrop;
+  const stepped = arrive * (1 - pContest) * (1 - pDrop) * pFootFeed;
+  const caught = arrive * (1 - pContest) * (1 - pDrop) * (1 - pFootFeed);
+  const perceivedCaught = opts.blindLane ? caught / Math.max(1e-6, 1 - pLane) : caught;
+  return {
+    kind, feedType, to, dist, lob, helpers: lane,
+    pTip, pWild, pLane, pContest, pContestWin, pDrop, pFootFeed,
+    tipped, wayward, laneInt, contested, dropped, stepped, caught, perceivedCaught,
+  };
+}
+
+/* Where in the circle she has it: close (under the post), mid, or long. */
+function rangeOf(S, bib, sep) {
+  const a = S.attack[bib];
+  const z = K.CLOSE_BIAS + 3 * (sep - 0.5) + 1.5 * (eff(a, 'holding', bib, S.situation) - 0.5) + (bib === 'GS' ? 0.5 : -0.5);
+  return z > 0.8 ? 'close' : z < -0.6 ? 'long' : 'mid';
+}
+
+/* The shot, from the emulation's formula, with the circle defender named
+   instead of the whole defending unit, and the range. */
+export function shotOdds(S, bib, sep, range = 'mid') {
+  const { attack, defence, situation } = S;
+  const sh = attack[bib];
+  const dBib = OPPOSITE[bib];
+  const d = defence[dBib];
+  const p = sh.player;
+  const acc = (p.attr.shooting * 0.65 + p.attr.accuracy * 0.35) * fitFactor(p, bib)
+    * moodOf(p, situation) * trustConfidence(sh);
+  const dSit = mirror(situation);
+  const press = K.SHOT_PRESSURE * clamp(0.5 * eff(d, 'marking', dBib, dSit) + 0.2 * eff(d, 'intercepting', dBib, dSit)
+    + 0.3 * heightOf(d) - 0.25 * (heightOf(sh) - 0.5), 0, 1) * (1 - 0.6 * sep);
+  const tired = K.SHOT_TIRED * (sh.fatigue || 0);
+  const r = range === 'close' ? K.SHOT_CLOSE : range === 'long' ? -K.SHOT_LONG : 0;
+  const play = (playDone(S) ? K.PLAY_SHOT * (S.execution || 0) : 0) + (S.atVenue ? K.VENUE_EDGE : 0);
+  const pGoal = clamp(K.SHOT_BASE + K.SHOT_SLOPE * (acc - 10) + K.SHOT_SEP * (sep - 0.5) - press - tired + r + play, 0.15, 0.95);
+  return { pGoal, acc, press, tired, range, play };
+}
+
+/* What a shot is worth, counting the putback and what a miss hands over. */
+function shotValue(S, bib, sep, range) {
+  const so = shotOdds(S, bib, sep, range);
+  const back = so.pGoal + (1 - so.pGoal) * 0.15 * so.pGoal;
+  return { ev: back - (1 - back) * 0.85 * K.V_D_CIRCLE, so };
+}
+
+/* ---- ONE POSSESSION ----------------------------------------------------- */
+
+/* `ctx` is resolvePossession's context, plus `instructions` and
+   `defInstructions` (bib -> instruction key). `start` says where this
+   possession begins: { type: 'centre' | 'turnover' | 'rebound', band,
+   carrier }, in the attacking side's frame. Returns the emulation's record,
+   plus `chain` (the trace) and `end` (where the next possession starts, in
+   the OTHER side's frame). */
+export function resolveChain(rng, ctx, start = { type: 'centre' }) {
+  const {
+    attack, defence, repertoire = [], familiarity = 0.5, understanding = {}, sharpness = {},
+    habits = null, team = null, situation = null, defUnderstanding = null,
+    atkPlan = null, defPlan = null, defFamiliarity = 0.5, atkEmphasis = null, defEmphasis = null,
+    instructions = {}, defInstructions = {}, explain = false, atVenue = false,
+    atkMuddle = 0, defMuddle = 0,
+    /* The live game reads only what the sideline could see from the trace,
+       so it skips the per-candidate breakdowns the visualiser draws. */
+    lean = false,
+  } = ctx;
+  const defU = defUnderstanding || {};
+  const trace = [];
+  let state = null;
+  const go = (to, detail = {}) => {
+    if (state && !EDGE_SET.has(`${state}>${to}`)) throw new Error(`chain: no edge ${state} -> ${to}`);
+    trace.push({ from: state, to, t: +S.clock.toFixed(2), ball: S.ball, carrier: S.carrier, ...detail });
+    state = to;
+  };
+
+  const startType = start.type === 'centre' ? 'centre' : 'turnover';
+  const S = {
+    attack, defence, situation, defU, habits, team, sharpness,
+    atkPlan, defPlan, atkEmphasis, defEmphasis,
+    atkPull: pullOf(familiarity), defPull: pullOf(defFamiliarity),
+    /* A side muddled by a change of plan (or playing away from the plan it
+       knows best) plays as a less familiar one until it settles. */
+    coh: clamp(cohesionOf(familiarity) - K.MUDDLE_COH * atkMuddle, -1.25, 1),
+    dcoh: clamp(cohesionOf(defFamiliarity) - K.MUDDLE_COH * defMuddle, -1.25, 1),
+    ins: instructions || {}, defIns: defInstructions || {},
+    carrier: start.carrier || 'C', ball: start.band ?? 2,
+    bands: {}, held: 0, clock: 0, passes: 0, width: 1,
+    lastPasser: null, penaltyOff: null, clogged: false, sepAtCatch: 0.5,
+    atVenue, vScale: 1, stale: 1, moment: null, sel: null, execution: 0, playStep: 0, lapse: null, transitionEdge: 0,
+  };
+  const startState = start.type === 'centre' ? 'START_CENTRE' : start.type === 'rebound' ? 'START_REBOUND' : 'START_TURNOVER';
+  go(startState, { note: start.why || '' });
+
+  /* READ. */
+  const defSharp = clamp((avg(['GK', 'GD', 'WD', 'C'].map((p) => avg(['marking', 'intercepting', 'speed'].map((k) => eff(defence[p], k, p, mirror(situation)))))) * 20 - 9) / 6, 0, 1);
+  S.moment = readMoment(rng, startType, defSharp, defU.denyFront || 0);
+  S.sel = selectTactic(rng, S.moment, repertoire, familiarity, understanding.ballChoice ?? 0.4);
+  if (S.sel.tactic) {
+    const sharp = clamp((sharpness[S.sel.tactic] || 0) / 100, 0, 1);
+    const g = clamp(understanding[TACTICS[S.sel.tactic]?.teaches] ?? understanding.spacing ?? 0.4, 0, 1);
+    S.execution = clamp(0.35 + 0.45 * sharp + 0.20 * g, 0, 1);
+  }
+  S.lapse = drawLapse(rng, attack, defence, startType);
+  /* The turnover moment: whoever reacts first has the better of it. A fast
+     side makes more of it; briefs push it either way. */
+  if (startType === 'turnover') {
+    let e = K.TRANSITION * ((understanding.transition || 0) - (defU.transition || 0));
+    for (const b of ATTACK_BIBS) e += K.INS_TRANSITION * brief(S, 'atk', b, ['go_at_once']).f / 3;
+    for (const b of ATTACK_BIBS) e -= K.INS_TRANSITION * brief(S, 'def', b, ['turn_and_go_back']).f / 3;
+    if (atkPlan?.attackStyle === 'fast') e *= K.FAST_TRANSITION ** S.atkPull;
+    S.transitionEdge = e;
+  }
+  /* What having the ball is worth to THIS side: the value table assumes an
+     average pair of shooters. A side whose best shot is poor gains less from
+     working it to the edge, so circulation never looks better than the feed
+     it is meant to set up. */
+  const bestShot = Math.max(...['GS', 'GA'].filter((b) => attack[b]).map((b) => shotValue(S, b, 0.5, 'mid').ev));
+  S.vScale = clamp(1 + K.VALUE_REL * (bestShot / K.V_REF - 1), 0.3, 1.3);
+  S.bestShot = bestShot;
+  /* The team's width: "Hold the width" thins every lane. */
+  for (const b of ATTACK_BIBS) S.width *= 1 - K.INS_SPACE * 0.5 * brief(S, 'atk', b, ['hold_width']).f;
+  const graded = {};
+  for (const [side, map, ag] of [['atk', S.ins, attack], ['def', S.defIns, defence]]) {
+    for (const [bib, key] of Object.entries(map)) {
+      if (key && ag[bib] && INSTRUCTIONS[key]) graded[`${side}:${bib}`] = { key, ...insPull(ag[bib], key) };
+    }
+  }
+  go('READ', {
+    moment: S.moment, tactic: S.sel.tactic, suited: S.sel.suited, execution: +S.execution.toFixed(2),
+    bestShot: +S.bestShot.toFixed(3), vScale: +S.vScale.toFixed(3),
+    lapse: S.lapse ? { ...S.lapse } : null, transitionEdge: +S.transitionEdge.toFixed(3),
+    plans: { attack: atkPlan?.attackStyle || null, defence: defPlan?.defenceStyle || null, atkPull: +S.atkPull.toFixed(2), defPull: +S.defPull.toFixed(2) },
+    emphasis: { attack: atkEmphasis, defence: defEmphasis },
+    briefs: Object.fromEntries(Object.entries(graded).map(([k, v]) => [k, { key: v.key, grade: v.grade, f: +v.f.toFixed(3) }])),
+    situation: situation ? { ...situation, gap: +(situation.gap || 0).toFixed(2) } : null,
+    drill: {
+      familiarity: +familiarity.toFixed(2), defFamiliarity: +defFamiliarity.toFixed(2),
+      coh: +S.coh.toFixed(2), dcoh: +S.dcoh.toFixed(2),
+      script: S.sel.tactic ? (PLAY_SCRIPTS[S.sel.tactic] || []).map((x) => x.bib) : [],
+      sharp: S.sel.tactic ? +clamp((sharpness[S.sel.tactic] || 0) / 100, 0, 1).toFixed(2) : null,
+      habits: S.habits || null, team: S.team || [],
+    },
+    /* Every girl's temperament in this situation: her trait, the factor, and
+       the rule that set it. Defenders read it from their own side. */
+    moods: Object.fromEntries([['atk', attack, situation], ['def', defence, mirror(situation)]].map(([side, ag, sit]) => [side,
+      Object.fromEntries(ATTACK_BIBS.filter((b) => ag[b]).map((b) => {
+        const r = temperamentRule(ag[b].player, sit);
+        return [b, { trait: r.trait, f: +r.f.toFixed(3), why: r.why }];
+      }))])),
+  });
+
+  const placeAttack = () => { for (const b of ATTACK_BIBS) S.bands[b] = bandOf(b, S.ball); S.bands[S.carrier] = S.ball; };
+  placeAttack();
+  /* A centre pass must be caught in the centre third, so the four who may
+     take it (GA, WA, WD, GD) break into it from the line. */
+  let centreFirst = start.type === 'centre';
+  if (centreFirst) for (const b of ['GA', 'WA', 'WD', 'GD']) S.bands[b] = 2;
+  let firstChoice = true;
+
+  let result = null;
+  let shooter = null, made = false, rushed = false, putback = false;
+  let turnoverKind = null, endBand = null, endCarrier = null, breakAt = 1;
+
+  const turnover = (kind, stateName, band, winnerBib, detail = {}) => {
+    go(stateName, { ...detail, kind, winner: winnerBib });
+    turnoverKind = kind; result = 'turnover'; endBand = band; endCarrier = winnerBib;
+  };
+
+  for (let guard = 0; guard < 200 && !result; guard++) {
+    const zone = ZONE_OF_BAND[S.ball];
+    const inCircle = zone === 'CIRCLE';
+
+    /* SCAN: every legal receiver. */
+    const cands = [];
+    for (const bib of ATTACK_BIBS) {
+      if (bib === S.carrier || !attack[bib]) continue;
+      const band = S.bands[bib];
+      if (!legalPass(S.ball, band)) continue;
+      if (centreFirst && band !== 2) continue;
+      const sp = separation(rng, S, bib, band);
+      const cand = { bib, band, sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
+      /* What drilling added to her separation: every term it owns. */
+      cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
+      if (explain) {
+        /* Her separation without temperament (hers and her marker's), on
+           the same moment's noise. */
+        const noise = sp.terms.find(([k]) => k === 'this moment (noise)')?.[1] || 0;
+        cand.z0 = separation(null, { ...S, situation: null }, bib, band, { dry: true, noNoise: true }).z + noise;
+      }
+      cands.push(cand);
+    }
+    const scanView = lean ? { held: S.held } : {
+      held: S.held, bands: { ...S.bands },
+      candidates: cands.map((c) => ({
+        bib: c.bib, band: c.band, sep: +c.sep.toFixed(3), terms: c.terms,
+        ...(explain ? { sepD0: +sig(c.z - c.zDrill).toFixed(3), onScript: onScript(S, c.bib), sep0: +sig(c.z0).toFixed(3), mood: +moodOf(attack[c.bib]?.player, situation).toFixed(3), markerMood: +moodOf(defence[OPPOSITE[c.bib]]?.player, mirror(situation)).toFixed(3) } : {}),
+      })),
+    };
+    if (!inCircle) go(`${zone}_SCAN`, scanView);
+
+    /* CHOOSE */
+    const P = attack[S.carrier];
+    let vision = eff(P, 'vision', S.carrier, situation);
+    const look = firstChoice && startType === 'turnover' ? brief(S, 'atk', S.carrier, ['look_up_first']) : { f: 0 };
+    if (look.f) vision = clamp(vision + look.f, 0, 1.2);
+    const tier = P.player.understanding?.ballChoice ?? 1;
+    const L = S.lapse;
+    const lapseNow = L && !L.shown && L.side === 'atk' && L.pos === S.carrier && LAPSE_EVENT[L.key] === 'choose' ? L.key : null;
+    const choice = brief(S, 'atk', S.carrier, CHOICE_INS);
+    const safe = choice.key === 'take_the_safe_ball' ? choice.f : 0;
+    const early = choice.key === 'throw_it_early' ? choice.f : 0;
+    const aStyle = atkPlan?.attackStyle;
+    /* How much losing it weighs in her choice. */
+    let lossW = 1;
+    if (aStyle === 'patient') lossW *= 1 + K.PATIENT_SAFE * S.atkPull;
+    if (atkEmphasis === 'defence') lossW *= 1 + K.EMPH_SAFE;
+    if (safe) lossW *= 1 + K.INS_SAFE * safe;
+    lossW = Math.max(0.3, lossW);
+    let threshold = K.ACCEPT_START + [K.PATIENCE_T0, K.PATIENCE_T1, K.PATIENCE_T2, K.PATIENCE_T3][tier] - K.ACCEPT_DROP * (S.held / K.HALF);
+    if (aStyle === 'patient') threshold += K.PATIENT_WAIT * S.atkPull;
+    if (aStyle === 'fast') threshold -= K.FAST_HURRY * S.atkPull;
+    if (atkEmphasis === 'attack') threshold -= K.EMPH_RISK;
+    if (choice.key === 'wait_for_the_better_ball') threshold += K.INS_WAIT * choice.f;
+    /* The safe ball is the simple one that is on now: she does not hold out. */
+    if (safe) threshold -= K.INS_SAFE_GO * safe;
+    if (early) threshold -= 0.02 * Math.abs(early);
+    if (firstChoice && startType === 'turnover' && brief(S, 'atk', S.carrier, ['go_at_once']).f) threshold -= 0.03;
+    if (lapseNow === 'panics') threshold = -9;
+
+    /* Her assessment, as a function of the state she reads (Sx), the
+       receivers' separation (cs) and her vision, so that with `explain` the
+       same choice can be re-run with temperament switched off, on the same
+       misjudgements (`noises`), to show whether it changed what she did. */
+    const assess = (Sx, cs, vis, noises, frozen = false) => {
+      /* What she looks at first: forward, unless told to take the safe ball. */
+      const order = safe > 0 ? [...cs].sort((x, y) => y.sep - x.sep) : [...cs].sort((x, y) => y.band - x.band || y.sep - x.sep);
+      const sees = Math.max(1, Math.min(order.length, 1 + Math.round(1 + vis * 4.5)));
+      const options = [];
+      for (const c of order.slice(0, sees)) {
+        /* "Throw it early": she passes to where the receiver will be. Executed,
+           the pass is better; floundering, she believes it is and it is not. */
+        const sepTrue = early ? sig(c.z + K.INS_EARLY * early * 0.6) : c.sep;
+        const sepSeen = early ? sig(c.z + K.INS_EARLY * Math.abs(early)) : c.sep;
+        const oTrue = passOdds(Sx, c.bib, sepTrue, { early: Math.max(0, early) });
+        const oSeen = early ? passOdds(Sx, c.bib, sepSeen, { blindLane: lapseNow === 'flat_pass', early: Math.abs(early) }) : passOdds(Sx, c.bib, sepTrue, { blindLane: lapseNow === 'flat_pass' });
+        /* A feed is worth the shot it should lead to; a pass across the circle
+           likewise; anything else the value of the band. */
+        const worth = (sep) => (c.band === 4 ? shotValue(Sx, c.bib, sep, rangeOf(Sx, c.bib, sep)).ev : value(c.band) * Sx.vScale * (c.band === 3 ? Sx.stale : 1));
+        const fwd = aStyle === 'fast' ? K.FAST_FORWARD * Sx.atkPull * Math.max(0, c.band - Sx.ball) : 0;
+        const loss = lossW * value(4 - c.band);
+        const ev = oTrue.caught * worth(sepTrue) - (1 - oTrue.caught) * value(4 - c.band);
+        const pev = oSeen.perceivedCaught * (worth(sepSeen) + fwd) - (1 - oSeen.perceivedCaught) * loss;
+        let pull = 0;
+        if (!Sx.noDrill && Sx.sel.tactic && PLAY_SCRIPTS[Sx.sel.tactic]?.[Sx.playStep]?.bib === c.bib) pull = K.PLAY_PULL * familiarity;
+        if (!noises.has(c.bib)) noises.set(c.bib, frozen ? 0 : gauss(rng) * K.PERCEIVE_NOISE * (1 - 0.75 * clamp(vis, 0, 1)) * (1 - K.COH_READ * coh(Sx)));
+        options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + noises.get(c.bib) });
+      }
+      let rng0 = null;
+      if (inCircle) {
+        rng0 = rangeOf(Sx, Sx.carrier, Sx.sepAtCatch);
+        const sv = shotValue(Sx, Sx.carrier, Sx.sepAtCatch, rng0);
+        if (!noises.has('shoot')) noises.set('shoot', frozen ? 0 : gauss(rng) * 0.03);
+        options.push({ kind: 'shoot', bib: Sx.carrier, band: 4, ev: sv.ev, seenEv: sv.ev + K.SHOOT_BIAS + noises.get('shoot'), odds: sv.so });
+      }
+      options.sort((x, y) => y.seenEv - x.seenEv);
+      const best = options[0];
+      const holdValue = inCircle ? (options.find((o) => o.kind === 'shoot')?.ev ?? value(4)) : value(Sx.ball) * Sx.vScale * (Sx.ball === 3 ? Sx.stale : 1);
+      /* She lets go when the best option she sees beats keeping the ball by her
+         threshold, or when the count is about to run out. A shooter whose best
+         option is the shot takes it. */
+      const willGo = best && (best.kind === 'shoot' || best.seenEv - holdValue >= threshold || S.held + K.HALF >= K.MAX_HELD);
+      const decision = !best || !willGo ? 'hold' : best.kind === 'shoot' ? 'shoot' : `${best.kind} to ${best.bib}`;
+      return { sees, options, best, holdValue, willGo, range: rng0, decision };
+    };
+    const noises = new Map();
+    const A = assess(S, cands, vision, noises);
+    const { sees, options, best, holdValue, willGo } = A;
+    const range = A.range;
+    /* Without temperament: the same girl, the same moment, the same
+       misjudgements. Only with `explain` (the visualiser), as it costs a
+       second assessment and must not change the random sequence. */
+    let noTemper = null;
+    if (explain) {
+      const S0 = { ...S, situation: null };
+      const P0 = eff(P, 'vision', S.carrier, null) + (look.f || 0);
+      const c0 = cands.map((c) => ({ ...c, z: c.z0, sep: sig(c.z0) }));
+      const B = assess(S0, c0, clamp(P0, 0, 1.2), new Map(noises), true);
+      noTemper = {
+        vision: +clamp(P0, 0, 1.2).toFixed(2), sees: B.sees, decision: B.decision, holdValue: +B.holdValue.toFixed(3),
+        options: Object.fromEntries(B.options.map((o) => [o.kind === 'shoot' ? 'shoot' : o.bib, { ev: +o.ev.toFixed(3), seen: +o.seenEv.toFixed(3), pArrive: +(o.kind === 'shoot' ? o.odds.pGoal : o.odds.caught).toFixed(3) }])),
+      };
+    }
+    /* Without drilling: no play, no habits or team tactics, no cohesion on
+       either side; the same girls, moment and misjudgements. */
+    let noDrill = null;
+    if (explain) {
+      const SD = { ...S, noDrill: true };
+      const cD = cands.map((c) => ({ ...c, z: c.z - c.zDrill, sep: sig(c.z - c.zDrill) }));
+      const B = assess(SD, cD, vision, new Map(noises), true);
+      noDrill = {
+        decision: B.decision, holdValue: +B.holdValue.toFixed(3),
+        options: Object.fromEntries(B.options.map((o) => [o.kind === 'shoot' ? 'shoot' : o.bib, { ev: +o.ev.toFixed(3), pArrive: +(o.kind === 'shoot' ? o.odds.pGoal : o.odds.caught).toFixed(3) }])),
+      };
+    }
+    const optView = options.map((o) => ({
+      kind: o.kind, bib: o.bib, band: o.band, sep: o.sep != null && o.kind !== 'shoot' ? +o.sep.toFixed(3) : null,
+      pArrive: o.kind === 'shoot' ? +o.odds.pGoal.toFixed(3) : +o.odds.caught.toFixed(3),
+      ev: +o.ev.toFixed(3), seen: +o.seenEv.toFixed(3), feedType: o.odds.feedType || null,
+    }));
+    if (lapseNow) L.shown = true;
+    const chooseView = {
+      vision: +vision.toFixed(2), tier, sees, options: optView, threshold: +threshold.toFixed(3),
+      holdValue: +holdValue.toFixed(3), vScale: +S.vScale.toFixed(2), stale: +S.stale.toFixed(2), lossWeight: +lossW.toFixed(2), brief: choice.key ? `${choice.key} (${choice.grade})` : null,
+      lapse: lapseNow, mood: +moodOf(P.player, situation).toFixed(3), noTemper, noDrill,
+      script: S.sel.suited && PLAY_SCRIPTS[S.sel.tactic] ? { tactic: S.sel.tactic, step: S.playStep, of: PLAY_SCRIPTS[S.sel.tactic].length, next: PLAY_SCRIPTS[S.sel.tactic][S.playStep]?.bib || null } : null,
+      coh: +coh(S).toFixed(2),
+    };
+    firstChoice = false;
+    const chooseState = inCircle ? 'CIRCLE' : `${zone}_CHOOSE`;
+    const holdState = inCircle ? 'CIRCLE_HOLD' : `${zone}_HOLD`;
+
+    if (!best || !willGo) {
+      go(chooseState, inCircle ? { ...scanView, ...chooseView, range, decision: 'hold' } : { ...chooseView, decision: 'hold' });
+      S.held += K.HALF; S.clock += K.HALF;
+      go(holdState, { held: S.held });
+      if (S.held >= K.MAX_HELD) { turnover('held_ball', 'HELD_BALL', S.ball, OPPOSITE[S.carrier]); break; }
+      continue;
+    }
+
+    if (best.kind === 'shoot') {
+      go(chooseState, { ...scanView, ...chooseView, range, decision: 'shoot' });
+      shooter = S.carrier;
+      const so = shotOdds(S, shooter, S.sepAtCatch, range);
+      let pGoal = so.pGoal;
+      const rushDraw = rng();
+      rushed = (attack[shooter].player.lapses || []).includes('rush_shot') && rushDraw < K.RUSH_RATE;
+      if (rushed) pGoal = Math.max(0.1, pGoal - K.RUSH_HIT);
+      const so0 = explain ? shotOdds({ ...S, situation: null }, shooter, S.sepAtCatch, range) : null;
+      const soD = explain ? shotOdds({ ...S, noDrill: true }, shooter, S.sepAtCatch, range) : null;
+      go('SHOOT', {
+        shooter, pGoal: +pGoal.toFixed(3), rushed, press: +so.press.toFixed(3), range,
+        mood: +moodOf(attack[shooter].player, situation).toFixed(3), keeperMood: +moodOf(defence[OPPOSITE[shooter]]?.player, mirror(situation)).toFixed(3),
+        ...(so0 ? { pGoal0: +Math.max(rushed ? 0.1 : 0, so0.pGoal - (rushed ? K.RUSH_HIT : 0)).toFixed(3) } : {}),
+        ...(soD ? { pGoalD0: +Math.max(rushed ? 0.1 : 0, soD.pGoal - (rushed ? K.RUSH_HIT : 0)).toFixed(3) } : {}),
+        playBonus: +(so.play || 0).toFixed(3), venue: !!S.atVenue,
+      });
+      if (rng() < pGoal) { go('GOAL', { shooter }); made = true; result = 'goal'; break; }
+      const gs = eff(attack.GS, 'rebounding', 'GS', situation) * 20;
+      const box = defU.reboundBox ?? 0.55;
+      let pBack = K.PUTBACK_BASE - K.PUTBACK_BOX * (box - 0.55) + 0.012 * (gs - 10);
+      for (const b of ['GK', 'GD']) pBack -= K.INS_BOX * brief(S, 'def', b, BOX_INS).f;
+      pBack = clamp(pBack, 0.03, 0.4);
+      go('MISS', { pBack: +pBack.toFixed(3) });
+      if (rng() < pBack) {
+        putback = true;
+        go('PUTBACK', {});
+        S.sepAtCatch = 0.3; S.held = 0;
+        if (rng() < 0.6) S.carrier = 'GS'; else S.carrier = attack.GA ? 'GA' : 'GS';
+        continue;   /* back to CIRCLE */
+      }
+      go('DEF_REBOUND', { winner: 'GK' });
+      result = 'miss'; endBand = 4; endCarrier = rng() < 0.6 ? 'GK' : 'GD';
+      break;
+    }
+
+    go(chooseState, inCircle ? { ...scanView, ...chooseView, range, decision: `pass to ${best.bib}`, chosen: best.bib }
+      : { ...chooseView, decision: `${best.kind === 'pass' ? 'pass' : best.kind} to ${best.bib}`, chosen: best.bib });
+
+    /* The pass, drawn from the same odds that were valued. */
+    const o = best.odds;
+    S.passes++; S.clock += K.FLIGHT;
+    const oddsView = {
+      receiver: best.bib, band: best.band, lob: o.lob, kind: o.kind, feedType: o.feedType,
+      pTip: +o.pTip.toFixed(3), pWild: +o.pWild.toFixed(3), pLane: +o.pLane.toFixed(3),
+      helpers: o.helpers.map(([h, p]) => [h, +p.toFixed(3)]),
+      pContest: +o.pContest.toFixed(3), pDrop: +o.pDrop.toFixed(3), pFoot: +o.pFootFeed.toFixed(3), caught: +o.caught.toFixed(3),
+      moods: {
+        passer: +moodOf(attack[S.carrier]?.player, situation).toFixed(3), receiver: +moodOf(attack[best.bib]?.player, situation).toFixed(3),
+        passerMarker: +moodOf(defence[OPPOSITE[S.carrier]]?.player, mirror(situation)).toFixed(3),
+        receiverMarker: +moodOf(defence[OPPOSITE[best.bib]]?.player, mirror(situation)).toFixed(3),
+      },
+    };
+    if (explain) {
+      /* The same pass with nobody's temperament: separation as it would
+         have been, and every skill in the odds unscaled. */
+      const c = cands.find((x) => x.bib === best.bib);
+      const sep0 = c ? sig(c.z0 + (best.sep !== c.sep ? logit(best.sep) - c.z : 0)) : best.sep;
+      oddsView.caught0 = +passOdds({ ...S, situation: null }, best.bib, sep0, { early: Math.max(0, early) }).caught.toFixed(3);
+      const sepD = c ? sig(logit(best.sep) - c.zDrill) : best.sep;
+      oddsView.caughtD0 = +passOdds({ ...S, noDrill: true }, best.bib, sepD, { early: Math.max(0, early) }).caught.toFixed(3);
+    }
+    oddsView.onScript = onScript(S, best.bib);
+    oddsView.coh = +coh(S).toFixed(2); oddsView.dcoh = +dcoh(S).toFixed(2);
+    breakAt = Math.min(1, 0.15 + 0.12 * S.passes);
+    const passer = S.carrier;
+
+    let defContact = false;
+    if (o.kind === 'feed') {
+      /* THE FEED: one state, every way it can end. */
+      go('FEED', oddsView);
+      const r = rng();
+      let lost = null;
+      if (r < o.tipped) lost = ['intercept', 'tipped by the feeder\'s marker', OPPOSITE[passer], S.ball];
+      else if (r < o.tipped + o.wayward) lost = ['bad_pass', 'astray', OPPOSITE[best.bib], 4];
+      else if (r < o.tipped + o.wayward + o.laneInt) {
+        let acc = o.tipped + o.wayward;
+        let who = o.helpers[0]?.[0] || OPPOSITE[best.bib];
+        for (const [h, p] of o.helpers) { acc += (o.laneInt) * (p / Math.max(1e-9, o.pLane)); if (r < acc) { who = h; break; } }
+        lost = ['intercept', 'picked off in the circle', who, 4];
+      } else if (r < o.tipped + o.wayward + o.laneInt + o.contested) lost = ['intercept', 'contested', OPPOSITE[best.bib], 4];
+      else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped) lost = ['bad_pass', 'dropped', OPPOSITE[best.bib], 4];
+      else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped + o.stepped) lost = ['footwork', 'stepped', OPPOSITE[best.bib], 4];
+      if (lost) { turnover(lost[0], 'FEED_LOST', lost[3], lost[2], { how: lost[1] }); break; }
+      defContact = rng() < K.CIRCLE_CONTACT * (best.sep < 0.4 ? 1.6 : 0.6);
+    } else {
+      /* A CLEAR out of defence, or an ordinary pass. */
+      const relState = o.kind === 'clear' ? 'CLEAR' : 'RELEASE';
+      go(relState, oddsView);
+      if (rng() < o.pTip) {
+        turnover('intercept', o.kind === 'clear' ? 'PRESSED' : 'TIPPED', S.ball, OPPOSITE[passer]);
+        break;
+      }
+      if (rng() < o.pWild) { go('FLIGHT', {}); turnover('bad_pass', 'WAYWARD', best.band, OPPOSITE[best.bib]); break; }
+      let picked = null;
+      for (const [h, p] of o.helpers) if (!picked && rng() < p) picked = h;
+      if (picked) {
+        go('FLIGHT', {});
+        const atkOf = Object.keys(OPPOSITE).find((k) => OPPOSITE[k] === picked);
+        turnover('intercept', 'LANE_INT', S.bands[atkOf], picked);
+        break;
+      }
+      go('FLIGHT', {});
+      go('ARRIVE', { sep: +best.sep.toFixed(3) });
+      if (rng() < o.pContest) { turnover('intercept', 'CONTESTED', best.band, OPPOSITE[best.bib]); break; }
+      if (rng() < o.pDrop) { turnover('bad_pass', 'DROPPED', best.band, OPPOSITE[best.bib]); break; }
+      defContact = rng() < K.DEF_CONTACT * (best.sep < 0.4 ? 1.6 : 0.6);
+    }
+
+    /* CAUGHT (by way of a penalty, if the defender made contact). */
+    S.clogged = !!(L && !L.shown && L.side === 'atk' && L.key === 'no_clear' && L.pos === passer);
+    if (S.clogged) L.shown = true;
+    S.lastPasser = passer;
+    /* Going round the edge instead of in: the attacking third goes stale. */
+    if (S.ball === 3 && best.band <= 3) S.stale *= 1 - K.STALE;
+    S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.sep;
+    S.held = 0; S.penaltyOff = null; centreFirst = false;
+    S.transitionEdge *= 0.4;
+    if (S.sel.tactic && PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === best.bib) S.playStep++;
+    placeAttack();
+    if (defContact) {
+      S.penaltyOff = OPPOSITE[S.carrier];
+      go('PENALTY', { offender: S.penaltyOff });
+      if (o.kind === 'feed') go('CAUGHT', { by: best.bib, band: best.band, playStep: S.playStep });
+    }
+    /* A clean feed goes straight on to CIRCLE. */
+    if (o.kind === 'feed') { S.clock += 0.4; continue; }
+    go('CAUGHT', { by: best.bib, band: best.band, playStep: S.playStep });
+    const holdQ = eff(attack[best.bib], 'holding', best.bib, situation);
+    const errs = 1 - K.COH_ERR * coh(S);
+    const pFoot = K.FOOTWORK_BASE * (1.6 - holdQ) * (best.sep < 0.4 ? 1.5 : 1) * errs;
+    const pOff = K.OFFSIDE_BASE * errs, pCon = K.ATK_CONTACT * errs;
+    if (rng() < pFoot + pOff + pCon) {
+      const r = rng() * (pFoot + pOff + pCon);
+      const kind = r < pFoot ? 'footwork' : r < pFoot + pOff ? 'offside' : 'contact';
+      turnover(kind, 'INFRINGE', S.ball, OPPOSITE[S.carrier]);
+      break;
+    }
+    S.clock += 0.4;
+  }
+
+  /* The emulation's record, so playMatch and the picture need not change. */
+  const atkLapse = S.lapse && S.lapse.side === 'atk' && S.lapse.shown && result === 'turnover' ? S.lapse : null;
+  const defLapse = S.lapse && S.lapse.side === 'def' && S.lapse.shown && made ? S.lapse : null;
+  return {
+    outcome: result === 'goal' ? 'goal' : result === 'miss' ? 'miss' : 'turnover',
+    turnoverKind, moment: S.moment, lapse: atkLapse || defLapse,
+    tactic: S.sel.tactic, suited: S.sel.suited, execution: S.execution,
+    breakAt: result === 'turnover' ? breakAt : 1,
+    shooter, made, rushed, putback,
+    /* New. */
+    passes: S.passes, seconds: +S.clock.toFixed(1), lostBy: result === 'turnover' ? S.carrier : null,
+    chain: trace,
+    /* Where the other side starts, in ITS frame: band b here is 4 - b there. */
+    end: result === 'goal' ? { type: 'centre' }
+      : { type: result === 'miss' ? 'rebound' : 'turnover', band: 4 - endBand, carrier: endCarrier, why: turnoverKind || 'rebound' },
+  };
+}
+
+/* ---- A MATCH ------------------------------------------------------------ */
+
+/* The same shape as emulate.js's playMatch, for the parts the prototype
+   needs. Possessions alternate exactly as there (14 a quarter each), so the
+   two are comparable possession for possession; the difference is that a
+   turnover now starts the next possession where it happened, with the girl
+   who won it. */
+export const POSSESSIONS_PER_QUARTER = 14;
+
+export function playChainMatch(cfg, rng) {
+  const side = (s) => ({
+    onCourt: cfg[s].onCourt, repertoire: cfg[`${s}Repertoire`] || [], sharpness: cfg[`${s}Sharpness`] || {},
+    familiarity: cfg[`${s}Familiarity`] ?? 0.5, understanding: cfg[`${s}Understanding`] || {},
+    habits: cfg[`${s}Habits`] || null, team: cfg[`${s}TeamTactics`] || null,
+    plan: cfg[`${s}Plan`] || null, emphasis: cfg[`${s}Emphasis`] || null, instructions: cfg[`${s}Instructions`] || {},
+  });
+  const H = side('home'), A = side('away');
+  /* Who is the underdog, on paper, as emulate.js measures it. */
+  const homeGap = cfg.homeGap ?? (paperStrength(H.onCourt) - paperStrength(A.onCourt));
+  const score = { home: 0, away: 0 };
+  const stats = {
+    home: { shots: 0, goals: 0, turnovers: 0, passes: 0, seconds: 0, intercepts: 0 },
+    away: { shots: 0, goals: 0, turnovers: 0, passes: 0, seconds: 0, intercepts: 0 },
+  };
+  const possessions = [];
+  let att = rng() < 0.5 ? 'home' : 'away';
+  for (let q = 1; q <= 4; q++) {
+    let start = { type: 'centre' };
+    for (let i = 0; i < POSSESSIONS_PER_QUARTER * 2; i++) {
+      const me = att === 'home' ? H : A, them = att === 'home' ? A : H;
+      const other = att === 'home' ? 'away' : 'home';
+      const p = resolveChain(rng, {
+        attack: me.onCourt, defence: them.onCourt, repertoire: me.repertoire, familiarity: me.familiarity,
+        understanding: me.understanding, sharpness: me.sharpness, habits: me.habits, team: me.team,
+        defUnderstanding: them.understanding,
+        atkPlan: me.plan, defPlan: them.plan, defFamiliarity: them.familiarity,
+        atkEmphasis: me.emphasis, defEmphasis: them.emphasis,
+        instructions: me.instructions, defInstructions: them.instructions,
+        situation: { margin: score[att] - score[other], gap: att === 'home' ? homeGap : -homeGap, quarter: q },
+        explain: cfg.explain, atVenue: !!cfg.venue && att === cfg.venue,
+      }, start);
+      p.quarter = q; p.side = att;
+      const st = stats[att];
+      st.passes += p.passes; st.seconds += p.seconds;
+      if (p.outcome === 'goal') { score[att]++; st.goals++; st.shots++; }
+      else if (p.outcome === 'miss') st.shots++;
+      else { st.turnovers++; if (p.turnoverKind === 'intercept') stats[other].intercepts++; }
+      possessions.push(p);
+      start = p.end;
+      att = other;
+    }
+  }
+  return { score, stats, possessions };
+}

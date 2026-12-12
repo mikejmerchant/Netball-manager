@@ -1,0 +1,560 @@
+# The pass-chain match engine: spec and prototype
+
+Status: **prototype on branch `claude/jolly-fermi-kklqvp`, not wired into the game.**
+
+| | |
+|---|---|
+| Engine | `src/chain.js` |
+| Visualiser | `chain.html` + `src/chain-viz.js` (`npm run dev`, then open `/chain.html`). Click a state to see the inputs it considers and light up the constants it reads; hover a constant for what it does. |
+| Squads for tools | `src/chain-fixtures.js` |
+| Calibration against the live engine | `node tools/chain-compare.mjs [matches] [seed]` |
+| Tests | `tests/chain.test.mjs` |
+
+---
+
+## 1. Where this fits: what actually runs today
+
+The first critique of the draft assumed `src/match.js` was the live engine. **It is not.**
+
+| Module | What it is | Who uses it on `main` |
+|---|---|---|
+| `src/match.js` (5,700 lines) | The *simulation branch*: 10 Hz spatial physics, agents in metres, set-play choreography | Only the training-screen rehearsal in `career.js` (`createMatch` with `REHEARSAL_SEED`), plus some helpers and constants that `career.js` imports. |
+| `src/emulate.js` (`resolvePossession`, `playMatch`) | The *emulation branch*: one probability draw per possession, 14 possessions per quarter per side | Every real match. `engine.js` re-exports `createMatch`/`tick`/`playAIMatch` from `emulate-match.js`, the adapter that wraps it. The UI and `match-worker.js` drive it through that adapter. |
+| `src/picture.js` | Invents the animation *after* the result is known (`passPlan` makes up who passed to whom) | The court view. |
+
+The repository has already been down one road. The header of `emulate.js` records that the spatial simulation "works as physics and does not produce netball". Free play put an attacker in the pocket in 100% of possessions, and every set play cost shot rate. The project then inverted the design. The engine now decides what happened from the management state, and the display is told afterwards (`tests/emulate_guard.mjs` holds this rule).
+
+**What that means for this proposal.** A pass-chain model is *not* a step back towards the simulation. It is a finer grain *inside* the emulation's possession:
+
+```
+simulation (match.js)    emulation (emulate.js)        pass chain (chain.js)
+physics, 0.1 s ticks  →  1 draw per possession     ←→  1 draw per pass, ~3 per possession
+emergent, unexplained    decided, unexplained          decided, every step explained
+```
+
+So the chain is built as a **drop-in replacement for `resolvePossession`**:
+
+- **Same input:** the `ctx` object, with attack, defence, repertoire, familiarity, understanding, sharpness, habits, team tactics and situation.
+- **Same output:** the same record, with `outcome`, `turnoverKind`, `moment`, `tactic`, `suited`, `execution`, `breakAt`, `shooter`, `made`, `rushed`, `putback` and `lapse`.
+- **New fields:**
+  - `chain`, the trace of every state and why;
+  - `passes` and `seconds`;
+  - `end`, where the next possession starts.
+
+`playMatch`, the adapter and the UI need no changes to use it. The safety property survives because the chain is still decided before the first frame is drawn. The big extra win comes later: `picture.js` could draw **the passes that actually happened** instead of inventing them.
+
+### Lessons from the emulation branch this spec keeps
+
+1. **Drilling acts on the team, never on a player's skill.** Familiarity changes *which* play is called (the moment and the call are copied from `emulate.js`) and how well the side knows each other's runs. Sharpness changes how well a play is run. No attribute ever moves.
+2. **A drilling lever changes the quality of an attempt, not the number of attempts.**
+3. **The wrong play, run faithfully, is worse than running it raggedly.** Four girls are committed to a shape that doesn't fit the picture. Here that becomes a separation penalty on everyone except the play's target.
+4. **The model is fitted to targets.** It doesn't wait for them to emerge. See §8.
+
+---
+
+## 2. The Markov state
+
+The draft carried no court location and no memory of set plays. The state is now everything the next transition depends on, and nothing more:
+
+| Field | Meaning | Why it is needed |
+|---|---|---|
+| `carrier` | Bib holding the ball | Who passes |
+| `ball` | Band 0–4 (see §3) | Legality, value of possession, who can be reached |
+| `bands` | Each attacker's band | Derived from `ball` by the shape table, so not a free variable |
+| `sepAtCatch` | How free the carrier was when she caught it | A shooter caught free shoots better |
+| `held` | Seconds held, in half-second steps | The three-second rule, desperation, drives |
+| `moment` | The defence's picture this possession | Which bibs are tight |
+| `sel` | `{tactic, suited}` and `execution` | The called play |
+| `playStep` | Which reception of the play is next | **Fixes "set-play familiarity has no state"** |
+| `lastPasser` | Who passed last | Give-and-go |
+| `penaltyOff` | Defender standing out after a penalty | Penalty passes |
+| `lapse` | The bad habit drawn for this possession, and whether it has shown | At most one per possession, as in `emulate.js` |
+| `transitionEdge` | Who reacted first after a turnover; decays each pass | The turnover moment |
+
+With these fields the process is genuinely Markov: the probability of every transition depends only on the current state.
+
+---
+
+## 3. The court as five bands
+
+Seen from the attacking side: `0 D circle · 1 D third · 2 Centre third · 3 A third · 4 A circle`.
+
+- **Legal bands** (netball rules): GS 3–4, GA 2–4, WA 2–3, C 1–3, WD 1–2, GD 0–2, GK 0–1. A defender's legal bands mirror her bib's. So a GK in band 4 always faces the GS, and a marker can always follow her player.
+- **The third rule:** a pass may not cross a whole third: `|third(from) − third(to)| ≤ 1`.
+- **Centre pass:** GA, WA, WD and GD break into band 2, and the first catch must be in band 2.
+- **Shape:** off-ball attackers stand ahead of the ball by a fixed offset per bib (`AHEAD` in `chain.js`), clamped to their legal bands. This gives shape, not physics. How free a player is comes from the separation score.
+- **Shooting** is only possible from band 4, by GS or GA.
+
+Turnovers now carry a **location and a winner**. A WD intercepting in the attack's A third starts the next possession in her own side's D third (band `4 − b`), with the WD carrying. Territory now matters, and "who gets the ball" is always answered.
+
+---
+
+## 4. The state machine
+
+Open `chain.html` to see this drawn from the engine's own declaration (`STATES`, `EDGES`), in swimlanes by zone. The engine throws if it ever takes an undeclared edge, and the tests walk 6,000 possessions to check that every edge is reachable. The exceptions are the `*_HOLD → HELD_BALL` edges, which are rare by design (see CHOOSE).
+
+The chain is **zone-specific**. Where the ball is decides which scan, choice and hold states run, and which kind of pass is thrown. All of them share one pass core.
+
+```
+                      ┌─ D_SCAN ─► D_CHOOSE ─┬─► CLEAR ─┬─► PRESSED ✗          (defensive third: getting it out)
+START_CENTRE ─┐       │     ▲          │     │          └─► FLIGHT ──┐
+START_TURNOVER┼► READ ┼─ C_SCAN ─► C_CHOOSE ─┼─► RELEASE ─┬─► TIPPED ✗ │  (centre third: transit)
+START_REBOUND ┘       │     ▲          │     │            └─► FLIGHT ─┤
+                      ├─ A_SCAN ─► A_CHOOSE ─┼─► FEED ─┬─► FEED_LOST ✗ (attacking third: feed or keep)
+                      │     ▲          │     │         ├─► PENALTY ─► CAUGHT ─► CIRCLE
+                      │     │       X_HOLD ──┴─► HELD_BALL ✗          └─► CIRCLE
+                      └─ CIRCLE ─┬─► SHOOT ─┬─► GOAL ●
+                            ▲    │          └─► MISS ─┬─► PUTBACK ─► CIRCLE
+                            │    │                    └─► DEF_REBOUND ✗
+                            │    ├─► CIRCLE_HOLD ─► CIRCLE | HELD_BALL ✗
+                            │    └─► RELEASE (pass across, or back out)
+
+Pass core:  FLIGHT ─┬─► WAYWARD ✗          ARRIVE ─┬─► CONTESTED ✗
+                    ├─► LANE_INT ✗                 ├─► DROPPED ✗
+                    └─► ARRIVE                     ├─► PENALTY ─► CAUGHT
+                                                   └─► CAUGHT ─┬─► INFRINGE ✗
+                                                               └─► D_SCAN | C_SCAN | A_SCAN | CIRCLE (by where she caught it)
+```
+
+What differs by zone:
+
+| Zone | Scan | Choice | The pass |
+|---|---|---|---|
+| **Defensive third** (bands 0–1) | Receivers of the clear (WD, C, GD) against the other side's attackers | A ball into the centre third is a **CLEAR**; anything else is a reset. Losing it here hands the other side the ball in their attacking third, so the value model makes her careful. | `CLEAR`: tipped at release with base `CLEAR_PRESS` (×1.4 if the defending side's emphasis is attack, i.e. pushed up). Lanes are busier (`CLEAR_LANE`). A tip ends in `PRESSED`. |
+| **Centre third** (band 2) | Every legal receiver; at a centre pass, only those in band 2 | Value, not bib; forward options are seen first | `RELEASE`, as before |
+| **Attacking third** (band 3) | The circle: shooters work against their keeper (holding, circle work, height). Pressure on the feed leaves them a little freer (`PRESS_SPACE`). | A ball into the circle is a **FEED**, valued by the shot it should lead to (`shotValue`), so the free shooter is worth more than the marked one | `FEED`: one categorical draw (tipped by the feeder's marker, astray, picked off by GK/GD, contested, dropped, stepped). The feed type is chosen from the picture: a **lob** over a fronting keeper or to a much taller shooter (height counts more, wilder), a **bounce** past tight marking (harder to read, wilder) or **flat**. Under pressure on the feed, the tip chance grows with every half-second held. |
+| **Circle** (band 4) | Merged into `CIRCLE` | Shoot, pass across to the other shooter, or back out. The range (close, mid or long) comes from separation at the catch, holding and bib. | The shot depends on range (`SHOT_CLOSE`, `SHOT_LONG`). On a miss, the defence's boxing briefs cut the attack's rebound chance. |
+
+### How the draft's layers map
+
+| Draft | Problem | Now |
+|---|---|---|
+| Layer 0 "player in space", evaluated for the receiver *after* she is chosen | Layer 2 already needs it for *every* candidate, before choosing | `SCAN` computes separation for every legal receiver, then `CHOOSE` uses it. The value is kept until the catch. |
+| Layer 1 "receiving" and Layer 3 "making a pass" both resolve interceptions | The same event seen from two ends, so it could be counted twice | One pass transition: `RELEASE → FLIGHT → ARRIVE → CAUGHT`, with each way to fail as its own named exit |
+| Both failure branches go to "player is marked, choosing a pass" | That state didn't exist, and nobody was named as winning the ball | The possession ends. `end` names the winner (always a specific defender) and the band. |
+| Layer 2 timeout leads to "Referee calls turnover" | Fine, but under the old logic it was the *main* way weak passers failed | `HELD_BALL` stays, but is rare by design. See `CHOOSE`. |
+
+---
+
+## 4b. Team plans, emphasis and player instructions
+
+All three act on the same small set of places: separation terms, lane reads, the pass odds, and the choice (loss weight, threshold, forward bonus). Each term is a named row in the separation breakdown, or a named number in the choice, so the visualiser shows exactly what any of them did.
+
+### Team plans (`DEFAULT_TACTICS`: attack style plus defence style)
+
+A plan's effects are scaled by how well drilled the side is in it, `pull = 0.3 + 0.7·clamp((familiarity − 0.3)/0.6, 0, 1)`. So a plan always changes something about how a side plays, and does so fully from 90 familiarity.
+
+| Plan | Effect in the chain | Constants |
+|---|---|---|
+| Attack: **patient** | Losing the ball weighs more; she waits for a better option (higher threshold); players level with or behind the ball show for it (separation) | `PATIENT_SAFE`, `PATIENT_WAIT`, `PATIENT_SHOW` |
+| Attack: **fast** | Forward options get a bonus; she releases sooner; runners ahead of the ball are freer; the turnover edge is bigger; passes are wilder | `FAST_FORWARD`, `FAST_HURRY`, `FAST_RUN`, `FAST_TRANSITION`, `FAST_WILD` |
+| Defence: **one-on-one** | Every marker denies a little more | `ONE_ON_ONE_DENY` |
+| Defence: **zone** | Guards space, not players: it sits deep (receivers ahead of the ball are tighter) but gives the short ball. It reads the lanes better. Both wear off with each pass, so a patient side unpicks it. | `ZONE_DEEP`, `ZONE_GIVE`, `ZONE_LANE`, `ZONE_DECAY` |
+| Defence: **pressure the feed** | The feed is tipped more, and more for every half-second the feeder holds; the shooters get a little more space behind the press | `PRESS_FEED`, `PRESS_SPACE` |
+
+The style matrix, from goals per possession at 0.9 familiarity, 12 squad pairs × 700 mixed starts, with loss per pass in brackets:
+
+| Attack \ Defence | No plan | One-on-one | Zone | Pressure the feed |
+|---|---|---|---|---|
+| No plan | .426 (.139) | .420 (.144) | .375 (.155) | .417 (.144) |
+| Patient | .438 (.131) | .416 (.137) | .390 (.141) | .419 (.139) |
+| Fast | .407 (.164) | .396 (.171) | .352 (.185) | .400 (.172) |
+
+What matches `STYLE_FIT`:
+- patient is the better default;
+- patient handles a zone better than fast does;
+- pressure on the feed costs a patient side more than a fast one.
+
+What doesn't yet:
+- the zone is the strongest defence against everything, and pressure on the feed is the weakest overall;
+- `STYLE_FIT` wants one-on-one ahead against a fast side.
+
+### Sideline emphasis (attack, defence or balanced, for each side)
+
+| Emphasis | Effect | Constants |
+|---|---|---|
+| Attack, own ball | Forward receivers freer; she takes more risk (lower threshold) | `EMPH_SEP`, `EMPH_RISK` |
+| Defence, own ball | Fewer forward runners; losing the ball weighs more | `EMPH_SEP`, `EMPH_SAFE` |
+| Defending side: defence | Markers deny more; lanes read better | `EMPH_DENY`, `EMPH_LANE` |
+| Defending side: attack | Pushed up: receivers freer, clears pressed harder | `EMPH_DENY`, `CLEAR_PRESS` ×1.4 |
+
+### Player instructions (lineup screen)
+
+**Design change: please confirm.** In the live engine, briefs change only what a player *learns*. Their match effect was deliberately left out (see the comment on `aiBriefsFor` in `emulate-match.js`). In the chain they change the match, because the request was for the chain to react to them.
+
+A brief belongs to a bib. Its pull is its rung's weight (`INS_W1/2/3`) times how she manages it, using the game's own `instructionOutcome`:
+
+| Grade | Rule | Pull |
+|---|---|---|
+| Executes | At or above the brief's tier in its concept | In full |
+| Stretched | One tier below | `INS_STRETCHED` (half) |
+| Flounders | Further below | `INS_FLOUNDER` (negative: she does it wrong and is worse off than if left alone) |
+
+`READ` grades every brief and the visualiser lists them. What each brief does (`INS_EFFECT` in `chain.js`):
+
+| Briefs | Where | Effect |
+|---|---|---|
+| Take the safe ball | Choose | Losing it weighs more (`INS_SAFE`); she looks at the freest options first; she takes the one that is on instead of holding (`INS_SAFE_GO`) |
+| Wait for the better ball | Choose | Higher threshold (`INS_WAIT`) |
+| Throw it early | Choose | Passes into space before it opens (`INS_EARLY`). Floundering, she believes the pass is better than it is. |
+| Show for it, Time your lead, Double-lead | Scan | Her separation (`INS_LEAD`) |
+| Hold the front, Work the circle, Read the feeder | Circle | Her separation in the circle (`INS_CIRCLE`); Read the feeder also lowers the contest on the feed |
+| Stay goalside, Front her, Force her wide | Defending | Her player's separation down (`INS_DENY`) |
+| Watch the gap, Cover across, Organise the cover | Defending | Her lane reads (`INS_COVER`) |
+| Take the call, Switch call, Trade early | Defending | Takes a share off a play's bonus for her player (`INS_SWITCH`) |
+| Turn and find, Box out, Take it high | Defending a miss | Lower the attack's rebound chance (`INS_BOX`) |
+| Give her room, Hold the width, Clear early | Attacking | Team-mates freer, or thinner lanes (`INS_SPACE`) |
+| Go at once, Turn and go back, Look up first | Turnover | Adds to or takes from the turnover edge (`INS_TRANSITION`); Look up first adds vision to the first choice |
+
+### What having the ball is worth to this side
+
+The value table (`V_*`) assumes an average pair of shooters. Two further terms keep the choice honest:
+
+- **`VALUE_REL` / `V_REF`.** At `READ`, the best shot value of GS or GA at average separation is set against the average side's (`V_REF`), and the side's own band values are scaled by the ratio. A side with poor shooters gains less from working it forward.
+- **`STALE`.** Each pass that goes round the attacking third instead of into the circle lowers the value of keeping it there. The defence settles, and the feed has to go in sooner or later.
+
+Both came from a failure the visualiser exposed. With a weak GS who was tightly marked, a feed was worth about 0.1, while holding on the edge was worth a fixed 0.5. The feeder recycled until the ball was lost: 5% goals and 9 passes per possession. With both terms, that squad scores about 20% of possessions. That is still harsher than the live engine gives it (see §8). The even-match calibration improved slightly.
+
+### Temperament on court (as the live engine applies it)
+
+`emulate.js` gives each girl one factor for the match situation, through `temperamentOnCourt(player, margin, gap, quarter)`. It reads three things:
+
+- **`margin`:** the score from her side.
+- **`gap`:** her side's strength on paper minus the other side's. It is negative for the underdog. `playMatch` measures it as `paper()`: the attacking and defending units' key attributes, with fatigue, fit and trust, and no situation.
+- **`quarter`.**
+
+| Trait | Rule |
+|---|---|
+| Steady | ×1 |
+| Battler | Behind by 3 or more: ×1.06 + 0.012 a goal, up to ×1.18. Otherwise ×0.99. |
+| Frontrunner | Ahead by 7 or more: ×1.10. Behind by 5 or more: ×0.86. Otherwise ×0.97. |
+| Nervy | Within 6 in Q3 or Q4: ×0.85. More than 12 either way: ×1.04. Otherwise ×0.96. |
+| Big-game | Underdog: ×1 + 0.075 a point of gap, up to ×1.14. Favourite: ×1 − 0.03 a point, down to ×0.93. |
+| Leader | Within 6 in Q3 or Q4: ×1.05. Otherwise ×1. |
+
+The live engine scales each unit's strength, the moment and the shooter's accuracy by this factor. The chain applies the same factor at a finer grain:
+
+- **Every skill she uses** (`eff`) is scaled by her factor. That covers her separation, vision, the throw, the catch, the contest, interceptions and rebounding.
+- **Shooting accuracy** is scaled as in the live engine.
+- **Defenders read the situation from their own side** (`mirror`: margin and gap reversed). A big-game keeper on the favourite coasts while the underdog's big-game shooter rises. This applies to:
+  - marking in separation;
+  - tipping and contesting a pass;
+  - lane reads;
+  - pressure on the shot;
+  - the defence's sharpness at `READ`.
+- **The gap** is computed once per match by `paperStrength`, the same measure as `paper()`. It can be overridden with `cfg.homeGap`.
+- **`moodOf`** wraps the live function and adds `K.TEMPER`, which scales how far a factor moves from 1:
+  - 1 is exactly the live engine;
+  - 0 switches temperament off.
+- **A test holds the factors equal** to the live engine's over a grid of margins, gaps and quarters, for both sides.
+- **Vision also fades with fatigue by trait** (`MENTAL_FADE`). That is unchanged.
+
+With `explain` set, which the visualiser sets for single possessions and matches but not batches, each step also records what it would have been with every factor at ×1:
+
+- separation (`sep0`);
+- the whole choice, re-run on the same moment and the same misjudgements (`noTemper`: vision, options seen, values and the decision);
+- the pass's catch chance (`caught0`);
+- the shot's chance (`pGoal0`).
+
+These counterfactuals draw no random numbers, so they never change what happens. A test checks this.
+
+The visualiser's **Personality on court** card shows:
+
+- each rule with its coefficients;
+- a curve of factor against score for each trait;
+- who each rule moves in this possession;
+- a strip per player across a match, marking when each trait triggers;
+- a "with or without temperament" comparison of decision ratios (hold, pass, feed and shoot by the carrier's trait, and the catch chance of her pass) and outcomes, over a batch or 40 matches.
+
+Each step of the inspector shows the same comparison for that moment. The trace marks steps where a factor was in play (▲▼), and marks with ≠ the steps where temperament changed the decision.
+
+For example, with seed 4, Q4 and blue behind by 1, blue is the paper underdog by 0.66, and its four big-game players are lifted ×1.049. Over 4,000 possessions with temperament on, blue scores on 43.6% of possessions against 40.2% with it off, and big-game shooters hit 57.6% against 51.3%. Over 40 matches between the same squads, blue's margin moves by about 2 goals.
+
+### Drilling: familiarity and sharpness (§4c)
+
+The live game builds three things in training. The chain reads all three:
+
+| What | In the game | In the chain |
+|---|---|---|
+| **Repertoire** | `club.playbook`: a play, habit or team tactic is learned or not | `repertoire`, `habits`, `team` |
+| **Sharpness** (0–100 each) | how well they run a learned play, habit or team tactic; fades when not drilled | execution of a called play: `0.35 + 0.45·sharpness + 0.20·grasp`; the habit and team-tactic separation terms |
+| **Plan familiarity** (0–100 per plan) | how well they know their plan; training and matches build it | which play they call (`0.18 + 0.62·familiarity + 0.20·ballChoice`), the plan's pull, and **cohesion** |
+
+**Familiarity carries most of it, through cohesion on every pass.** Cohesion is familiarity centred on an average side: `(familiarity − 0.55) / 0.45`. It is 0 at 55, +0.78 at 90 and −1 at 10. An average side plays exactly as it did before cohesion existed. A side's cohesion acts in attack and in defence:
+
+| Effect | Constant |
+|---|---|
+| Attack: every receiver's separation (they know each other's runs) | `COH_SEP` 0.06 × cohesion, logit |
+| Attack: wayward passes, drops, stepping, offside and contact | × (1 − `COH_ERR` 0.10 × cohesion) |
+| Attack: misjudging an option | × (1 − `COH_READ` 0.4 × cohesion) |
+| Defence: every marker's denial (switches, talk) | `DCOH_SEP` 0.05 × cohesion, logit |
+| Defence: help defenders' lane reads (drilled rotations) | × (1 + `DCOH_LANE` 0.06 × cohesion) |
+| Defence: recognising a set play | the play's freeing × (1 − `DCOH_PLAY` 0.3 × positive cohesion) |
+
+**Sharpness runs the set plays, through the possession.** A script is now two or three catches that end in the circle:
+
+| Play | Script |
+|---|---|
+| Split line | WA → GA → GS |
+| Overload double drive | GA → WA → GS |
+| Clear and drive | WA → GA |
+| Screen and free | GA → GS |
+| Feed the pocket | WA → GS |
+
+At each step of a suited play:
+- the next receiver is freed by `PLAY_SUITED` (2.0) × execution × `PLAY_FADE` (0.6)<sup>step</sup>;
+- the scripted pass is read less, with tip and lanes × (1 − `PLAY_LANE` 0.4 × execution);
+- a play run to its end improves the shot by `PLAY_SHOT` (0.12) × execution;
+- a drilled carrier looks for the script (`PLAY_PULL` × familiarity).
+
+A wrong play, run faithfully, costs everyone else `PLAY_UNSUITED` (0.8).
+
+**Habits and team tactics** (`HABIT`, `TEAM_TACTIC`, `GIVE_GO`) were wired but unused, because the calibration squads had none. `chain-fixtures.js` now has a playbook to give them: the hold (GS), roll off (GA), front cut (WA), give and go (C), channelling and circle rotation. The drilling ladder runs with it.
+
+**With `explain`**, each step records what it would have been with no drilling on either side: no play, habits or team tactics, and no cohesion.
+- Each receiver's separation without drilling (`sepD0`), and whether she is the play's next receiver (`onScript`).
+- The choice re-run on the same moment and misjudgements (`noDrill`), plus where the script has got to.
+- The pass's catch chance (`caughtD0`).
+- The shot's chance (`pGoalD0`), and the play's bonus.
+
+Every term drilling adds to separation is labelled `drill:`, so the "why" table shows them.
+
+The visualiser's **Drilling on court** card shows:
+- each side's familiarity, cohesion, chance of calling the right play, plan pull, sharpness and execution;
+- every coefficient, with what it comes to for each side now;
+- the play in this possession, and how far along its script it got;
+- a "blue as set v blue raw" comparison over a batch or 40 matches: goals, turnovers by kind, calls, plays run to their end, scripted passes.
+
+Each step shows drilling against no drilling. In the trace, ◆ marks the play at work, and ≠ marks a decision drilling changed. The team plans card now sets familiarity and sharpness separately, and turns habits and team tactics on and off.
+
+**Measured** (`node tools/chain-compare.mjs 250`, even strength unless stated):
+
+| Matchup | Home margin | Target |
+|---|---|---|
+| Drilled (90, 0.9) v raw (10, 0.1) | +9.4 | 8–10 |
+| Drilled v average (55, 0.55) | +4.4 | 4–5 |
+| Average v raw | +5.5 | 4–5 |
+| Familiarity only, 0.9 v 0.1 | +7.2 | familiarity carries more |
+| Sharpness only, 90 v 10 | +2.7 | |
+| **Drilled 11 v raw 13** | +1.3 | about even: drilling is worth about two strength points |
+
+A test holds all of these: drilled v raw between 6 and 13, familiarity more than sharpness, and drilled 11 v raw 13 within 5.
+
+---
+
+## 5. Transitions and their formulas
+
+### Common conventions (answers critique points 10–13)
+
+- **Normalisation:** a skill counts as `attr / 20` and an understanding tier as `tier / 3`, so both are 0..1. A side is scored as a **weighted average**, never a sum, so attack and defence are comparable whatever the number of terms.
+- **No hard comparisons:** every contest is a logistic, `p = σ(bias + slope · (A − D))`. A 12 against an 11 is a lean, not a certainty.
+- **Separation is continuous**, 0..1. The yes/no "in space / marked" split is gone, and the label is left to commentary.
+- **Fatigue** applies to every skill read through `eff(agent, skill)`:
+  - physical skills (`speed`, `driving`, `leading`, `stamina`, `rebounding`) lose up to 35%;
+  - hands and technique lose 15%;
+  - **vision and understanding fade by temperament**: nervy 25%, frontrunner 15%, big-game 10%, steady and leader 5%, battler 0%. This is the draft's "parameters affected by fatigue, personality dependent".
+  - `eff` also applies bib fit, temperament for the match situation and trust, exactly as `emulate.js` does.
+- **Bad habits** are the real `player.lapses` (`career.js`). One may be drawn per possession, at the emulation's rate. It shows **at the first event it belongs to** (`LAPSE_EVENT`):
+
+  | Habit | Where it bites | Effect |
+  |---|---|---|
+  | `ball_lead`, `drifts`, `no_clear` | Attacker's separation | Lower |
+  | `loses_mark`, `ball_watch`, `slow_recover`, `stops_watching` | The marker's player's separation | Higher |
+  | `flat_pass` | Her choice | Blind to the lane risk |
+  | `panics` | Her choice | Throws immediately |
+  | `rush_shot` | The shot | As in `emulate.js` |
+
+### READ
+
+- Draw the **moment** and the **call**, exactly as in `emulate.js` (`readMoment`, `selectTactic`, copied rather than imported). A sharper defence produces more awkward pictures.
+- `execution = 0.35 + 0.45·sharpness + 0.20·grasp`.
+- Draw the **lapse**.
+- **Transition edge** after a turnover: `0.8 × (attack's transition − defence's transition)`, added to separation and decaying by 60% each pass.
+
+### SCAN: separation of each legal receiver
+
+```
+free  = 0.6·avg(speed, leading, driving) + 0.4·avg(leadTiming, spacing | circleWork in the circle)
+deny  = 0.6·avg(marker's marking, speed)  + 0.4·marker's denyFront
+logit = SEP_SLOPE·(free − deny) + SEP_BIAS
+      − SEP_FORWARD·(band − 2)⁺ − SEP_CIRCLE·[circle]
+      − MOMENT_TIGHT·[moment tightens this bib]  − DEFENCE_FRONT·(denyFront − 0.55)·(0.35 if the right play)
+      + PLAY_SUITED·execution·(1 − 0.38·(helpCover − 0.55))   if she is the play's next receiver
+      − PLAY_UNSUITED·(0.4 + 0.6·execution)                    everyone else, if the play is wrong
+      + habit (the_hold, front_cut, roll_off in their pictures) + give-and-go (her last pass)
+      + team tactic (channelling outside the circle, circle rotation in it)
+      + drives: SEP_DRIVE·(driving − marker's marking)·(half-seconds held)/2
+      ± lapse + transition edge + N(0, SEP_NOISE)
+separation = σ(logit)
+```
+
+Every term is returned, and the visualiser shows the sum under "why".
+
+### CHOOSE (answers critique points 6–8)
+
+1. **Legal candidates only:** correct band for her bib, no pass over a whole third, the centre-pass rule.
+2. **Vision limits what she sees:** she sees `2 + round(4.5 · vision)` options, **forward ones first**. A low-vision passer misses the safe ball back to the WD, which is how "throws into traffic" happens without a special case.
+3. **Value, not bib preference.** For each option:
+   `EV = P(caught) · VALUE[band] − (1 − P(caught)) · VALUE[4 − band]`.
+   `VALUE[b]` (`V_D_CIRCLE` … `V_CIRCLE`) is roughly the chance a possession with the ball in band `b` becomes a goal. For the side's own ball it is scaled by `vScale` (its shooters) and, in the attacking third, by `stale` (§4b). A feed or a pass inside the circle is valued by `shotValue` instead. Losing it at band `b` hands the other side the ball at *their* band `4 − b`. So risk is cheap up front and expensive at the back, which is the real coaching trade-off. The draft's fixed "prefer WA/GA over WD/GD" is gone, and a ball back to the WD wins whenever it is the better option.
+4. **Shooting** is one more option for GS and GA in the circle. Its value is `pGoal` (plus a putback), and shooters get a small `SHOOT_BIAS`.
+5. **Perception:** her estimate is `EV + N(0, PERCEIVE_NOISE·(1 − 0.75·vision))`, plus `PLAY_PULL · familiarity` towards the play's receiver. A drilled side looks for the play, which is again selection, not ability.
+6. **Letting go:** she passes if `seen − VALUE[here] ≥ ACCEPT_START + PATIENCE[ballChoice tier] − ACCEPT_DROP · half-seconds held`.
+   - Tier 0 ("throws the first thing she sees") lets go early.
+   - Tiers 2–3 wait for better.
+   - The threshold falls with the count, which is **desperation**. Weak players therefore fail through **forced, bad passes**, as in real netball, not through held-ball calls. In the last half-second she always lets go.
+
+### HOLD
+
+Half a second passes, and `SCAN` runs again. Drivers gain separation in proportion to `driving − marker's marking`. At 3 seconds the result is `HELD_BALL`, a free pass to her marker. This only happens if she has no legal option at all.
+
+### RELEASE → FLIGHT → ARRIVE: one pass, one categorical outcome
+
+| Exit | Probability (before the earlier exits are taken off) | Won by |
+|---|---|---|
+| `TIPPED` | `σ(logit(RELEASE_BASE) + RELEASE_SLOPE·(marker's 0.4·marking + 0.35·intercepting + 0.25·height − passer's avg(accuracy, feed, vision)))`; zero if her marker is out for a penalty | Passer's marker |
+| `WAYWARD` | `WILD_BASE·(1.6 − accuracy)·(1 + 0.5·distance)·(1.4 if lob)` | Receiver's marker restarts it |
+| `LANE_INT` | For each help defender standing between the two bands: `LANE_BASE[distance]·intercepting·(0.6 + 0.8·helpCover)·(1.5 − separation)`, with 1.5× into a packed circle | That help defender |
+| `CONTESTED` | `(1 − separation)² · σ(CONTEST_BIAS + CONTEST_SLOPE·(D − A))`. D is the marker's marking, intercepting and height; A is the receiver's holding, leading and height. A **lob** over a fronted or held shooter weights height 0.55 instead of 0.30, so **height matters only where it should** (critique point 9). | Receiver's marker |
+| `DROPPED` | `DROP_BASE·(1.6 − holding)` | Receiver's marker |
+| `CAUGHT` | The remainder | — |
+
+`CHOOSE` values exactly these odds (analytically), then `FLIGHT` draws them. Catching uses **`holding`**, not the passer's accuracy (critique point 5). An uncontested miss is `WAYWARD` or `DROPPED`, recorded as `bad_pass`, **never as an interception** (critique point 4).
+
+### CAUGHT
+
+- `FOOTWORK_BASE·(1.6 − holding)·(1.5 if caught under pressure)`, offside and attacking contact lead to `INFRINGE`, a free pass to her marker.
+- Defensive contact leads to `PENALTY`: the attack keeps the ball, and the offender stands out for the next pass.
+- The play advances a step if she was its receiver. Then it's back to `SCAN`.
+
+### SHOOT, MISS, PUTBACK
+
+This uses `emulate.js`'s formula (`0.65 + 0.07·(acc − 10) − pressure − tired`, the same accuracy mix, `rush_shot`, boxing out), with two changes:
+
+- the pressure comes from **the named circle defender** (marking, intercepting, height against the shooter's height), scaled down by how free the shooter caught it;
+- a free catch adds `SHOT_SEP·(separation − 0.5)`.
+
+The GA shoots slightly further out on average.
+
+---
+
+## 6. Every point from the critique, and where it went
+
+| # | Critique | Resolution |
+|---|---|---|
+| A | "It isn't really Markov yet" | §2: play step, last passer and lapse state are now part of the state |
+| B | No court location | §3: five bands, the third rule, legal zones, territory-aware turnovers |
+| C | The defence only ever reacts | Moment (defensive picture), `denyFront`, `helpCover` on lane interceptions and against plays, the marker at release, `reboundBox`; defensive lapses |
+| D | Choosing pass length | §5 CHOOSE: expected value with a location-dependent cost of losing it |
+| 1 | Layer 0 runs too late | `SCAN` runs before `CHOOSE`, for every candidate |
+| 2 | Layers 1 and 3 are the same event | A single `RELEASE → FLIGHT → ARRIVE` transition |
+| 3 | State names don't match; no winner on a turnover | Named exits; `end.carrier` and `end.band` |
+| 4 | A failed unmarked catch isn't an interception | `WAYWARD` / `DROPPED`, as `bad_pass` |
+| 5 | Catching uses the passer's accuracy | `holding` |
+| 6 | Candidates need legality checks | Legal bands, the third rule, the centre pass |
+| 7 | Vision re-rank is a fixed bib preference | Vision limits what she sees and how accurately she values it; value drives the choice |
+| 8 | Running out the clock is the wrong failure | A threshold that falls with the count, so weak passers force bad passes; held ball is rare |
+| 9 | No pass type | Lob into a fronted circle (height-weighted, more wayward); flat ball to a free receiver (less lane risk) |
+| 10 | Scales don't match | All 0..1, weighted averages |
+| 11 | The two sides add different numbers of terms | Weighted averages on both sides |
+| 12 | "Higher than" is a hard cutoff | Logistic everywhere |
+| 13 | Binary in-space | Continuous separation; "attention" (understanding) and "physical" (skills) combined into one score |
+| 14 | Fatigue declared but unused | `eff()` and `grasp()`, with temperament-dependent fade of the head |
+| 15 | Bad habits had nothing behind them | They are the existing `player.lapses`; table in §5 |
+
+---
+
+## 7. Deliberately left out of the prototype
+
+- **Handedness.** `match.js` has a full model (`HAND_PASS`, `HAND_REACH`). It would slot into separation (leading to her strong side) and the lane odds.
+- **A clock-driven match.** `playChainMatch` keeps the emulation's 14 possessions per quarter per side, so the two can be compared possession for possession. The chain's `seconds` (about 4 of live ball) leaves out stoppages. A clock-driven match needs a stoppage model before possessions can come from time.
+- **Double-teaming**, and defensive set-ups beyond the moment and the three plans.
+- **Team-plan fit and confusion (`STYLE_FIT` as a number), venue and home advantage.** These are additive edges in `emulate.js`. Plans and emphasis are now in the chain as mechanisms (§4b), but the side-against-side fit table is not applied as such.
+
+---
+
+## 8. Calibration
+
+`node tools/chain-compare.mjs 250`: the same generated squads and the same match structure, emulation against chain. The squads have no plans or briefs set. Temperament is on, with the paper gap, as in the live engine. Applying it to defenders and to big-game players moved the figures by less than the noise.
+
+| | Emulation | Chain | Target |
+|---|---|---|---|
+| **Even, strength 11** | | | |
+| Goals / match | 48.2 | 46.4 | 40–60 |
+| Home margin (neutral venue) | −0.1 | −0.2 | about 0 |
+| Shots / side | 35.9 | 35.0 | |
+| Shooting % | 66.9 | 66.3 | about 66 |
+| Turnovers / side | 20.1 | 21.0 | about 20–26 |
+| Passes / possession | — | 2.7 | 3–5 (junior) |
+| **Stronger home, 13 v 9** — home margin | 19.6 | 16.9 | below the emulation: strength matters less in junior netball |
+| **Drilled 90 v raw 10, with a playbook** — home margin | 7.3 | 9.4 | above the emulation: drilling matters more (§4c) |
+| **Drilled 11 v raw 13** — home margin | — | 1.3 | about even |
+| **Home advantage** (venue against neutral) | about 1.5 | about 0.4 | small |
+
+Chain turnover kinds: intercept 66% (tipped, lane, contested, and feeds lost), bad pass 23%, footwork 6%, contact 4%, offside 2%. The drilling rows now give both sides the playbook of §4c (habits and team tactics), in the emulation too.
+
+### The balance: less strength, more drilling, little home advantage
+
+At the designer's request, the chain now weights things differently from the live engine.
+
+**Strength counts for less.** Every pass compounded the skill gap, so 13 v 9 won by 24. Four slopes were lowered:
+
+| Constant | Was | Now |
+|---|---|---|
+| `SEP_SLOPE` | 4.0 | 2.6 |
+| `CONTEST_SLOPE` | 3.2 | 2.2 |
+| `RELEASE_SLOPE` | 4.0 | 2.8 |
+| `SHOT_SLOPE` | 0.06 | 0.045 |
+
+**Drilling counts for more.** It is set out in §4c: cohesion from familiarity on every pass, in attack and defence, and set plays that run through the possession to the shot. Those changes brought the play constants back down (`PLAY_SUITED` 2.0, `PLAY_UNSUITED` 0.8, `PLAY_LANE` 0.4, `PLAY_SHOT` 0.12). `SHOT_BASE` is now 0.675.
+
+**Home advantage is small.** `VENUE_EDGE` (0.012) is added to P(goal) for the side at its own venue (`cfg.venue`, as in `emulate.js`). Over about 35 shots that is worth about 0.4 goals. The live engine's is worth about 1.5 goals, 1.1 in a recent 600-match measure. With no venue set, the match is neutral.
+
+`tests/chain.test.mjs` holds the balance:
+
+- 13 v 9 wins by between 8 and 21;
+- drilling is worth more than 3 goals, and about two strength points (§4c);
+- the venue edge is under 0.02 and goes only to the home side.
+
+### Known gaps, in priority order
+
+1. *(Addressed: see the balance above.)* The drilling signal was too weak. It was 2.3 goals against the live engine's 5.3, because a suited play freed only one receiver at one step. Options considered:
+   - let `execution` also cut the lane read against the play's pass (choreography beats help defence);
+   - make a play's last step lead straight to a shot-quality bonus, as `emulate.js` does with `0.10·tacticEdge`.
+
+   Both were done (`PLAY_LANE`, `PLAY_SHOT`).
+2. *(Addressed: see the balance above.)* **Strength was too decisive** (24.1 against 19.4), and a mismatched pair of shooters is punished more than the live engine punishes them (one squad pair: 9.4–19.4 in the chain against 19.1–22.3 live). Every pass compounds the skill gap. `SEP_SLOPE`, `CONTEST_SLOPE` and the circle separation terms are the levers.
+3. **The style matrix** (§4b): the zone is too strong across the board, and pressure on the feed too weak.
+4. **Possessions are short** (2.7 passes).
+5. **`V_*` are hand-set.** `VALUE_REL` and `STALE` patch the worst consequence. The real fix is to feed the batch's own band-to-goal rates back into the values (value iteration): the natural "Markov chain" step.
+6. *(Fixed on this branch, in its own commit that applies cleanly to `main`.)* Squads used to differ between browsers, because `makePlayer` shuffled lapses with `sort(() => rng() − 0.5)`. Generation now uses a seeded Fisher–Yates shuffle (`shuffled` in `career.js`), so the same seed gives the same players in Node and in every browser. The figures above are on the new squads.
+
+---
+
+## 9. Path to the game
+
+1. **Prototype (this branch):** engine, visualiser, comparison, tests.
+2. **Calibrate:** close the gaps in §8 against `tools/chain-compare.mjs`. Add the sensitivity checks `emulate.js` records ("+3 shooting for GS and GA is worth about 6 goals", home advantage, a style fit of about ±2.5).
+3. **Port the remaining edges:** plan fit and confusion as a table, venue, home advantage, trust. Decide whether briefs should change the match (§4b).
+4. **Swap in behind `playMatch`**, behind a flag: `resolveChain` for `resolvePossession`. The guard test and the existing suite must pass unchanged.
+5. **Picture from the chain:** give `picture.js` the real passes (`chain` RELEASE/CAUGHT steps) in place of `passPlan`'s invented ones. Commentary can then name *why*: "free because her lead timing beat the fronting".
+6. **Then, optionally, AI fixtures** can use it too. They already run the emulation, so there is no speed problem to solve.
+
+### Live (12 Dec 2026)
+
+Steps 4 to 6 are done, behind an option. **Options** in the game's header chooses the match engine: the state machine (`chain`, the default) or the possession emulation the game launched with (`emulate`). A match keeps the engine it started with; the choice applies from the next match, for the AI's fixtures too (`setMatchEngine` in `emulate-match.js`, stored in the browser by `src/options.js`).
+
+- **`src/chain-live.js`** puts `resolveChain` behind `playMatch`'s door: the same config and return shape, possession numbers and notability, muddle (a change of plan, a plan the side knows less well than its old one) taken off cohesion (`K.MUDDLE_COH`), and the coach's trust settling it. A re-roll (a change of plan, a quarter break) starts from what really happened (`past`): the real score, the real side in possession, the real restart. A match nobody watches is rolled one quarter at a time (`untilQuarter`), as it is rolled again at every break.
+- **What really happened.** Each trace is digested into `p.real` (completed passes, the lost pass, the feeder, who was at fault, who won it) and dropped. `passPlan` and `breakdownBibs` read it, so the stats and the commentary name the girl who did it. The picture still draws the attacking-third choreography, but now shows the real feeder, the real thrower of a lost pass and the real offender when she can be on that part of the court; a breakdown the engine puts elsewhere (a clear pressed in defence) is drawn with the nearest girl it can show, and credited to the real one.
+- **Tells.** The digest also leaves a few sideline-level tells per possession (`p.tells`): held it an age, free, left behind, the wrong option, a fumble, a catch out of a crowd, a long or rushed shot, the drilled move coming off or the wrong move called, and temperament when it moved a girl who was in the thick of it. The adapter counts them per quarter and girl (`m.tells`); `observations.js` turns them into at most two quarter-break notes (`OUR_TELLS`, `THEIR_TELLS`), and the commentary adds an occasional phrase (`FLAVOUR`). Never a number or the mechanism: a test holds every line to that.
+- **Stats.** Passing is real now, so the quarter report shows passes per girl and the share of passes that found a teammate. The players' player award has its own baseline per bib for this engine (`BIB_DAY_CHAIN`), as every girl's numbers differ.
+- **Speed.** About 55 ms an AI fixture against 7 ms for the emulation (bib fit cached per agent, a lean trace with no per-candidate breakdowns). A league week is about a third of a second.
+- **Fingerprints.** `tests/engine.test.mjs` pins both engines.
+
+Still to do: a picture drawn from the real passes end to end, including the defensive and centre thirds.
+
+## 10. Questions for the designer
+
+- Should **personality affect fatigue** beyond the head (for example, a battler's legs fading less)? The prototype only fades vision and understanding by temperament.
+- Is three passes per possession right for under-13s, or should possessions be longer and scrappier?
+- Should a manager be able to **see** separation and values in the match screen (the visualiser's inspector as a coaching tool), or should they stay hidden?

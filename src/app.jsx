@@ -119,7 +119,9 @@ import {
   learnedTactics,
   validatePlaybookSelection,
   rehearseTactic,
+  setMatchEngine,
 } from './engine.js';
+import { loadOptions, storeOptions, ENGINE_CHOICES } from './options.js';
 import { recordMatch, seasonHonours, seasonTopScorer, leaders } from './records.js';
 import KitDesigner from './KitDesigner.jsx';
 import PaperPopup, { PressStrip } from './Newspaper.jsx';
@@ -2214,6 +2216,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
     ['Goals / attempts', `${n(H.goals)}/${n(H.shots)}`, `${n(A.goals)}/${n(A.shots)}`, 'Shots that went in, out of all shots taken.'],
     ['Shooting', pct(H.goals, H.shots), pct(A.goals, A.shots), 'The percentage of shots that went in.'],
     ['Centre pass to goal', pct(H.cpGoals, H.cp), pct(A.cpGoals, A.cp), 'Of the attacks that started from a team’s own centre pass, how many ended in a goal.'],
+    ['Passes found a teammate', pct(H.passesComplete, H.passes), pct(A.passesComplete, A.passes), 'Of all the passes thrown, how many a teammate caught.'],
     ['Gains', `${n(H.intercepts) + n(H.rebounds)}`, `${n(A.intercepts) + n(A.rebounds)}`, 'Times the defence won the ball: interceptions plus rebounds at their own end.'],
     ['Turnovers', `${n(H.turnovers)}`, `${n(A.turnovers)}`, 'Times the ball was lost without a shot.'],
     ['Penalties', `${n(H.penalties)}`, `${n(A.penalties)}`, 'Penalties given against the team: holding the ball too long, stepping, contact and offside.'],
@@ -2348,6 +2351,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                   {tipHead('Played', 'Positions played', 'The positions she has played in this match.')}
                   {tipHead('Qtrs', 'Quarters', 'How many quarters she has played so far.')}
                   {tipHead('Energy', 'Energy', 'How much she has left. 100% is fresh.')}
+                  {tipHead('Pass', 'Passes', 'Passes she threw that a teammate caught, in this match.')}
                   {tipHead('G/Sh', 'Goals / shots', 'Goals scored, out of shots taken, in this match.')}
                   {tipHead('Ast', 'Assists', 'Passes that led straight to a goal, in this match.')}
                   {tipHead('Int', 'Intercepts', 'Passes from the other side that she caught or knocked away, in this match.')}
@@ -2381,6 +2385,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                       <td style={{ ...td, color: fg('#8A7758'), whiteSpace: 'nowrap' }}>{bibs(e) || '—'}</td>
                       <td style={quiet(e && e.quarters)}>{(e && e.quarters) || 0}</td>
                       <td style={td}>{out ? '' : <EnergyPip fatigue={fatigueOf(m, id, true)} />}</td>
+                      <td style={quiet(st.passes)}>{n(st.passes)}</td>
                       <td style={quiet(st.shots)}>{st.shots ? `${st.goals}/${st.shots}` : '—'}</td>
                       <td style={quiet(st.assists)}>{n(st.assists)}</td>
                       <td style={quiet(st.intercepts)}>{n(st.intercepts)}</td>
@@ -3441,6 +3446,33 @@ function ReadingSettings({ reading, onChange, S, compact = false }) {
   );
 }
 
+/* GAME OPTIONS: which engine plays the matches. */
+function OptionsPanel({ options, onChange, S, matchOn }) {
+  const label = { fontSize: fs(10), letterSpacing: ls('1.2px'), textTransform: tt('uppercase'), color: fg('#8A7758'), margin: '0 0 6px' };
+  return (
+    <div style={{ display: 'grid', gap: 10 }}>
+      <div>
+        <div style={label}>Match engine</div>
+        <div role="group" aria-label="Match engine" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 6 }}>
+          {ENGINE_CHOICES.map((e) => (
+            <button key={e.id} onClick={() => onChange({ engine: e.id })} aria-pressed={options.engine === e.id}
+                    data-engine={e.id}
+                    style={{ ...S.btn(options.engine === e.id), padding: '10px', textAlign: 'left' }}>
+              <div>{options.engine === e.id ? '✓ ' : ''}{e.label}{e.id === 'chain' ? ' (default)' : ''}</div>
+              <div style={{ fontWeight: 400, fontSize: fs(10.5), marginTop: 3, lineHeight: lh(1.4) }}>{e.note}</div>
+            </button>
+          ))}
+        </div>
+        <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '8px 0 0', lineHeight: lh(1.5) }}>
+          {matchOn
+            ? 'The match being played keeps its engine. The change applies from the next match, for every club.'
+            : 'Applies from the next match, for every club in the league.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export default function NetballManager() {
   /* Reading settings first: the theme helpers read them while everything
      below renders. */
@@ -3451,6 +3483,18 @@ export default function NetballManager() {
   const deviceKind = useDevice();
   setDevice(deviceKind);
   const [readingOpen, setReadingOpen] = useState(false);
+  /* Game options, kept in this browser. The engine choice is handed to the
+     match adapter on every render, so the other clubs' fixtures use it too. */
+  const [options, setOptionsState] = useState(loadOptions);
+  setMatchEngine(options.engine);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const changeOptions = useCallback((patch) => {
+    setOptionsState((o) => {
+      const next = { ...o, ...patch };
+      storeOptions(next);
+      return next;
+    });
+  }, []);
   const changeReading = useCallback((patch) => {
     setReadingState((r) => {
       const next = { ...r, ...patch };
@@ -3719,6 +3763,9 @@ export default function NetballManager() {
         kits: fixtureKits,
         // Each girl's trust in you, which she carries onto court (trust plan P5).
         trust: trustOnCourt(you),
+        // The engine chosen in Options (the worker has its own copy of the
+        // adapter, so it is passed, not read from the page's setting).
+        engine: options.engine,
       },
     ];
     setMatchError(null);
@@ -3780,7 +3827,7 @@ export default function NetballManager() {
     setTab('match');
     setRunning(true);
     force((n) => n + 1);
-  }, [lineup, instructions, opponent, you, tactics, atHome, league.week, league.seasonNo, speed, slowCircle, publishLiveFrame, playbook, fixtureKits]);
+  }, [lineup, instructions, opponent, you, tactics, atHome, league.week, league.seasonNo, speed, slowCircle, publishLiveFrame, playbook, fixtureKits, options.engine]);
 
   const confirmLineup = useCallback(() => {
     if (!matchRef.current || !lineupValid(lineup, you.avail)) return;
@@ -5221,6 +5268,11 @@ export default function NetballManager() {
                   style={{ ...S.btn(readingOpen), padding: '5px 10px', fontSize: fs(11), fontFamily: 'Verdana, Tahoma, sans-serif' }}>
             Aa
           </button>
+          <button onClick={() => setOptionsOpen((o) => !o)} aria-expanded={optionsOpen}
+                  title="Options: which match engine plays the games"
+                  style={{ ...S.btn(optionsOpen), padding: '5px 10px', fontSize: fs(11) }}>
+            {up('OPTIONS')}
+          </button>
           <button onClick={saveGame} disabled={!!(m && !m.finished)}
                   title={m && !m.finished ? 'Finish the match first' : 'Save your game'}
                   style={{ ...S.btn(false), padding: '5px 10px', fontSize: fs(11),
@@ -5270,6 +5322,16 @@ export default function NetballManager() {
               <button onClick={() => setReadingOpen(false)} style={{ ...S.btn(false), padding: '4px 10px', fontSize: fs(11) }}>{up('CLOSE')}</button>
             </div>
             <ReadingSettings reading={reading} onChange={changeReading} S={S} compact />
+          </div>
+        )}
+
+        {optionsOpen && (
+          <div data-options-panel style={{ ...S.panel, marginBottom: 12, maxWidth: 560, marginLeft: 'auto' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', marginBottom: 10 }}>
+              <h2 style={{ ...S.h, margin: 0, flex: 1 }}>Options</h2>
+              <button onClick={() => setOptionsOpen(false)} style={{ ...S.btn(false), padding: '4px 10px', fontSize: fs(11) }}>{up('CLOSE')}</button>
+            </div>
+            <OptionsPanel options={options} onChange={changeOptions} S={S} matchOn={!!(m && !m.finished)} />
           </div>
         )}
 

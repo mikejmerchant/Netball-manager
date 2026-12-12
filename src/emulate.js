@@ -336,7 +336,7 @@ function pullOff(familiarity) {
   return clamp((familiarity - 0.3) / 0.6, 0, 1);
 }
 
-function shockAt(shock, g) {
+export function shockAt(shock, g) {
   if (!shock || !(shock.amount > 0) || g < shock.from || g >= shock.from + shock.span) return 0;
   return shock.amount * (1 - (g - shock.from) / shock.span);
 }

@@ -1,0 +1,261 @@
+/* THE PASS-CHAIN ENGINE, LIVE.
+
+   `chain.js` is the state machine: one possession at a time, pass by pass.
+   This file puts it behind the same door as `emulate.js`'s `playMatch`, so the
+   adapter (`emulate-match.js`) can play a match with either engine:
+
+   - the same config and the same return shape ({ score, stats, possessions,
+     seed }), each possession numbered and given its notability;
+   - muddle (a change of plan mid-match, a side playing away from the plan it
+     knows best) and the coach's trust settling it, as emulate.js has them,
+     here taken off the side's cohesion;
+   - the quarter-end hook.
+
+   And one thing emulate.js cannot give: what actually happened. The chain's
+   trace is digested, possession by possession, into
+   - `real`: who passed to whom, which pass was lost, who fed the shooter, who
+     lost it and who won it, so the stats, the commentary and the picture all
+     name the girl who did it;
+   - `tells`: small things a person on the sideline would notice (she held it
+     and held it, she was free all day, she went for the wrong option, the
+     move came off just like at training, her head dropped when they went
+     behind). Never a number: the observations and the commentary turn them
+     into words.
+   The trace itself is dropped once digested: it is large, and the match
+   object is posted to the page several times a second.
+
+   Pure apart from its own seeded rng: the same config plays the same match. */
+
+import {
+  resolveChain, POSSESSIONS_PER_QUARTER, paperStrength, PLAY_SCRIPTS, OPPOSITE,
+} from './chain.js';
+import { notability, shockAt, trustSettles, QUARTERS } from './emulate.js';
+import { mulberry32 } from './content.js';
+
+/* How far a girl's temperament has to move her before anyone could see it. */
+const MOOD_SHOWS = 0.045;
+/* A free girl, and a girl caught in a crowd, by separation at the catch. */
+const FREE_SEP = 0.78;
+const CROWD_SEP = 0.3;
+/* She chose an option this much worse than the best one she could have had. */
+const MISREAD = 0.12;
+/* Two half-seconds or more with the ball and no pass. */
+const DAWDLE = 2;
+
+const TURNOVER_STATES = new Set([
+  'PRESSED', 'TIPPED', 'WAYWARD', 'LANE_INT', 'CONTESTED', 'DROPPED', 'FEED_LOST', 'INFRINGE', 'HELD_BALL',
+]);
+const CHOOSE_STATES = new Set(['D_CHOOSE', 'C_CHOOSE', 'A_CHOOSE', 'CIRCLE']);
+const PASS_STATES = new Set(['CLEAR', 'RELEASE', 'FEED']);
+
+/* emulate.js's playMatch, played by the chain. */
+export function playChainLive(cfg) {
+  const {
+    seed, home, away, homeRepertoire = [], awayRepertoire = [],
+    homeSharpness = {}, awaySharpness = {},
+    homeFamiliarity = 0.5, awayFamiliarity = 0.5,
+    homeUnderstanding = {}, awayUnderstanding = {},
+    homeHabits = null, awayHabits = null,
+    homeTeamTactics = null, awayTeamTactics = null,
+    homePlan = null, awayPlan = null, homeHabit = 0, awayHabit = 0,
+    homeShock = null, awayShock = null, homeTrust = null,
+    homeEmphasis = null, awayEmphasis = null,
+    homeInstructions = {}, awayInstructions = {},
+    onQuarterEnd = null, venue = null,
+    /* Possessions already played, when the rest of a match is rolled again
+       (a change of plan, a quarter break). They are not played again: the
+       score, who has the ball and where the next possession starts all come
+       from what really happened, so a girl reacts to the real scoreline. */
+    past = [],
+    /* Stop after this quarter: a match nobody watches is rolled again at
+       every break, so it never needs the quarters after the next one. */
+    untilQuarter = QUARTERS,
+  } = cfg;
+  const rng = mulberry32(seed >>> 0);
+  const score = { home: 0, away: 0 };
+  const stats = {
+    home: { shots: 0, goals: 0, turnovers: 0 },
+    away: { shots: 0, goals: 0, turnovers: 0 },
+  };
+  const possessions = [];
+  const homeGap = paperStrength(home.onCourt || {}) - paperStrength(away.onCourt || {});
+  const muddle = (s, g) => (s === 'home'
+    ? Math.max(0, homeHabit - homeFamiliarity) + shockAt(homeShock, g) * trustSettles(homeTrust)
+    : Math.max(0, awayHabit - awayFamiliarity) + shockAt(awayShock, g));
+  const of = (s, h, a) => (s === 'home' ? h : a);
+
+  let att = rng() < 0.5 ? 'home' : 'away';
+  if (past.length) att = past[0].side;
+  for (let q = 1; q <= Math.min(QUARTERS, untilQuarter); q++) {
+    if (onQuarterEnd && q > 1) onQuarterEnd(q - 1, { home, away });
+    let start = { type: 'centre' };
+    for (let i = 0; i < POSSESSIONS_PER_QUARTER * 2; i++) {
+      const other = att === 'home' ? 'away' : 'home';
+      const g = (q - 1) * POSSESSIONS_PER_QUARTER * 2 + i;
+      if (g < past.length) {
+        const k = past[g];
+        if (k.outcome === 'goal') { score[k.side]++; stats[k.side].goals++; stats[k.side].shots++; }
+        else if (k.outcome === 'miss') stats[k.side].shots++;
+        else stats[k.side].turnovers++;
+        possessions.push({ ...k, index: possessions.length });
+        start = k.end || (k.outcome === 'goal' ? { type: 'centre' } : { type: 'turnover', band: 2, carrier: 'C' });
+        att = k.side === 'home' ? 'away' : 'home';
+        continue;
+      }
+      const p = resolveChain(rng, {
+        attack: of(att, home, away).onCourt, defence: of(att, away, home).onCourt,
+        repertoire: of(att, homeRepertoire, awayRepertoire),
+        familiarity: of(att, homeFamiliarity, awayFamiliarity),
+        understanding: of(att, homeUnderstanding, awayUnderstanding),
+        sharpness: of(att, homeSharpness, awaySharpness),
+        habits: of(att, homeHabits, awayHabits), team: of(att, homeTeamTactics, awayTeamTactics),
+        defUnderstanding: of(att, awayUnderstanding, homeUnderstanding),
+        atkPlan: of(att, homePlan, awayPlan), defPlan: of(att, awayPlan, homePlan),
+        defFamiliarity: of(att, awayFamiliarity, homeFamiliarity),
+        atkEmphasis: of(att, homeEmphasis, awayEmphasis), defEmphasis: of(att, awayEmphasis, homeEmphasis),
+        instructions: of(att, homeInstructions, awayInstructions) || {},
+        defInstructions: of(att, awayInstructions, homeInstructions) || {},
+        atkMuddle: muddle(att, g), defMuddle: muddle(other, g),
+        situation: { margin: score[att] - score[other], gap: att === 'home' ? homeGap : -homeGap, quarter: q },
+        atVenue: !!venue && att === venue, lean: true,
+      }, start);
+      p.quarter = q; p.side = att; p.index = possessions.length;
+      p.engine = 'chain';
+      digest(p);
+      p.notability = notability(p);
+      if (p.outcome === 'goal') { score[att]++; stats[att].goals++; stats[att].shots++; }
+      else if (p.outcome === 'miss') stats[att].shots++;
+      else stats[att].turnovers++;
+      possessions.push(p);
+      start = p.end;
+      att = other;
+    }
+  }
+  return { score, stats, possessions, seed };
+}
+
+/* ---- WHAT HAPPENED, AND WHAT A WATCHER WOULD HAVE NOTICED ----------------- */
+
+/* Reads `p.chain` and replaces it with `p.real` and `p.tells`. A tell is
+   [side, bib, tag], side 'atk' (the side with the ball) or 'def'. */
+export function digest(p) {
+  const trace = p.chain || [];
+  const completed = [];
+  let pending = null;
+  let failed = null;
+  let culprit = null, winner = null, target = null;
+  let moods = null;
+  const holds = {};
+  const tells = [];
+  const seen = new Set();
+  const tell = (side, bib, tag) => {
+    if (!bib) return;
+    const k = `${side}:${bib}:${tag}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    tells.push([side, bib, tag]);
+  };
+  const involved = { atk: new Set(), def: new Set() };
+
+  for (const st of trace) {
+    const s = st.to;
+    /* A pass in the air is caught by anything that carries on from it. */
+    if (pending && !TURNOVER_STATES.has(s) && s !== 'FLIGHT' && s !== 'ARRIVE' && s !== 'PENALTY' && !PASS_STATES.has(s)) {
+      completed.push([pending.from, pending.to]);
+      if (pending.sep != null && pending.sep <= CROWD_SEP) tell('atk', pending.to, 'crowd_catch');
+      pending = null;
+    }
+    if (s === 'READ') { moods = st.moods || null; continue; }
+    if (CHOOSE_STATES.has(s)) {
+      if (st.decision === 'hold') holds[st.carrier] = (holds[st.carrier] || 0) + 1;
+      if (st.chosen && Array.isArray(st.options) && st.options.length > 1) {
+        const pick = st.options.find((o) => o.bib === st.chosen && o.kind !== 'shoot');
+        const bestEv = Math.max(...st.options.map((o) => o.ev));
+        if (pick && bestEv - pick.ev > MISREAD) tell('atk', st.carrier, 'misread');
+      }
+      continue;
+    }
+    if (PASS_STATES.has(s)) {
+      pending = { from: st.carrier, to: st.receiver, sep: null };
+      involved.atk.add(st.carrier); involved.atk.add(st.receiver);
+      continue;
+    }
+    if (s === 'ARRIVE' && pending) {
+      pending.sep = st.sep;
+      if (st.sep >= FREE_SEP) { tell('atk', pending.to, 'free'); tell('def', OPPOSITE[pending.to], 'left_behind'); }
+      continue;
+    }
+    if (s === 'SHOOT') {
+      involved.atk.add(st.shooter); involved.def.add(OPPOSITE[st.shooter]);
+      if (st.range === 'long') tell('atk', st.shooter, 'long_shot');
+      if (st.rushed) tell('atk', st.shooter, 'rushed');
+      continue;
+    }
+    if (TURNOVER_STATES.has(s)) {
+      winner = st.winner || null;
+      involved.def.add(winner);
+      const passer = pending ? pending.from : st.carrier;
+      const receiver = pending ? pending.to : null;
+      if (pending) failed = [pending.from, pending.to];
+      target = receiver;
+      switch (s) {
+        case 'TIPPED': case 'PRESSED': case 'LANE_INT': case 'CONTESTED':
+          culprit = null; break;
+        case 'WAYWARD': culprit = passer; break;
+        case 'DROPPED': culprit = receiver; tell('atk', receiver, 'fumble'); break;
+        case 'FEED_LOST':
+          culprit = st.how === 'dropped' || st.how === 'stepped' ? receiver : st.how === 'astray' ? passer : null;
+          if (st.how === 'dropped') tell('atk', receiver, 'fumble');
+          break;
+        case 'INFRINGE': case 'HELD_BALL':
+        default: culprit = st.carrier; break;
+      }
+      if (s === 'HELD_BALL') tell('atk', st.carrier, 'froze');
+      involved.atk.add(culprit || passer);
+      pending = null;
+    }
+  }
+  if (pending) completed.push([pending.from, pending.to]);
+
+  for (const [bib, n] of Object.entries(holds)) if (n >= DAWDLE) tell('atk', bib, 'dawdle');
+
+  /* The called play, run as drilled, or the wrong one called. */
+  const script = p.tactic ? (PLAY_SCRIPTS[p.tactic] || []).map((x) => x.bib) : [];
+  if (p.tactic && p.suited && script.length) {
+    let step = 0;
+    for (const [, to] of completed) if (to === script[step]) step++;
+    if (step >= script.length) for (const b of script) tell('atk', b, 'play_ran');
+  } else if (p.tactic && !p.suited) {
+    tell('atk', 'C', 'wrong_play');
+  }
+
+  /* Temperament: only for a girl who was in the thick of it, and only when
+     it moved her far enough to see. */
+  if (moods) {
+    for (const side of ['atk', 'def']) {
+      for (const bib of involved[side]) {
+        const md = moods[side] && moods[side][bib];
+        if (!md || md.trait === 'steady') continue;
+        if (md.f >= 1 + MOOD_SHOWS) tell(side, bib, `up:${md.trait}`);
+        else if (md.f <= 1 - MOOD_SHOWS) tell(side, bib, `down:${md.trait}`);
+      }
+    }
+  }
+
+  let feeder = null;
+  const shooter = p.shooter || null;
+  if (shooter) {
+    for (let i = completed.length - 1; i >= 0; i--) {
+      if (completed[i][1] === shooter) { feeder = completed[i][0]; break; }
+    }
+  }
+  p.real = {
+    completed, failed, feeder, shooter,
+    culprit: p.outcome === 'turnover' ? culprit : null,
+    winner: p.outcome === 'turnover' ? winner : null,
+    target: p.outcome === 'turnover' ? (target || (culprit ? culprit : null)) : null,
+  };
+  p.tells = tells;
+  delete p.chain;
+  return p;
+}

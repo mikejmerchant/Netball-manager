@@ -265,8 +265,15 @@ function scriptPlan(p) {
    attacking bib at fault, if anybody is. */
 export function breakdownBibs(p) {
   if (!p || p.outcome !== 'turnover') return null;
-  const sp = scriptPlan(p);
   const kind = BREAKDOWNS[p.turnoverKind] ? p.turnoverKind : 'bad_pass';
+  /* The pass-chain engine says who did it: the girl who threw it, dropped
+     it, stepped or held on, and the girl who came away with it. */
+  if (p.real) {
+    const r = p.real;
+    const target = r.target || r.culprit || (r.failed && r.failed[1]) || 'GS';
+    return { kind, culprit: r.culprit, winner: r.winner || OPP[target], target };
+  }
+  const sp = scriptPlan(p);
   /* Lost to a girl's bad habit: she is the one who lost it, whatever the
      pattern would otherwise say. */
   if (p.lapse && p.lapse.side === 'atk') {
@@ -279,6 +286,30 @@ export function breakdownBibs(p) {
   return { kind, culprit, winner: OPP[culprit], target: sp.target };
 }
 
+/* WHO THE PICTURE SHOWS. The picture is drawn in the attacking third, so it
+   can show only girls who may be there. A breakdown the engine places
+   elsewhere (a footwork call on the keeper, a clear pressed in defence) is
+   drawn with the nearest girl the picture can show; the stats still go to the
+   girl who did it. `marker` is the defender the ball goes to on a whistle;
+   `from` is who throws the lost pass, when the engine knows. */
+const IN_THIRD = new Set(['GS', 'GA', 'WA', 'C']);
+const DEF_IN_THIRD = new Set(['GK', 'GD', 'WD', 'C']);
+const SHOWN_AT_FAULT = { held_ball: IN_THIRD, footwork: IN_THIRD, contact: IN_THIRD, offside: new Set(['WD', 'GD']) };
+function shownBreakdown(p, bb) {
+  const kind = bb.kind;
+  if (SHOWN_AT_FAULT[kind]) {
+    const culprit = p.real && SHOWN_AT_FAULT[kind].has(bb.culprit) ? bb.culprit : BLAME[kind];
+    return { ...bb, culprit, marker: OPP[culprit], from: null };
+  }
+  if (!p.real) return { ...bb, marker: null, from: null };
+  const f = p.real.failed;
+  const from = f && IN_THIRD.has(f[0]) ? f[0] : null;
+  let target = f && IN_THIRD.has(f[1]) && f[1] !== from ? f[1] : bb.target;
+  if (!IN_THIRD.has(target)) target = from === 'GS' ? 'GA' : 'GS';
+  const winner = DEF_IN_THIRD.has(bb.winner) ? bb.winner : OPP[target];
+  return { ...bb, target, winner, marker: null, from };
+}
+
 /* ---- WHO PASSED, AND WHO FED THE SHOOTER -------------------------------- */
 
 /* The passes `buildPicture` draws, read from the possession alone, so a
@@ -288,6 +319,10 @@ export function breakdownBibs(p) {
    caught. Mirrors the picture's own order: centre pass, the ball into the
    third, the pattern's passes up to the break, and the ball into the shooter. */
 export function passPlan(p) {
+  if (p.real) {
+    const r = p.real;
+    return { completed: r.completed, failed: r.failed, feeder: r.feeder, shooter: r.shooter || p.shooter };
+  }
   const sp = scriptPlan(p);
   const F = sp.first;
   const R1 = F === 'WA' ? 'GA' : 'WA';
@@ -479,6 +514,15 @@ export function buildPicture(p, opts = {}) {
   let shotInfo = null;
   if (p.outcome !== 'turnover') {
     const shooter = sp.shooter;
+    /* The girl who really fed her, when the engine knows and the picture
+       can show her (anyone of ours allowed in the attacking third). */
+    const realFeeder = p.real && p.real.feeder;
+    if (realFeeder && realFeeder !== shooter && realFeeder !== holder && IN_THIRD.has(realFeeder)) {
+      lastCatch = pass(Math.max(lastCatch + 2, lastBeat + 1), holder, realFeeder, 'to the feeder', {
+        cue: `[att ${holder}] finds [att ${realFeeder}]`,
+      });
+      holder = realFeeder;
+    }
     if (holder !== shooter) {
       lastCatch = pass(Math.max(lastCatch + 2, lastBeat + 1), holder, shooter, 'into the shooter', {
         cue: 'Into the circle',
@@ -556,11 +600,16 @@ export function buildPicture(p, opts = {}) {
       D = tLand + 3 + 14;
     }
   } else {
-    const bb = breakdownBibs(p);
-    const H = holder;
-    const tT = Math.max(Math.round(P0 + cut * P_SPAN), lastCatch + 2, lastBeat + 2);
+    const bb = shownBreakdown(p, breakdownBibs(p));
+    let H = holder;
+    let tT = Math.max(Math.round(P0 + cut * P_SPAN), lastCatch + 2, lastBeat + 2);
+    /* The pass that was really lost, from the girl who really threw it. */
+    if (bb.from && bb.from !== H) {
+      tT = pass(tT, H, bb.from, 'across', { cue: `[att ${H}] moves it to [att ${bb.from}]` }) + 2;
+      H = bb.from;
+    }
     const winner = bb.winner;
-    const R = bb.target;
+    const R = bb.target === H ? (H === 'GS' ? 'GA' : 'GS') : bb.target;
     const note = BREAKDOWNS[bb.kind];
     let tWin;
 
@@ -580,49 +629,52 @@ export function buildPicture(p, opts = {}) {
         break;
       }
       case 'held_ball': {
-        const tH = H === 'C' ? tT : pass(tT, H, 'C', 'back to C', { cue: 'Back to [att C]' });
-        overrides.C.push({
+        const c0 = bb.culprit;
+        const tH = H === c0 ? tT : pass(tT, H, c0, `to ${c0}`, { cue: `To [att ${c0}]` });
+        overrides[bb.marker].push({
           t0: tH - 1, dur: 3,
-          to: (ctx) => { const c = ctx.att('C', tH); const u = unit(sub(TOP, c)); return [c[0] + u[0] * 0.95, c[1] + u[1] * 0.95]; },
+          to: (ctx) => { const c = ctx.att(c0, tH); const u = unit(sub(TOP, c)); return [c[0] + u[0] * 0.95, c[1] + u[1] * 0.95]; },
         });
-        events.push({ t: tH + 1, kind: 'pressure', cue: '[att C] looks for an option — nobody is free' });
+        events.push({ t: tH + 1, kind: 'pressure', cue: `[att ${c0}] looks for an option — nobody is free` });
         events.push({
           t: tH + 6, kind: 'turnover', turnoverKind: bb.kind, by: winner,
           note, cue: 'WHISTLE — held ball, over three seconds. Free pass.',
         });
-        tWin = pass(tH + 7, 'att:C', 'def:C', 'free pass', { flight: 2 });
+        tWin = pass(tH + 7, `att:${c0}`, `def:${bb.marker}`, 'free pass', { flight: 2 });
         break;
       }
       case 'footwork': {
-        const tH = H === 'WA' ? tT : pass(tT, H, 'WA', 'to WA', { cue: 'To [att WA]' });
-        go('WA', tH + 1, (cur) => [cur[0] + 0.7 * s, cur[1] + 1.3], 2, { travel: true });
+        const c0 = bb.culprit;
+        const tH = H === c0 ? tT : pass(tT, H, c0, `to ${c0}`, { cue: `To [att ${c0}]` });
+        go(c0, tH + 1, (cur) => [cur[0] + 0.7 * s, cur[1] + 1.3], 2, { travel: true });
         events.push({
           t: tH + 3, kind: 'turnover', turnoverKind: bb.kind, by: winner,
-          note, cue: 'WHISTLE — stepping. [att WA] moved her landing foot. Free pass.',
+          note, cue: `WHISTLE — stepping. [att ${c0}] moved her landing foot. Free pass.`,
         });
-        tWin = pass(tH + 5, 'att:WA', 'def:WD', 'free pass', { flight: 2 });
+        tWin = pass(tH + 5, `att:${c0}`, `def:${bb.marker}`, 'free pass', { flight: 2 });
         break;
       }
       case 'contact': {
-        go('GA', tT, (cur) => { const u = unit(sub(TOP, cur)); return [cur[0] + u[0] * 2.0, cur[1] + u[1] * 2.0]; }, 3);
-        overrides.GD.push({
+        const c0 = bb.culprit;
+        go(c0, tT, (cur) => { const u = unit(sub(TOP, cur)); return [cur[0] + u[0] * 2.0, cur[1] + u[1] * 2.0]; }, 3);
+        overrides[bb.marker].push({
           t0: tT + 1, dur: 2,
-          to: (ctx) => { const g = ctx.att('GA', tT + 3); return [g[0] + 0.3, g[1] + 0.35]; },
+          to: (ctx) => { const g = ctx.att(c0, tT + 3); return [g[0] + 0.3, g[1] + 0.35]; },
         });
         events.push({
           t: tT + 3, kind: 'turnover', turnoverKind: bb.kind, by: winner,
-          note, cue: 'WHISTLE — contact, [att GA] into [def GD]. Penalty pass.',
+          note, cue: `WHISTLE — contact, [att ${c0}] into [def ${bb.marker}]. Penalty pass.`,
         });
-        tWin = pass(tT + 5, `att:${H}`, 'def:GD', 'penalty pass', { flight: 3 });
+        tWin = pass(tT + 5, `att:${H}`, `def:${bb.marker}`, 'penalty pass', { flight: 3 });
         break;
       }
       case 'offside': {
-        go('WD', tT - 3, (cur) => [cur[0], 2 * THIRD + 1.3], 4, { free: true });
+        go(bb.culprit, tT - 3, (cur) => [cur[0], 2 * THIRD + 1.3], 4, { free: true });
         events.push({
           t: tT + 1, kind: 'turnover', turnoverKind: bb.kind, by: winner,
-          note, cue: 'WHISTLE — offside, [att WD] over the transverse line. Free pass.',
+          note, cue: `WHISTLE — offside, [att ${bb.culprit}] over the transverse line. Free pass.`,
         });
-        tWin = pass(tT + 3, `att:${H}`, 'def:WA', 'free pass', { flight: 3 });
+        tWin = pass(tT + 3, `att:${H}`, `def:${bb.marker}`, 'free pass', { flight: 3 });
         break;
       }
       default: { /* bad_pass */
