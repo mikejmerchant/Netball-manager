@@ -176,6 +176,27 @@ test('the match clock: each quarter ends at the hooter, and time comes from the 
   assert.ok(counts.size > 3, `quarters vary in length of play: ${[...counts]}`);
 });
 
+test('centre passes alternate, whoever scored, and so does the first of each quarter', () => {
+  let scorerAgain = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const L = E.makeLeague(seed);
+    const ps = E.playAIMatch(L.clubs[0], L.clubs[1], seed).possessions;
+    const opener = {};
+    let last = null, q = 0;
+    ps.forEach((p, i) => {
+      if (p.quarter !== q) { q = p.quarter; last = null; }
+      if (p.real.route[0].type === 'centre') {
+        if (last) assert.notEqual(p.side, last, `seed ${seed}: two centre passes in a row for ${p.side}`);
+        last = p.side;
+        opener[q] ??= p.side;
+      }
+      if (p.outcome === 'goal' && ps[i + 1]?.quarter === p.quarter && ps[i + 1].side === p.side) scorerAgain++;
+    });
+    assert.ok(opener[1] === opener[3] && opener[2] === opener[4] && opener[1] !== opener[2], `seed ${seed}: quarter openers`);
+  }
+  assert.ok(scorerAgain > 0, 'a side that scores from a won ball can have the next centre pass too');
+});
+
 test('the picture draws the real passes end to end: every catch where the chain put it, the ball always with its holder', () => {
   const BAND_Y = [[0, 5.5], [0, 10.17], [10.17, 20.33], [20.33, 30.5], [25, 30.5]];
   let catches = 0;

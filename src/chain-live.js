@@ -144,8 +144,17 @@ export function playChainLive(cfg) {
     : Math.max(0, awayHabit - awayFamiliarity) + shockAt(awayShock, g));
   const of = (s, h, a) => (s === 'home' ? h : a);
 
-  let att = rng() < 0.5 ? 'home' : 'away';
-  if (past.length) att = past[0].side;
+  /* CENTRE PASSES ALTERNATE, as in netball: whoever scored, the next centre
+     pass is the other team's from the last one. The toss decides the first
+     of the match; the first of each quarter alternates too (the side that
+     took it in the first quarter takes it in the third, the other side in
+     the second and the fourth). So after a goal from a turnover, the side
+     that scored may well have the next centre pass too. */
+  const otherSide = (sd) => (sd === 'home' ? 'away' : 'home');
+  let firstCentre = rng() < 0.5 ? 'home' : 'away';
+  if (past.length) firstCentre = past[0].side;
+  let att = firstCentre;
+  let centreNext = firstCentre;
   const clockRng = mulberry32((seed ^ 0x9E3779B9) >>> 0);
   let pi = 0;
   const tally = (side, outcome) => {
@@ -156,6 +165,8 @@ export function playChainLive(cfg) {
   for (let q = 1; q <= Math.min(QUARTERS, untilQuarter); q++) {
     if (onQuarterEnd && q > 1) onQuarterEnd(q - 1, { home, away });
     let start = { type: 'centre' };
+    centreNext = q % 2 ? firstCentre : otherSide(firstCentre);
+    att = centreNext;
     let clock = 0;       // seconds into this quarter
     let prev = null;     // the possession before, in this quarter
     /* What really happened in this quarter, played back. */
@@ -163,8 +174,9 @@ export function playChainLive(cfg) {
       const k = past[pi++];
       tally(k.side, k.outcome);
       possessions.push({ ...k, index: possessions.length });
+      if ((k.real?.route?.[0]?.type || start.type) === 'centre') centreNext = otherSide(k.side);
       start = k.end || (k.outcome === 'goal' ? { type: 'centre' } : { type: 'turnover', band: 2, carrier: 'C' });
-      att = k.side === 'home' ? 'away' : 'home';
+      att = k.outcome === 'goal' ? centreNext : otherSide(k.side);
       clock = k.clockAt != null ? k.clockAt + k.secs : clock + QUARTER_SECONDS / 28;
       prev = k;
     }
@@ -206,8 +218,9 @@ export function playChainLive(cfg) {
       possessions.push(p);
       clock += restart + live;
       prev = p;
+      if (start.type === 'centre') centreNext = other;
       start = p.end;
-      att = other;
+      att = p.outcome === 'goal' ? centreNext : other;
     }
   }
   return { score, stats, possessions, seed };

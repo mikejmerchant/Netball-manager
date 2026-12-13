@@ -207,12 +207,16 @@ const FINGERPRINT = {
    300 paired matches at four levels).
    Updated 13 Dec 2026 for the match clock: a quarter ends at the hooter
    instead of after 28 possessions, so these matches have a different number
-   of possessions. Goals per AI match 41.1 -> 41.2 over 200 fixtures. */
+   of possessions. Goals per AI match 41.1 -> 41.2 over 200 fixtures.
+   Updated 13 Dec 2026: centre passes alternate, as in netball, instead of
+   going to the side that conceded. Goals per AI match 41.2 -> 40.8; the mean
+   winning margin 4.7 -> 6.2, because a goal from a won ball is now often
+   followed by the scorer's own centre pass. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 20, away: 27 },
-  bc7: { home: 25, away: 21 },
-  managed7: { home: 19, away: 24 },
-  wary10: { home: 19, away: 21 },
+  ab42: { home: 22, away: 19 },
+  bc7: { home: 25, away: 17 },
+  managed7: { home: 19, away: 22 },
+  wary10: { home: 18, away: 16 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
