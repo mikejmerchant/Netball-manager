@@ -79,6 +79,8 @@ export const HELP_ENTRIES = [
       'The tabs are in two rows: This week, and Club. On the Squad tab you choose a view: Squads, Players or Player. On the Line-up tab you choose Step by step or Plan.',
       'Turn it on or off on the title screen, with the Aa button at the top of every screen, or on the Club tab. The game remembers your choice on this device. It is not part of a saved game.',
       'When it is on, you can choose a background: cream, peach, pale blue or soft dark. You can also choose a font: Verdana or OpenDyslexic.',
+      'Pictures help you find things without reading. Each girl at your club has her own animal face beside her name, and each skill has its own picture, such as 🎯 for Shooting. Turn Player faces or Skill pictures off under Pictures in the reading settings.',
+      'Skill scores in the squad tables are shown as coloured bars, with the number beside them. Players are shown with their first name and the first letter of their surname, such as Hope R.',
       'Colours that mean something, like good and bad news or how strong a skill is, use blue and orange instead of green and red. They always come with a number, a word or a mark too.',
     ],
     see: ['basics', 'club'],

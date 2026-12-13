@@ -136,7 +136,7 @@ import {
 } from './notebook.js';
 import { quarterObservations } from './observations.js';
 import { assignFaces, faceOf } from './faces.js';
-import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, palette, TINTS, FONTS } from './theme.js';
+import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, showFaces, showSkillIcons, palette, TINTS, FONTS } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
 
 /* ============================================================
@@ -843,7 +843,7 @@ const SKILL_EMOJI = {
   shooting: '🎯', leading: '🙋', holding: '💪', driving: '🚀', accuracy: '👌', vision: '👀',
   feed: '🍽️', marking: '🧲', intercepting: '✂️', rebounding: '🦘', speed: '⚡', stamina: '🔋',
 };
-const skillIcon = (k) => (dyslexic() ? SKILL_EMOJI[k] || null : null);
+const skillIcon = (k) => (showSkillIcons() ? SKILL_EMOJI[k] || null : null);
 
 /* DYSLEXIA MODE: "Hope R", not "Hope Rayner": less to read in every list.
    If two girls in `among` would both come out as "Hope R", both keep their
@@ -854,7 +854,7 @@ const skillIcon = (k) => (dyslexic() ? SKILL_EMOJI[k] || null : null);
 const ClubCtx = createContext(null);
 function Face({ you, p }) {
   const ctx = useContext(ClubCtx);
-  const f = dyslexic() ? faceOf(you || ctx, p) : '';
+  const f = showFaces() ? faceOf(you || ctx, p) : '';
   return f ? <span aria-hidden="true" style={{ fontSize: '1.3em', marginRight: 6, lineHeight: 1 }}>{f}</span> : null;
 }
 
@@ -863,7 +863,7 @@ function Face({ you, p }) {
 const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function WithFaces({ text }) {
   const club = useContext(ClubCtx);
-  if (!dyslexic() || !club || !club.faces || typeof text !== 'string') return text;
+  if (!showFaces() || !club || !club.faces || typeof text !== 'string') return text;
   const members = [...club.team.players, ...(club.development || [])].filter((p) => club.faces[p.id]);
   if (!members.length) return text;
   const byName = new Map(members.map((p) => [p.name, club.faces[p.id]]));
@@ -1412,7 +1412,7 @@ function ClubTable({ you, onOpen, S }) {
               {head('height', 'Ht', 'Height', HEIGHT_TIP)}
               {head('hand', 'H', 'Hand', 'L for left-handed, R for right-handed.')}
               <th style={{ width: 0, padding: 0 }} />
-              {skills.map((k) => head(k, skillIcon(k) ? <><span aria-hidden="true" style={{ display: 'block', fontSize: '1.5em', lineHeight: 1.2 }}>{skillIcon(k)}</span>{SKILL_INFO[k].label}</> : BOARD_ABBR[k], `${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`, SKILL_INFO[k].text,
+              {skills.map((k) => head(k, dyslexic() ? <>{skillIcon(k) && <span aria-hidden="true" style={{ display: 'block', fontSize: '1.5em', lineHeight: 1.2 }}>{skillIcon(k)}</span>}{SKILL_INFO[k].label}</> : BOARD_ABBR[k], `${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`, SKILL_INFO[k].text,
                 groupStart.has(k) ? sep : {}))}
               {UNDERSTANDING_KEYS.map((k, i) => head(k, CLUB_UND_ABBR[k] || UNDERSTANDING[k].label.slice(0, 4), UNDERSTANDING[k].label,
                 `${UNDERSTANDING[k].why || ''} Tier 0: ${UNDERSTANDING[k].tiers[0]} Tier 3: ${UNDERSTANDING[k].tiers[3]}`, i === 0 ? sep : {}))}
@@ -3526,6 +3526,33 @@ function ReadingSettings({ reading, onChange, S, compact = false }) {
                   <div style={{ fontWeight: 400, fontSize: fs(10), marginTop: 2 }}>{f.note}</div>
                 </button>
               ))}
+            </div>
+          </div>
+          <div>
+            <div style={label}>Pictures</div>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {[
+                ['faces', 'Player faces', '🦊', 'A different animal face beside each girl’s name.'],
+                ['skillIcons', 'Skill pictures', '🎯', 'A picture beside each skill, such as 🎯 for Shooting.'],
+              ].map(([key, title, icon, note]) => {
+                const v = reading[key] !== false;
+                return (
+                  <div key={key}>
+                    <div style={{ fontSize: fs(11), color: fg('#E8DCC6'), marginBottom: 4 }}>
+                      <span aria-hidden="true" style={{ marginRight: 6 }}>{icon}</span>{title}
+                    </div>
+                    <div role="group" aria-label={title} style={{ display: 'flex', gap: 6 }}>
+                      <button onClick={() => onChange({ [key]: false })} aria-pressed={!v}
+                              style={{ ...S.btn(!v), flex: 1, padding: '8px 10px' }}>{up('OFF')}</button>
+                      <button onClick={() => onChange({ [key]: true })} aria-pressed={v}
+                              style={{ ...S.btn(v), flex: 1, padding: '8px 10px' }}>{up('ON')}</button>
+                    </div>
+                    {!compact && (
+                      <p style={{ fontSize: fs(10.5), color: fg('#8A7758'), margin: '4px 0 0', lineHeight: lh(1.5) }}>{note}</p>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         </>
@@ -6223,7 +6250,7 @@ export default function NetballManager() {
                               <Face you={you} p={p} />{p.name}
                             </div>
                             <div style={{ fontSize: fs(10), color: fg('#7A6849'), display: 'flex', alignItems: 'center', gap: 6, ...(dyslexic() ? { flexWrap: 'wrap', columnGap: 12 } : {}) }}>
-                              <span style={dyslexic() ? { flexBasis: '100%' } : undefined}>{POS_KEY_ATTRS[pos].map((k) => `${dyslexic() ? `${SKILL_EMOJI[k]} ${k}` : k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
+                              <span style={dyslexic() ? { flexBasis: '100%' } : undefined}>{POS_KEY_ATTRS[pos].map((k) => `${dyslexic() ? `${skillIcon(k) ? `${skillIcon(k)} ` : ''}${k}` : k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
                               {handOf(p) === 'L' && (
                                 <span style={{ color: fg('#C9A34E'), fontWeight: 700 }}>left</span>
                               )}
