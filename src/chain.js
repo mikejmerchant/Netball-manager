@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, clamp, instructionOutcome } from './content.js';
+import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
 /* ---- THE COURT, AS FIVE BANDS ------------------------------------------- */
@@ -129,6 +129,9 @@ export const K = {
   INS_SAFE: 4.0, INS_SAFE_GO: 0.25, INS_WAIT: 0.12, INS_EARLY: 1.6, INS_LEAD: 1.6, INS_CIRCLE: 1.6,
   INS_DENY: 1.4, INS_COVER: 1.0, INS_SWITCH: 1.2, INS_SPACE: 0.8, INS_BOX: 0.25,
   INS_TRANSITION: 0.9,
+  /* Handedness: each lever is its swing at full salience (an elite senior);
+     a U13 side sees a few per cent of it. */
+  HAND_FLOOR: 8, HAND_SPAN: 11, HAND_LEAD: 0.5, HAND_DENY: 0.6, HAND_ODD: 1.5, HAND_TIP: 0.35, HAND_REACH: 0.25, HAND_BLOCK: 0.25,
 };
 
 /* What each constant does, and the states that read it. The visualiser shows
@@ -262,6 +265,14 @@ export const K_INFO = {
   INS_SPACE: info('Spacing instructions: "Give her room" and "Clear early" free team-mates (logit); "Hold the width" thins the lanes.', [...SCANS, ...PASS_ODDS]),
   INS_BOX: info('A circle defender\'s boxing-out instruction: off the attack\'s rebound chance.', ['MISS']),
   INS_TRANSITION: info('Turnover-moment instructions: "Go the moment we win it" adds to the attack\'s edge, "Turn and go back" takes it off.', ['READ']),
+  HAND_FLOOR: info('Skill (0..20) below which a girl has no strong side yet: she catches with both hands and throws off whichever foot she lands on. Salience is ((skill − floor) / span)², about 0.03 at a U13 average, 0.13 at U17, near 1 for an elite senior.', [...SCANS, ...PASS_ODDS, 'FEED', 'SHOOT']),
+  HAND_SPAN: info('Skill range over which a hand goes from no matter to all that it can (see HAND_FLOOR).', [...SCANS, ...PASS_ODDS, 'FEED', 'SHOOT']),
+  HAND_LEAD: info('She leads to her strong side, and markers are used to right-handers: the rarer hand gains this much separation (logit, at full salience), centred so the league as a whole neither gains nor loses.', SCANS),
+  HAND_DENY: info('How much of the lead edge a marker\'s own marking salience takes back: she has learned which way the girl in front of her goes.', SCANS),
+  HAND_ODD: info('Unfamiliarity in a face-to-face duel (tip, lane, shot): everyone has practised against right-handers, so the rarer hand gains on either side of the ball. Weighted against the geometry (opposite hands favour the defender) in handDuel.', [...PASS_ODDS, 'FEED', 'TIPPED', 'PRESSED', 'LANE_INT', 'SHOOT']),
+  HAND_TIP: info('The passer\'s marker, face to face (handDuel): an opposite-handed marker has her strong arm across the favourite throw, and the rarer hand is the unfamiliar one. Tip odds move this much (logit) per unit of duel.', [...CHOOSES, 'RELEASE', 'CLEAR', 'FEED', 'TIPPED', 'PRESSED']),
+  HAND_REACH: info('A help defender against the passer (handDuel): lane interceptions × (1 + this × duel).', [...PASS_ODDS, 'FEED', 'LANE_INT']),
+  HAND_BLOCK: info('The shooter\'s keeper (handDuel): shot pressure × (1 + this × duel).', SHOT),
 };
 
 /* ---- READING A PLAYER --------------------------------------------------- */
@@ -360,6 +371,57 @@ export function grasp(a, k) {
 }
 
 export const heightOf = (a) => (a ? clamp((a.player.heightCm - 145) / 30, 0, 1) : 0.5);
+
+/* ---- HANDEDNESS --------------------------------------------------------
+
+   Which hand she favours (content.js: about one girl in eight is left-
+   handed). The bands have no left and right, so the hand works as a matchup
+   between two girls, the way the old spatial simulation measured it:
+
+     leading     she leads to her strong side, and markers have spent their
+                 lives marking right-handers, so the rarer hand gets free a
+                 little more; a marker who has learned her (marking salience)
+                 takes some of it back;
+     the tip,    face to face, two things: a defender of the opposite hand
+     the lane,   has her strong arm on the side the passer prefers to throw
+     the shot    (or the shooter to release), and whoever has the rarer hand
+                 is the one the other has not practised against (HAND_ODD).
+
+   Every term is centred on the population, so a league of random squads
+   scores as it did: the common case gives up a little and the rare one gains
+   more. It shifts advantage between matchups, and a left-hander is worth
+   finding on either side of the ball, without anyone better on average.
+
+   SALIENCE. Squared in skill, from the old simulation: below about 8 of 20
+   she has no strong side worth the name. A U13 average girl is at about
+   0.03, a good U17 about 0.13, an elite senior near 1. The squad screen
+   already tells the manager it matters more every year they play. */
+const HAND_SAME = HAND_LEFT_RATE ** 2 + (1 - HAND_LEFT_RATE) ** 2;
+export function handSalience(a, k, pos, situation) {
+  if (!a) return 0;
+  const lv = clamp((eff(a, k, pos, situation) * 20 - K.HAND_FLOOR) / K.HAND_SPAN, 0, 1);
+  return lv * lv;
+}
+/* +: the rare hand (left), −: the common one; mean zero. */
+export const handRarity = (a) => (a ? (handOf(a.player) === 'L' ? 1 - HAND_LEFT_RATE : -HAND_LEFT_RATE) : 0);
+/* Two girls facing: + if opposite hands (the rare pairing), − if the same;
+   mean zero over random pairs. */
+export const handFacing = (a, b) => (a && b ? (handOf(a.player) === handOf(b.player) ? -(1 - HAND_SAME) : HAND_SAME) : 0);
+
+/* A face-to-face duel between defender `d` and attacker `a`, in [−1.3, 2.3]
+   at full salience: + favours the defender. */
+function handDuel(d, a, sal) {
+  if (!sal) return 0;
+  return sal * (handFacing(d, a) + K.HAND_ODD * (handRarity(d) - handRarity(a)));
+}
+
+/* The lead to her strong side, as a separation logit. */
+export function handLead(S, bib) {
+  const a = S.attack[bib], dBib = OPPOSITE[bib], d = S.defence[dBib];
+  if (!a) return 0;
+  const net = handSalience(a, 'leading', bib, S.situation) - K.HAND_DENY * handSalience(d, 'marking', dBib, mirror(S.situation));
+  return K.HAND_LEAD * handRarity(a) * clamp(net, 0, 1);
+}
 const avg = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
 const sig = (x) => 1 / (1 + Math.exp(-x));
 const logit = (p) => Math.log(p / (1 - p));
@@ -729,6 +791,8 @@ export function separation(rng, S, bib, band, opts = {}) {
     terms.push([`drives ${S.held.toFixed(1)}s`, K.SEP_DRIVE * gap * (S.held / K.HALF) * 0.5]);
   }
   if (S.transitionEdge) terms.push(['turnover moment', S.transitionEdge]);
+  const hand = handLead(S, bib);
+  if (hand) terms.push([`hand: leads to her ${handOf(a.player) === 'L' ? 'left' : 'right'}`, hand]);
   const noise = opts.noNoise ? 0 : gauss(rng) * K.SEP_NOISE;
   terms.push(['this moment (noise)', noise]);
   const z = terms.reduce((s, t) => s + t[1], 0);
@@ -803,7 +867,9 @@ export function passOdds(S, bib, sep, opts = {}) {
   if (kind === 'clear') base = K.CLEAR_PRESS * (S.defEmphasis === 'attack' ? 1.4 : 1);
   if (kind === 'feed') base = K.FEED_TIP * (S.defPlan?.defenceStyle === 'pressureFeed' ? 1 + K.PRESS_FEED * S.defPull * (1 + S.held / K.HALF) : 1);
   const choreo = onScript(S, bib) ? 1 - K.PLAY_LANE * (S.execution || 0) : 1;
-  const pTip = S.penaltyOff === pMarkBib ? 0 : choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ));
+  const throwSal = handSalience(passer, 'accuracy', S.carrier, situation);
+  const handTip = K.HAND_TIP * handDuel(pMark, passer, (throwSal + handSalience(pMark, 'marking', pMarkBib, dSit)) / 2);
+  const pTip = S.penaltyOff === pMarkBib ? 0 : choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
 
   const acc = eff(passer, 'accuracy', S.carrier, situation);
   const pWild = clamp(K.WILD_BASE * (1.6 - acc) * (1 + 0.5 * dist)
@@ -815,17 +881,18 @@ export function passOdds(S, bib, sep, opts = {}) {
   const lane = [];
   let pLaneClear = 1;
   const early = opts.early || 0;
+  const reach = (h) => Math.max(0, 1 + K.HAND_REACH * handDuel(defence[h], passer, (throwSal + handSalience(defence[h], 'intercepting', h, dSit)) / 2));
   if (kind === 'feed') {
     for (const h of ['GK', 'GD']) {
       if (h === rMarkBib || !defence[h]) continue;
       const read = laneRead(S, h, 4);
-      const p = clamp(K.FEED_INT * read * (1.5 - sep) * (lob ? 0.7 : 1) * (feedType === 'bounce' ? K.BOUNCE_LANE : 1) * (1 - 0.3 * early) * choreo, 0, 0.5);
+      const p = clamp(K.FEED_INT * read * (1.5 - sep) * (lob ? 0.7 : 1) * (feedType === 'bounce' ? K.BOUNCE_LANE : 1) * (1 - 0.3 * early) * choreo * reach(h), 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
   } else {
     for (const h of laneDefenders(S, from, to, bib)) {
       const p = clamp([K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, dist)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
-        * (kind === 'clear' ? K.CLEAR_LANE : 1) * (1 - 0.3 * early) * choreo, 0, 0.5);
+        * (kind === 'clear' ? K.CLEAR_LANE : 1) * (1 - 0.3 * early) * choreo * reach(h), 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
   }
@@ -856,7 +923,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   const caught = arrive * (1 - pContest) * (1 - pDrop) * (1 - pFootFeed);
   const perceivedCaught = opts.blindLane ? caught / Math.max(1e-6, 1 - pLane) : caught;
   return {
-    kind, feedType, to, dist, lob, helpers: lane,
+    kind, feedType, to, dist, lob, helpers: lane, handTip,
     pTip, pWild, pLane, pContest, pContestWin, pDrop, pFootFeed,
     tipped, wayward, laneInt, contested, dropped, stepped, caught, perceivedCaught,
   };
@@ -881,7 +948,8 @@ export function shotOdds(S, bib, sep, range = 'mid') {
     * moodOf(p, situation) * trustConfidence(sh);
   const dSit = mirror(situation);
   const press = K.SHOT_PRESSURE * clamp(0.5 * eff(d, 'marking', dBib, dSit) + 0.2 * eff(d, 'intercepting', dBib, dSit)
-    + 0.3 * heightOf(d) - 0.25 * (heightOf(sh) - 0.5), 0, 1) * (1 - 0.6 * sep);
+    + 0.3 * heightOf(d) - 0.25 * (heightOf(sh) - 0.5), 0, 1) * (1 - 0.6 * sep)
+    * Math.max(0, 1 + K.HAND_BLOCK * handDuel(d, sh, (handSalience(d, 'marking', dBib, dSit) + handSalience(sh, 'shooting', bib, situation)) / 2));
   const tired = K.SHOT_TIRED * (sh.fatigue || 0);
   const r = range === 'close' ? K.SHOT_CLOSE : range === 'long' ? -K.SHOT_LONG : 0;
   const play = (playDone(S) ? K.PLAY_SHOT * (S.execution || 0) : 0) + (S.atVenue ? K.VENUE_EDGE : 0);
@@ -1281,7 +1349,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         break;
       }
       go('FLIGHT', {});
-      go('ARRIVE', { sep: +best.sep.toFixed(3) });
+      const hand = handLead(S, best.bib);
+      go('ARRIVE', { sep: +best.sep.toFixed(3), ...(hand ? { hand: +hand.toFixed(3) } : {}) });
       if (rng() < o.pContest) { turnover('intercept', 'CONTESTED', best.band, OPPOSITE[best.bib]); break; }
       if (rng() < o.pDrop) { turnover('bad_pass', 'DROPPED', best.band, OPPOSITE[best.bib]); break; }
       defContact = rng() < K.DEF_CONTACT * (best.sep < 0.4 ? 1.6 : 0.6);

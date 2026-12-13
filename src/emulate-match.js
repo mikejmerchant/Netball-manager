@@ -457,6 +457,7 @@ function resolveRest(m) {
     /* The chain starts the re-roll from the real score; emulate ignores it. */
     past: m.engine === 'emulate' ? undefined : keep,
     untilQuarter: m.headless ? m.quarter : undefined,
+    fromQuarter: m.quarter,
     /* The managed side is always `home` in this object, so the side playing
        on its own court is `away` when she has travelled. */
     venue: m.managedVenue === 'away' ? 'away' : 'home',
@@ -939,7 +940,13 @@ export function playAIMatch(homeClub, awayClub, seed) {
   return m;
 }
 
-/* THE CLOCK. Each quarter's 15 minutes are shared out over the possessions
+/* THE CLOCK. Under the pass chain each possession carries its own time
+   (`clockAt`, seconds into the quarter where it starts, and `secs`, its
+   restart and its play: chain-live.js), so the clock shows when things really
+   happened and the quarter ends at the hooter. The older engine plays a fixed
+   number of possessions, and for it:
+
+   Each quarter's 15 minutes are shared out over the possessions
    still to be played in it, so the clock reaches the hooter exactly when the
    quarter's last possession does. It used to tick a flat 8 s per skipped
    possession and 0.6 s per animated frame, which ran out of possessions long
@@ -951,6 +958,16 @@ function secsPerPossession(m) {
   const left = m.possessions.filter((p) => p.quarter === m.quarter && !p.credited).length;
   const remaining = Math.max(0, m.quarter * QUARTER_SECONDS - m.clock);
   return left ? remaining / left : 0;
+}
+
+/* Seconds this possession takes on the clock. */
+function possessionSecs(m, p) {
+  return p && p.secs != null ? p.secs : secsPerPossession(m);
+}
+
+/* Under the chain, set the clock to where this possession ends. */
+function clockTo(m, p) {
+  if (p && p.clockAt != null) m.clock = Math.min((p.quarter - 1) * QUARTER_SECONDS + p.clockAt + p.secs, p.quarter * QUARTER_SECONDS);
 }
 
 function advanceClock(m, dt) {
@@ -968,8 +985,13 @@ export function tick(m) {
 
   if (seg.kind === 'skip') {
     /* Uneventful play: credit the clock and the stat line, draw nothing. */
-    const dt = secsPerPossession(m) * seg.possessions;
-    for (let i = 0; i < seg.possessions; i++) creditPossession(m, nextUnshown(m));
+    const share = secsPerPossession(m);
+    let dt = 0, last = null;
+    for (let i = 0; i < seg.possessions; i++) {
+      last = nextUnshown(m);
+      dt += last && last.secs != null ? last.secs : share;
+      creditPossession(m, last);
+    }
     m.shotFlight = null; m.celebration = null; m.flight = null; m.cue = null;
     /* Back to a resting shape only if nothing is about to be drawn; otherwise
        the next highlight blends everyone from where they are. */
@@ -981,6 +1003,7 @@ export function tick(m) {
       if (c0) { m.ballCarrier = c0; m.ball = { x: c0.x, y: c0.y }; }
     }
     advanceClock(m, dt);
+    clockTo(m, last);
     paceFatigue(m);
     m.segIndex++;
     m.segTick = 0;
@@ -988,7 +1011,7 @@ export function tick(m) {
   }
 
   if (m.segTick === 0) {
-    m.segSecs = secsPerPossession(m);
+    m.segSecs = possessionSecs(m, seg.p);
     m.segDt = m.segSecs / (seg.picture.duration + 1);
   }
   paintFrame(m, seg);
@@ -997,6 +1020,7 @@ export function tick(m) {
   m.segTick++;
 
   if (m.segTick > seg.picture.duration) {
+    clockTo(m, seg.p);
     creditPossession(m, seg.p);
     recordEvent(m, seg.p);
     captureMoment(m, seg);
@@ -1457,6 +1481,9 @@ function endQuarter(m) {
   }
   /* Credit anything left in this quarter that was never drawn. */
   for (const p of m.possessions) if (p.quarter === m.quarter) creditPossession(m, p);
+  /* The clock runs on to the hooter: under the chain the last possession
+     ends before it, with a restart or a play the hooter cut short. */
+  m.clock = Math.max(m.clock, m.quarter * QUARTER_SECONDS);
   settleFatigue(m);
   /* The running score at each hooter, for the quarter-break panel and the
      quarter-by-quarter line. */

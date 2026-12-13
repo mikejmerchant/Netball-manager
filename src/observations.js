@@ -80,6 +80,10 @@ export const OUR_TELLS = [
     '{n} keeps popping up free. Her marker is seeing a lot of the back of her bib.',
     '{n} is getting loose so often their bench has started pointing at her.',
   ] },
+  { tag: 'lefty', min: 2, tone: 'good', w: 3.2, lines: [
+    '{n} keeps leading off to her left, and her marker keeps reaching the wrong way. They are not used to a left-hander.',
+    '{n} is going left every time, and they still have not worked it out.',
+  ] },
   { tag: 'crowd_catch', min: 2, tone: 'good', w: 3.0, lines: [
     '{n} is pulling the ball out of crowds like it is the last biscuit in the tin.',
     '{n} has caught a couple she had no business catching.',
@@ -120,6 +124,10 @@ export const THEIR_TELLS = [
   ] },
   { tag: 'down:frontrunner', min: 2, tone: 'info', w: 3.0, lines: [
     '{n}’s head has gone down. {m} can keep the pressure on her.',
+  ] },
+  { tag: 'lefty', min: 2, tone: 'info', w: 3.1, lines: [
+    '{n} is left-handed and keeps leading to her left. {m} should start on that side of her.',
+    '{n} goes left nearly every time. {m} could sit on that shoulder and make her go the other way.',
   ] },
   { tag: 'fumble', min: 2, tone: 'info', w: 2.8, lines: [
     '{n} is dropping things. {m} should make her catch the hard ones.',

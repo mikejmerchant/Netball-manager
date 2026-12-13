@@ -270,3 +270,29 @@ test('drilling: a drilled side beats a raw one, familiarity carries more than sh
   assert.ok(fam > sharp + 2, `familiarity ${fam} v sharpness ${sharp}`);
   assert.ok(Math.abs(up) < 5, `drilled 11 v raw 13: ${up}`);
 });
+
+test('handedness: centred on the population, slight at U13, growing with skill', async () => {
+  const { handSalience, handRarity, handFacing, handLead } = await import('../src/chain.js');
+  const { HAND_LEFT_RATE } = await import('../src/content.js');
+  const E = await import('../src/engine.js');
+  const base = E.makeTeam(5, 'x', 11, '#000').players[0];
+  const girl = (pos, v, hand) => {
+    const p = structuredClone(base); p.pos = pos; p.hand = hand;
+    for (const k in p.attr) p.attr[k] = v;
+    return { player: p, fatigue: 0 };
+  };
+  // Each matchup term averages to zero over random girls.
+  const L = HAND_LEFT_RATE, R = 1 - L;
+  const rarity = L * handRarity(girl('GA', 10, 'L')) + R * handRarity(girl('GA', 10, 'R'));
+  assert.ok(Math.abs(rarity) < 1e-12);
+  let facing = 0;
+  for (const [ha, pa] of [['L', L], ['R', R]]) for (const [hb, pb] of [['L', L], ['R', R]]) facing += pa * pb * handFacing(girl('GA', 10, ha), girl('GD', 10, hb));
+  assert.ok(Math.abs(facing) < 1e-12);
+  // Salience: near nothing at U13 skill, rising steeply with skill.
+  const sal = (v) => handSalience(girl('GA', v, 'R'), 'leading', 'GA', null);
+  assert.ok(sal(10) < 0.05 && sal(14.5) > 0.25 && sal(17) > 0.6, `${sal(10)} ${sal(14.5)} ${sal(17)}`);
+  // A left-hander's lead gains, a right-hander's gives up a little, and more
+  // so the better they are.
+  const lead = (v, h) => handLead({ attack: { GA: girl('GA', v, h) }, defence: { GD: girl('GD', v, 'R') }, situation: null }, 'GA');
+  assert.ok(lead(16, 'L') > lead(12, 'L') && lead(12, 'L') > 0 && lead(16, 'R') < 0);
+});
