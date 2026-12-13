@@ -379,6 +379,39 @@ unless they get in the way (curb-cut effect).
 
 ---
 
+## V14. One notebook, on its own tab (13 December 2026)
+
+**Observation.** *"Any entries to the club notebook should appear the one
+general notebook, rather than individual notebooks for each player. The
+notebook should appear on the main row of tabs, rather than only in the
+squad screen."*
+
+**Cause.** The notebook was split in two kinds of place: a page per player,
+opened from a button on her details, and a club notebook behind a button on
+the Squad tab. To find something, she had to remember who it was about and
+where that page lived. Neither place had a tab, so neither was on the map
+of the game.
+
+**Change.**
+- One **Notebook** tab (📓) in the main row, after Week review, in both
+  modes.
+- Every entry is in one list, newest first, pinned lines at the top. Each
+  line starts with the face and name of the girl it is about, or 🏠 The
+  club.
+- A new line can be about the club or about one girl (an *About* menu next
+  to the box). The plans box sits in the same notebook.
+- *Show* narrows the list to one girl, or the club. The NOTEBOOK button on
+  a player's page opens the notebook narrowed to her, rather than a
+  separate notebook.
+
+**Outcome.** *To be reported.*
+
+**Principle.** One place for one kind of thing. Every separate copy is
+another place to remember, and a tab is easier to find than a button inside
+a screen.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
@@ -401,3 +434,5 @@ unless they get in the way (curb-cut effect).
 12. **If the game can see an action is needed, do it and say so**, with
     a way to undo it (V12).
 13. **What helps dyslexic readers usually helps everyone** (V13).
+14. **One place for one kind of thing, reachable from the main tabs**
+    (V14).

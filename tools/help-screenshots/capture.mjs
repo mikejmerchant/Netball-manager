@@ -244,16 +244,16 @@ try {
     await p.getByRole('button', { name: /^ask$/i }).click(); await p.waitForTimeout(300);
   }
   await shot(p.getByRole('button', { name: /^stop being captain$/i }).locator('xpath=../..'), 'club-roles');
-  // Her notebook: what was said, the roles given, and a pinned line.
+  // The notebook, opened from her page at what was said with her, with a pinned line.
   await p.getByRole('button', { name: /^📓 notebook$/i }).first().click(); await p.waitForTimeout(250);
   await p.locator('input[aria-label="A line to pin"]').fill('Told her she will start at GS next week');
   await p.getByRole('button', { name: /^pin a note$/i }).click(); await p.waitForTimeout(250);
-  await shot(p.locator('h3', { hasText: 'Notebook:' }).first().locator('xpath=..'), 'notebook');
-  await p.getByRole('button', { name: /^📓 notebook$/i }).first().click(); await p.waitForTimeout(200);
-  // The club notebook: checked in the dyslexia-friendly mode, not pictured.
-  await p.getByRole('button', { name: /^📓 club notebook$/i }).first().click(); await p.waitForTimeout(250);
-  await check(p.locator('h2', { hasText: 'Club notebook' }).locator('xpath=..'), 'club-notebook');
-  await p.getByRole('button', { name: /^📓 club notebook$/i }).first().click(); await p.waitForTimeout(200);
+  await shot(panelOf(p, 'Notebook'), 'notebook');
+  // The whole notebook, everyone together: checked, not pictured.
+  await p.locator('select[aria-label="Show entries about"]').selectOption('');
+  await p.waitForTimeout(200);
+  await check(panelOf(p, 'Notebook'), 'club-notebook');
+  await button(p, 'SQUAD').click(); await p.waitForTimeout(300);
   await view('Squads');
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);

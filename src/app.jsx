@@ -131,7 +131,7 @@ import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './k
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
 import { checkIn, replyToCheckIn, REPLIES, roleReaction, wordWithHer } from './checkin.js';
 import {
-  pageEntries, pinnedLine, setPageText, setClubText, addNote, togglePin, removeNote,
+  allEntries, pinnedLine, setPageText, setClubText, addNote, togglePin, removeNote,
   notebookOf, logEntry, NOTEBOOK_TEXT_MAX, NOTE_LINE_MAX,
 } from './notebook.js';
 import { quarterObservations } from './observations.js';
@@ -1054,7 +1054,7 @@ const SQUAD_LAYOUTS = [
 
 /* The tabs' names and icons in dyslexia mode. */
 const TAB_NAME = {
-  news: 'News', squad: 'Squad', training: 'Training', lineup: 'Line-up', match: 'Match', recap: 'Week review',
+  news: 'News', squad: 'Squad', training: 'Training', lineup: 'Line-up', match: 'Match', recap: 'Week review', notebook: 'Notebook',
   league: 'League', season: 'Season', record: 'Record', replays: 'Replays', club: 'Club', help: 'Help',
 };
 /* A match decided by this many goals or fewer (a draw included) counts as
@@ -1063,7 +1063,7 @@ const TAB_NAME = {
 const CLOSE_MATCH = 3;
 
 const TAB_ICON = {
-  news: '🗞️', squad: '👥', training: '🏃', lineup: '📋', match: '🏐', recap: '📰',
+  news: '🗞️', squad: '👥', training: '🏃', lineup: '📋', match: '🏐', recap: '📰', notebook: '📓',
   league: '🏆', season: '📅', record: '📖', replays: '🔁', club: '🏠', help: '❓',
 };
 
@@ -3036,15 +3036,16 @@ function NotebookText({ value, onSave, label }) {
   );
 }
 
-function NotebookEntry({ e, onPin, onRemove, S }) {
+function NotebookEntry({ e, who, onPin, onRemove, S }) {
   const tone = e.outcome === 'good' ? ac('#9FD8A8') : e.outcome === 'bad' ? ac('#E5A99B') : fg('#C4B49A');
   return (
     <div style={{ padding: '7px 0', borderBottom: `1px solid ${bd('#2A241C')}`, fontSize: fs(11.5), lineHeight: lh(1.5) }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+        {who && <strong style={{ color: fg('#E8DCC6'), fontSize: fs(12) }}>{who}</strong>}
         <span style={{ flex: 1, fontSize: fs(9.5), color: fg('#8A7758'), letterSpacing: ls('0.6px'), textTransform: tt('uppercase') }}>
           {e.pinned ? '📌 ' : ''}{NOTE_KIND[e.kind]} · season {e.seasonNo}, week {e.week}
         </span>
-        <button onClick={() => onPin(e.n)} title={e.pinned ? 'Unpin it' : 'Pin it to the top of her page'}
+        <button onClick={() => onPin(e.n)} title={e.pinned ? 'Unpin it' : 'Pin it to the top of the notebook'}
                 style={{ ...S.btn(false), padding: '2px 7px', fontSize: fs(9.5) }}>{up(e.pinned ? 'UNPIN' : 'PIN')}</button>
         {e.kind === 'note' && (
           <button onClick={() => onRemove(e.n)} title="Delete your note"
@@ -3064,69 +3065,85 @@ function NotebookEntry({ e, onPin, onRemove, S }) {
   );
 }
 
-function PlayerNotebook({ league, you, player, onChange, S }) {
+/* The one notebook, on its own tab: everything that was said and done with
+   every girl, and the manager's own lines, in one list. Each entry is marked
+   with the girl it is about. Show can narrow it to one girl (a player's
+   NOTEBOOK button opens it that way). */
+function NotebookTab({ league, you, only, setOnly, onChange, S }) {
   const [line, setLine] = useState('');
+  const [about, setAbout] = useState('');
   const [more, setMore] = useState(false);
-  useEffect(() => { setLine(''); setMore(false); }, [player.id]);
-  const page = pageEntries(you, player.id);
-  const first = player.name.split(' ')[0];
-  const log = more ? page.log : page.log.slice(0, NOTE_SHOW);
-  const pin = (n) => { togglePin(you, player.id, n); onChange(); };
-  const remove = (n) => { removeNote(you, player.id, n); onChange(); };
-  const add = () => { if (addNote(league, you, player.id, line)) { setLine(''); onChange(); } };
+  useEffect(() => { setMore(false); setAbout(only && only !== 'club' ? only : ''); }, [only]);
+  const nb = notebookOf(you);
+  const people = [...you.team.players, ...(you.development || [])];
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const { pinned, log: all, pageTexts } = allEntries(you, only);
+  const log = more ? all : all.slice(0, NOTE_SHOW);
+  const who = (id) => {
+    if (!id) return <span>🏠 The club</span>;
+    const p = byId.get(id);
+    return p ? <span><Face you={you} p={p} />{p.name}</span> : <span>A former player</span>;
+  };
+  const pin = (id) => (n) => { togglePin(you, id, n); onChange(); };
+  const remove = (id) => (n) => { removeNote(you, id, n); onChange(); };
+  const add = () => { if (addNote(league, you, about || null, line)) { setLine(''); onChange(); } };
+  const field = {
+    padding: '5px 8px', borderRadius: 5, background: bg('#17130E'), color: fg('#EDE2CC'),
+    border: `1px solid ${bd('#4A3D2A')}`, fontFamily: 'inherit', fontSize: fs(11.5),
+  };
+  const row = ({ e, playerId }) => (
+    <NotebookEntry key={e.n} e={e} who={only && only !== 'club' ? null : who(playerId)} onPin={pin(playerId)} onRemove={remove(playerId)} S={S} />
+  );
+  const shownTexts = pageTexts.filter((t) => byId.has(t.playerId));
   return (
-    <div style={{ ...S.panel, margin: '0 0 12px', padding: '10px 12px' }}>
-      <h3 style={{ ...S.h, fontSize: fs(13), marginBottom: 6 }}>📓 Notebook: {first}</h3>
-      <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 6 }}>
-        What was said, and when. Players remember what you tell them.
+    <div style={{ ...S.panel, marginBottom: 12, maxWidth: 820 }}>
+      <h2 style={S.h}>📓 Notebook</h2>
+      <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginBottom: 8, lineHeight: lh(1.5) }}>
+        What was said, and when, with every player, and your own notes. Players remember what you tell them.
       </div>
-      <div style={{ display: 'flex', gap: 6 }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         <input value={line} maxLength={NOTE_LINE_MAX} onChange={(e) => setLine(e.target.value)}
                onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
-               placeholder={`A line to remember, e.g. told ${first} she'd start next week`} aria-label="A line to pin"
-               style={{
-                 flex: 1, padding: '5px 8px', borderRadius: 5, background: bg('#17130E'), color: fg('#EDE2CC'),
-                 border: `1px solid ${bd('#4A3D2A')}`, fontFamily: 'inherit', fontSize: fs(11.5),
-               }} />
+               placeholder="A line to remember, e.g. told Mia she'd start next week" aria-label="A line to pin"
+               style={{ ...field, flex: '1 1 260px' }} />
+        <select value={about} onChange={(e) => setAbout(e.target.value)} aria-label="Who the line is about" style={field}>
+          <option value="">About: the club</option>
+          {people.map((p) => <option key={p.id} value={p.id}>About: {p.name}</option>)}
+        </select>
         <button onClick={add} style={{ ...S.btn(true), padding: '4px 10px', fontSize: fs(10) }}>{up('PIN A NOTE')}</button>
       </div>
-      {page.pinned.map((e) => <NotebookEntry key={e.n} e={e} onPin={pin} onRemove={remove} S={S} />)}
-      <NotebookText label={`Your notes on ${first}`} value={page.text} S={S}
-                    onSave={(t) => { setPageText(you, player.id, t); onChange(); }} />
-      <div style={{ marginTop: 10 }}>
-        {log.length === 0 && page.pinned.length === 0 && (
-          <div style={{ fontSize: fs(11), color: fg('#8A7758') }}>Nothing yet. Check-ins, talks and squad moves are written here as they happen.</div>
-        )}
-        {log.map((e) => <NotebookEntry key={e.n} e={e} onPin={pin} onRemove={remove} S={S} />)}
-        {!more && page.log.length > NOTE_SHOW && (
-          <button onClick={() => setMore(true)} style={{ ...S.btn(false), padding: '3px 9px', fontSize: fs(10), marginTop: 6 }}>
-            {up(`SHOW ALL ${page.log.length}`)}
-          </button>
-        )}
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 10 }}>
+        <span style={{ fontSize: fs(10.5), color: fg('#8A7758') }}>Show:</span>
+        <select value={only || ''} onChange={(e) => setOnly(e.target.value || null)} aria-label="Show entries about" style={field}>
+          <option value="">Everyone</option>
+          <option value="club">The club only</option>
+          {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
       </div>
-    </div>
-  );
-}
-
-function ClubNotebook({ you, onChange, S }) {
-  const nb = notebookOf(you);
-  const pinned = [...you.team.players, ...(you.development || [])]
-    .map((p) => ({ p, line: pinnedLine(you, p.id) })).filter((x) => x.line);
-  return (
-    <div style={{ ...S.panel, marginBottom: 12, maxWidth: 720 }}>
-      <h2 style={S.h}>📓 Club notebook</h2>
-      <NotebookText label="Plans, things to try, notes on the opposition" value={nb.club.text} S={S}
-                    onSave={(t) => { setClubText(you, t); onChange(); }} />
-      {pinned.length > 0 && (
-        <div style={{ marginTop: 10 }}>
-          <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 3 }}>Pinned on players' pages</div>
-          {pinned.map(({ p, line }) => (
-            <div key={p.id} style={{ fontSize: fs(11.5), lineHeight: lh(1.5), padding: '3px 0' }}>
-              📌 <strong>{p.name}</strong>: {line}
-            </div>
+      {pinned.map(row)}
+      {!only && (
+        <NotebookText label="Plans, things to try, notes on the opposition" value={nb.club.text} S={S}
+                      onSave={(t) => { setClubText(you, t); onChange(); }} />
+      )}
+      {shownTexts.length > 0 && (!only || only !== 'club') && (
+        <div style={{ marginTop: 6 }}>
+          {shownTexts.map(({ playerId, text }) => (
+            <NotebookText key={playerId} label={<>Longer notes on {who(playerId)}</>} value={text} S={S}
+                          onSave={(t) => { setPageText(you, playerId, t); onChange(); }} />
           ))}
         </div>
       )}
+      <div style={{ marginTop: 10 }}>
+        {log.length === 0 && pinned.length === 0 && (
+          <div style={{ fontSize: fs(11), color: fg('#8A7758') }}>Nothing yet. Check-ins, talks and squad moves are written here as they happen.</div>
+        )}
+        {log.map(row)}
+        {!more && all.length > NOTE_SHOW && (
+          <button onClick={() => setMore(true)} style={{ ...S.btn(false), padding: '3px 9px', fontSize: fs(10), marginTop: 6 }}>
+            {up(`SHOW ALL ${all.length}`)}
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -4883,8 +4900,7 @@ export default function NetballManager() {
   });
   /* THE NOTEBOOK. Which pages are open; editing it redraws and is saved
      with the career. */
-  const [notebookFor, setNotebookFor] = useState(null);
-  const [clubNotebook, setClubNotebook] = useState(false);
+  const [notebookOnly, setNotebookOnly] = useState(null);
   const onNotebookChange = useCallback(() => { setLeague({ ...league }); force((n) => n + 1); }, [league]);
   const onStandDown = useCallback((id) => {
     const res = standDown(league, id);
@@ -5408,9 +5424,9 @@ export default function NetballManager() {
 <>
 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                     <h2 style={{ ...S.h, flex: 1 }}><Face you={you} p={selected} />{selected.name}</h2>
-                    <button onClick={() => setNotebookFor((x) => (x === selected.id ? null : selected.id))}
-                            aria-pressed={notebookFor === selected.id} title="What was said, and your notes on her"
-                            style={{ ...S.btn(notebookFor === selected.id), padding: '4px 9px', fontSize: fs(10), marginBottom: 10 }}>
+                    <button onClick={() => { setNotebookOnly(selected.id); setProfileId(null); setTab('notebook'); }}
+                            title="Open the notebook at what was said with her"
+                            style={{ ...S.btn(false), padding: '4px 9px', fontSize: fs(10), marginBottom: 10 }}>
                       {up("📓 NOTEBOOK")}
                     </button>
                     <button onClick={() => onCheckIn(selected.id)} title="Ask her how she is getting on"
@@ -5418,7 +5434,6 @@ export default function NetballManager() {
                       {up("💬 CHECK IN")}
                     </button>
                   </div>
-                  {notebookFor === selected.id && <PlayerNotebook league={league} you={you} player={selected} onChange={onNotebookChange} S={S} />}
                   {chat && chat.id === selected.id && <ChatBubble chat={chat} onReply={onReply} pinned={pinnedLine(you, chat.id)} S={S} />}
                   <ClubRoles you={you} player={selected} onCaptain={onCaptain} onMentor={onMentor}
                              reply={roleChat && (roleChat.id === selected.id || roleChat.other === selected.id) ? roleChat : null} S={S} />
@@ -5868,7 +5883,7 @@ export default function NetballManager() {
           );
           return (
             <div style={{ marginBottom: 12 }}>
-              {row('This week', ['news', 'squad', 'training', 'lineup', 'match', 'recap'])}
+              {row('This week', ['news', 'squad', 'training', 'lineup', 'match', 'recap', 'notebook'])}
               {row('Club', ['league', 'season', 'record', 'replays', 'club', 'help'])}
             </div>
           );
@@ -5880,7 +5895,7 @@ export default function NetballManager() {
           ? { display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'nowrap', overflowX: 'auto', position: 'sticky', top: 0, zIndex: 20,
               background: bg('#191510'), margin: '0 -8px 10px', padding: '6px 8px', borderBottom: `1px solid ${bd('#2C251C')}` }
           : { display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
-          {['news', 'squad', 'training', 'lineup', 'match', 'recap', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
+          {['news', 'squad', 'training', 'lineup', 'match', 'recap', 'notebook', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
             <button key={t} onClick={() => setTab(t)} data-tab={t} style={{
               ...(isMobile() ? { flex: '0 0 auto', whiteSpace: 'nowrap' } : {}),
               ...S.btn(tab === t),
@@ -5913,16 +5928,9 @@ export default function NetballManager() {
         {tab === 'squad' && (
           <LayoutBar layout={sqLayout} onCycle={cycleSquadLayout} onPick={setSquadLayout} S={S} />
         )}
-        {tab === 'squad' && (
-          <div style={{ marginBottom: 10 }}>
-            <button onClick={() => setClubNotebook((x) => !x)} aria-pressed={clubNotebook}
-                    title="Your notes on the club, and what you have pinned"
-                    style={{ ...S.btn(clubNotebook), padding: '5px 10px', fontSize: fs(10.5) }}>
-              {up('📓 CLUB NOTEBOOK')}
-            </button>
-          </div>
+        {tab === 'notebook' && (
+          <NotebookTab league={league} you={you} only={notebookOnly} setOnly={setNotebookOnly} onChange={onNotebookChange} S={S} />
         )}
-        {tab === 'squad' && clubNotebook && <ClubNotebook you={you} onChange={onNotebookChange} S={S} />}
 
         {tab === 'squad' && (sqLayout === 'overview' || sqLayout === 'squads') && (
           <>
