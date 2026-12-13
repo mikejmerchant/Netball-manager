@@ -135,6 +135,7 @@ import {
   notebookOf, logEntry, NOTEBOOK_TEXT_MAX, NOTE_LINE_MAX,
 } from './notebook.js';
 import { quarterObservations } from './observations.js';
+import { assignFaces, faceOf } from './faces.js';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, palette, TINTS, FONTS } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
 
@@ -847,6 +848,12 @@ const skillIcon = (k) => (dyslexic() ? SKILL_EMOJI[k] || null : null);
 /* DYSLEXIA MODE: "Hope R", not "Hope Rayner": less to read in every list.
    If two girls in `among` would both come out as "Hope R", both keep their
    full names so they can still be told apart. */
+/* DYSLEXIA MODE: her face (faces.js), before her name. */
+function Face({ you, p }) {
+  const f = dyslexic() ? faceOf(you, p) : '';
+  return f ? <span aria-hidden="true" style={{ fontSize: '1.3em', marginRight: 6, lineHeight: 1 }}>{f}</span> : null;
+}
+
 function shortName(name, among) {
   if (!dyslexic() || !name) return name;
   const cut = (n) => {
@@ -1275,7 +1282,7 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
                     const av = you.avail[p.id];
                     return (
                       <>
-                        {shortName(p.name, rows.map((r) => r.name))}
+                        <Face you={you} p={p} />{shortName(p.name, rows.map((r) => r.name))}
                         {!isAvailable(av) && (
                           <span title={absenceWhy(av)} style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
                             {absenceShort(av)}
@@ -1421,7 +1428,7 @@ function ClubTable({ you, onOpen, S }) {
                   <tr key={p.id} onClick={() => onOpen(p)} style={{ cursor: 'pointer', opacity: out && !dyslexic() ? 0.6 : 1 }}>
                     <td style={stick({ padding: '6px 5px', color: fg('#E8DCC6'), borderTop: `1px solid ${bd('#2C251C')}`,
                                        maxWidth: nameW, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
-                      <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{shortName(p.name, allNames)}</span>
+                      <Face you={you} p={p} /><span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{shortName(p.name, allNames)}</span>
                       {you.captainId === p.id && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>(C)</span>}
                       {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>up</span>}
                       {out && (
@@ -1695,7 +1702,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, trai
                     background: pickingFor && lineup[pickingFor] === p.id ? bg('#33291A') : 'transparent',
                   }}>
                 <td style={{ padding: '5px 4px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
-                  {p.name}
+                  <Face you={you} p={p} />{p.name}
                   {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 5 }}>playing up</span>}
                   {out && (
                     <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
@@ -2585,7 +2592,7 @@ function PlayerPicker({ you, selected, onSelect, S }) {
                         color: on ? fg('#F5E9D4') : fg('#C4B49A'),
                       }}>
                 <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
-                <span style={{ flex: 1 }}>{shortName(p.name, [...you.team.players, ...(you.development || [])].map((q) => q.name))}</span>
+                <span style={{ flex: 1 }}><Face you={you} p={p} />{shortName(p.name, [...you.team.players, ...(you.development || [])].map((q) => q.name))}</span>
                 {mo && (
                   <Info passThrough title={`Mood: ${moodWord(mo.value).t}`} width={220}
                         body="How she feels about being at the club, in one word: Happy, Settled, Unsettled or Unhappy.">
@@ -3071,7 +3078,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
     <button onClick={() => onOpen(p)} title={`Open ${p.name}’s page`}
             style={{ background: 'transparent', border: 'none', padding: 0, margin: 0, font: 'inherit', color: 'inherit',
                      cursor: 'pointer', textAlign: 'left', borderBottom: `1px dotted ${bd('#4A3F30')}` }}>
-      {shortName(p.name, [...you.team.players, ...(you.development || [])].map((q) => q.name))}
+      <Face you={you} p={p} />{shortName(p.name, [...you.team.players, ...(you.development || [])].map((q) => q.name))}
     </button>
   );
   const win = registrationWindow(league);
@@ -3694,7 +3701,13 @@ export default function NetballManager() {
     for (const listener of liveFrameListenersRef.current) listener(frame);
   }, []);
 
-  const you = useMemo(() => playerClub(league) || league.clubs[0], [league]);
+  const you = useMemo(() => {
+    const club = playerClub(league) || league.clubs[0];
+    // Every girl's face for dyslexia mode (faces.js). Idempotent, and saved
+    // with the club so she keeps it.
+    assignFaces(club);
+    return club;
+  }, [league]);
   const squad = you.team.players;
   const m = matchRef.current;
   const matchSummary = m ? managedMatchSummary(m) : null;
@@ -4992,7 +5005,7 @@ export default function NetballManager() {
                 const headerPart = (
 <>
 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <h2 style={{ ...S.h, flex: 1 }}>{selected.name}</h2>
+                    <h2 style={{ ...S.h, flex: 1 }}><Face you={you} p={selected} />{selected.name}</h2>
                     <button onClick={() => setNotebookFor((x) => (x === selected.id ? null : selected.id))}
                             aria-pressed={notebookFor === selected.id} title="What was said, and your notes on her"
                             style={{ ...S.btn(notebookFor === selected.id), padding: '4px 9px', fontSize: fs(10), marginBottom: 10 }}>
@@ -6187,7 +6200,7 @@ export default function NetballManager() {
                         {p ? (
                           <>
                             <div style={{ fontSize: fs(12), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {p.name}
+                              <Face you={you} p={p} />{p.name}
                             </div>
                             <div style={{ fontSize: fs(10), color: fg('#7A6849'), display: 'flex', alignItems: 'center', gap: 6, ...(dyslexic() ? { flexWrap: 'wrap', columnGap: 12 } : {}) }}>
                               <span style={dyslexic() ? { flexBasis: '100%' } : undefined}>{POS_KEY_ATTRS[pos].map((k) => `${dyslexic() ? `${SKILL_EMOJI[k]} ${k}` : k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
