@@ -7,7 +7,9 @@
               flat dress (dressPixels, kitdesign.js) belongs there.
                 R = dress x × 8, G = dress y × 8 (dress pixels, 0..31 and
                 0..26, to an eighth of a pixel)
-                B = what it is: 0 not kit, 100 fabric, 200 trim
+                B = what it is: 0 not kit, 100 fabric, 200 trim; and in a
+                picture with the other team in it, 150 their fabric, 250
+                their trim
    shade.png  How light or dark the picture is there, against the plain
               colour it was painted in: grey × 128, so 128 is as painted,
               darker is a fold or a shadow, lighter a highlight.
@@ -16,7 +18,9 @@
    maps: fabric takes the dress's own colour at that point (so stripes,
    stars, the sash and sparkle land where they belong on any pose), trim
    takes the trim colour, and both are shaded as the picture was. Anything
-   that is not kit (faces, bibs, the ball, the crowd) is left alone.
+   that is not kit (faces, bibs, the ball, the crowd) is left alone. In a
+   picture with both teams, the opposition's dresses take the opposition's
+   kit the same way, or stay as painted when no kit is given for them.
 
    Pure: arrays in, array out, no canvas and no React, so it runs the same in
    the browser (from getImageData) and in Node, and can be tested without a
@@ -29,6 +33,8 @@ import { DRESS_W, DRESS_H, OUTLINE, cleanDesign, dressPixels } from './kitdesign
 export const UV_SCALE = 8;
 export const KIND_FABRIC = 100;
 export const KIND_TRIM = 200;
+export const KIND_AWAY_FABRIC = 150;
+export const KIND_AWAY_TRIM = 250;
 export const SHADE_ONE = 128;
 
 const rgbOf = (hex) => {
@@ -73,22 +79,48 @@ export function kitGrid(design) {
   return { grid, trim: rgbOf(full.secondary) };
 }
 
-/* Paint `design` into a picture. `base`, `uv` and `shade` are RGBA byte
-   arrays of the same width × height (ImageData.data, or sharp's raw output
-   with an alpha channel). Returns a new RGBA array; `base` is not changed. */
-export function compositeKit(base, uv, shade, design) {
+/* What a uv.png B value says a pixel is: null (not kit), or which team's
+   kit, and whether fabric or trim. Each value stands for the code it is
+   nearest to. */
+export function kindOf(b) {
+  if (b < KIND_FABRIC / 2) return null;
+  if (b < (KIND_FABRIC + KIND_AWAY_FABRIC) / 2) return { away: false, trim: false };
+  if (b < (KIND_AWAY_FABRIC + KIND_TRIM) / 2) return { away: true, trim: false };
+  if (b < (KIND_TRIM + KIND_AWAY_TRIM) / 2) return { away: false, trim: true };
+  return { away: true, trim: true };
+}
+
+/* Does this scene have the other team in it? (Its uv.png RGBA bytes.) */
+export function hasAwayKit(uv) {
+  for (let i = 2; i < uv.length; i += 4) {
+    const k = kindOf(uv[i]);
+    if (k && k.away) return true;
+  }
+  return false;
+}
+
+/* Paint `design` into a picture, and `away` (the other team's kit) onto
+   their dresses if the scene has any; without `away` they stay as painted.
+   `base`, `uv` and `shade` are RGBA byte arrays of the same width × height
+   (ImageData.data, or sharp's raw output with an alpha channel). Returns a
+   new RGBA array; `base` is not changed. */
+export function compositeKit(base, uv, shade, design, away = null) {
   if (base.length !== uv.length || base.length !== shade.length) throw new Error('A scene and its maps must be the same size.');
-  const { grid, trim } = kitGrid(design);
+  const kits = [kitGrid(design), away ? kitGrid(away) : null];
+  // One lookup per B value, rather than per pixel.
+  const kinds = Array.from({ length: 256 }, (_, b) => kindOf(b));
   const out = new Uint8ClampedArray(base);
   for (let i = 0; i < out.length; i += 4) {
-    const kind = uv[i + 2];
-    if (kind < KIND_FABRIC / 2) continue;
+    const k = kinds[uv[i + 2]];
+    if (!k) continue;
+    const kit = kits[k.away ? 1 : 0];
+    if (!kit) continue;
     let c;
-    if (kind >= (KIND_FABRIC + KIND_TRIM) / 2) c = trim;
+    if (k.trim) c = kit.trim;
     else {
       const x = Math.min(DRESS_W - 1, (uv[i] / UV_SCALE) | 0);
       const y = Math.min(DRESS_H - 1, (uv[i + 1] / UV_SCALE) | 0);
-      c = grid[y * DRESS_W + x];
+      c = kit.grid[y * DRESS_W + x];
     }
     const s = shade[i] / SHADE_ONE;
     out[i] = c[0] * s;

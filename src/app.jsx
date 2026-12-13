@@ -124,6 +124,7 @@ import { recordMatch, seasonHonours, seasonTopScorer, leaders } from './records.
 import KitDesigner from './KitDesigner.jsx';
 import PaperPopup, { PressStrip } from './Newspaper.jsx';
 import KitScene from './KitScene.jsx';
+import AwardPicture from './AwardPicture.jsx';
 import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
@@ -977,6 +978,11 @@ const TAB_NAME = {
   news: 'News', squad: 'Squad', training: 'Training', lineup: 'Line-up', match: 'Match', recap: 'Week review',
   league: 'League', season: 'Season', record: 'Record', replays: 'Replays', club: 'Club', help: 'Help',
 };
+/* A match decided by this many goals or fewer (a draw included) counts as
+   close: the Week review shows the team worn out rather than celebrating or
+   beaten. */
+const CLOSE_MATCH = 3;
+
 const TAB_ICON = {
   news: '🗞️', squad: '👥', training: '🏃', lineup: '📋', match: '🏐', recap: '📰',
   league: '🏆', season: '📅', record: '📖', replays: '🔁', club: '🏠', help: '❓',
@@ -3220,6 +3226,18 @@ const kitDesignOf = (club) => {
   return cleanDesign({ accent: secondary, ...(club.kit || {}), primary, secondary });
 };
 
+/* Both sides' kit designs as worn in a fixture: the away side may have
+   changed into its change kit, which is worn plain. */
+function matchDesigns(you, opponent, atHome) {
+  const k = atHome ? matchKits(you, opponent) : matchKits(opponent, you);
+  const worn = (club, colours, changed) => (changed
+    ? cleanDesign({ primary: colours.primary, secondary: colours.secondary, accent: colours.secondary, pattern: 'plain' })
+    : kitDesignOf(club));
+  return atHome
+    ? { ours: worn(you, k.home, false), theirs: worn(opponent, k.away, k.awayChanged) }
+    : { ours: worn(you, k.away, k.awayChanged), theirs: worn(opponent, k.home, false) };
+}
+
 function ClubEditor({ you, opponent, atHome, locked, onSave, onKit, S }) {
   const fresh = () => ({
     name: you.name,
@@ -3502,6 +3520,13 @@ export default function NetballManager() {
   const [fileMsg, setFileMsg] = useState(null);   // the load screen: how a save file went
   const fileInput = useRef(null);
   const [seasonReport, setSeasonReport] = useState(null);
+  /* Both sides' kits for a cutting's photo, as worn that day. A cutting
+     from before photos, or about no match, or against a club no longer in
+     the league, has the club in its own kit and the other side as painted. */
+  const pressKitsOf = (c) => {
+    const opp = c && c.opponentId && league && league.clubs.find((x) => x.id === c.opponentId);
+    return opp && you ? matchDesigns(you, opp, c.atHome !== false) : { ours: you ? kitDesignOf(you) : null, theirs: null };
+  };
   /* The cutting spinning in over the screen (Newspaper.jsx), if any. */
   const [paper, setPaper] = useState(null);
 
@@ -3935,10 +3960,12 @@ export default function NetballManager() {
     const motm = coachOfTheMonth(next);
     if (motm) {
       if (motm.earned) {
-        news.push({
+        // At the top of the week's news, with its picture.
+        news.unshift({
           kind: 'award',
           // Facts only: the measure it was judged on stays hidden.
           text: `You are Coach of the Month. ${motm.won} of your last ${motm.played} won.`,
+          picture: 'coach-of-the-month',
         });
       } else {
         news.push({
@@ -4036,6 +4063,8 @@ export default function NetballManager() {
         tier: tierBefore, division: divisionBefore, divisionLabel: divLabelBefore,
         us: managed.ourScore, them: managed.theirScore,
         opponent: opponent ? baseClubName(opponent.name || opponent.team.name) : 'the opposition',
+        opponentId: opponent ? opponent.id : null,
+        atHome: managed.atHome,
         posBefore, oppPos,
         posAfter: seasonFacts ? null : tableAfter.findIndex((c) => c.isPlayer) + 1,
         haul: top && topPlayer && top.goals >= HAUL_GOALS ? { name: topPlayer.name, goals: top.goals } : null,
@@ -5283,7 +5312,7 @@ export default function NetballManager() {
         </div>
 
         {paper && (
-          <PaperPopup cutting={paper} kit={kitDesignOf(you)} onClose={() => setPaper(null)}
+          <PaperPopup cutting={paper} kit={pressKitsOf(paper).ours} opponentKit={pressKitsOf(paper).theirs} onClose={() => setPaper(null)}
                       closeLabel={dyslexic() ? 'Read all about it! Close' : 'READ ALL ABOUT IT!'} />
         )}
 
@@ -5618,13 +5647,18 @@ export default function NetballManager() {
                  : n.kind === 'arrival' ? fg('#E3C98A')
                  : n.kind === 'flounder' ? fg('#D08A7A') : fg('#C4B49A')),
           }}>
+            {n.picture === 'coach-of-the-month' && (
+              <AwardPicture name="coach-of-the-month" maxWidth={640}
+                            alt="The Coach of the Month trophy and certificate, on a table at the side of the court."
+                            style={{ margin: '4px 0 8px', borderRadius: 4 }} />
+            )}
             {dyslexic() && NEWS_MARK[n.kind] && <span aria-hidden="true" style={{ marginRight: 6, fontWeight: 700 }}>{NEWS_MARK[n.kind]}</span>}
             {n.kind === 'press' && (league.press || []).some((c) => c.id === n.cuttingId) ? (() => {
               /* This week's paper: the cutting itself, small. Tap to read it again. */
               const c = league.press.find((x) => x.id === n.cuttingId);
               return (
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <PressStrip cuttings={[c]} kit={kitDesignOf(you)} onOpen={setPaper} />
+                  <PressStrip cuttings={[c]} kit={kitDesignOf(you)} kitsOf={pressKitsOf} onOpen={setPaper} />
                   <span style={{ flex: 1, minWidth: 140 }}>
                     <strong style={{ color: fg('#E8DCC6') }}>In the papers.</strong> {c.outlet}: “{c.headline}”
                     <span style={{ display: 'block', fontSize: fs(10), color: fg('#8A7758'), marginTop: 3 }}>Tap the paper to read it.</span>
@@ -6958,6 +6992,17 @@ export default function NetballManager() {
           {view ? (() => {
             /* The sections, each built once. Classic mode lays them out in two
                columns; dyslexia mode shows them as steps. */
+            /* The team after the final whistle, in the club's kit: worn out
+               after a close one, celebrating a clear win, beaten after a clear
+               defeat. */
+            const close = Math.abs(view.ourScore - view.theirScore) <= CLOSE_MATCH;
+            const afterScene = close ? 'team-exhausted' : view.won ? 'team-celebrates' : 'team-defeated';
+            const afterAlt = close ? `${you.name}, worn out after a close match.`
+              : view.won ? `${you.name} celebrate the win.` : `${you.name} walk off after the defeat.`;
+            /* Each side in the kit it wore that day: a scene with the other
+               team in it shows them in theirs. */
+            const oppClub = league.clubs.find((c) => c.name === view.opponent);
+            const afterKits = oppClub ? matchDesigns(you, oppClub, view.atHome) : { ours: kitDesignOf(you), theirs: null };
             const resultPart = (
 <div style={{
                   ...S.panel,
@@ -6994,6 +7039,9 @@ export default function NetballManager() {
                     <span><strong style={{ color: fg('#E8DCC6') }}>{view.stats.intercepts}</strong> interceptions</span>
                     <span><strong style={{ color: fg('#E8DCC6') }}>{view.stats.turnovers}</strong> turnovers</span>
                   </div>
+                  <KitScene key={afterScene} scene={afterScene} kit={afterKits.ours} opponent={afterKits.theirs}
+                            maxWidth={480} alt={afterAlt}
+                            style={{ margin: '12px auto 0', borderRadius: 4 }} />
                 </div>
 );
             /* The other team's two awards: their Players' Player of the Match,
@@ -7334,6 +7382,9 @@ export default function NetballManager() {
                     {seasonReport.awards.managerOfSeason && (
                       <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 5,
                                     background: bg('#2A2A18'), border: `1px solid ${bd('#6B6325')}`, fontSize: fs(12), color: fg('#E3D98A') }}>
+                        <AwardPicture name="coach-of-the-season" maxWidth={560}
+                                      alt="The Coach of the Season trophy and certificate, on a table at the side of the court."
+                                      style={{ margin: '0 auto 8px', borderRadius: 4 }} />
                         {AWARDS.MANAGER_OF_SEASON.name} — you won the division.
                       </div>
                     )}
@@ -7792,7 +7843,7 @@ export default function NetballManager() {
                 ) : (
                   <>
                     <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginBottom: 8 }}>Tap a paper to read it.</div>
-                    <PressStrip cuttings={league.press} kit={kitDesignOf(you)} onOpen={setPaper} />
+                    <PressStrip cuttings={league.press} kit={kitDesignOf(you)} kitsOf={pressKitsOf} onOpen={setPaper} />
                   </>
                 )}
               </div>
