@@ -135,6 +135,7 @@ import {
   notebookOf, logEntry, NOTEBOOK_TEXT_MAX, NOTE_LINE_MAX,
 } from './notebook.js';
 import { quarterObservations } from './observations.js';
+import { placeInQuarter, lineupFromPlan } from './matchplan.js';
 import { assignFaces, faceOf } from './faces.js';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, showFaces, showSkillIcons, palette, TINTS, FONTS } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
@@ -1045,6 +1046,8 @@ const SQUAD_LAYOUTS = [
     tip: 'The squad table across the whole screen, so every column fits. Tap a player to open her in the Player layout.' },
   { id: 'player', label: 'Player', note: 'One player in detail',
     tip: 'One player’s details, shown large. Everyone at the club is listed beside them, including the development group. Tap a name to see her.' },
+  { id: 'stars', label: 'Stars', note: 'Every player as a star, to compare at a glance',
+    tip: 'Every player as a star diagram: the further a point reaches, the better she is at it. Choose a skill area to compare, and the best come first.' },
   { id: 'club', label: 'Whole club', note: 'Every characteristic, first team and development group',
     tip: 'One wide table of every player at the club, first team and development group: all twelve skills, understanding, habits, mood, condition and this season’s numbers. On a small screen it scrolls sideways.' },
 ];
@@ -1310,6 +1313,264 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
                       </>
                     );
                   } }} />
+  );
+}
+
+/* ============================================================
+   STAR DIAGRAMS (dyslexia log, vignette 7)
+   A player's skills as a spoke chart, so her strengths are a shape rather
+   than a row of numbers. Five spokes by default, one per skill area (the
+   average of its skills), because five points make a shape the eye can
+   take in at once; twelve, one per skill, on request. Behind each star, a
+   dashed outline of the squad average, so "better than most" is where her
+   shape pokes out past the line.
+   The scale does not start at 0: almost every skill sits between 7 and 15,
+   and on a 0 to 20 scale every girl was the same round blob. Twelve skills
+   run from 4 to 18; five areas, being averages, bunch up even more, so they
+   run from 6 to 15. The numbers are always one tap away on her page.
+   ============================================================ */
+const AREA_EMOJI = { Scoring: '🎯', Attacking: '🏃‍♀️', Passing: '🤝', Defending: '🛡️', Physical: '👟' };
+const AREA_SHORT = { Scoring: 'Sco', Attacking: 'Att', Passing: 'Pas', Defending: 'Def', Physical: 'Phy' };
+/* [low, high, rings] for twelve spokes and for five. */
+const STAR_SCALE = { skills: [4, 18, [8, 12, 16]], areas: [6, 15, [8, 11, 14]] };
+
+/* The spokes for a mode: [{ key, label, icon, short, value(p) }]. */
+function starSpokes(mode) {
+  if (mode === 'skills') {
+    return SKILL_GROUPS.flatMap((g) => g.keys).map((k) => ({
+      key: k, label: SKILL_INFO[k].label, icon: SKILL_EMOJI[k], short: BOARD_ABBR[k], value: (p) => p.attr[k] || 0,
+    }));
+  }
+  return SKILL_GROUPS.map((g) => ({
+    key: g.label, label: g.label, icon: AREA_EMOJI[g.label], short: AREA_SHORT[g.label],
+    value: (p) => g.keys.reduce((a, k) => a + (p.attr[k] || 0), 0) / g.keys.length,
+  }));
+}
+
+function StarDiagram({ p, spokes, average, size = 170, focus = null, colour }) {
+  const n = spokes.length;
+  const pad = 22;
+  const c = size / 2;
+  const R = c - pad;
+  const icons = showSkillIcons();
+  const ang = (i) => (-Math.PI / 2) + (i * 2 * Math.PI) / n;
+  const [lo, hi, rings] = STAR_SCALE[n > 6 ? 'skills' : 'areas'];
+  const rad = (v) => R * Math.max(0.06, Math.min(1, (v - lo) / (hi - lo)));
+  const pt = (i, r) => [c + r * Math.cos(ang(i)), c + r * Math.sin(ang(i))];
+  const shape = (vals) => vals.map((v, i) => pt(i, rad(v)).map((x) => x.toFixed(1)).join(',')).join(' ');
+  const vals = spokes.map((s) => s.value(p));
+  const col = colour || '#3A84C2';
+  return (
+    <svg viewBox={`0 0 ${size} ${size}`} width="100%" style={{ maxWidth: size, display: 'block', margin: '0 auto' }}
+         role="img" aria-label={`Skills of ${p.name}: ${spokes.map((s, i) => `${s.label} ${Math.round(vals[i])}`).join(', ')}`}>
+      {rings.map((v) => (
+        <polygon key={v} points={shape(spokes.map(() => v))} fill="none" stroke={bd('#3A3125')} strokeWidth="1" opacity="0.6" />
+      ))}
+      {spokes.map((s, i) => {
+        const [x, y] = pt(i, R);
+        return <line key={s.key} x1={c} y1={c} x2={x} y2={y} stroke={bd('#3A3125')} strokeWidth={focus === s.key ? 2.5 : 1} opacity={focus && focus !== s.key ? 0.35 : 0.8} />;
+      })}
+      {average && <polygon points={shape(average)} fill="none" stroke={fg('#8A7758')} strokeWidth="1.5" strokeDasharray="4 3" />}
+      <polygon points={shape(vals)} fill={col} fillOpacity={focus ? 0.18 : 0.3} stroke={col} strokeWidth="2" strokeLinejoin="round" />
+      {vals.map((v, i) => {
+        const [x, y] = pt(i, rad(v));
+        const on = focus === spokes[i].key;
+        return <circle key={i} cx={x} cy={y} r={on ? 6 : 3.5} fill={heatColour(v)} stroke={fg('#E8DCC6')} strokeWidth={on ? 1.5 : 0.8} opacity={focus && !on ? 0.5 : 1} />;
+      })}
+      {spokes.map((s, i) => {
+        const [x, y] = pt(i, R + 12);
+        const dim = focus && focus !== s.key;
+        return (
+          <text key={s.key} x={x} y={y} textAnchor="middle" dominantBaseline="central" aria-hidden="true"
+                style={{ fontSize: icons ? (n > 6 ? 11 : 14) : 9, fill: fg('#8A7758'), fontWeight: 700, opacity: dim ? 0.35 : 1 }}>
+            {icons ? s.icon : s.short}
+          </text>
+        );
+      })}
+    </svg>
+  );
+}
+
+/* THE SQUAD AS STARS: one card per girl, to scan the squad's strengths.
+   Choose a skill area under Compare and every star lights up that spoke,
+   the cards line up best first, and each card shows the score large. */
+function StarOverview({ you, onOpen, S }) {
+  const [mode, setMode] = useState('areas');     // 'areas' | 'skills'
+  const [focus, setFocus] = useState(null);
+  const spokes = starSpokes(mode);
+  const first = you.team.players;
+  const dev = you.development || [];
+  const all = [...first, ...dev];
+  const names = all.map((q) => q.name);
+  const average = first.length ? spokes.map((s) => first.reduce((a, q) => a + s.value(q), 0) / first.length) : null;
+  const fspoke = focus && spokes.find((s) => s.key === focus);
+  const order = (list) => (fspoke
+    ? [...list].sort((a, b) => fspoke.value(b) - fspoke.value(a) || a.name.localeCompare(b.name))
+    : [...list].sort((a, b) => POS_ORDER.indexOf(preferredPos(a)) - POS_ORDER.indexOf(preferredPos(b)) || a.name.localeCompare(b.name)));
+  const icons = showSkillIcons();
+  const chip = (on) => ({ ...S.btn(on), padding: '6px 10px', fontSize: fs(11) });
+  const card = (p) => {
+    const v = fspoke ? fspoke.value(p) : null;
+    return (
+      <button key={p.id} onClick={() => onOpen(p)} title={`Open ${p.name}’s page`}
+              style={{ background: palette().raised || bg('#1C1712'), border: `1px solid ${bd('#3A3125')}`, borderRadius: 8, padding: '8px 8px 6px',
+                       cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'inherit', display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: fs(12), color: fg('#E8DCC6'), fontWeight: 700, minWidth: 0 }}>
+          <Face you={you} p={p} />
+          <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shortName(p.name, names)}</span>
+          <span style={{ fontSize: fs(11), color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
+        </div>
+        <StarDiagram p={p} spokes={spokes} average={average} focus={focus} colour={ac(prefColour(p))} />
+        {fspoke && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: fs(16), fontWeight: 800, color: fg('#E8DCC6') }}>
+            {icons && <span aria-hidden="true">{fspoke.icon}</span>}
+            <span style={{ display: 'inline-block', minWidth: 34, textAlign: 'center', padding: '1px 6px', borderRadius: 5, background: `${heatColour(v)}38`, borderBottom: `4px solid ${heatColour(v)}` }}>{Math.round(v)}</span>
+          </div>
+        )}
+      </button>
+    );
+  };
+  const grid = (list) => (
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isMobile() ? 150 : 175}px, 1fr))`, gap: 8 }}>
+      {order(list).map(card)}
+    </div>
+  );
+  return (
+    <div style={S.panel}>
+      <h2 style={S.h}>Squad stars · {first.length} players</h2>
+      <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5), maxWidth: '65ch' }}>
+        Each star is one player. The further a point reaches, the better she is at it. The dashed line is the squad average. Tap a player to see her in detail.
+      </p>
+      <div role="group" aria-label="Spokes" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+        <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), minWidth: wd(70) }}>Show:</span>
+        <button onClick={() => { setMode('areas'); setFocus(null); }} aria-pressed={mode === 'areas'} style={chip(mode === 'areas')}>5 skill areas</button>
+        <button onClick={() => { setMode('skills'); setFocus(null); }} aria-pressed={mode === 'skills'} style={chip(mode === 'skills')}>All 12 skills</button>
+      </div>
+      <div role="group" aria-label="Compare" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+        <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), minWidth: wd(70) }}>Compare:</span>
+        <button onClick={() => setFocus(null)} aria-pressed={!focus} style={chip(!focus)}>Everything</button>
+        {spokes.map((s) => (
+          <button key={s.key} onClick={() => setFocus(focus === s.key ? null : s.key)} aria-pressed={focus === s.key} style={chip(focus === s.key)}>
+            {icons && <span aria-hidden="true" style={{ marginRight: 5 }}>{s.icon}</span>}{s.label}
+          </button>
+        ))}
+      </div>
+      {fspoke && (
+        <p style={{ fontSize: fs(11), color: fg('#B39B78'), margin: '0 0 8px' }}>Best at {fspoke.label} first.</p>
+      )}
+      {grid(first)}
+      {dev.length > 0 && (
+        <>
+          <h3 style={{ ...S.h, fontSize: fs(12), margin: '16px 0 8px' }}>Development group · {dev.length}</h3>
+          {grid(dev)}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ============================================================
+   THE MATCH PLAN (dyslexia log, vignette 8)
+   Who plays where in every quarter, on one sheet: a row for each position,
+   a column for each quarter. The first quarter is the team sheet itself.
+   The others are a plan: at each quarter break the team sheet is filled in
+   from it (anyone no longer available is left out), and she can still
+   change it before pressing Start quarter. A last row counts each girl's
+   quarters, so nobody is left on the bench all match by accident.
+   ============================================================ */
+function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, playPart, S }) {
+  const squad = you.team.players;
+  const names = squad.map((q) => q.name);
+  const byId = new Map(squad.map((p) => [p.id, p]));
+  const ok = (id) => you.avail[id] && isAvailable(you.avail[id]);
+  const label = (p) => `${showFaces() ? `${faceOf(you, p)} ` : ''}${shortName(p.name, names)}`;
+  const editable = (q) => currentQ !== null && q >= currentQ;
+  const quarters = [1, 2, 3, 4];
+  const count = (id) => quarters.filter((q) => POS_ORDER.some((pos) => plan[q] && plan[q][pos] === id)).length;
+  const th = { padding: '8px 6px', fontSize: fs(11), color: fg('#8A7758'), textAlign: 'left', fontWeight: 700, whiteSpace: 'nowrap' };
+  const td = { padding: '4px 4px', borderTop: `1px solid ${bd('#2C251C')}` };
+  const select = {
+    width: '100%', minWidth: isMobile() ? 118 : 140, padding: '7px 6px', borderRadius: 5, font: 'inherit', fontSize: fs(12),
+    background: palette().raised || bg('#1C1712'), color: fg('#E8DCC6'), border: `1px solid ${bd('#4A3F30')}`,
+  };
+  return (
+    <div style={S.panel}>
+      <h2 style={S.h}>Match plan</h2>
+      <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5), maxWidth: '65ch' }}>
+        Plan who plays where in every quarter. Quarter 1 is your team sheet. At each quarter break, the team sheet is filled in from this plan. You can still change it before the quarter starts.
+      </p>
+      <div className="nm-scroll-x">
+        <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+          <thead>
+            <tr>
+              <th style={th}>Position</th>
+              {quarters.map((q) => (
+                <th key={q} style={{ ...th, ...(q === currentQ ? { color: fg('#E3C98A') } : {}) }}>
+                  Quarter {q}{q === currentQ ? ' · next' : currentQ !== null && q < currentQ ? ' · played' : ''}
+                  {q > 1 && editable(q) && (
+                    <button onClick={() => onCopy(q)} title={`Copy quarter ${q - 1} into quarter ${q}`}
+                            style={{ ...S.btn(false), display: 'block', marginTop: 4, padding: '3px 8px', fontSize: fs(10), fontWeight: 400 }}>
+                      Same as Q{q - 1}
+                    </button>
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {POS_ORDER.map((pos) => (
+              <tr key={pos}>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                  <span style={{ display: 'inline-grid', placeItems: 'center', width: 34, height: 26, borderRadius: 4, background: bg(POSITIONS[pos].colour), color: fg('#191510'), fontWeight: 800, fontSize: fs(11) }}>{pos}</span>
+                  {!isMobile() && <span style={{ marginLeft: 8, fontSize: fs(11), color: fg('#8A7758') }}>{POSITIONS[pos].name}</span>}
+                </td>
+                {quarters.map((q) => {
+                  const id = plan[q] && plan[q][pos];
+                  const p = id && byId.get(id);
+                  const out = p && !ok(id);
+                  return (
+                    <td key={q} style={{ ...td, ...(q === currentQ ? { background: `${palette().raised || bg('#1C1712')}` } : {}) }}>
+                      {editable(q) ? (
+                        <select value={id || ''} onChange={(e) => onSet(q, pos, e.target.value)} aria-label={`Quarter ${q}, ${pos}`}
+                                style={{ ...select, ...(out ? { borderColor: ac('#B44A3E') } : !id ? { borderStyle: 'dashed' } : {}) }}>
+                          <option value="">— choose —</option>
+                          {squad.filter((x) => ok(x.id) || x.id === id).map((x) => (
+                            <option key={x.id} value={x.id}>{label(x)} · {prefLabel(x)}{ok(x.id) ? '' : ' (out)'}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span style={{ fontSize: fs(12), color: fg('#C4B49A'), padding: '7px 6px', display: 'block' }}>{p ? label(p) : '—'}</span>
+                      )}
+                      {out && <span style={{ display: 'block', fontSize: fs(10), color: ac('#B44A3E') }}>Not available</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3 style={{ ...S.h, fontSize: fs(12), margin: '16px 0 6px' }}>Quarters each</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isMobile() ? 150 : 190}px, 1fr))`, gap: '4px 14px' }}>
+        {squad.map((p) => {
+          const n = count(p.id);
+          return (
+            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: fs(12), opacity: ok(p.id) ? 1 : 0.6 }}>
+              <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: n ? fg('#E8DCC6') : ac('#B44A3E') }}>
+                <Face you={you} p={p} />{shortName(p.name, names)}
+              </span>
+              <span aria-label={`${n} of 4 quarters`} style={{ display: 'inline-flex', gap: 3 }}>
+                {quarters.map((q) => (
+                  <span key={q} aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 3, background: q <= n ? heatColour(6 + n * 3) : 'transparent', border: `1px solid ${bd('#4A3F30')}` }} />
+                ))}
+              </span>
+              <span style={{ minWidth: 14, textAlign: 'right', fontWeight: 700 }}>{ok(p.id) ? n : 'out'}</span>
+            </div>
+          );
+        })}
+      </div>
+      {playPart}
+    </div>
   );
 }
 
@@ -1596,6 +1857,8 @@ const LINEUP_LAYOUTS = [
     tip: 'The team sheet, next to a table of every player’s skills, mood, condition and numbers this season. Tap a position, then a player in the table, to put her there.' },
   { id: 'plan', label: 'Plan', note: 'Team plan, playbook, scouting and instructions',
     tip: 'The team plan, playbook, scouting report, match instructions and the players not picked, across the whole screen.' },
+  { id: 'match', label: 'Match plan', note: 'Who plays where in each quarter, on one sheet',
+    tip: 'Every quarter on one sheet: a row for each position and a column for each quarter. Quarter 1 is the team sheet; the others fill in the team sheet at each quarter break.' },
 ];
 
 // Every skill, grouped as in a player's details: scoring, attacking,
@@ -3682,6 +3945,11 @@ export default function NetballManager() {
   const [sortDir, setSortDir] = useState(1);
 
   const [lineup, setLineup] = useState(() => emptyLineup());
+  /* The match plan: each quarter's planned line-up, { 1: {...}, 2: ..., 4: ... }.
+     The quarter being picked now always matches the team sheet. */
+  const [quarterPlan, setQuarterPlan] = useState({});
+  const quarterPlanRef = useRef(quarterPlan);
+  quarterPlanRef.current = quarterPlan;
   const [instructions, setInstructions] = useState({});
   const [pickingFor, setPickingFor] = useState(null);
   const [instructingId, setInstructingId] = useState(null);
@@ -4202,6 +4470,7 @@ export default function NetballManager() {
     setLeague(next);
     setWeekNews(news);
     setLineup(emptyLineup());
+    setQuarterPlan({});
     setInstructions({});
     /* A priority lasts until the final whistle: next week starts balanced. */
     const { emphasis: _done, ...nextTactics } = tactics;
@@ -4225,7 +4494,7 @@ export default function NetballManager() {
           rngState: rngRef.current.state ? rngRef.current.state() : null,
           week: {
             trainingDone: false, teamSession: null, individual: carried,
-            lineup: emptyLineup(), instructions: {}, weekNews: news,
+            lineup: emptyLineup(), quarterPlan: {}, instructions: {}, weekNews: news,
             tactics: nextTactics, planToDrill,
           },
         }
@@ -4242,10 +4511,35 @@ export default function NetballManager() {
   useEffect(() => {
     if (m && m.awaitingLineup) {
       setRunning(false);
-      setLineup({ ...m.homeLineup });
+      // The match plan, if there is one for this quarter, fills the team sheet.
+      const planned = quarterPlanRef.current[m.quarter];
+      setLineup(planned ? lineupFromPlan(planned, m.homeLineup, you.avail) : { ...m.homeLineup });
       setTab('lineup');
     }
   }, [m && m.awaitingLineup]);
+
+  /* The quarter being picked now (1 before the match, the next quarter at a
+     break, none while a quarter is being played) keeps its column of the
+     match plan in step with the team sheet. Only a change to the team sheet
+     writes it, so the break above can read the plan before it is touched. */
+  const planQ = m ? (m.awaitingLineup && !m.finished ? m.quarter : null) : 1;
+  const planQRef = useRef(planQ);
+  planQRef.current = planQ;
+  useEffect(() => {
+    const q = planQRef.current;
+    if (!q) return;
+    setQuarterPlan((pl) => (pl[q] && POS_ORDER.every((pos) => (pl[q][pos] || null) === (lineup[pos] || null))
+      ? pl : { ...pl, [q]: { ...lineup } }));
+  }, [lineup]);
+  const setPlanCell = useCallback((q, pos, id) => {
+    if (q === planQRef.current) setLineup((lu) => placeInQuarter(lu, pos, id || null));
+    else setQuarterPlan((pl) => ({ ...pl, [q]: placeInQuarter(pl[q], pos, id || null) }));
+  }, []);
+  const copyPlanQuarter = useCallback((q) => {
+    const from = quarterPlanRef.current[q - 1] || emptyLineup();
+    if (q === planQRef.current) setLineup({ ...emptyLineup(), ...from });
+    else setQuarterPlan((pl) => ({ ...pl, [q]: { ...emptyLineup(), ...from } }));
+  }, []);
 
   useEffect(() => {
     if (!running || workerModeRef.current) return;
@@ -4371,6 +4665,7 @@ export default function NetballManager() {
     setRehearsalFrame(0);
     setIndividual({});
     setLineup(emptyLineup());
+    setQuarterPlan({});
     setInstructions({});
     setTactics(DEFAULT_TACTICS);
     setPlanToDrill(null);
@@ -4410,11 +4705,11 @@ export default function NetballManager() {
       manager,
       {
         rngState: rngRef.current.state ? rngRef.current.state() : null,
-        week: { trainingDone, teamSession, individual, lineup, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook },
+        week: { trainingDone, teamSession, individual, lineup, quarterPlan, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook },
       }
     );
     return writeSave(saveSlot, payload);
-  }, [saveSlot, manager, league, you, trainingDone, teamSession, individual, lineup, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook]);
+  }, [saveSlot, manager, league, you, trainingDone, teamSession, individual, lineup, quarterPlan, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook]);
 
   const saveGame = useCallback(() => {
     const res = writeCurrent();
@@ -4702,6 +4997,8 @@ export default function NetballManager() {
     setIndividual(Object.fromEntries(Object.entries(w.individual || {})
       .map(([id, k]) => [id, currentSession(k)]).filter(([, k]) => k)));
     setLineup(w.lineup || emptyLineup());
+    // Saves from before the match plan have none.
+    setQuarterPlan(w.quarterPlan && typeof w.quarterPlan === 'object' ? w.quarterPlan : {});
     setInstructions(w.instructions || {});
     setWeekNews(w.weekNews || []);
     // Plans saved before the attacking channel was retired may still carry it.
@@ -4737,7 +5034,7 @@ export default function NetballManager() {
         {
           rngState: rngRef.current.state ? rngRef.current.state() : null,
           week: {
-            trainingDone, teamSession, individual, lineup, instructions,
+            trainingDone, teamSession, individual, lineup, quarterPlan, instructions,
             weekNews, tactics, planToDrill, tacticDrill, playbook,
           },
         }
@@ -4747,7 +5044,7 @@ export default function NetballManager() {
       refreshSaves();
     }
   }, [
-    league, saveSlot, manager, trainingDone, teamSession, individual, lineup,
+    league, saveSlot, manager, trainingDone, teamSession, individual, lineup, quarterPlan,
     instructions, weekNews, tactics, planToDrill, refreshSaves, tacticDrill, playbook,
   ]);
 
@@ -5113,7 +5410,16 @@ export default function NetballManager() {
                       </div>
                     );
                   })();
-                const skillsPart = SKILL_GROUPS.map((g) => (
+                const skillsStar = dyslexic() && (
+                  <div key="star" style={{ maxWidth: 260, margin: '0 auto 12px' }}>
+                    <StarDiagram p={selected} spokes={starSpokes('areas')} size={240} colour={ac(prefColour(selected))}
+                                 average={you.team.players.length ? starSpokes('areas').map((sp) => you.team.players.reduce((a, q) => a + sp.value(q), 0) / you.team.players.length) : null} />
+                    <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), textAlign: 'center', marginTop: 4 }}>
+                      Her five skill areas. The dashed line is the squad average.
+                    </div>
+                  </div>
+                );
+                const skillsPart = [skillsStar, ...SKILL_GROUPS.map((g) => (
                     <div key={g.label} style={{ marginBottom: 10 }}>
                       <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 5 }}>
                         {g.label}
@@ -5132,7 +5438,7 @@ export default function NetballManager() {
                         </div>
                       ))}
                     </div>
-                  ));
+                  ))];
                 const understandingPart = (
 <div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${bd('#372E23')}` }}>
                     <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7FA98A'), textTransform: tt('uppercase'), marginBottom: 8 }}>
@@ -5583,7 +5889,11 @@ export default function NetballManager() {
           <ClubTable you={you} onOpen={openPlayer} S={S} />
         )}
 
-        {tab === 'squad' && sqLayout !== 'squads' && sqLayout !== 'club' && (
+        {tab === 'squad' && sqLayout === 'stars' && (
+          <StarOverview you={you} onOpen={openPlayer} S={S} />
+        )}
+
+        {tab === 'squad' && sqLayout !== 'squads' && sqLayout !== 'club' && sqLayout !== 'stars' && (
           <div style={{ display: 'grid', gap: 12, gridTemplateColumns: cols(
             sqLayout === 'players' ? 'minmax(300px, 1fr)'
               : sqLayout === 'player' ? (dyslexic() ? 'minmax(260px, 340px) minmax(300px, 1fr)' : 'minmax(200px, 270px) minmax(300px, 1fr)')
@@ -6171,6 +6481,12 @@ export default function NetballManager() {
                   </button>
                 ) : null
               );
+            if (luLayout === 'match') {
+              return (
+                <MatchPlanSheet you={you} plan={{ ...quarterPlan, ...(planQ ? { [planQ]: lineup } : {}) }} currentQ={planQ}
+                                onSet={setPlanCell} onCopy={copyPlanQuarter} playPart={playPart} S={S} />
+              );
+            }
             const sheetPart = luLayout !== 'plan' && (
             <div style={S.panel}>
               <h2 style={S.h}>

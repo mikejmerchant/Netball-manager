@@ -1,0 +1,254 @@
+# Dyslexia-friendly display: experiment log
+
+A running record of the display experiments tried in Netball Manager's
+dyslexia-friendly mode. Each one is written up as a short vignette: what was
+noticed, what was changed, what happened and what we learned. The aim is to
+build up evidence that can be used to design other dyslexia-friendly
+applications.
+
+The research behind the mode's starting point (text size, spacing, colour,
+fonts, plain English) is in [dyslexia-mode-plan.md](dyslexia-mode-plan.md).
+This log starts where that plan ends: with a real reader.
+
+## Method
+
+- **Participant.** One reader: a child with dyslexia, who plays the game
+  with a parent. The parent watches and reports what she finds hard. All
+  observations are second-hand from the parent and are qualitative.
+- **Design.** A series of single changes. Each was built, used by the
+  reader, and kept, adjusted or rolled back based on what the parent
+  reported. Each vignette is one change and its outcome.
+- **Limits.** One reader, no timing or error counts, and changes build on
+  each other, so the order matters. Treat the principles as hypotheses to
+  test with more readers, not as findings.
+
+### Template for a new vignette
+
+```
+## V<n>. <short title> (<date>)
+**Observation.** What the reader found hard, in the parent's words if possible.
+**Hypothesis.** Why we thought the change would help.
+**Change.** What was built. Where to find it in the game.
+**Outcome.** What happened when she used it. Kept, adjusted or rolled back.
+**Principle.** What a designer could take from it.
+```
+
+---
+
+## V0. Baseline: research-based dyslexia mode (5 December 2026)
+
+**Change.** Larger Verdana text (or OpenDyslexic), wider letter, word and
+line spacing, a cream, peach, pale blue or soft dark background, sentence
+case with no italics, short plain sentences, busy screens split into steps,
+wide tables split into column groups, and blue and orange in place of green
+and red. See [dyslexia-mode-plan.md](dyslexia-mode-plan.md).
+
+**Outcome.** This was the starting point for the vignettes below. The text
+itself was readable. The problems that followed were about **finding and
+comparing** things on a screen, not about reading words.
+
+---
+
+## V1. Skill pictures, short surnames, bars (13 December 2026)
+
+**Observation.** On the squad page, *"it is difficult for my daughter with
+all the text to identify what each skill means. E.g. where is 'Shooting'."*
+
+**Hypothesis.** She is searching for a word among many similar words. A
+picture can be found without reading, and less text per row means less to
+search through.
+
+**Change.**
+- Each skill has its own emoji (🎯 Shooting, 🙋 Leading, 💪 Holding,
+  🚀 Driving, 👌 Accuracy, 👀 Vision, 🍽️ Feeding, 🧲 Marking,
+  ✂️ Intercepting, 🦘 Rebounding, ⚡ Speed, 🔋 Stamina), shown large above
+  each column heading and beside each skill name.
+- Player names cut to first name and surname initial ("Hope R"), unless
+  two girls would then look the same.
+- Skill scores drawn as coloured bars with the number beside them.
+
+**Outcome.** Kept. The pictures and short names stayed through every later
+change. The bars led straight to V2.
+
+**Principle.** For a reader who struggles to find a word, give each item a
+picture **as well as** its word. Cut text that carries no information for
+the task (here, the surname).
+
+---
+
+## V2. From bars to a heat map (13 December 2026)
+
+**Observation.** *"It looks very busy."* The bars were small, rounded and
+separated by white space, and the colours were too alike.
+
+**Hypothesis.** The gaps between bars made each cell its own small object
+to look at. With no gaps and a stronger scale, a column would read as one
+band of colour that the eye can scan.
+
+**Change.** The bars fill each cell edge to edge, and each cell is tinted in
+its score's colour. The scale went from four steps to six (dark orange,
+orange, gold, light blue, blue, deep blue), still avoiding red against green.
+
+**Outcome.** Kept.
+
+**Principle.** For tables of numbers, fewer separate objects is calmer.
+Neighbouring colour steps must be clearly different, or the colour adds
+clutter without adding meaning.
+
+---
+
+## V3. A face for every player (13 December 2026)
+
+**Observation.** The parent asked for *"a unique emoji of their head/face, so
+it's easier to recognise them."*
+
+**Hypothesis.** Recognising a picture is faster than reading a name. A
+picture that stays with a girl lets the reader follow her from screen to
+screen.
+
+**Change.** Each girl at the club has her own animal face (🦊 🐼 🦁 …),
+saved with the club so it never changes, beside her name everywhere.
+
+**Design decision.** Animal faces, not human ones. Human face emojis differ
+mostly in hair and skin tone, which look alike at small sizes. The game also
+knows nothing about how a girl looks, so it would have had to pick a skin
+tone for her at random.
+
+**Outcome.** Kept, and asked for on more screens (V4).
+
+**Principle.** A stable picture for each person works like a name the
+reader does not have to read. Pick pictures that differ in **shape**, not
+only in colour.
+
+---
+
+## V4. Faces on the line-up and match screens, but not the court (13 December 2026)
+
+**Observation.** The parent asked for the faces on the match and line-up
+screens too.
+
+**Change.** Faces were added to the team sheet, bench, instructions,
+quarter breaks, match stats and commentary, and above each player's dot on
+the court drawing.
+
+**Outcome.** Faces in lists and commentary were kept. Faces on the court
+were **rolled back**: *"Definitely don't use the emoji on the court, it makes
+it look too busy. The court was fine before."*
+
+**Principle.** Picture clues help in lists and text, where they mark where
+a name is. On a spatial or moving display, where position is the
+information, extra symbols compete with it. Leave diagrams alone.
+
+---
+
+## V5. How big a face can be (13 December 2026)
+
+**Question.** The largest a face should be on the squad screen.
+
+**Measured.** Names are 16px. Faces show at about 21px (about 24px tall).
+A table row leaves about 26px of room before it has to grow.
+
+**Answer.** At most 24 × 24px on screen, so rows don't get taller and fewer
+players fit. For drawn artwork, make files 72 × 72px so they stay sharp on
+phones that use three screen pixels for each one.
+
+**Principle.** Size picture clues to the text line, not bigger. A picture
+that makes rows taller trades findability for less information on screen.
+
+---
+
+## V6. Making the pictures optional (13 December 2026)
+
+**Change.** Two switches in the reading settings, under Pictures: **Player
+faces** and **Skill pictures**. Both on by default.
+
+**Outcome.** Kept.
+
+**Principle.** No picture system suits every reader (the same finding as
+for fonts and backgrounds in V0). Each layer of help should be possible to
+turn off on its own.
+
+---
+
+## V7. Star diagrams for comparing players (13 December 2026)
+
+**Observation.** *"It's difficult for my daughter to compare the tables of
+players. It's just a lot of information on screen."*
+
+**Hypothesis.** A table asks the reader to compare numbers one cell at a
+time. A shape can be compared at a glance: a girl who is a good defender
+has a star that pokes out on the defending side. Fewer spokes make a
+simpler shape.
+
+**Change.** A new **Stars** view on the Squad tab:
+- One card per player: face, short name, position and a star (spoke)
+  diagram.
+- **5 skill areas** by default (Scoring, Attacking, Passing, Defending,
+  Physical; each the average of its skills), with **All 12 skills** as a
+  choice.
+- A dashed outline of the squad average behind every star, so "better than
+  most" is wherever her shape pokes out past the line.
+- **Compare**: choose one area or skill and every star lights up that
+  spoke, the cards are sorted best first, and the score is shown large on
+  each card.
+- The five-area star also sits at the top of each player's Skills page.
+
+**Design notes.**
+- On a 0 to 20 scale every star was a similar round blob, because almost
+  every score sits between 7 and 15. The star starts above 0 (twelve
+  skills run 4 to 18). Averages bunch up even more, so the five areas run
+  6 to 15. This exaggerates differences on purpose. The exact numbers are
+  still on her page.
+- The points are coloured on the same six-step scale as the heat map (V2).
+
+**Outcome.** *To be reported.* Questions to watch:
+- Can she say who the best defender is faster than with the table?
+- Are five spokes enough, or does she switch to twelve?
+- Does Compare (one thing at a time, sorted) do more of the work than the
+  shapes themselves?
+
+---
+
+## V8. A match plan on one sheet (13 December 2026)
+
+**Observation.** *"She likes to start games by planning a first match. Who
+would play where, in which quarter, all on one sheet, with a column for
+each quarter."*
+
+**Hypothesis.** Her own way of thinking about a match is a grid of
+positions by quarters. Showing it that way, instead of one quarter at a
+time, matches her mental model and lets her plan before the pressure of
+the match.
+
+**Change.** A **Match plan** view on the Line-up tab:
+- A row for each position and a column for each quarter. Each box is a
+  drop-down list of the girls who can play, with their faces.
+- Quarter 1 is the team sheet itself. **Same as Q1** (Q2, Q3) copies the
+  quarter before, so she only changes what is different.
+- At each quarter break the team sheet is filled in from the plan. Anyone
+  who can no longer play is skipped and the girl who was there stays on.
+  She can still change it before pressing Start quarter.
+- **Quarters each**: every girl with four boxes, filled for each quarter
+  she is planned to play, and her name in orange if she has none.
+
+**Outcome.** *To be reported.* Questions to watch:
+- Does she plan all four quarters before the match, or only Q1?
+- Does the Quarters each row change who she picks?
+- Are the drop-down lists easy enough, or would tapping a face work better?
+
+---
+
+## Principles so far
+
+1. **Help readers find before you help them read.** Most trouble was
+   locating a thing on a busy screen, not reading the words (V0, V1).
+2. **Give each item a picture as well as its word**, with pictures that
+   differ in shape (V1, V3).
+3. **Cut text that carries nothing for the task** (V1).
+4. **Fewer, larger objects are calmer than many small ones** (V2).
+5. **Keep diagrams clean.** Picture clues belong in lists and text, not on
+   spatial or moving displays (V4).
+6. **Size pictures to the line of text** (V5).
+7. **Every layer of help can be turned off on its own** (V6).
+8. **Match the reader's own picture of the task**, such as a grid of
+   quarters (V8).
