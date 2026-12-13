@@ -71,7 +71,9 @@ export const HELP_ENTRIES = [
     text: [
       'Dyslexia-friendly mode makes the game easier to read. The text is bigger with more space around it, on a soft background instead of the dark one.',
       'Nothing is written in capitals or in italics. Words you can tap to explain have a small ⓘ after them.',
-      'Busy screens are split up. The week in review, the line-up, a quarter break, a player’s details and the end of a season are shown one step at a time. Press Next and Back, or tap the name of a step. Show all on one page puts every step on one page.',
+      'Busy screens are split up. The week in review, the line-up, a quarter break, a player’s details and the end of a season are shown one step at a time. Press Next and Back, or tap the name of a step.',
+      'Steps are read in order, so nothing gets missed. A step’s name only works once you have seen the steps before it. The button that ends the screen, such as FINISH WEEK or PLAY MATCH, and Show all on one page, appear once you reach the last step. A player’s details are the exception: there you can jump to any step.',
+      'When a player cannot play, the reason is written out beside her name, such as Away: is away with family, out for 2 matches.',
       'At the end of a season, each award has a step of its own.',
       'Wide tables, like the squad table, show one group of columns at a time. Press a group’s name, such as Attacking or Defending, to see its columns. Column headings are written in full, so Pts is Points and GF is Goals for.',
       'During a match you see the commentary or the match stats, one at a time. Press Commentary or Match stats to switch. The newest line of commentary is highlighted. Matches start at the slowest speed, 1×.',

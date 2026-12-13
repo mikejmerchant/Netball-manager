@@ -238,6 +238,67 @@ the match.
 
 ---
 
+## V9. Writing out why a player is absent (13 December 2026)
+
+**Observation.** *"In dyslexia mode, it still doesn't tell you why a player
+is absent, in the line-up tab."*
+
+**Cause.** Beside an absent girl the game showed one word ("Absent",
+"Away"). The reason was in a tooltip, which only appears when you point at
+it with a mouse or know to tap it.
+
+**Change.** In dyslexia mode the reason is written in full on its own line
+under her name, everywhere absences are shown (line-up picker, Not
+selected list, match plan, squad tables, quarter breaks, her page). For
+example: *"Away: is away with family, out for 2 matches."* Classic mode
+keeps the one-word label and tooltip.
+
+**Outcome.** *To be reported.*
+
+**Principle.** Never hide information the reader needs to make a decision
+in a tooltip. A tooltip asks the reader to know that something is there
+before they can see it.
+
+---
+
+## V10. Steps that follow each other (13 December 2026)
+
+**Observation.** *"Because single screens are split into many tabs in
+dyslexia mode, it is easy to not bother clicking on each tab in a hurry
+(for example, post match report). These should naturally follow each
+other, rather than being able to skip."*
+
+**Cause.** Splitting a busy screen into steps (V0) made each step easier
+to read, but the numbered step buttons and "Show all on one page" let a
+reader jump straight to the end. The step that ended the screen (Finish
+week, Play match) was the one she wanted, so the middle steps were skipped.
+
+**Change.**
+- A step's button only works once every step before it has been shown.
+  Later steps are greyed out. Steps already seen get a ✓ and can be
+  revisited.
+- The finishing button (Finish week, Play match, Next season) and "Show all
+  on one page" appear only once the last step has been reached.
+- On the line-up's Step by step view, Play match moved from the first step
+  (the team sheet) to the end of the steps.
+- A player's details are reference pages, not a sequence, so their steps
+  can still be visited in any order.
+
+**Design note.** The line-up steps include optional choices (team plan,
+playbook, instructions, scouting), so this adds clicks at every quarter
+break. Watch whether that becomes tiresome. The **Match plan** view (V8)
+still has its own Play button, so a reader who has planned the match is
+not made to walk the steps.
+
+**Outcome.** *To be reported.*
+
+**Principle.** Splitting a screen into steps only helps if the steps are
+read. When a sequence ends in the action the reader wants, make the
+sequence the path to that action. Keep free navigation for reference
+material.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
@@ -252,3 +313,6 @@ the match.
 7. **Every layer of help can be turned off on its own** (V6).
 8. **Match the reader's own picture of the task**, such as a grid of
    quarters (V8).
+9. **Don't hide what's needed for a decision in a tooltip** (V9).
+10. **Make a split screen a path, not a menu**, when it ends in an action
+    (V10).

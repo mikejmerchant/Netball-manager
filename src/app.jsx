@@ -1071,9 +1071,10 @@ const TAB_ICON = {
    DYSLEXIA-MODE BUILDING BLOCKS
 
    Steps: a busy screen shown one section at a time. A numbered row of the
-   steps (each a button, so any step can be reached directly), the current
-   section, and Back / Next. "Show all on one page" lays every section out in
-   order for anyone who prefers the long view. The caller gives Steps a `key`
+   steps, the current section, and Back / Next. Steps are read in order: a
+   step's button opens once the steps before it have been shown, and "Show
+   all on one page" (every section in order, for the long view) once all of
+   them have. The caller gives Steps a `key`
    that changes when the content does (a new week, another player), so it
    starts again at step 1.
 
@@ -1083,14 +1084,24 @@ const TAB_ICON = {
    Both are used only in dyslexia-friendly mode; the classic screens keep
    their single pages.
    ============================================================ */
-function Steps({ steps, S, finish = null }) {
+function Steps({ steps, S, finish = null, ordered = true }) {
   const live = steps.filter(Boolean);
   const [at, setAt] = useState(0);
+  /* ordered: the steps are read in turn. A step can be reached once every
+     step before it has been shown, and the long view and the finishing
+     button (`finish`) come only after the last. A reader in a hurry
+     otherwise skipped straight past whole sections (dyslexia log, V9).
+     Reference pages, such as a player's details, pass ordered={false}. */
+  const [seen, setSeen] = useState(0);
   const [all, setAll] = useState(false);
   const top = useRef(null);
   const cur = Math.min(at, live.length - 1);
+  const open = (k) => !ordered || k <= seen;
+  const allSeen = !ordered || seen >= live.length - 1;
   const go = (k) => {
+    if (!open(k) && k !== cur + 1) return;
     setAt(k);
+    setSeen((n) => Math.max(n, k));
     setAll(false);
     const el = top.current;
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
@@ -1105,14 +1116,18 @@ function Steps({ steps, S, finish = null }) {
       <nav aria-label="Steps" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 12 }}>
         {live.map((s, k) => (
           <button key={s.id} onClick={() => go(k)} aria-current={!all && k === cur ? 'step' : undefined}
-                  style={{ ...S.btn(!all && k === cur), padding: '7px 11px', fontSize: fs(11) }}>
-            <span aria-hidden="true" style={{ fontWeight: 800, marginRight: 6 }}>{k < cur && !all ? '✓' : k + 1}</span>
+                  disabled={!open(k)} title={open(k) ? undefined : 'Read the steps before this one first'}
+                  style={{ ...S.btn(!all && k === cur), padding: '7px 11px', fontSize: fs(11),
+                           ...(open(k) ? {} : { opacity: 0.45, cursor: 'not-allowed' }) }}>
+            <span aria-hidden="true" style={{ fontWeight: 800, marginRight: 6 }}>{(ordered ? k <= seen && k !== cur : k < cur) && !all ? '✓' : k + 1}</span>
             {s.title}
           </button>
         ))}
-        <button onClick={() => setAll((a) => !a)} style={linkBtn}>
-          {all ? 'One step at a time' : 'Show all on one page'}
-        </button>
+        {allSeen && (
+          <button onClick={() => setAll((a) => !a)} style={linkBtn}>
+            {all ? 'One step at a time' : 'Show all on one page'}
+          </button>
+        )}
       </nav>
       {all ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -1541,7 +1556,7 @@ function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, playPart, S }) {
                       ) : (
                         <span style={{ fontSize: fs(12), color: fg('#C4B49A'), padding: '7px 6px', display: 'block' }}>{p ? label(p) : '—'}</span>
                       )}
-                      {out && <span style={{ display: 'block', fontSize: fs(10), color: ac('#B44A3E') }}>Not available</span>}
+                      {out && <span style={{ display: 'block', fontSize: fs(10), color: ac('#B44A3E') }}>{absenceShort(you.avail[id])}</span>}
                     </td>
                   );
                 })}
@@ -1712,7 +1727,7 @@ function ClubTable({ you, onOpen, S }) {
                       {you.captainId === p.id && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>(C)</span>}
                       {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>up</span>}
                       {out && (
-                        <span title={absenceWhy(av)} style={{ display: 'block', fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
+                        <span title={absenceWhy(av)} style={{ display: 'block', fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), ...(dyslexic() ? { whiteSpace: 'normal' } : {}) }}>
                           {absenceShort(av)}
                         </span>
                       )}
@@ -1987,7 +2002,7 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, trai
                   <Face you={you} p={p} />{p.name}
                   {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 5 }}>playing up</span>}
                   {out && (
-                    <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
+                    <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5, ...(dyslexic() ? { display: 'block', marginLeft: 0, whiteSpace: 'normal' } : {}) }}>
                       {absenceShort(av)}
                     </span>
                   )}
@@ -2717,7 +2732,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                       <td style={{ ...td, textAlign: 'left', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
                         <Face p={p} />{p.name}
                         {out && (
-                          <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
+                          <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5, ...(dyslexic() ? { display: 'block', marginLeft: 0, whiteSpace: 'normal' } : {}) }}>
                             {absenceShort(av)}
                           </span>
                         )}
@@ -3118,7 +3133,16 @@ function ClubNotebook({ you, onChange, S }) {
 
 /* Why she cannot play, in a few words for a list, and in full for a hint:
    the knock, the excuse she gave, or the label, and how long she is out. */
-const absenceShort = (av) => (av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label) || 'Unavailable';
+const absenceLabel = (av) => (av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label) || 'Unavailable';
+/* Why she is out, as shown beside her name. Classic mode: one word, with the
+   reason in the tooltip. Dyslexia mode: the reason in full, because a
+   tooltip is easy to miss and does not open on a touch screen without a tap. */
+function absenceShort(av) {
+  const label = absenceLabel(av);
+  if (!dyslexic()) return label;
+  const why = absenceWhy(av);
+  return why.toLowerCase().startsWith(label.toLowerCase()) ? capFirst(why) : `${label}: ${why}`;
+}
 function absenceWhy(av) {
   const n = av.matchesOut || 0;
   const forN = n > 1 ? `, out for ${n} matches` : '';
@@ -5564,7 +5588,7 @@ export default function NetballManager() {
                 return (
                   <>
                     {headerPart}
-                    <Steps key={selected.id} S={S} steps={[
+                    <Steps key={selected.id} S={S} ordered={false} steps={[
                       { id: 'week', title: 'This week', body: weekPart },
                       { id: 'skills', title: 'Skills', body: <>{moralePart}{skillsPart}</> },
                       { id: 'understanding', title: 'Understanding', body: <>{understandingPart}{lapsesPart}</> },
@@ -6001,7 +6025,7 @@ export default function NetballManager() {
                         <td style={{ padding: '6px 4px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
                           {p.name}
                           {out && (
-                            <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
+                            <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5, ...(dyslexic() ? { display: 'block', marginLeft: 0, whiteSpace: 'normal' } : {}) }}>
                               {absenceShort(av)}
                             </span>
                           )}
@@ -6615,10 +6639,10 @@ export default function NetballManager() {
                           return (
                             <div key={cand.id} onClick={() => !out && assign(pos, cand.id)}
                                  style={{
-                                   display: 'flex', alignItems: 'center', gap: 7, padding: '5px 6px',
+                                   display: 'flex', alignItems: 'center', gap: 7, padding: '5px 6px', flexWrap: dyslexic() ? 'wrap' : undefined,
                                    fontSize: fs(11), cursor: out ? 'not-allowed' : 'pointer', borderRadius: 4,
                                    background: cand.id === lineup[pos] ? bg('#33291A') : 'transparent',
-                                   opacity: out ? 0.4 : onCourt && onCourt !== pos ? 0.65 : 1,
+                                   opacity: out ? (dyslexic() ? 0.8 : 0.4) : onCourt && onCourt !== pos ? 0.65 : 1,
                                  }}>
                               <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                 <Face p={cand} />{cand.name}
@@ -6637,7 +6661,7 @@ export default function NetballManager() {
                               ))}
                               {!out && showEnergy && <EnergyPip fatigue={lineupFatigue(m, you.avail, cand.id)} showPct={false} />}
                               {m && <span style={{ fontSize: fs(9), color: fg('#6B5B42'), width: wd(20), textAlign: 'right' }}>{q}/4</span>}
-                              {out && <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour || '#A89A7C'), whiteSpace: 'nowrap' }}>{absenceShort(av)}</span>}
+                              {out && <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour || '#A89A7C'), whiteSpace: dyslexic() ? 'normal' : 'nowrap', ...(dyslexic() ? { flexBasis: '100%' } : {}) }}>{absenceShort(av)}</span>}
                               {onCourt && onCourt !== pos && <span style={{ fontSize: fs(9), color: fg('#8A7758') }}>swap</span>}
                             </div>
                           );
@@ -6672,7 +6696,8 @@ export default function NetballManager() {
                 );
               })()}
 
-              {playPart}
+              {/* Step by step: Play comes at the end of the steps, not here. */}
+              {!(dyslexic() && luLayout === 'overview') && playPart}
             </div>
             );
             const boardPart = luLayout === 'sheet' && (
@@ -7099,13 +7124,13 @@ export default function NetballManager() {
                   const out = !isAvailable(av);
                   return (
                     <div key={p.id} style={{
-                      display: 'flex', alignItems: 'center', gap: 7, padding: '5px 0',
+                      display: 'flex', alignItems: 'center', gap: 7, padding: '5px 0', flexWrap: dyslexic() ? 'wrap' : undefined,
                       borderBottom: `1px solid ${bd('#2C251C')}`, opacity: out && !dyslexic() ? 0.55 : 1,
                     }}>
                       <span style={{ fontSize: fs(10), color: fg('#6B5B42'), width: wd(24) }}>{prefLabel(p)}</span>
                       <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
                       {out ? (
-                        <span title={absenceWhy(av)} style={{ fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
+                        <span title={absenceWhy(av)} style={{ fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour), ...(dyslexic() ? { flexBasis: '100%', paddingLeft: wd(31) } : {}) }}>
                           {absenceShort(av)}
                         </span>
                       ) : (
