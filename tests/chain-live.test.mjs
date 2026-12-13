@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
-import { playChainLive } from '../src/chain-live.js';
+import { playChainLive, CLOCK, QUARTER_SECONDS } from '../src/chain-live.js';
 import { buildPicture, breakdownBibs, passPlan } from '../src/picture.js';
 import { quarterObservations, OUR_TELLS, THEIR_TELLS } from '../src/observations.js';
 
@@ -88,8 +88,15 @@ test('a re-roll starts from what really happened', () => {
   const cfg = { home: { onCourt: lu(a) }, away: { onCourt: lu(b) } };
   const first = playChainLive({ ...cfg, seed: 11 });
   const past = first.possessions.slice(0, 40);
-  const again = playChainLive({ ...cfg, seed: 99, past });
-  assert.equal(again.possessions.length, first.possessions.length);
+  const q = past.at(-1).quarter;
+  const again = playChainLive({ ...cfg, seed: 99, past, fromQuarter: q });
+  // A quarter already over is not extended, and the new play starts where
+  // the real play stopped.
+  const inQ = (ps, n) => ps.filter((p) => p.quarter === n).length;
+  for (let n = 1; n < q; n++) assert.equal(inQ(again.possessions, n), inQ(first.possessions, n));
+  const next = again.possessions[40];
+  assert.equal(next.quarter, q);
+  assert.ok(Math.abs(next.clockAt - (past[39].clockAt + past[39].secs)) < 0.11, `${next.clockAt} after ${past[39].clockAt} + ${past[39].secs}`);
   for (let i = 0; i < 40; i++) {
     assert.equal(again.possessions[i].outcome, past[i].outcome);
     assert.equal(again.possessions[i].side, past[i].side);
@@ -144,6 +151,29 @@ test('the sideline notices how girls are playing, not only the scoresheet', () =
     for (const n of notes) assert.ok(!/undefined|NaN|\{n\}|\{m\}/.test(n.text), n.text);
   }
   assert.ok(told >= breaks / 3, `tells at ${told} of ${breaks} breaks`);
+});
+
+test('the match clock: each quarter ends at the hooter, and time comes from the play', () => {
+  const L = E.makeLeague(31);
+  const [a, b] = L.clubs;
+  const lu = (c) => Object.fromEntries(Object.entries(E.aiLineup(c.team, c.avail, null)).map(([pos, id]) => [pos, { player: c.team.players.find((p) => p.id === id), fatigue: 0 }]));
+  const counts = new Set();
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const { possessions } = playChainLive({ home: { onCourt: lu(a) }, away: { onCourt: lu(b) }, seed });
+    for (let q = 1; q <= 4; q++) {
+      const ps = possessions.filter((p) => p.quarter === q);
+      counts.add(ps.length);
+      assert.equal(ps[0].clockAt, 0, 'each quarter starts at the whistle');
+      for (let i = 1; i < ps.length; i++) {
+        assert.ok(Math.abs(ps[i].clockAt - (ps[i - 1].clockAt + ps[i - 1].secs)) < 0.11, 'possessions follow on');
+        assert.ok(ps[i].secs >= ps[i].liveSecs, 'restart and play');
+        if (ps[i - 1].outcome === 'goal') assert.ok(ps[i].secs - ps[i].liveSecs >= CLOCK.CENTRE, 'a centre pass after a goal');
+      }
+      const last = ps.at(-1);
+      assert.ok(last.clockAt + last.secs <= QUARTER_SECONDS, 'nothing after the hooter');
+    }
+  }
+  assert.ok(counts.size > 3, `quarters vary in length of play: ${[...counts]}`);
 });
 
 test('the picture draws the real passes end to end: every catch where the chain put it, the ball always with its holder', () => {

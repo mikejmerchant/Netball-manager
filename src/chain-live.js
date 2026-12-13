@@ -27,7 +27,7 @@
    Pure apart from its own seeded rng: the same config plays the same match. */
 
 import {
-  resolveChain, POSSESSIONS_PER_QUARTER, paperStrength, PLAY_SCRIPTS, OPPOSITE,
+  resolveChain, paperStrength, PLAY_SCRIPTS, OPPOSITE,
 } from './chain.js';
 import { notability, shockAt, trustSettles, QUARTERS } from './emulate.js';
 import { mulberry32 } from './content.js';
@@ -51,6 +51,60 @@ const TURNOVER_STATES = new Set([
 const CHOOSE_STATES = new Set(['D_CHOOSE', 'C_CHOOSE', 'A_CHOOSE', 'CIRCLE']);
 const PASS_STATES = new Set(['CLEAR', 'RELEASE', 'FEED']);
 
+/* ---- THE MATCH CLOCK ----------------------------------------------------
+
+   A quarter is fifteen minutes, and it ends at the hooter, not after a set
+   number of possessions. Each possession costs the time its play takes and
+   the time the game stops around it:
+
+     live       the chain's own seconds (passes in the air, catches, every
+                half-second held) × LIVE, for what the chain does not step
+                through: landing, pivoting, looking;
+     shots      SHOT each, setting her feet and aiming;
+     penalties  FREE each, in play or as the restart after an infringement
+                (contact, footwork, offside, held ball): the free pass is set
+                up and the offender stands out;
+     restarts   CENTRE after a goal (the ball back to the centre, everybody
+                back into their thirds), OUT after a ball out of court;
+                nothing after an interception, a dropped ball or a rebound,
+                which play on;
+     the rest   STOP on average, drawn per possession: a ball rolling away, a
+                word from the umpire, a bootlace.
+
+   So a side that holds the ball, or keeps conceding free passes, uses up
+   the clock, and a quarter of quick turnovers has more possessions in it.
+   The constants are junior-netball times, with STOP fitted so that the
+   league's quarters hold about 28 possessions on average, the count the
+   engine was balanced on.
+
+   The hooter ends the quarter wherever play is. A possession whose play
+   would still be going on when it sounds is not counted: nothing comes of
+   it. The stoppages are drawn from their own seeded stream, so the clock
+   never moves a draw in a possession. */
+export const QUARTER_SECONDS = 15 * 60;
+export const CLOCK = { LIVE: 2.5, SHOT: 4, FREE: 8, CENTRE: 35, OUT: 12, STOP: 6.1 };
+const PENALTY_KINDS = new Set(['contact', 'footwork', 'offside', 'held_ball']);
+
+/* Seconds before the ball is live again, after `prev`. */
+export function restartAfter(prev) {
+  if (!prev) return 0;
+  if (prev.outcome === 'goal') return CLOCK.CENTRE;
+  if (prev.outcome !== 'turnover') return 0;
+  const last = prev.real?.route?.at(-1);
+  if (last && last.k === 'lost' && (last.state === 'WAYWARD' || (last.state === 'FEED_LOST' && last.how === 'astray'))) return CLOCK.OUT;
+  return PENALTY_KINDS.has(prev.turnoverKind) ? CLOCK.FREE : 0;
+}
+
+/* Seconds of the possession's own play, from its first touch to its end. */
+export function liveSeconds(p) {
+  let t = CLOCK.LIVE * (p.seconds || 0);
+  for (const r of p.real?.route || []) {
+    if (r.k === 'shot') t += CLOCK.SHOT;
+    else if (r.k === 'penalty') t += CLOCK.FREE;
+  }
+  return t;
+}
+
 /* emulate.js's playMatch, played by the chain. */
 export function playChainLive(cfg) {
   const {
@@ -73,6 +127,9 @@ export function playChainLive(cfg) {
     /* Stop after this quarter: a match nobody watches is rolled again at
        every break, so it never needs the quarters after the next one. */
     untilQuarter = QUARTERS,
+    /* The quarter being played. Those before it are over: they are only
+       played back from `past`, never extended. */
+    fromQuarter = 1,
   } = cfg;
   const rng = mulberry32(seed >>> 0);
   const score = { home: 0, away: 0 };
@@ -89,22 +146,35 @@ export function playChainLive(cfg) {
 
   let att = rng() < 0.5 ? 'home' : 'away';
   if (past.length) att = past[0].side;
+  const clockRng = mulberry32((seed ^ 0x9E3779B9) >>> 0);
+  let pi = 0;
+  const tally = (side, outcome) => {
+    if (outcome === 'goal') { score[side]++; stats[side].goals++; stats[side].shots++; }
+    else if (outcome === 'miss') stats[side].shots++;
+    else stats[side].turnovers++;
+  };
   for (let q = 1; q <= Math.min(QUARTERS, untilQuarter); q++) {
     if (onQuarterEnd && q > 1) onQuarterEnd(q - 1, { home, away });
     let start = { type: 'centre' };
-    for (let i = 0; i < POSSESSIONS_PER_QUARTER * 2; i++) {
+    let clock = 0;       // seconds into this quarter
+    let prev = null;     // the possession before, in this quarter
+    /* What really happened in this quarter, played back. */
+    while (pi < past.length && past[pi].quarter === q) {
+      const k = past[pi++];
+      tally(k.side, k.outcome);
+      possessions.push({ ...k, index: possessions.length });
+      start = k.end || (k.outcome === 'goal' ? { type: 'centre' } : { type: 'turnover', band: 2, carrier: 'C' });
+      att = k.side === 'home' ? 'away' : 'home';
+      clock = k.clockAt != null ? k.clockAt + k.secs : clock + QUARTER_SECONDS / 28;
+      prev = k;
+    }
+    /* A quarter the hooter has already ended stays ended. */
+    if (q < fromQuarter || pi < past.length) continue;
+    for (;;) {
       const other = att === 'home' ? 'away' : 'home';
-      const g = (q - 1) * POSSESSIONS_PER_QUARTER * 2 + i;
-      if (g < past.length) {
-        const k = past[g];
-        if (k.outcome === 'goal') { score[k.side]++; stats[k.side].goals++; stats[k.side].shots++; }
-        else if (k.outcome === 'miss') stats[k.side].shots++;
-        else stats[k.side].turnovers++;
-        possessions.push({ ...k, index: possessions.length });
-        start = k.end || (k.outcome === 'goal' ? { type: 'centre' } : { type: 'turnover', band: 2, carrier: 'C' });
-        att = k.side === 'home' ? 'away' : 'home';
-        continue;
-      }
+      const restart = restartAfter(prev) + (prev ? -CLOCK.STOP * Math.log(1 - clockRng()) : 0);
+      if (clock + restart >= QUARTER_SECONDS) break;
+      const g = possessions.length;
       const p = resolveChain(rng, {
         attack: of(att, home, away).onCourt, defence: of(att, away, home).onCourt,
         repertoire: of(att, homeRepertoire, awayRepertoire),
@@ -122,14 +192,20 @@ export function playChainLive(cfg) {
         situation: { margin: score[att] - score[other], gap: att === 'home' ? homeGap : -homeGap, quarter: q },
         atVenue: !!venue && att === venue, lean: true,
       }, start);
+      digest(p);
+      const live = liveSeconds(p);
+      /* The hooter goes with the ball in play: nothing comes of it. */
+      if (clock + restart + live > QUARTER_SECONDS) break;
       p.quarter = q; p.side = att; p.index = possessions.length;
       p.engine = 'chain';
-      digest(p);
+      p.clockAt = +clock.toFixed(1);
+      p.secs = +(restart + live).toFixed(1);
+      p.liveSecs = +live.toFixed(1);
       p.notability = notability(p);
-      if (p.outcome === 'goal') { score[att]++; stats[att].goals++; stats[att].shots++; }
-      else if (p.outcome === 'miss') stats[att].shots++;
-      else stats[att].turnovers++;
+      tally(att, p.outcome);
       possessions.push(p);
+      clock += restart + live;
+      prev = p;
       start = p.end;
       att = other;
     }
