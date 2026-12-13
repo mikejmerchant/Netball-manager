@@ -3494,6 +3494,13 @@ export default function NetballManager() {
   const [fileMsg, setFileMsg] = useState(null);   // the load screen: how a save file went
   const fileInput = useRef(null);
   const [seasonReport, setSeasonReport] = useState(null);
+  /* Both sides' kits for a cutting's photo, as worn that day. A cutting
+     from before photos, or about no match, or against a club no longer in
+     the league, has the club in its own kit and the other side as painted. */
+  const pressKitsOf = (c) => {
+    const opp = c && c.opponentId && league && league.clubs.find((x) => x.id === c.opponentId);
+    return opp && you ? matchDesigns(you, opp, c.atHome !== false) : { ours: you ? kitDesignOf(you) : null, theirs: null };
+  };
   /* The cutting spinning in over the screen (Newspaper.jsx), if any. */
   const [paper, setPaper] = useState(null);
 
@@ -4010,6 +4017,8 @@ export default function NetballManager() {
         tier: tierBefore, division: divisionBefore, divisionLabel: divLabelBefore,
         us: managed.ourScore, them: managed.theirScore,
         opponent: opponent ? baseClubName(opponent.name || opponent.team.name) : 'the opposition',
+        opponentId: opponent ? opponent.id : null,
+        atHome: managed.atHome,
         posBefore, oppPos,
         posAfter: seasonFacts ? null : tableAfter.findIndex((c) => c.isPlayer) + 1,
         haul: top && topPlayer && top.goals >= HAUL_GOALS ? { name: topPlayer.name, goals: top.goals } : null,
@@ -5253,7 +5262,7 @@ export default function NetballManager() {
         </div>
 
         {paper && (
-          <PaperPopup cutting={paper} kit={kitDesignOf(you)} onClose={() => setPaper(null)}
+          <PaperPopup cutting={paper} kit={pressKitsOf(paper).ours} opponentKit={pressKitsOf(paper).theirs} onClose={() => setPaper(null)}
                       closeLabel={dyslexic() ? 'Read all about it! Close' : 'READ ALL ABOUT IT!'} />
         )}
 
@@ -5589,7 +5598,7 @@ export default function NetballManager() {
               const c = league.press.find((x) => x.id === n.cuttingId);
               return (
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <PressStrip cuttings={[c]} kit={kitDesignOf(you)} onOpen={setPaper} />
+                  <PressStrip cuttings={[c]} kit={kitDesignOf(you)} kitsOf={pressKitsOf} onOpen={setPaper} />
                   <span style={{ flex: 1, minWidth: 140 }}>
                     <strong style={{ color: fg('#E8DCC6') }}>In the papers.</strong> {c.outlet}: “{c.headline}”
                     <span style={{ display: 'block', fontSize: fs(10), color: fg('#8A7758'), marginTop: 3 }}>Tap the paper to read it.</span>
@@ -7811,7 +7820,7 @@ export default function NetballManager() {
                 ) : (
                   <>
                     <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginBottom: 8 }}>Tap a paper to read it.</div>
-                    <PressStrip cuttings={league.press} kit={kitDesignOf(you)} onOpen={setPaper} />
+                    <PressStrip cuttings={league.press} kit={kitDesignOf(you)} kitsOf={pressKitsOf} onOpen={setPaper} />
                   </>
                 )}
               </div>

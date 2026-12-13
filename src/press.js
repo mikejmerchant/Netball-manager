@@ -230,9 +230,46 @@ export function weeklyPress(league, club, facts, coach) {
     story: st.key,
     bad: BAD.has(st.key),
     seasonEnd: !!facts.season,
+    // Who it was against, and where, so the photo shows both sides in the
+    // kits they wore.
+    opponentId: facts.opponentId ?? null,
+    atHome: facts.atHome ?? null,
   };
   league.press = [cutting, ...(league.press || [])].slice(0, PRESS_KEPT);
   return cutting;
+}
+
+/* ---------- The photo ----------
+   Each story is illustrated with a picture that suits it: a scene from
+   public/scenes (painted in the club's kit, and the other side's where the
+   scene has them; see KitScene.jsx), or an award picture from
+   public/awards ('award:<name>'). Where a story has several, the cutting
+   always gets the same one: the pick is a hash, like the headline. */
+export const PHOTOS = {
+  bigWin: ['press-shooting', 'press-passing', 'team-celebrates'],
+  upset: ['press-rebound', 'press-interception', 'team-celebrates'],
+  lastGasp: ['press-rebound', 'press-interception', 'team-exhausted'],
+  draw: ['press-rebound', 'team-exhausted'],
+  thrashed: ['team-defeated'],
+  leagueTop: ['press-passing', 'press-shooting', 'team-celebrates'],
+  haul: ['press-shooting', 'press-shot-defended'],
+  record: ['press-shooting', 'press-passing'],
+  winRun: ['team-celebrates', 'press-passing', 'press-interception'],
+  coachMonth: ['award:coach-of-the-month'],
+  title: ['league-title'],
+  promoted: ['team-celebrates'],
+  relegated: ['team-defeated'],
+  graduated: ['team-celebrates', 'press-passing'],
+  county: ['press-interception', 'press-passing', 'press-shooting'],
+};
+const ACTION = ['press-shooting', 'press-passing', 'press-rebound', 'press-interception', 'press-shot-defended'];
+
+/** The photo for a cutting: { scene } or { award }. Cuttings from before
+    photos (and any story without its own list) get an action shot. */
+export function photoOf(cutting) {
+  const list = PHOTOS[cutting.story] || ACTION;
+  const pick = list[Math.floor(hash(`${cutting.seasonNo}:${cutting.week}:${cutting.story}:${cutting.id}:photo`) * list.length)];
+  return pick.startsWith('award:') ? { award: pick.slice(6) } : { scene: pick };
 }
 
 /* For tests: every headline, so they can be checked for placeholders. */

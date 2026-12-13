@@ -111,11 +111,14 @@ export function preloadScene(scene, maxWidth = 960) {
   loadScene(scene, maxWidth).catch(() => {});
 }
 
-export default function KitScene({ scene, kit, opponent = null, alt, maxWidth = 960, style }) {
+export default function KitScene({ scene, kit, opponent = null, alt, maxWidth = 960, style, onReady }) {
   const ref = useRef(null);
   const [state, setState] = useState('loading');
   const kitKey = JSON.stringify(kit);
   const oppKey = JSON.stringify(opponent);
+  // Told when the picture is drawn (a newspaper shows a stand-in until then).
+  const onReadyRef = useRef(onReady);
+  useEffect(() => { onReadyRef.current = onReady; });
   useEffect(() => {
     let live = true;
     paintScene(scene, JSON.parse(kitKey), maxWidth, JSON.parse(oppKey))
@@ -126,6 +129,7 @@ export default function KitScene({ scene, kit, opponent = null, alt, maxWidth = 
         c.height = img.height;
         c.getContext('2d').putImageData(img, 0, 0);
         setState('ready');
+        if (onReadyRef.current) onReadyRef.current();
       })
       .catch((e) => {
         if (!live) return;
@@ -137,7 +141,7 @@ export default function KitScene({ scene, kit, opponent = null, alt, maxWidth = 
 
   if (state === 'failed') return null;
   return (
-    <canvas ref={ref} role="img" aria-label={alt} data-scene={scene} data-ready={state === 'ready' ? '' : undefined}
+    <canvas ref={ref} role={alt ? 'img' : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : true} data-scene={scene} data-ready={state === 'ready' ? '' : undefined}
       className="kit-scene"
       style={{
         display: state === 'ready' ? 'block' : 'none', width: '100%', height: 'auto', maxWidth,

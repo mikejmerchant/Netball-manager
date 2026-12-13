@@ -19,6 +19,10 @@
   background: repeating-radial-gradient(circle at 30% 30%, #cfcabd 0 1px, #e6e1d3 1px 4px);
 }
 .paper.bad .paper-photo { filter: grayscale(1) contrast(0.9); }
+/* A photo (a scene) runs the width of the paper, above the story. */
+.paper-photo.has-scene { padding: 6px; }
+.paper-photo.has-scene canvas, .paper-photo.has-scene img { box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+.paper-newspaper .paper-body:has(.has-scene), .paper-magazine .paper-body:has(.has-scene) { grid-template-columns: 1fr; gap: 8px; }
 .paper-headline { font-weight: 800; line-height: 1.05; }
 
 /* Broadsheet: the local Courier and the National Chronicle */
