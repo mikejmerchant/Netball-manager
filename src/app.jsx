@@ -858,18 +858,29 @@ function shortName(name, among) {
   return s;
 }
 
-/* DYSLEXIA MODE: a number in a table cell, drawn as a coloured bar with the
-   number beside it, so high and low stand out without reading. `max` is 20
-   for skills and 100 for mood and condition. */
-function MeterCell({ value, max = 20, colour }) {
+/* DYSLEXIA MODE: a number in a table cell drawn as a heat-map bar. The
+   whole cell is tinted in the colour of its score and a solid bar fills it
+   from the left, so neighbouring cells sit edge to edge and a column reads
+   at a glance. Six steps from burnt orange (low) through gold to deep blue
+   (high): far enough apart to tell neighbours apart, and orange against
+   blue stays clear for colour-blind readers. The number is always shown.
+   `max` is 20 for skills and 100 for mood and condition. */
+const HEAT = [
+  [6, '#B35806'], [8, '#E08214'], [10, '#F2B630'], [12, '#7FB8DA'], [14, '#3A84C2'], [Infinity, '#1B4F8F'],
+];
+const heatColour = (v, max = 20) => { const x = (v * 20) / max; return HEAT.find(([top]) => x <= top)[1]; };
+/* The cell holding a MeterCell gives it the whole space: no padding. */
+const METER_TD = { padding: 0, height: 1 };
+function MeterCell({ value, max = 20 }) {
   const v = Math.round(value || 0);
-  const col = colour || attrColour(v);
+  const col = heatColour(v, max);
   return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
-      <span aria-hidden="true" style={{ display: 'inline-block', width: 72, height: 10, background: bd('#3A3125'), borderRadius: 5, overflow: 'hidden' }}>
-        <span style={{ display: 'block', width: `${Math.max(0, Math.min(1, v / max)) * 100}%`, height: '100%', background: col, borderRadius: 5 }} />
+    <span style={{ display: 'flex', alignItems: 'stretch', minWidth: 74, height: '100%', minHeight: 34, background: `${col}38` }}>
+      <span style={{ flex: '0 0 auto', minWidth: wd(26), padding: '0 5px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
+                     color: fg('#E8DCC6'), fontWeight: 700 }}>{v}</span>
+      <span aria-hidden="true" style={{ flex: 1, display: 'flex' }}>
+        <span style={{ width: `${Math.max(0, Math.min(1, v / max)) * 100}%`, background: col }} />
       </span>
-      <span style={{ minWidth: wd(22), textAlign: 'right' }}>{v}</span>
     </span>
   );
 }
@@ -877,10 +888,10 @@ function MeterCell({ value, max = 20, colour }) {
 function Bar({ value }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <div style={{ flex: 1, height: dyslexic() ? 10 : 5, background: dyslexic() ? bd('#3A3125') : bg('#2A241E'), borderRadius: 2, overflow: 'hidden' }}>
-        <div style={{ width: `${(value / 20) * 100}%`, height: '100%', background: ac(attrColour(value)) }} />
+      <div style={{ flex: 1, height: dyslexic() ? 14 : 5, background: dyslexic() ? `${heatColour(value)}38` : bg('#2A241E'), borderRadius: 2, overflow: 'hidden' }}>
+        <div style={{ width: `${(value / 20) * 100}%`, height: '100%', background: dyslexic() ? heatColour(value) : ac(attrColour(value)) }} />
       </div>
-      <span style={{ width: wd(16), textAlign: 'right', fontSize: fs(11), color: ac(attrColour(value)), fontWeight: 700 }}>{value}</span>
+      <span style={{ width: wd(16), textAlign: 'right', fontSize: fs(11), color: dyslexic() ? fg('#E8DCC6') : ac(attrColour(value)), fontWeight: 700 }}>{value}</span>
     </div>
   );
 }
@@ -1216,7 +1227,7 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
     const info = SKILL_INFO[k];
     return {
       key: k, label: info.label, icon: skillIcon(k), tip: `${info.short}. ${info.text}`, note: `${info.matters} Matters most for: ${info.key.join(', ')}.`,
-      cell: (p) => <MeterCell value={p.attr[k]} />, style: (p) => ({ color: ac(attrColour(p.attr[k])), fontWeight: 700 }),
+      cell: (p) => <MeterCell value={p.attr[k]} />, style: () => METER_TD,
     };
   };
   const heightCol = { key: 'height', label: 'Height', tip: HEIGHT_TIP,
@@ -1229,7 +1240,7 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
         { key: 'pos', label: 'Plays', tip: 'The position she usually plays.',
           cell: (p) => prefLabel(p), style: (p) => ({ color: ac(prefColour(p)), fontWeight: 700 }) },
         { key: `fit:${pos}`, label: 'Suits', tip: `The average of the skills a ${pos} uses most: ${POS_KEY_ATTRS[pos].join(', ')}. Sort by it to find your best ${pos}.`,
-          cell: (p) => <MeterCell value={posKeyAvg(p, pos)} />, style: (p) => ({ color: ac(attrColour(posKeyAvg(p, pos))), fontWeight: 800 }) },
+          cell: (p) => <MeterCell value={posKeyAvg(p, pos)} />, style: () => METER_TD },
         ...POS_KEY_ATTRS[pos].map(skill),
         ...POS_TABLE_EXTRA[pos].filter((k) => !POS_KEY_ATTRS[pos].includes(k))
           .map((k) => (k === 'height' ? heightCol : { ...skill(k), extra: true })),
@@ -1243,11 +1254,9 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
       { key: 'hand', label: 'Hand', tip: 'Which hand she favours: L for left, R for right.',
         cell: (p) => handOf(p), style: (p) => ({ color: handOf(p) === 'L' ? ac('#C9A34E') : fg('#8A7758'), fontWeight: handOf(p) === 'L' ? 700 : 400 }) },
       { key: 'morale', label: 'Mood', tip: 'How happy she is at the club, out of 100.',
-        cell: (p) => { const v = morale(p); return <MeterCell value={v} max={100} colour={ac(v < 25 ? '#E5645A' : v < 40 ? '#E09A5A' : v < 60 ? '#C9A34E' : '#7FA98A')} />; },
-        style: (p) => { const v = morale(p); return { color: ac(v < 25 ? '#E5645A' : v < 40 ? '#E09A5A' : v < 60 ? '#C9A34E' : '#7FA98A'), fontWeight: v < 40 ? 700 : 400 }; } },
+        cell: (p) => <MeterCell value={morale(p)} max={100} />, style: () => METER_TD },
       { key: 'condition', label: 'Condition', tip: 'How fresh she is, out of 100. Below about 45 she needs a rest.',
-        cell: (p) => { const c = you.avail[p.id].condition; return <MeterCell value={c} max={100} colour={ac(c > 70 ? '#7FA98A' : c > 45 ? '#C9A34E' : '#D08A7A')} />; },
-        style: (p) => { const c = you.avail[p.id].condition; return { color: ac(c > 70 ? '#7FA98A' : c > 45 ? '#C9A34E' : '#D08A7A') }; } },
+        cell: (p) => <MeterCell value={you.avail[p.id].condition} max={100} />, style: () => METER_TD },
     ] },
     { id: 'scoring', set: 'Other views', label: 'Scoring', cols: ['shooting', 'rebounding'].map(skill) },
     { id: 'attacking', set: 'Other views', label: 'Attacking', cols: ['holding', 'leading', 'driving', 'feed'].map(skill) },
@@ -1433,7 +1442,7 @@ function ClubTable({ you, onOpen, S }) {
                     <td style={{ borderTop: `1px solid ${bd('#2C251C')}`, padding: 0 }} />
                     {skills.map((k) => (
                       <td key={k} style={{ ...td, borderTop: `1px solid ${bd('#2C251C')}`, color: ac(attrColour(p.attr[k])),
-                                           fontWeight: (POS_KEY_ATTRS[pos] || []).includes(k) ? 800 : 600, ...(groupStart.has(k) ? sep : {}) }}>
+                                           fontWeight: (POS_KEY_ATTRS[pos] || []).includes(k) ? 800 : 600, ...(groupStart.has(k) ? sep : {}), ...(dyslexic() ? METER_TD : {}) }}>
                         {dyslexic() ? <MeterCell value={p.attr[k]} /> : p.attr[k]}
                       </td>
                     ))}
