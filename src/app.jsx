@@ -835,10 +835,49 @@ export function EnergyPip({ fatigue, showPct = true }) {
   );
 }
 
+/* DYSLEXIA MODE: a picture for every skill, so a reader can find Shooting
+   by its target without reading every heading. Each one is different from
+   the others, and they appear everywhere the skill is named in this mode. */
+const SKILL_EMOJI = {
+  shooting: '🎯', leading: '🙋', holding: '💪', driving: '🚀', accuracy: '👌', vision: '👀',
+  feed: '🍽️', marking: '🧲', intercepting: '✂️', rebounding: '🦘', speed: '⚡', stamina: '🔋',
+};
+const skillIcon = (k) => (dyslexic() ? SKILL_EMOJI[k] || null : null);
+
+/* DYSLEXIA MODE: "Hope R", not "Hope Rayner": less to read in every list.
+   If two girls in `among` would both come out as "Hope R", both keep their
+   full names so they can still be told apart. */
+function shortName(name, among) {
+  if (!dyslexic() || !name) return name;
+  const cut = (n) => {
+    const parts = n.trim().split(/\s+/);
+    return parts.length < 2 ? n : `${parts.slice(0, -1).join(' ')} ${parts[parts.length - 1][0]}`;
+  };
+  const s = cut(name);
+  if (among && among.some((o) => o && o !== name && cut(o) === s)) return name;
+  return s;
+}
+
+/* DYSLEXIA MODE: a number in a table cell, drawn as a coloured bar with the
+   number beside it, so high and low stand out without reading. `max` is 20
+   for skills and 100 for mood and condition. */
+function MeterCell({ value, max = 20, colour }) {
+  const v = Math.round(value || 0);
+  const col = colour || attrColour(v);
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, justifyContent: 'flex-end', whiteSpace: 'nowrap' }}>
+      <span aria-hidden="true" style={{ display: 'inline-block', width: 72, height: 10, background: bd('#3A3125'), borderRadius: 5, overflow: 'hidden' }}>
+        <span style={{ display: 'block', width: `${Math.max(0, Math.min(1, v / max)) * 100}%`, height: '100%', background: col, borderRadius: 5 }} />
+      </span>
+      <span style={{ minWidth: wd(22), textAlign: 'right' }}>{v}</span>
+    </span>
+  );
+}
+
 function Bar({ value }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <div style={{ flex: 1, height: 5, background: bg('#2A241E'), borderRadius: 2, overflow: 'hidden' }}>
+      <div style={{ flex: 1, height: dyslexic() ? 10 : 5, background: dyslexic() ? bd('#3A3125') : bg('#2A241E'), borderRadius: 2, overflow: 'hidden' }}>
         <div style={{ width: `${(value / 20) * 100}%`, height: '100%', background: ac(attrColour(value)) }} />
       </div>
       <span style={{ width: wd(16), textAlign: 'right', fontSize: fs(11), color: ac(attrColour(value)), fontWeight: 700 }}>{value}</span>
@@ -1106,6 +1145,7 @@ function GroupedTable({ groups, rows, rowKey, first, onRowClick, rowStyle, sort,
               {group.cols.map((c) => (
                 <th key={c.key} style={{ ...th(sort && sort.key === c.key), ...(c.extra || c.key === 'height' ? { borderLeft: `1px solid ${bd('#2C251C')}` } : {}) }}
                     onClick={sort && c.sortable !== false ? () => sort.toggle(c.key) : undefined}>
+                  {c.icon && <span aria-hidden="true" style={{ display: 'block', fontSize: '1.6em', lineHeight: 1.2, marginBottom: 2 }}>{c.icon}</span>}
                   {c.tip ? (
                     <Info title={c.label} body={c.tip} note={c.note} passThrough width={300}>
                       <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{c.label}</span>
@@ -1175,8 +1215,8 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
   const skill = (k) => {
     const info = SKILL_INFO[k];
     return {
-      key: k, label: info.label, tip: `${info.short}. ${info.text}`, note: `${info.matters} Matters most for: ${info.key.join(', ')}.`,
-      cell: (p) => p.attr[k], style: (p) => ({ color: ac(attrColour(p.attr[k])), fontWeight: 700 }),
+      key: k, label: info.label, icon: skillIcon(k), tip: `${info.short}. ${info.text}`, note: `${info.matters} Matters most for: ${info.key.join(', ')}.`,
+      cell: (p) => <MeterCell value={p.attr[k]} />, style: (p) => ({ color: ac(attrColour(p.attr[k])), fontWeight: 700 }),
     };
   };
   const heightCol = { key: 'height', label: 'Height', tip: HEIGHT_TIP,
@@ -1189,7 +1229,7 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
         { key: 'pos', label: 'Plays', tip: 'The position she usually plays.',
           cell: (p) => prefLabel(p), style: (p) => ({ color: ac(prefColour(p)), fontWeight: 700 }) },
         { key: `fit:${pos}`, label: 'Suits', tip: `The average of the skills a ${pos} uses most: ${POS_KEY_ATTRS[pos].join(', ')}. Sort by it to find your best ${pos}.`,
-          cell: (p) => posKeyAvg(p, pos), style: (p) => ({ color: ac(attrColour(posKeyAvg(p, pos))), fontWeight: 800 }) },
+          cell: (p) => <MeterCell value={posKeyAvg(p, pos)} />, style: (p) => ({ color: ac(attrColour(posKeyAvg(p, pos))), fontWeight: 800 }) },
         ...POS_KEY_ATTRS[pos].map(skill),
         ...POS_TABLE_EXTRA[pos].filter((k) => !POS_KEY_ATTRS[pos].includes(k))
           .map((k) => (k === 'height' ? heightCol : { ...skill(k), extra: true })),
@@ -1203,10 +1243,10 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
       { key: 'hand', label: 'Hand', tip: 'Which hand she favours: L for left, R for right.',
         cell: (p) => handOf(p), style: (p) => ({ color: handOf(p) === 'L' ? ac('#C9A34E') : fg('#8A7758'), fontWeight: handOf(p) === 'L' ? 700 : 400 }) },
       { key: 'morale', label: 'Mood', tip: 'How happy she is at the club, out of 100.',
-        cell: (p) => morale(p),
+        cell: (p) => { const v = morale(p); return <MeterCell value={v} max={100} colour={ac(v < 25 ? '#E5645A' : v < 40 ? '#E09A5A' : v < 60 ? '#C9A34E' : '#7FA98A')} />; },
         style: (p) => { const v = morale(p); return { color: ac(v < 25 ? '#E5645A' : v < 40 ? '#E09A5A' : v < 60 ? '#C9A34E' : '#7FA98A'), fontWeight: v < 40 ? 700 : 400 }; } },
       { key: 'condition', label: 'Condition', tip: 'How fresh she is, out of 100. Below about 45 she needs a rest.',
-        cell: (p) => Math.round(you.avail[p.id].condition),
+        cell: (p) => { const c = you.avail[p.id].condition; return <MeterCell value={c} max={100} colour={ac(c > 70 ? '#7FA98A' : c > 45 ? '#C9A34E' : '#D08A7A')} />; },
         style: (p) => { const c = you.avail[p.id].condition; return { color: ac(c > 70 ? '#7FA98A' : c > 45 ? '#C9A34E' : '#D08A7A') }; } },
     ] },
     { id: 'scoring', set: 'Other views', label: 'Scoring', cols: ['shooting', 'rebounding'].map(skill) },
@@ -1226,7 +1266,7 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
                     const av = you.avail[p.id];
                     return (
                       <>
-                        {p.name}
+                        {shortName(p.name, rows.map((r) => r.name))}
                         {!isAvailable(av) && (
                           <span title={absenceWhy(av)} style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
                             {absenceShort(av)}
@@ -1301,6 +1341,7 @@ function ClubTable({ you, onOpen, S }) {
   const sep = { borderLeft: `1px solid ${bd('#3A3125')}` };
   const td = { padding: '6px 5px', textAlign: 'right', whiteSpace: 'nowrap' };
   const nCols = 7 + skills.length + UNDERSTANDING_KEYS.length + 6;
+  const allNames = [...first, ...dev].map((p) => p.name);
   return (
     <div style={S.panel}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
@@ -1336,7 +1377,7 @@ function ClubTable({ you, onOpen, S }) {
               {head('height', 'Ht', 'Height', HEIGHT_TIP)}
               {head('hand', 'H', 'Hand', 'L for left-handed, R for right-handed.')}
               <th style={{ width: 0, padding: 0 }} />
-              {skills.map((k) => head(k, BOARD_ABBR[k], `${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`, SKILL_INFO[k].text,
+              {skills.map((k) => head(k, skillIcon(k) ? <><span aria-hidden="true" style={{ display: 'block', fontSize: '1.5em', lineHeight: 1.2 }}>{skillIcon(k)}</span>{SKILL_INFO[k].label}</> : BOARD_ABBR[k], `${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`, SKILL_INFO[k].text,
                 groupStart.has(k) ? sep : {}))}
               {UNDERSTANDING_KEYS.map((k, i) => head(k, CLUB_UND_ABBR[k] || UNDERSTANDING[k].label.slice(0, 4), UNDERSTANDING[k].label,
                 `${UNDERSTANDING[k].why || ''} Tier 0: ${UNDERSTANDING[k].tiers[0]} Tier 3: ${UNDERSTANDING[k].tiers[3]}`, i === 0 ? sep : {}))}
@@ -1371,7 +1412,7 @@ function ClubTable({ you, onOpen, S }) {
                   <tr key={p.id} onClick={() => onOpen(p)} style={{ cursor: 'pointer', opacity: out && !dyslexic() ? 0.6 : 1 }}>
                     <td style={stick({ padding: '6px 5px', color: fg('#E8DCC6'), borderTop: `1px solid ${bd('#2C251C')}`,
                                        maxWidth: nameW, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
-                      <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{p.name}</span>
+                      <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{shortName(p.name, allNames)}</span>
                       {you.captainId === p.id && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>(C)</span>}
                       {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>up</span>}
                       {out && (
@@ -1393,7 +1434,7 @@ function ClubTable({ you, onOpen, S }) {
                     {skills.map((k) => (
                       <td key={k} style={{ ...td, borderTop: `1px solid ${bd('#2C251C')}`, color: ac(attrColour(p.attr[k])),
                                            fontWeight: (POS_KEY_ATTRS[pos] || []).includes(k) ? 800 : 600, ...(groupStart.has(k) ? sep : {}) }}>
-                        {p.attr[k]}
+                        {dyslexic() ? <MeterCell value={p.attr[k]} /> : p.attr[k]}
                       </td>
                     ))}
                     {UNDERSTANDING_KEYS.map((k, i) => {
@@ -2535,7 +2576,7 @@ function PlayerPicker({ you, selected, onSelect, S }) {
                         color: on ? fg('#F5E9D4') : fg('#C4B49A'),
                       }}>
                 <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
-                <span style={{ flex: 1 }}>{p.name}</span>
+                <span style={{ flex: 1 }}>{shortName(p.name, [...you.team.players, ...(you.development || [])].map((q) => q.name))}</span>
                 {mo && (
                   <Info passThrough title={`Mood: ${moodWord(mo.value).t}`} width={220}
                         body="How she feels about being at the club, in one word: Happy, Settled, Unsettled or Unhappy.">
@@ -3021,7 +3062,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
     <button onClick={() => onOpen(p)} title={`Open ${p.name}’s page`}
             style={{ background: 'transparent', border: 'none', padding: 0, margin: 0, font: 'inherit', color: 'inherit',
                      cursor: 'pointer', textAlign: 'left', borderBottom: `1px dotted ${bd('#4A3F30')}` }}>
-      {p.name}
+      {shortName(p.name, [...you.team.players, ...(you.development || [])].map((q) => q.name))}
     </button>
   );
   const win = registrationWindow(league);
@@ -5017,7 +5058,7 @@ export default function NetballManager() {
                             <span style={{
                               fontSize: fs(10), color: fg('#C4B49A'), textTransform: tt('capitalize'),
                               borderBottom: `1px dotted ${bd('#4A3F30')}`,
-                            }}>{k}</span>
+                            }}>{skillIcon(k) ? <><span aria-hidden="true" style={{ fontSize: '1.3em', marginRight: 6 }}>{skillIcon(k)}</span>{SKILL_INFO[k].label}</> : k}</span>
                           </Info>
                           <Bar value={selected.attr[k]} />
                         </div>
@@ -6140,7 +6181,7 @@ export default function NetballManager() {
                               {p.name}
                             </div>
                             <div style={{ fontSize: fs(10), color: fg('#7A6849'), display: 'flex', alignItems: 'center', gap: 6, ...(dyslexic() ? { flexWrap: 'wrap', columnGap: 12 } : {}) }}>
-                              <span style={dyslexic() ? { flexBasis: '100%' } : undefined}>{POS_KEY_ATTRS[pos].map((k) => `${dyslexic() ? k : k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
+                              <span style={dyslexic() ? { flexBasis: '100%' } : undefined}>{POS_KEY_ATTRS[pos].map((k) => `${dyslexic() ? `${SKILL_EMOJI[k]} ${k}` : k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
                               {handOf(p) === 'L' && (
                                 <span style={{ color: fg('#C9A34E'), fontWeight: 700 }}>left</span>
                               )}
