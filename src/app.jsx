@@ -82,7 +82,7 @@ import {
   leagueTable,
   registrationWindow, standDown, promote, canPromote, tasterSession, inviteFromTaster, squadProblem,
   developmentOf, FIRST_TEAM_MIN, FIRST_TEAM_MAX, DEV_PLACES,
-  registeredOf, playUpOptions, callUp, cancelCallUp,
+  registeredOf, playUpOptions, callUp, autoCallUps, cancelCallUp,
   devPlacesOf, askForHelper, helperAskBlock,
   lineupProblems,
   lineupValid,
@@ -1428,7 +1428,7 @@ function StarOverview({ you, onOpen, S }) {
     const v = fspoke ? fspoke.value(p) : null;
     return (
       <button key={p.id} onClick={() => onOpen(p)} title={`Open ${p.name}’s page`}
-              style={{ background: palette().raised || bg('#1C1712'), border: `1px solid ${bd('#3A3125')}`, borderRadius: 8, padding: '8px 8px 6px',
+              style={{ background: dyslexic() ? (palette().raised || bg('#1C1712')) : '#1C1712', border: `1px solid ${bd('#3A3125')}`, borderRadius: 8, padding: '8px 8px 6px',
                        cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'inherit', display: 'flex', flexDirection: 'column', gap: 2 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: fs(12), color: fg('#E8DCC6'), fontWeight: 700, minWidth: 0 }}>
           <Face you={you} p={p} />
@@ -1556,7 +1556,7 @@ function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, playPart, S }) {
                       ) : (
                         <span style={{ fontSize: fs(12), color: fg('#C4B49A'), padding: '7px 6px', display: 'block' }}>{p ? label(p) : '—'}</span>
                       )}
-                      {out && <span style={{ display: 'block', fontSize: fs(10), color: ac('#B44A3E') }}>{absenceShort(you.avail[id])}</span>}
+                      {out && <span style={{ display: 'block', fontSize: fs(10), color: ac('#B44A3E') }}>{absenceLabel(you.avail[id])}</span>}
                     </td>
                   );
                 })}
@@ -3207,6 +3207,11 @@ function WordWithHer({ word, player, onWord, onSkip, S }) {
    quarter last week starts a little tired); the odd girl turns up worse than
    the week explains, and says why. */
 function MatchDayPanel({ you, S }) {
+  /* Who cannot play, and why, first: the reasons live here, beside who is
+     arriving tired, rather than in the player lists, where they crowded the
+     names (dyslexia log, V11). Then anyone called up to cover. */
+  const missing = you.team.players.filter((p) => you.avail && you.avail[p.id] && !isAvailable(you.avail[p.id]));
+  const up = you.team.players.filter((p) => p.playingUp);
   const tired = [];
   const carrying = [];
   for (const p of you.team.players) {
@@ -3216,11 +3221,36 @@ function MatchDayPanel({ you, S }) {
     if (av.arrival) tired.push({ p, av, f });
     else if (f >= 5) carrying.push({ p, f });
   }
-  if (!tired.length && !carrying.length) return null;
+  if (!tired.length && !carrying.length && !missing.length && !up.length) return null;
   carrying.sort((a, b) => b.f - a.f);
+  const row = { padding: '5px 0', borderBottom: `1px solid ${bd('#2A241C')}`, fontSize: fs(11.5), lineHeight: lh(1.45) };
   return (
     <div style={{ ...S.panel, marginBottom: 12 }}>
       <h2 style={S.h}>Match day</h2>
+      {missing.length > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 2 }}>Cannot play this week · {missing.length}</div>
+          {missing.map((p) => (
+            <div key={p.id} style={{ ...row, color: ac(ABSENCE_REASONS[you.avail[p.id].reason]?.colour || '#A89A7C') }}>
+              <strong style={{ color: fg('#E8DCC6') }}><Face you={you} p={p} />{p.name}</strong>{' '}
+              <span>{absenceWhy(you.avail[p.id])}.</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {up.length > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 2 }}>Playing up from the development group · {up.length}</div>
+          {up.map((p) => (
+            <div key={p.id} style={{ ...row, color: fg('#E3C98A') }}>
+              <strong style={{ color: fg('#E8DCC6') }}><Face you={you} p={p} />{p.name}</strong> ({prefLabel(p)}) will play for the first team this week.
+            </div>
+          ))}
+        </div>
+      )}
+      {(tired.length > 0 || carrying.length > 0) && missing.length + up.length > 0 && (
+        <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 2 }}>Arriving tired</div>
+      )}
       {tired.map(({ p, av, f }) => (
         <div key={p.id} style={{ padding: '5px 0', borderBottom: `1px solid ${bd('#2A241C')}`, fontSize: fs(11.5), lineHeight: lh(1.45), color: fg('#E3C98A') }}>
           <strong style={{ color: fg('#E8DCC6') }}>{p.name}</strong> {av.arrival.text}.
@@ -4149,6 +4179,11 @@ export default function NetballManager() {
       }
       return next;
     });
+
+    /* More than two first-team girls out: the club calls up development
+       girls by itself (career.js autoCallUps). The coach can still send
+       them back from the team sheet. */
+    news.push(...autoCallUps(league).news);
 
     setLeague({ ...league });
     setWeekNews(news);
@@ -5434,7 +5469,7 @@ export default function NetballManager() {
                       </div>
                     );
                   })();
-                const skillsStar = dyslexic() && (
+                const skillsStar = (
                   <div key="star" style={{ maxWidth: 260, margin: '0 auto 12px' }}>
                     <StarDiagram p={selected} spokes={starSpokes('areas')} size={240} colour={ac(prefColour(selected))}
                                  average={you.team.players.length ? starSpokes('areas').map((sp) => you.team.players.reduce((a, q) => a + sp.value(q), 0) / you.team.players.length) : null} />
@@ -6524,7 +6559,7 @@ export default function NetballManager() {
                 return (
                   <div style={{ background: bg('#2A2114'), border: `1px solid ${bd('#6B5325')}`, borderRadius: 5, padding: '9px 11px', marginBottom: 10 }}>
                     <div style={{ fontSize: fs(11), color: fg('#E3C98A'), marginBottom: 6, lineHeight: lh(1.45) }}>
-                      Only {pu.available} first-team players are available this week.
+                      {pu.absent > 2 ? `${pu.absent} first-team players are out this week, so girls from the development group are brought up. ` : ''}Only {pu.available} first-team players are available.
                       {pu.slots > 0 ? ` Up to ${pu.slots} more from the development group can play for the first team.` : ''}
                     </div>
                     {pu.called.map((p) => (
@@ -6639,7 +6674,7 @@ export default function NetballManager() {
                           return (
                             <div key={cand.id} onClick={() => !out && assign(pos, cand.id)}
                                  style={{
-                                   display: 'flex', alignItems: 'center', gap: 7, padding: '5px 6px', flexWrap: dyslexic() ? 'wrap' : undefined,
+                                   display: 'flex', alignItems: 'center', gap: 7, padding: '5px 6px',
                                    fontSize: fs(11), cursor: out ? 'not-allowed' : 'pointer', borderRadius: 4,
                                    background: cand.id === lineup[pos] ? bg('#33291A') : 'transparent',
                                    opacity: out ? (dyslexic() ? 0.8 : 0.4) : onCourt && onCourt !== pos ? 0.65 : 1,
@@ -6661,7 +6696,7 @@ export default function NetballManager() {
                               ))}
                               {!out && showEnergy && <EnergyPip fatigue={lineupFatigue(m, you.avail, cand.id)} showPct={false} />}
                               {m && <span style={{ fontSize: fs(9), color: fg('#6B5B42'), width: wd(20), textAlign: 'right' }}>{q}/4</span>}
-                              {out && <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour || '#A89A7C'), whiteSpace: dyslexic() ? 'normal' : 'nowrap', ...(dyslexic() ? { flexBasis: '100%' } : {}) }}>{absenceShort(av)}</span>}
+                              {out && <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour || '#A89A7C'), whiteSpace: 'nowrap' }}>{absenceLabel(av)}</span>}
                               {onCourt && onCourt !== pos && <span style={{ fontSize: fs(9), color: fg('#8A7758') }}>swap</span>}
                             </div>
                           );
@@ -7124,14 +7159,14 @@ export default function NetballManager() {
                   const out = !isAvailable(av);
                   return (
                     <div key={p.id} style={{
-                      display: 'flex', alignItems: 'center', gap: 7, padding: '5px 0', flexWrap: dyslexic() ? 'wrap' : undefined,
+                      display: 'flex', alignItems: 'center', gap: 7, padding: '5px 0',
                       borderBottom: `1px solid ${bd('#2C251C')}`, opacity: out && !dyslexic() ? 0.55 : 1,
                     }}>
                       <span style={{ fontSize: fs(10), color: fg('#6B5B42'), width: wd(24) }}>{prefLabel(p)}</span>
                       <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
                       {out ? (
-                        <span title={absenceWhy(av)} style={{ fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour), ...(dyslexic() ? { flexBasis: '100%', paddingLeft: wd(31) } : {}) }}>
-                          {absenceShort(av)}
+                        <span title={absenceWhy(av)} style={{ fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
+                          {absenceLabel(av)}
                         </span>
                       ) : (
                         <span style={{ fontSize: fs(10), color: av.condition > 70 ? fg('#7FA98A') : fg('#C9A34E') }}>

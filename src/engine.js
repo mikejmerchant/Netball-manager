@@ -205,7 +205,7 @@ export {
   FIRST_TEAM_MIN, FIRST_TEAM_MAX, DEV_PLACES,
   developmentOf, registrationWindow, standDown, promote, canPromote, developmentWeek,
   tasterSession, inviteFromTaster, squadProblem, outlookOf, renewOutlook,
-  registeredOf, playUpOptions, callUp, cancelCallUp, schoolVisit,
+  registeredOf, playUpOptions, callUp, autoCallUps, cancelCallUp, schoolVisit,
   devPlacesOf, askForHelper, helperAskBlock, squadMood,
   rebuildOpposition,
   recapScenario,

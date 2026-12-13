@@ -299,6 +299,86 @@ material.
 
 ---
 
+## V11. Absence reasons in one place, not in the picker (13 December 2026)
+
+**Observation.** *"Reasons for absence shouldn't be in the player picker -
+because they disturb the clearness of the interface. They should be
+together with where pre-match players fatigue is reported."*
+
+**Cause.** V9 put the full reason under each absent girl's name wherever
+she appeared. In the player picker that turned a clean list of names into
+a list with long sentences between them. The reader is choosing a player
+there, and the reason only matters once: when she first finds out who is
+missing.
+
+**Change.** This revises V9.
+- The player picker, the Not selected list and the match plan go back to a
+  single word (Away, Knock, Absent) beside the name.
+- The **Match day** box at the top of the Line-up tab, which already said
+  who was arriving tired, now opens with *Cannot play this week*. It lists
+  each absent girl with her face, her name and the reason in full, for
+  example *"Mia Price is away with family, out for 2 matches."* Next comes
+  anyone playing up from the development group (V12), then who is tired.
+- This works the same in both modes. The squad tables and her own page
+  still give the reason in full in dyslexia mode.
+
+**Outcome.** *To be reported.*
+
+**Principle.** Put explanations where the reader looks for news, not where
+they make choices. One place that says "who can't play and why" is better
+than the same sentence repeated in every list.
+
+---
+
+## V12. Covering absences automatically (13 December 2026)
+
+**Observation.** *"If more than two players are absent, players from the
+development team should be brought up."*
+
+**Cause.** Before, playing up was only offered when fewer than nine girls
+were available, and the reader had to notice a box and press PLAY UP. With
+several girls out, the squad got thin without her realising.
+
+**Change.**
+- When the week's training runs, if more than two first-team players are
+  out, the club brings up one development girl for each player out beyond
+  two, up to the limit of two a match. Each girl can still play up only
+  three times a season.
+- It prefers a girl who plays the same position as a missing player, then
+  the best girl for her position.
+- A news item says who came up and why. The Match day box lists her, and
+  the playing-up box still has CANCEL for each one.
+
+**Outcome.** *To be reported.*
+
+**Principle.** When the game can see that the reader will need to take an
+action, it can take the action itself and say so plainly. Let the reader
+undo it.
+
+---
+
+## V13. Stars in the classic look (13 December 2026)
+
+**Observation.** *"Copy stars to the non-dyslexia interface."* The star
+diagrams (V7) were wanted outside dyslexia mode too.
+
+**Change.**
+- The **Stars** squad layout was already available in both modes. In the
+  classic dark look its cards were drawn on a pale background, which made
+  the names hard to read, so they now use the dark card colour.
+- A player's page now shows her five-area star above the skill bars in both
+  modes, not only in dyslexia mode.
+- In the classic look the spokes carry short words (Sco, Att, Pas, Def,
+  Phy) instead of pictures, and there are no faces.
+
+**Outcome.** *To be reported.*
+
+**Principle.** A display that helps a dyslexic reader often helps every
+reader. Features made for dyslexia mode should be offered to everyone
+unless they get in the way (curb-cut effect).
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
@@ -316,3 +396,8 @@ material.
 9. **Don't hide what's needed for a decision in a tooltip** (V9).
 10. **Make a split screen a path, not a menu**, when it ends in an action
     (V10).
+11. **Explain once, where the reader looks for news**, not in every list
+    where they make choices (V11, which revises V9).
+12. **If the game can see an action is needed, do it and say so**, with
+    a way to undo it (V12).
+13. **What helps dyslexic readers usually helps everyone** (V13).

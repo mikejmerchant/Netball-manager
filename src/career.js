@@ -5880,11 +5880,15 @@ function makeComingUp(rng, club, seasonNo, label, n, tier = null) {
    When knocks and holidays leave the first team short, a development girl can
    be called up for the match. That is how real clubs get through a bad week,
    and it is a chance for the coach to see her against proper opposition.
-   Limits, as a league would set them: only when fewer than nine registered
-   players are available, two at most in a match, and three times in a season
-   before she would have to be registered. She goes back to the development
-   group when the week is done. */
+   Limits, as a league would set them: only when more than two registered
+   players are out (or fewer than nine are available, for a small squad), two
+   at most in a match, and three times in a season before she would have to
+   be registered. She goes back to the development group when the week is
+   done. When the rule allows it, the club calls girls up by itself once
+   training has settled who is available (autoCallUps); the coach can send
+   them back or choose others. */
 const PLAY_UP_FLOOR = 9;
+const PLAY_UP_ABSENT_OK = 2;
 const PLAY_UP_PER_MATCH = 2;
 const PLAY_UP_PER_SEASON = 3;
 
@@ -5898,13 +5902,45 @@ function playUpOptions(league) {
   const club = playerClub(league);
   if (!club) return { slots: 0, eligible: [], called: [], available: 0 };
   const done = league.weekLifecycle && league.weekLifecycle.fixturesComplete;
-  const available = registeredOf(club).filter((p) => isAvailable(club.avail[p.id])).length;
+  const registered = registeredOf(club);
+  const available = registered.filter((p) => isAvailable(club.avail[p.id])).length;
+  const absent = registered.length - available;
   const called = club.team.players.filter((p) => p.playingUp);
-  const room = done ? 0 : Math.min(PLAY_UP_PER_MATCH, Math.max(0, PLAY_UP_FLOOR - available));
+  const room = done ? 0 : Math.min(PLAY_UP_PER_MATCH, Math.max(0, absent - PLAY_UP_ABSENT_OK, PLAY_UP_FLOOR - available));
   const slots = Math.max(0, room - called.length);
   const eligible = developmentOf(club).filter((p) => club.avail[p.id] && isAvailable(club.avail[p.id])
     && playUpCount(club, p, league.seasonNo) < PLAY_UP_PER_SEASON);
-  return { slots, eligible, called, available };
+  return { slots, eligible, called, available, absent };
+}
+
+/* Fill every free play-up place with the development girls who best cover
+   for the absent ones: first a girl who plays an absent girl's position,
+   then the strongest at the skills her own position uses most. Returns the
+   news, one line per girl called up. */
+function autoCallUps(league) {
+  const club = playerClub(league);
+  if (!club) return { called: [], news: [] };
+  const opt = playUpOptions(league);
+  if (opt.slots <= 0 || !opt.eligible.length) return { called: [], news: [] };
+  const gaps = registeredOf(club).filter((p) => !isAvailable(club.avail[p.id])).map((p) => p.pos);
+  const fit = (p) => {
+    const keys = POS_KEY_ATTRS[p.pos] || [];
+    return keys.length ? keys.reduce((a, k) => a + (p.attr[k] || 0), 0) / keys.length : 0;
+  };
+  const pool = [...opt.eligible];
+  const called = [];
+  const news = [];
+  for (let i = 0; i < opt.slots && pool.length; i++) {
+    pool.sort((a, b) => (gaps.includes(b.pos) - gaps.includes(a.pos)) || fit(b) - fit(a) || a.name.localeCompare(b.name));
+    const p = pool.shift();
+    const res = callUp(league, p.id);
+    if (!res.ok) break;
+    const gi = gaps.indexOf(p.pos);
+    if (gi >= 0) gaps.splice(gi, 1);
+    called.push(p);
+    news.push({ kind: 'squad', text: `${opt.absent} first-team players are out this week, so ${p.name} has been called up from the development group. She will play up for the first team.` });
+  }
+  return { called, news };
 }
 
 function callUp(league, playerId) {
@@ -8378,7 +8414,7 @@ export {
   FIRST_TEAM_MIN, FIRST_TEAM_MAX, DEV_PLACES,
   developmentOf, registrationWindow, standDown, promote, canPromote, developmentWeek,
   tasterSession, inviteFromTaster, squadProblem, outlookOf, renewOutlook,
-  registeredOf, playUpOptions, callUp, cancelCallUp, schoolVisit,
+  registeredOf, playUpOptions, callUp, autoCallUps, cancelCallUp, schoolVisit,
   devPlacesOf, askForHelper, helperAskBlock, squadMood,
   registerMatchEngine,
   processAIMatchEnd,

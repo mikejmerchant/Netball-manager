@@ -73,7 +73,7 @@ export const HELP_ENTRIES = [
       'Nothing is written in capitals or in italics. Words you can tap to explain have a small ⓘ after them.',
       'Busy screens are split up. The week in review, the line-up, a quarter break, a player’s details and the end of a season are shown one step at a time. Press Next and Back, or tap the name of a step.',
       'Steps are read in order, so nothing gets missed. A step’s name only works once you have seen the steps before it. The button that ends the screen, such as FINISH WEEK or PLAY MATCH, and Show all on one page, appear once you reach the last step. A player’s details are the exception: there you can jump to any step.',
-      'When a player cannot play, the reason is written out beside her name, such as Away: is away with family, out for 2 matches.',
+      'When a player cannot play, the Match day box at the top of the Line-up tab says why, such as Mia Price is away with family, out for 2 matches. The squad tables and her own page also write the reason out. In the player lists you only see one word, such as Away, so the names stay easy to scan.',
       'At the end of a season, each award has a step of its own.',
       'Wide tables, like the squad table, show one group of columns at a time. Press a group’s name, such as Attacking or Defending, to see its columns. Column headings are written in full, so Pts is Points and GF is Goals for.',
       'During a match you see the commentary or the match stats, one at a time. Press Commentary or Match stats to switch. The newest line of commentary is highlighted. Matches start at the slowest speed, 1×.',
@@ -125,7 +125,7 @@ export const HELP_ENTRIES = [
   {
     id: 'availability', term: 'Availability', section: 'The week',
     text: [
-      'Some weeks a player cannot play. She might be injured, on holiday, or suspended. Players who cannot play are greyed out in the squad list, with the reason. You cannot pick them.',
+      'Some weeks a player cannot play. She might be injured, on holiday, or suspended. Players who cannot play are greyed out in the squad list, with one word to say why. You cannot pick them. The Match day box on the Line-up tab gives the full reason.',
       'A player with a lot on this year, or whose heart is not in it, misses more matches than most. When that leaves the first team short, it is a chance to bring a development player up.',
       'The news tells you who is missing this week.',
     ],
@@ -623,6 +623,7 @@ export const HELP_ENTRIES = [
     id: 'playing-up', term: 'Playing up', section: 'Squads',
     text: [
       'If fewer than nine first-team players can play in a week, a box appears on the Line-up tab. Press PLAY UP to bring a development player into the first team for that match. CANCEL undoes it before the match.',
+      'If more than two first-team players are out in a week, the club brings girls up from the development group by itself when the week starts: one for each player out beyond two, up to two. It picks a girl who plays the same position as a missing player if it can. The Match day box on the Line-up tab says who is out, why, and who has been brought up.',
       'Up to two players can play up in a match. Each player can play up three times a season at most. She goes back to the development group after the week, unless you register her in a registration window.',
     ],
     see: ['availability', 'register'],
@@ -751,6 +752,7 @@ export const HELP_ENTRIES = [
       'Players: the squad table across the whole screen. Tap a player to open her in the Player layout.',
       'Player: one player’s details, with everyone at the club listed beside them, including the development group. Tap a name to see her.',
       'Stars: every player as a star diagram. The further a point reaches, the better she is at it. The dashed line is the squad average, so a point past the line is better than most. Choose 5 skill areas or All 12 skills. Choose a skill under Compare and the best players come first, with the score shown large.',
+      'Each player\'s own page also shows her five skill areas as a star, above her skill bars.',
       'Whole club: one wide table of every player, first team and development group, with every skill, her understanding, habits, mood, condition and this season’s numbers. On a phone, swipe it sideways; the names stay at the left.',
       'Point at or tap the layout names, or anything with a dotted line under it, to see what it means.',
       'The game remembers your choice on this device.',
