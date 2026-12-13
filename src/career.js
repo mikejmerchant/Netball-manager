@@ -944,10 +944,15 @@ const TRAINING = {
     about: 'Each position may only go in some parts of the court, so space is precious. Good spacing means players spread out, so there is always someone free to pass to. Nobody crowds round the ball. Most set plays start from good spacing.',
   },
   circle_work: {
-    label: 'Circle craft', group: 'Team', area: 'team',
-    blurb: 'Keeping space, turning off a defender, and getting free near the post.',
-    understanding: 'circleWork',
-    about: 'The circle is where matches are won. The two shooters move around each other and their defenders. They keep a space, turn off a defender, and get free close to the post. That way, the player passing in always has a safe pass.',
+    label: 'Holding and circle craft', group: 'Team', area: 'team',
+    blurb: 'Holding her spot when a defender leans on her, turning off a defender, and getting free near the post.',
+    /* Holding had no session of its own, only a little from shooting and
+       rebounding, so a girl who needed it had no way to work on it (dyslexia
+       log V16). Keeping a space in the circle is holding, so this session
+       builds it, and spends a little less time on the team's understanding. */
+    skills: { holding: 0.8 },
+    understanding: 'circleWork', understandingWeight: 0.7,
+    about: 'The circle is where matches are won. The two shooters move around each other and their defenders. They keep a space, turn off a defender, and get free close to the post. That way, the player passing in always has a safe pass. Keeping that space when a defender leans on her is called holding. It takes strength and balance, and this session works on it.',
   },
   cover_work: {
     label: 'Defensive cover', group: 'Team', area: 'team',

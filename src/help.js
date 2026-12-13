@@ -237,8 +237,8 @@ export const HELP_ENTRIES = [
     id: 'coach-holding', term: 'Coaching holding', section: 'Coach’s handbook',
     text: [
       'Holding is keeping her place when someone pushes for it: a shooter holding her spot under the post, or anyone holding a space to receive the ball.',
-      'There is no session for holding alone. It comes with the work around the post: Rebounding and boxing out, and Shooting practice, both build it a little.',
-      'Circle craft, a team session, teaches the whole squad how to keep space and get free near the post.',
+      'To train holding, choose Holding and circle craft. It is under The team on the Training tab, and you can also choose it as a girl\'s Individual focus. It builds holding most, and teaches the squad how to keep space and get free near the post.',
+      'Rebounding and boxing out, and Shooting practice, both build holding a little too.',
     ],
     see: ['handbook', 'coach-shooting', 'coach-rebounding'],
   },
@@ -328,7 +328,7 @@ export const HELP_ENTRIES = [
     id: 'coach-understanding', term: 'Coaching understanding of the game', section: 'Coach’s handbook',
     text: [
       'Understanding is knowing where to be and when. Each area is taught by a session:',
-      'Court spacing: the Court spacing session. Timing the lead: Speed, footwork and leading. Working the circle: Circle craft. Fronting the attacker: Marking and fronting.',
+      'Court spacing: the Court spacing session. Timing the lead: Speed, footwork and leading. Working the circle: Holding and circle craft. Fronting the attacker: Marking and fronting.',
       'Team defensive shape: Defensive cover. Choosing the pass: Passing and decisions. The turnover moment: Work rate and the turnover moment. Boxing out: Rebounding and boxing out.',
       'Girls also learn from the match instructions you give them on the Line-up tab. Switching marks has no session of its own: it is learned there.',
     ],

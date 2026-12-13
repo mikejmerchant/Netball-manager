@@ -443,6 +443,34 @@ skill.
 
 ---
 
+## V16. Holding needed a session of its own (13 December 2026)
+
+**Observation.** *"Make it clear how to train holding too."*
+
+**Cause.** This was not only a labelling problem. Once every card named
+its skills (V15), it showed that no session made holding its main skill.
+Shooting practice and Rebounding and boxing out each built it "a little".
+A simulated season with both chosen for every girl raised holding by about
+0.1 points on average. There was nothing clear to point to, because there
+was no clear way to do it.
+
+**Change.**
+- *Circle craft* becomes **Holding and circle craft**. It now builds
+  holding as its main skill (💪 Holding on its card), and still teaches the
+  team how to work the circle, a little less than before. It is under The
+  team on the Training tab, and can be chosen as Individual focus.
+- In the same simulation, choosing it as both squad session and Individual
+  focus raises holding by about 1.6 points in a season.
+- Help: "Coaching holding" now names the session.
+
+**Outcome.** *To be reported.*
+
+**Principle.** When something is hard to find, check that it exists. Making
+the labels clear (V15) is what showed that holding had no session of its
+own.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
@@ -469,3 +497,5 @@ skill.
     (V14).
 15. **Label actions with the reader's own word for the goal**, and link
     the goal and the action both ways (V15).
+16. **Clear labels show gaps.** If the reader can't find how to do
+    something, check that the game offers a way at all (V16).
