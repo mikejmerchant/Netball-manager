@@ -2,6 +2,11 @@
    the girls' dresses repainted in `kit` by compositeKit (scene.js).
 
      <KitScene scene="league-title" kit={kitDesignOf(you)} alt="..." />
+     <KitScene scene="team-defeated" kit={kitDesignOf(you)} opponent={kitDesignOf(them)} alt="..." />
+
+   `opponent` is the other team's kit, for a scene with both teams in it
+   (their dresses are mapped as the away team's). Without it, or in a scene
+   with only one team, the other team stays as painted.
 
    Shows nothing until the picture is ready (a fraction of a second the first
    time), then fades it in. Shows nothing at all if the scene cannot be
@@ -85,8 +90,8 @@ function loadScene(scene, maxWidth) {
    one kit, and the Kit Room changes it one step at a time. */
 const PAINTED_KEPT = 4;
 const painted = new Map();
-export async function paintScene(scene, kit, maxWidth = 960) {
-  const key = `${scene}|${maxWidth}|${JSON.stringify(kit)}`;
+export async function paintScene(scene, kit, maxWidth = 960, opponent = null) {
+  const key = `${scene}|${maxWidth}|${JSON.stringify(kit)}|${JSON.stringify(opponent)}`;
   if (painted.has(key)) {
     const hit = painted.get(key);
     painted.delete(key);
@@ -94,7 +99,7 @@ export async function paintScene(scene, kit, maxWidth = 960) {
     return hit;
   }
   const s = await loadScene(scene, maxWidth);
-  const out = new ImageData(compositeKit(s.base, s.uv, s.shade, kit), s.width, s.height);
+  const out = new ImageData(compositeKit(s.base, s.uv, s.shade, kit, opponent), s.width, s.height);
   painted.set(key, out);
   while (painted.size > PAINTED_KEPT) painted.delete(painted.keys().next().value);
   return out;
@@ -106,13 +111,14 @@ export function preloadScene(scene, maxWidth = 960) {
   loadScene(scene, maxWidth).catch(() => {});
 }
 
-export default function KitScene({ scene, kit, alt, maxWidth = 960, style }) {
+export default function KitScene({ scene, kit, opponent = null, alt, maxWidth = 960, style }) {
   const ref = useRef(null);
   const [state, setState] = useState('loading');
   const kitKey = JSON.stringify(kit);
+  const oppKey = JSON.stringify(opponent);
   useEffect(() => {
     let live = true;
-    paintScene(scene, JSON.parse(kitKey), maxWidth)
+    paintScene(scene, JSON.parse(kitKey), maxWidth, JSON.parse(oppKey))
       .then((img) => {
         if (!live || !ref.current) return;
         const c = ref.current;
@@ -127,7 +133,7 @@ export default function KitScene({ scene, kit, alt, maxWidth = 960, style }) {
         setState('failed');
       });
     return () => { live = false; };
-  }, [scene, kitKey, maxWidth]);
+  }, [scene, kitKey, oppKey, maxWidth]);
 
   if (state === 'failed') return null;
   return (

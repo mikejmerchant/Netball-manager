@@ -3239,6 +3239,18 @@ const kitDesignOf = (club) => {
   return cleanDesign({ accent: secondary, ...(club.kit || {}), primary, secondary });
 };
 
+/* Both sides' kit designs as worn in a fixture: the away side may have
+   changed into its change kit, which is worn plain. */
+function matchDesigns(you, opponent, atHome) {
+  const k = atHome ? matchKits(you, opponent) : matchKits(opponent, you);
+  const worn = (club, colours, changed) => (changed
+    ? cleanDesign({ primary: colours.primary, secondary: colours.secondary, accent: colours.secondary, pattern: 'plain' })
+    : kitDesignOf(club));
+  return atHome
+    ? { ours: worn(you, k.home, false), theirs: worn(opponent, k.away, k.awayChanged) }
+    : { ours: worn(you, k.away, k.awayChanged), theirs: worn(opponent, k.home, false) };
+}
+
 function ClubEditor({ you, opponent, atHome, locked, onSave, onKit, S }) {
   const fresh = () => ({
     name: you.name,
@@ -6923,6 +6935,10 @@ export default function NetballManager() {
             const afterScene = close ? 'team-exhausted' : view.won ? 'team-celebrates' : 'team-defeated';
             const afterAlt = close ? `${you.name}, worn out after a close match.`
               : view.won ? `${you.name} celebrate the win.` : `${you.name} walk off after the defeat.`;
+            /* Each side in the kit it wore that day: a scene with the other
+               team in it shows them in theirs. */
+            const oppClub = league.clubs.find((c) => c.name === view.opponent);
+            const afterKits = oppClub ? matchDesigns(you, oppClub, view.atHome) : { ours: kitDesignOf(you), theirs: null };
             const resultPart = (
 <div style={{
                   ...S.panel,
@@ -6959,7 +6975,8 @@ export default function NetballManager() {
                     <span><strong style={{ color: fg('#E8DCC6') }}>{view.stats.intercepts}</strong> interceptions</span>
                     <span><strong style={{ color: fg('#E8DCC6') }}>{view.stats.turnovers}</strong> turnovers</span>
                   </div>
-                  <KitScene key={afterScene} scene={afterScene} kit={kitDesignOf(you)} maxWidth={480} alt={afterAlt}
+                  <KitScene key={afterScene} scene={afterScene} kit={afterKits.ours} opponent={afterKits.theirs}
+                            maxWidth={480} alt={afterAlt}
                             style={{ margin: '12px auto 0', borderRadius: 4 }} />
                 </div>
 );
