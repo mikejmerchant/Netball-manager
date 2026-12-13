@@ -412,6 +412,37 @@ a screen.
 
 ---
 
+## V15. Finding how to train a skill (13 December 2026)
+
+**Observation.** *"It's not obvious how to train speed."*
+
+**Cause.** Speed was trained by a session called *Footwork and leading*,
+and a little by *Conditioning* on the Fitness tab. Neither name said
+"speed", and the session cards only had a general tag, "skills", without
+saying which ones. To train a skill, she had to read every card's long
+description and guess.
+
+**Change.**
+- The session is renamed **Speed, footwork and leading**, and its short line
+  starts with "Sprints and quick starts".
+- Every session card names the skills it trains, main ones first in bold,
+  with the skill's picture in dyslexia mode: *⚡ Speed, 🚀 Driving, 🙋 Leading
+  (a little)*.
+- The Individual focus menus add the skills after each session's name, e.g.
+  *Conditioning (stamina, speed)*.
+- Every skill's explanation (the ⓘ on the squad table, her page and the
+  Individual focus page) now ends with *Trained in: …*, for example *Trained
+  in: Speed, footwork and leading, Conditioning (a little).*
+
+**Outcome.** *To be reported.*
+
+**Principle.** Use the reader's word for the thing she is looking for.
+If she thinks "speed", the word "speed" must be on the button. And link
+both ways: from the skill to the session, and from the session to the
+skill.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
@@ -436,3 +467,5 @@ a screen.
 13. **What helps dyslexic readers usually helps everyone** (V13).
 14. **One place for one kind of thing, reachable from the main tabs**
     (V14).
+15. **Label actions with the reader's own word for the goal**, and link
+    the goal and the action both ways (V15).

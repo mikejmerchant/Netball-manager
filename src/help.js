@@ -246,7 +246,7 @@ export const HELP_ENTRIES = [
     id: 'coach-leading', term: 'Coaching leading', section: 'Coach’s handbook',
     text: [
       'Leading is getting free to catch a pass: the run away from her defender, at the right moment.',
-      'Session: Footwork and leading. Landing, turning on one foot, getting away fast, and timing the run.',
+      'Session: Speed, footwork and leading. Sprints and quick starts, landing, turning on one foot, and timing the run.',
     ],
     see: ['handbook', 'coach-driving', 'coach-speed'],
   },
@@ -254,7 +254,7 @@ export const HELP_ENTRIES = [
     id: 'coach-driving', term: 'Coaching driving', section: 'Coach’s handbook',
     text: [
       'Driving is the fast burst over the first few steps, to get away from a defender.',
-      'Session: Footwork and leading. It works on getting away fast, as well as the lead itself.',
+      'Session: Speed, footwork and leading. It works on getting away fast, as well as the lead itself.',
     ],
     see: ['handbook', 'coach-leading', 'coach-speed'],
   },
@@ -311,7 +311,7 @@ export const HELP_ENTRIES = [
     id: 'coach-speed', term: 'Coaching speed', section: 'Coach’s handbook',
     text: [
       'Speed is how fast she runs.',
-      'Sessions: Footwork and leading works on it most. Conditioning adds a little too.',
+      'To train speed, choose Speed, footwork and leading on the Training tab, either as the squad session or as her Individual focus. Conditioning adds a little too. Girls also get faster as they grow.',
     ],
     see: ['handbook', 'coach-stamina', 'coach-driving'],
   },
@@ -328,7 +328,7 @@ export const HELP_ENTRIES = [
     id: 'coach-understanding', term: 'Coaching understanding of the game', section: 'Coach’s handbook',
     text: [
       'Understanding is knowing where to be and when. Each area is taught by a session:',
-      'Court spacing: the Court spacing session. Timing the lead: Footwork and leading. Working the circle: Circle craft. Fronting the attacker: Marking and fronting.',
+      'Court spacing: the Court spacing session. Timing the lead: Speed, footwork and leading. Working the circle: Circle craft. Fronting the attacker: Marking and fronting.',
       'Team defensive shape: Defensive cover. Choosing the pass: Passing and decisions. The turnover moment: Work rate and the turnover moment. Boxing out: Rebounding and boxing out.',
       'Girls also learn from the match instructions you give them on the Line-up tab. Switching marks has no session of its own: it is learned there.',
     ],

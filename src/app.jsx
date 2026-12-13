@@ -846,6 +846,28 @@ const SKILL_EMOJI = {
 };
 const skillIcon = (k) => (showSkillIcons() ? SKILL_EMOJI[k] || null : null);
 
+/* Which training sessions build a skill, most first, so every skill says
+   how to train it (no session's name has to be guessed: "speed" lives in
+   Speed, footwork and leading, and a little in Conditioning). */
+const MAIN_WEIGHT = 0.6;
+function trainedIn(k) {
+  const rows = TRAINING_KEYS.filter((t) => TRAINING[t].skills && TRAINING[t].skills[k])
+    .map((t) => ({ label: TRAINING[t].label, w: TRAINING[t].skills[k] }))
+    .sort((a, b) => b.w - a.w);
+  if (!rows.length) return '';
+  return `Trained in: ${rows.map((r) => (r.w >= MAIN_WEIGHT ? r.label : `${r.label} (a little)`)).join(', ')}.`;
+}
+/* A session's skills, most first, as words: "Speed, Driving, Leading (a little)". */
+function sessionSkills(id) {
+  const sk = TRAINING[id] && TRAINING[id].skills;
+  if (!sk) return [];
+  return Object.entries(sk).sort((a, b) => b[1] - a[1]).map(([k, w]) => ({ k, label: SKILL_INFO[k] ? SKILL_INFO[k].label : k, main: w >= MAIN_WEIGHT }));
+}
+const sessionOption = (id) => {
+  const sk = sessionSkills(id);
+  return sk.length ? `${TRAINING[id].label} (${sk.map((x) => x.label.toLowerCase()).join(', ')})` : TRAINING[id].label;
+};
+
 /* DYSLEXIA MODE: "Hope R", not "Hope Rayner": less to read in every list.
    If two girls in `among` would both come out as "Hope R", both keep their
    full names so they can still be told apart. */
@@ -1270,7 +1292,7 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
   const skill = (k) => {
     const info = SKILL_INFO[k];
     return {
-      key: k, label: info.label, icon: skillIcon(k), tip: `${info.short}. ${info.text}`, note: `${info.matters} Matters most for: ${info.key.join(', ')}.`,
+      key: k, label: info.label, icon: skillIcon(k), tip: `${info.short}. ${info.text}`, note: `${info.matters} Matters most for: ${info.key.join(', ')}. ${trainedIn(k)}`,
       cell: (p) => <MeterCell value={p.attr[k]} />, style: () => METER_TD,
     };
   };
@@ -2305,7 +2327,7 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
                                border: `1px solid ${individual[p.id] ? bd('#6B5325') : bd('#3E342A')}`, borderRadius: 4, padding: '4px 5px' }}>
                 <option value="">{(() => { const own = ownFocusFor(p, squadSession); return own ? `Her choice: ${TRAINING[own].label}` : '— none —'; })()}</option>
                 {TRAINING_KEYS.map((k) => (
-                  <option key={k} value={k}>{TRAINING[k].label}</option>
+                  <option key={k} value={k}>{sessionOption(k)}</option>
                 ))}
               </select>
             </div>
@@ -2429,7 +2451,7 @@ const ALL_PLANS = ['patient', 'fast'].flatMap((a) => ['oneOnOne', 'zone', 'press
    the manager learns that from what happens in matches. */
 const TRAINING_AREAS = [
   { id: 'players', tab: 'Players', title: 'What each girl can do',
-    intro: 'Her skills, and the bad habits she still has. Choose a squad session here. Each one works mainly on skills. Some also work on understanding and bad habits: the tags on each card say which. Every player also does extra work of her own in Individual focus, below. You can choose it, or leave it to her. And every quarter she plays teaches her something about the position she plays.' },
+    intro: 'Her skills, and the bad habits she still has. Choose a squad session here. Each one works mainly on skills. Some also work on understanding and bad habits. The tags on each card name the skills it trains, the main ones first. Every player also does extra work of her own in Individual focus, below. You can choose it, or leave it to her. And every quarter she plays teaches her something about the position she plays.' },
   { id: 'team', tab: 'The team', title: 'What the team can do',
     intro: 'The moves the team practises together, and how well the girls understand the game. For this week’s squad session, choose a session here, or practise a move from the playbook. Girls also learn in matches, from the match instructions you give them on the Line-up tab.' },
   { id: 'plan', tab: 'The plan', title: 'How well the team knows its plan',
@@ -2463,7 +2485,15 @@ function SessionCard({ id, picked, locked, onPick, S }) {
       )}
       {/* What it builds: skills, understanding, bad habits. */}
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 7 }}>
-        {sessionBuilds(id).map((b) => (
+        {/* The skills by name, most first, so a reader looking for one
+            (speed, say) can find the session that trains it. */}
+        {sessionSkills(id).map(({ k, label, main }) => (
+          <span key={k} style={{ fontSize: fs(9.5), fontWeight: main ? 700 : 500, letterSpacing: ls('0.4px'), padding: '1px 6px', borderRadius: 3,
+                                 border: `1px solid ${picked ? bd('#6B5325') : bd('#3E342A')}`, color: picked ? fg('#2A2114') : fg(main ? '#C4B49A' : '#8A7758') }}>
+            {skillIcon(k) && <span aria-hidden="true" style={{ marginRight: 4 }}>{skillIcon(k)}</span>}{label}{main ? '' : ' (a little)'}
+          </span>
+        ))}
+        {sessionBuilds(id).filter((b) => b !== 'skills').map((b) => (
           <span key={b} style={{ fontSize: fs(9.5), fontWeight: 600, letterSpacing: ls('0.4px'), padding: '1px 6px', borderRadius: 3,
                                  border: `1px solid ${picked ? bd('#6B5325') : bd('#3E342A')}`, color: picked ? fg('#2A2114') : fg('#8A7758') }}>
             {b}
@@ -5502,7 +5532,7 @@ export default function NetballManager() {
                         <div key={k} style={{ display: 'grid', gridTemplateColumns: dyslexic() ? (isMobile() ? '118px 1fr' : '160px 1fr') : '82px 1fr', gap: 8, alignItems: 'center', marginBottom: 3 }}>
                           <Info title={`${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`}
                                 body={SKILL_INFO[k].text}
-                                note={`${SKILL_INFO[k].matters} Matters most for: ${SKILL_INFO[k].key.join(', ')}.`}>
+                                note={`${SKILL_INFO[k].matters} Matters most for: ${SKILL_INFO[k].key.join(', ')}. ${trainedIn(k)}`}>
                             <span style={{
                               fontSize: fs(10), color: fg('#C4B49A'), textTransform: tt('capitalize'),
                               borderBottom: `1px dotted ${bd('#4A3F30')}`,
@@ -5694,7 +5724,7 @@ export default function NetballManager() {
                     style={{ width: '100%', maxWidth: 360, fontSize: fs(11), background: bg('#2A2319'), color: chosen ? fg('#E8DCC6') : fg('#8A7758'),
                              border: `1px solid ${chosen ? bd('#6B5325') : bd('#3E342A')}`, borderRadius: 4, padding: '5px 6px' }}>
               <option value="">{own ? `Her choice: ${TRAINING[own].label}` : '— none —'}</option>
-              {TRAINING_KEYS.map((k) => <option key={k} value={k}>{TRAINING[k].label}</option>)}
+              {TRAINING_KEYS.map((k) => <option key={k} value={k}>{sessionOption(k)}</option>)}
             </select>
             {chosen && TRAINING[chosen].blurb && (
               <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), lineHeight: lh(1.45), marginTop: 5 }}>{TRAINING[chosen].blurb}</div>
@@ -6030,7 +6060,7 @@ export default function NetballManager() {
                           {abbr}
                           <Info title={`${info.label} — ${info.short}`}
                                 body={info.text}
-                                note={`${info.matters} Matters most for: ${info.key.join(', ')}.`}>
+                                note={`${info.matters} Matters most for: ${info.key.join(', ')}. ${trainedIn(k)}`}>
                             <span style={S.q}>?</span>
                           </Info>
                         </th>

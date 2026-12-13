@@ -908,8 +908,8 @@ const TRAINING = {
     about: 'In netball nobody may run with the ball or hold it for more than three seconds. So every attack is a chain of passes. This session works on the pass itself: putting the ball where a team-mate can reach it, and passing into the circle. It also works on the choice. Who is really free? When should she wait? When should she pass back and start again, instead of throwing to the first player she sees?',
   },
   footwork_drill: {
-    label: 'Footwork and leading', group: 'Players', area: 'player',
-    blurb: 'Landing, turning on one foot, getting away fast, and timing the run.',
+    label: 'Speed, footwork and leading', group: 'Players', area: 'player',
+    blurb: 'Sprints and quick starts, landing, turning on one foot, and timing the run.',
     skills: { speed: 0.7, driving: 0.7, leading: 0.4 },
     understanding: 'leadTiming', understandingWeight: 0.6,
     about: 'Once a player catches the ball, the foot she lands on must stay still until she passes. Moving it is called stepping, and it gives the ball away. Good landings, quick turns and a fast first step help her get free and keep the ball moving. The lead is the run to get free. Too early, and the defender catches up. Too late, and the passer has run out of time.',
