@@ -1228,8 +1228,8 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
                       <>
                         {p.name}
                         {!isAvailable(av) && (
-                          <span style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
-                            {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                          <span title={absenceWhy(av)} style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
+                            {absenceShort(av)}
                           </span>
                         )}
                       </>
@@ -1375,8 +1375,8 @@ function ClubTable({ you, onOpen, S }) {
                       {you.captainId === p.id && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>(C)</span>}
                       {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>up</span>}
                       {out && (
-                        <span style={{ display: 'block', fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
-                          {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                        <span title={absenceWhy(av)} style={{ display: 'block', fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
+                          {absenceShort(av)}
                         </span>
                       )}
                     </td>
@@ -1648,8 +1648,8 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, trai
                   {p.name}
                   {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 5 }}>playing up</span>}
                   {out && (
-                    <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
-                      {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                    <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
+                      {absenceShort(av)}
                     </span>
                   )}
                 </td>
@@ -2378,8 +2378,8 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                       <td style={{ ...td, textAlign: 'left', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
                         {p.name}
                         {out && (
-                          <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
-                            {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                          <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
+                            {absenceShort(av)}
                           </span>
                         )}
                       </td>
@@ -2448,8 +2448,8 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                     <>
                       {r.p.name}
                       {r.av && !isAvailable(r.av) && (
-                        <span style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[r.av.reason]?.colour) }}>
-                          {r.av.reason === 'knock' ? r.av.knock : ABSENCE_REASONS[r.av.reason]?.label}
+                        <span title={absenceWhy(r.av)} style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[r.av.reason]?.colour) }}>
+                          {absenceShort(r.av)}
                         </span>
                       )}
                     </>
@@ -2775,6 +2775,18 @@ function ClubNotebook({ you, onChange, S }) {
       )}
     </div>
   );
+}
+
+/* Why she cannot play, in a few words for a list, and in full for a hint:
+   the knock, the excuse she gave, or the label, and how long she is out. */
+const absenceShort = (av) => (av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label) || 'Unavailable';
+function absenceWhy(av) {
+  const n = av.matchesOut || 0;
+  const forN = n > 1 ? `, out for ${n} matches` : '';
+  if (av.reason === 'knock') return `${av.knock}${forN}`;
+  if (av.reason === 'suspended') return `suspended${forN}`;
+  if (av.excuse) return `${av.excuse}${forN}`;
+  return (ABSENCE_REASONS[av.reason]?.label || 'unavailable').toLowerCase() + forN;
 }
 
 /* A WORD WITH HER (trust plan, phase 3). At the hard moments (stood down,
@@ -5170,7 +5182,7 @@ export default function NetballManager() {
           {you.captainId === p.id ? ' · captain' : ''}
           {' · '}
           {out
-            ? <span style={{ color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>{av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}</span>
+            ? <span title={absenceWhy(av)} style={{ color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>{absenceShort(av)}</span>
             : <span style={{ color: fg('#9FD8A8') }}>available</span>}
           {isFirst && (onAt
             ? <> · on the team sheet at <strong style={{ color: ac(POSITIONS[onAt].colour) }}>{onAt}</strong></>
@@ -5569,8 +5581,8 @@ export default function NetballManager() {
                         <td style={{ padding: '6px 4px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
                           {p.name}
                           {out && (
-                            <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
-                              {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                            <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
+                              {absenceShort(av)}
                             </span>
                           )}
                         </td>
@@ -6199,7 +6211,7 @@ export default function NetballManager() {
                               ))}
                               {!out && showEnergy && <EnergyPip fatigue={lineupFatigue(m, you.avail, cand.id)} showPct={false} />}
                               {m && <span style={{ fontSize: fs(9), color: fg('#6B5B42'), width: wd(20), textAlign: 'right' }}>{q}/4</span>}
-                              {out && <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>out</span>}
+                              {out && <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour || '#A89A7C'), whiteSpace: 'nowrap' }}>{absenceShort(av)}</span>}
                               {onCourt && onCourt !== pos && <span style={{ fontSize: fs(9), color: fg('#8A7758') }}>swap</span>}
                             </div>
                           );
@@ -6224,10 +6236,7 @@ export default function NetballManager() {
                     {problems.map((pr, i) => (
                       <div key={i} style={{ marginBottom: 4 }}>
                         {pr.player ? pr.player.name : 'A player'} is named at {pr.pos} but is unavailable
-                        {pr.av.reason === 'knock' ? ` (${pr.av.knock})`
-                         : pr.av.reason === 'suspended' ? ' (suspended)'
-                         : pr.av.reason === 'absent' ? ' (not available — see the news)'
-                         : pr.av.excuse ? ` (${pr.av.excuse})` : ''}. Pick someone else.
+                        {` (${absenceWhy(pr.av)})`}. Pick someone else.
                       </div>
                     ))}
                     {empty > 0 && (
@@ -6670,8 +6679,8 @@ export default function NetballManager() {
                       <span style={{ fontSize: fs(10), color: fg('#6B5B42'), width: wd(24) }}>{prefLabel(p)}</span>
                       <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
                       {out ? (
-                        <span style={{ fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
-                          {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                        <span title={absenceWhy(av)} style={{ fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
+                          {absenceShort(av)}
                         </span>
                       ) : (
                         <span style={{ fontSize: fs(10), color: av.condition > 70 ? fg('#7FA98A') : fg('#C9A34E') }}>
