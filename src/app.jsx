@@ -302,7 +302,6 @@ export function CourtSVG({ match, showGhosts, highlight, circleFocus }) {
               <circle cx={tx(a.x)} cy={ty(a.y)} r={16} fill="none" stroke="#FFFFFF" strokeWidth="1.5" opacity="0.7" strokeDasharray="3 3" />
             )}
             <KitDot cx={tx(a.x)} cy={ty(a.y)} kit={kit} pos={a.pos} />
-            <CourtFace id={a.player.id} x={tx(a.x)} y={ty(a.y)} />
           </g>
         );
       })}
@@ -343,7 +342,7 @@ export function CourtSVG({ match, showGhosts, highlight, circleFocus }) {
               </text>
               <text x={PAD + COURT_W * SCALE / 2} y={bannerY + 43} textAnchor="middle"
                     style={{ font: '600 11px ui-sans-serif', fill: '#E8DCC6' }}>
-                <WithFaces text={c.scorer} svg />{` (${c.pos}) · ${c.score.home}–${c.score.away}`}
+                {c.scorer} ({c.pos}) · {c.score.home}–{c.score.away}
               </text>
             </g>
           </g>
@@ -420,7 +419,6 @@ function ReplayCourt({ frame, showMarking, focusIsHome, kits }) {
             <circle cx={tx(p.x)} cy={ty(p.y)} r={13} fill="none" stroke="#FFE9A8" strokeWidth="2.5" opacity="0.9" />
           )}
           <KitDot cx={tx(p.x)} cy={ty(p.y)} kit={kitSide(kits, p.isHome)} pos={p.pos} />
-          <CourtFace id={p.id} x={tx(p.x)} y={ty(p.y)} />
         </g>
       ))}
 
@@ -863,7 +861,7 @@ function Face({ you, p }) {
 /* DYSLEXIA MODE: a line of text (match commentary) with each of the
    manager's girls' faces put before her name wherever it appears. */
 const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-function WithFaces({ text, svg = false }) {
+function WithFaces({ text }) {
   const club = useContext(ClubCtx);
   if (!dyslexic() || !club || !club.faces || typeof text !== 'string') return text;
   const members = [...club.team.players, ...(club.development || [])].filter((p) => club.faces[p.id]);
@@ -871,17 +869,8 @@ function WithFaces({ text, svg = false }) {
   const byName = new Map(members.map((p) => [p.name, club.faces[p.id]]));
   const re = new RegExp(`(${[...byName.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|')})`, 'g');
   return text.split(re).map((bit, i) => (byName.has(bit)
-    ? <React.Fragment key={i}>{svg
-        ? <tspan aria-hidden="true">{`${byName.get(bit)} `}</tspan>
-        : <span aria-hidden="true" style={{ fontSize: '1.2em', marginRight: 4 }}>{byName.get(bit)}</span>}{bit}</React.Fragment>
+    ? <React.Fragment key={i}><span aria-hidden="true" style={{ fontSize: '1.2em', marginRight: 4 }}>{byName.get(bit)}</span>{bit}</React.Fragment>
     : bit));
-}
-
-/* DYSLEXIA MODE: her face just above her dot on the court drawings. */
-function CourtFace({ id, x, y }) {
-  const club = useContext(ClubCtx);
-  const f = dyslexic() ? faceOf(club, { id }) : '';
-  return f ? <text x={x} y={y - 13} textAnchor="middle" aria-hidden="true" style={{ fontSize: 15, pointerEvents: 'none' }}>{f}</text> : null;
 }
 
 function shortName(name, among) {
