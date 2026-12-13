@@ -2,7 +2,7 @@
    Changing anything the player sees? The Help tab must change with it:
    update src/help.js and re-run `npm run help:shots`.
    See docs/HELP_MAINTENANCE.md. */
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from 'react';
 import {
   ABSENCE_CATEGORY_LABEL,
   ABSENCE_REASONS,
@@ -302,6 +302,7 @@ export function CourtSVG({ match, showGhosts, highlight, circleFocus }) {
               <circle cx={tx(a.x)} cy={ty(a.y)} r={16} fill="none" stroke="#FFFFFF" strokeWidth="1.5" opacity="0.7" strokeDasharray="3 3" />
             )}
             <KitDot cx={tx(a.x)} cy={ty(a.y)} kit={kit} pos={a.pos} />
+            <CourtFace id={a.player.id} x={tx(a.x)} y={ty(a.y)} />
           </g>
         );
       })}
@@ -342,7 +343,7 @@ export function CourtSVG({ match, showGhosts, highlight, circleFocus }) {
               </text>
               <text x={PAD + COURT_W * SCALE / 2} y={bannerY + 43} textAnchor="middle"
                     style={{ font: '600 11px ui-sans-serif', fill: '#E8DCC6' }}>
-                {c.scorer} ({c.pos}) · {c.score.home}–{c.score.away}
+                <WithFaces text={c.scorer} svg />{` (${c.pos}) · ${c.score.home}–${c.score.away}`}
               </text>
             </g>
           </g>
@@ -419,6 +420,7 @@ function ReplayCourt({ frame, showMarking, focusIsHome, kits }) {
             <circle cx={tx(p.x)} cy={ty(p.y)} r={13} fill="none" stroke="#FFE9A8" strokeWidth="2.5" opacity="0.9" />
           )}
           <KitDot cx={tx(p.x)} cy={ty(p.y)} kit={kitSide(kits, p.isHome)} pos={p.pos} />
+          <CourtFace id={p.id} x={tx(p.x)} y={ty(p.y)} />
         </g>
       ))}
 
@@ -723,7 +725,7 @@ function MatchStats({ m, S }) {
            played most, even if the AI rotated her through other bibs. */
         const pos = Object.keys(e.positions).filter((p) => p === 'GS' || p === 'GA')
           .sort((a, b) => e.positions[b] - e.positions[a])[0] || 'GS';
-        return { name: byId.get(e.playerId)?.name || '—', pos, g: e.stats.goals, s: e.stats.shots };
+        return { id: e.playerId, name: byId.get(e.playerId)?.name || '—', pos, g: e.stats.goals, s: e.stats.shots };
       })
       .sort((a, b) => b.g - a.g || b.s - a.s);
   };
@@ -760,7 +762,7 @@ function MatchStats({ m, S }) {
             ) : shooters(side).map((x) => (
               <div key={x.name} style={{ fontSize: fs(10.5), color: fg('#C4B49A'), display: 'flex', gap: 5 }}>
                 <span style={{ color: fg('#7A6849'), width: wd(18) }}>{x.pos}</span>
-                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.name}</span>
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Face p={x} />{x.name}</span>
                 <span style={{ color: fg('#E8DCC6') }}>{x.g}/{x.s}</span>
                 <span style={{ color: fg('#7A6849'), width: wd(30), textAlign: 'right' }}>{pct(x.g, x.s)}</span>
               </div>
@@ -848,10 +850,38 @@ const skillIcon = (k) => (dyslexic() ? SKILL_EMOJI[k] || null : null);
 /* DYSLEXIA MODE: "Hope R", not "Hope Rayner": less to read in every list.
    If two girls in `among` would both come out as "Hope R", both keep their
    full names so they can still be told apart. */
-/* DYSLEXIA MODE: her face (faces.js), before her name. */
+/* DYSLEXIA MODE: her face (faces.js), before her name. The manager's club
+   comes from `you` or, on screens that are not passed it, from ClubCtx.
+   Girls from other clubs have no face, so this draws nothing for them. */
+const ClubCtx = createContext(null);
 function Face({ you, p }) {
-  const f = dyslexic() ? faceOf(you, p) : '';
+  const ctx = useContext(ClubCtx);
+  const f = dyslexic() ? faceOf(you || ctx, p) : '';
   return f ? <span aria-hidden="true" style={{ fontSize: '1.3em', marginRight: 6, lineHeight: 1 }}>{f}</span> : null;
+}
+
+/* DYSLEXIA MODE: a line of text (match commentary) with each of the
+   manager's girls' faces put before her name wherever it appears. */
+const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function WithFaces({ text, svg = false }) {
+  const club = useContext(ClubCtx);
+  if (!dyslexic() || !club || !club.faces || typeof text !== 'string') return text;
+  const members = [...club.team.players, ...(club.development || [])].filter((p) => club.faces[p.id]);
+  if (!members.length) return text;
+  const byName = new Map(members.map((p) => [p.name, club.faces[p.id]]));
+  const re = new RegExp(`(${[...byName.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|')})`, 'g');
+  return text.split(re).map((bit, i) => (byName.has(bit)
+    ? <React.Fragment key={i}>{svg
+        ? <tspan aria-hidden="true">{`${byName.get(bit)} `}</tspan>
+        : <span aria-hidden="true" style={{ fontSize: '1.2em', marginRight: 4 }}>{byName.get(bit)}</span>}{bit}</React.Fragment>
+    : bit));
+}
+
+/* DYSLEXIA MODE: her face just above her dot on the court drawings. */
+function CourtFace({ id, x, y }) {
+  const club = useContext(ClubCtx);
+  const f = dyslexic() ? faceOf(club, { id }) : '';
+  return f ? <text x={x} y={y - 13} textAnchor="middle" aria-hidden="true" style={{ fontSize: 15, pointerEvents: 'none' }}>{f}</text> : null;
 }
 
 function shortName(name, among) {
@@ -2390,7 +2420,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                 {theirs.map(({ e, p }) => (
                   <div key={p.id} style={{ display: 'flex', gap: 7, fontSize: fs(11), padding: '2px 0' }}>
                     <span style={{ width: wd(52), color: ac(POSITIONS[p.pos]?.colour), fontWeight: 700, fontSize: fs(10) }}>{bibs(e)}</span>
-                    <span style={{ flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
+                    <span style={{ flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
                     <span style={{ color: fg('#8A7758'), fontSize: fs(10) }}>
                       {[e.stats.shots ? `${e.stats.goals}/${e.stats.shots} shooting` : null,
                         e.stats.intercepts ? `${e.stats.intercepts} int` : null,
@@ -2433,7 +2463,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                   return (
                     <tr key={id} style={{ borderTop: `1px solid ${bd('#2C251C')}`, opacity: out ? 0.45 : 1 }}>
                       <td style={{ ...td, textAlign: 'left', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
-                        {p.name}
+                        <Face p={p} />{p.name}
                         {out && (
                           <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
                             {absenceShort(av)}
@@ -5326,6 +5356,7 @@ export default function NetballManager() {
     ? [...you.team.players, ...(you.development || [])].find((x) => x.id === profileId) : null;
 
   return (
+    <ClubCtx.Provider value={you}>
     <div style={S.page} className={dyslexic() ? 'dx-root' : undefined}>
       {profilePlayer && (
         <div role="dialog" aria-modal="true" aria-label={`${profilePlayer.name}: player page`} data-player-page
@@ -6143,14 +6174,14 @@ export default function NetballManager() {
                     {pu.called.map((p) => (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: fs(11), padding: '3px 0' }}>
                         <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
-                        <span style={{ flex: 1, color: fg('#E8DCC6') }}>{p.name} <span style={{ color: fg('#E3C98A'), fontSize: fs(10) }}>playing up</span></span>
+                        <span style={{ flex: 1, color: fg('#E8DCC6') }}><Face p={p} />{p.name} <span style={{ color: fg('#E3C98A'), fontSize: fs(10) }}>playing up</span></span>
                         <button onClick={() => onCancelCallUp(p.id)} style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10) }}>{up("CANCEL")}</button>
                       </div>
                     ))}
                     {pu.slots > 0 && pu.eligible.map((p) => (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: fs(11), padding: '3px 0' }}>
                         <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
-                        <span style={{ flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
+                        <span style={{ flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
                         <button onClick={() => onCallUp(p.id)} style={{ ...S.btn(true), padding: '3px 8px', fontSize: fs(10) }}>{up("PLAY UP")}</button>
                       </div>
                     ))}
@@ -6258,7 +6289,7 @@ export default function NetballManager() {
                                    opacity: out ? 0.4 : onCourt && onCourt !== pos ? 0.65 : 1,
                                  }}>
                               <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {cand.name}
+                                <Face p={cand} />{cand.name}
                               </span>
                               <span style={{ fontSize: fs(10), color: fg('#6B5B42') }}>{cand.pos}</span>
                               {/* Only the unusual hand is marked. Writing "R"
@@ -6298,7 +6329,7 @@ export default function NetballManager() {
                   }}>
                     {problems.map((pr, i) => (
                       <div key={i} style={{ marginBottom: 4 }}>
-                        {pr.player ? pr.player.name : 'A player'} is named at {pr.pos} but is unavailable
+                        {pr.player ? <><Face p={pr.player} />{pr.player.name}</> : 'A player'} is named at {pr.pos} but is unavailable
                         {` (${absenceWhy(pr.av)})`}. Pick someone else.
                       </div>
                     ))}
@@ -6509,7 +6540,7 @@ export default function NetballManager() {
                             <div key={pos} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 0' }}>
                               <span style={{ fontSize: fs(10), color: ac(POSITIONS[pos].colour), fontWeight: 700, width: wd(24) }}>{pos}</span>
                               <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A'), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {p.name}
+                                <Face p={p} />{p.name}
                               </span>
                               <select value={playbook.player[pos] || ''}
                                       onChange={(e) => setPlaybook((pb) => {
@@ -6625,7 +6656,7 @@ export default function NetballManager() {
                       <div onClick={() => setInstructingId(instructingId === pos ? null : pos)}
                            style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer' }}>
                         <span style={{ fontSize: fs(10), color: ac(POSITIONS[pos].colour), fontWeight: 700, width: wd(24) }}>{pos}</span>
-                        <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
+                        <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
                         <span style={{ fontSize: fs(10), color: cur ? fg('#E3C98A') : fg('#6B5B42') }}>
                           {cur ? INSTRUCTIONS[cur].label : 'no instruction'}
                         </span>
@@ -6740,7 +6771,7 @@ export default function NetballManager() {
                       borderBottom: `1px solid ${bd('#2C251C')}`, opacity: out && !dyslexic() ? 0.55 : 1,
                     }}>
                       <span style={{ fontSize: fs(10), color: fg('#6B5B42'), width: wd(24) }}>{prefLabel(p)}</span>
-                      <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
+                      <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
                       {out ? (
                         <span title={absenceWhy(av)} style={{ fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
                           {absenceShort(av)}
@@ -6820,14 +6851,14 @@ export default function NetballManager() {
                     </div>
                     {sf ? (
                       <>
-                        <div style={{ color: fg('#E8DCC6') }}>{sf.shooter.player.name} ({sf.shooter.pos}) shooting</div>
+                        <div style={{ color: fg('#E8DCC6') }}><Face p={sf.shooter.player} />{sf.shooter.player.name} ({sf.shooter.pos}) shooting</div>
                         <div style={{ color: fg('#8A7758') }}>
                           Chance {Math.round(sf.p * 100)}%
-                          {sf.defender ? ` · contested by ${sf.defender.player.name}` : ' · unopposed'}
+                          {sf.defender ? <> · contested by <Face p={sf.defender.player} />{sf.defender.player.name}</> : ' · unopposed'}
                         </div>
                       </>
                     ) : cm.kind === 'holding' ? (
-                      <div style={{ color: fg('#E8DCC6') }}>{cm.player.player.name} ({cm.player.pos}) has it in the D</div>
+                      <div style={{ color: fg('#E8DCC6') }}><Face p={cm.player.player} />{cm.player.player.name} ({cm.player.pos}) has it in the D</div>
                     ) : (
                       <div style={{ color: fg('#E8DCC6') }}>Feed going into the circle</div>
                     )}
@@ -6884,7 +6915,7 @@ export default function NetballManager() {
                         {/* Each team's Players' Player of the Match, chosen by the other team. */}
                         {m.awards && ['home', 'away'].map((side) => m.awards[side] && m.awards[side].ppom && (
                           <div key={side} style={{ fontSize: fs(11), color: fg('#E3C98A'), marginBottom: 6, lineHeight: lh(1.45) }}>
-                            🏅 {m.awards[side].ppom.team} Players’ Player of the Match: <strong>{m.awards[side].ppom.name}</strong> ({m.awards[side].ppom.pos})
+                            🏅 {m.awards[side].ppom.team} Players’ Player of the Match: <strong><Face p={{ id: m.awards[side].ppom.playerId }} />{m.awards[side].ppom.name}</strong> ({m.awards[side].ppom.pos})
                             <span style={{ color: fg('#A8977A') }}>, chosen by {m.awards[side].ppom.chosenBy}{m.awards[side].ppom.line ? `. She ${m.awards[side].ppom.line}.` : ''}</span>
                           </div>
                         ))}
@@ -6941,7 +6972,7 @@ export default function NetballManager() {
                       background: e.side ? kitSide(m.kits, e.side === 'home').primary : 'transparent',
                       border: e.side ? `2px solid ${kitSide(m.kits, e.side === 'home').secondary}` : '2px solid transparent',
                     }} />
-                    {e.text}
+                    <WithFaces text={e.text} />
                   </div>
                 ))}
               </div>
@@ -8279,5 +8310,6 @@ export default function NetballManager() {
         )}
       </div>
     </div>
+    </ClubCtx.Provider>
   );
 }
