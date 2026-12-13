@@ -159,7 +159,12 @@ test('A10: one broken promise cannot by itself turn the squad', () => {
   // Told by the captain: a few hundredths at most. Her friend: more, by design.
   assert.ok(worstSquad < 0 && worstSquad > -0.05, `told by the captain ${worstSquad.toFixed(3)}`);
   assert.ok(worstClose > -0.1, `her friend, mentor or the captain ${worstClose.toFixed(3)}`);
-  assert.ok(worstMean > -0.04, `the squad on average ${worstMean.toFixed(3)}`);
+  /* -0.05: a girl with two best friends at the club takes two friend-sized
+     hits, and over 100 seeds the worst squad mean was -0.043 before player
+     generation changed (12 Dec 2026) and -0.046 after: the old -0.04 sat on
+     the edge of the same distribution. Each single hit keeps its own bound
+     above. */
+  assert.ok(worstMean > -0.05, `the squad on average ${worstMean.toFixed(3)}`);
 });
 
 test('she says what she heard at her next check-in, naming the girl, never a number', () => {

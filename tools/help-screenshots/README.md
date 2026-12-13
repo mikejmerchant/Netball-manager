@@ -66,7 +66,7 @@ with the same `HELP_SEED` into two folders, then
 | file | what it does |
 |---|---|
 | `shots.mjs` | the list of every screenshot by name |
-| `make-saves.mjs` | plays careers headlessly to reach screens a new game cannot show (a festival result; players arriving at a taster session; the season review and its awards) |
+| `make-saves.mjs` | plays careers headlessly to reach screens a new game cannot show (players arriving at a taster session; the season review and its awards) |
 | `capture.mjs` | drives the built game in a browser and writes `public/help/<name>.webp` |
 | `audit.mjs` | the dyslexia-friendly mode's rules, checked on a live screen (`HELP_AUDIT`) |
 | `compare.mjs` | compares two folders of screenshots pixel by pixel |

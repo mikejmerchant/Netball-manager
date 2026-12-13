@@ -44,13 +44,6 @@ export default [
     },
   },
   {
-    // match.js was written to be concatenated with content.js and career.js
-    // into one file, so it calls tacticsLabel from career.js without importing it.
-    // Only the old simulation's changeTactics uses it, and the app no longer calls that.
-    files: ['src/match.js'],
-    languageOptions: { globals: { tacticsLabel: 'readonly' } },
-  },
-  {
     files: ['tools/**', 'tests/**', '*.config.js'],
     languageOptions: { globals: { ...globals.node } },
   },

@@ -1,0 +1,234 @@
+/* The pass-chain engine, live: the engine option, what the stats and the
+   picture take from the real passes, the re-roll from the real score, and
+   the sideline's tells. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../src/engine.js';
+import { playChainLive, CLOCK, QUARTER_SECONDS } from '../src/chain-live.js';
+import { buildPicture, breakdownBibs, passPlan } from '../src/picture.js';
+import { quarterObservations, OUR_TELLS, THEIR_TELLS } from '../src/observations.js';
+
+const withEngine = (engine, fn) => {
+  const was = E.matchEngine();
+  E.setMatchEngine(engine);
+  try { return fn(); } finally { E.setMatchEngine(was); }
+};
+
+function managed(seed, opts = {}) {
+  const L = E.makeLeague(200 + seed);
+  const [home, away] = L.clubs;
+  const lineup = E.aiLineup(home.team, home.avail, null);
+  const m = E.createMatch(home.team, away.team, home.tactics, seed, lineup, {}, away.avail,
+    { managedAvail: home.avail, ...opts });
+  E.centrePass(m);
+  m.lastCentre = 'away';
+  const notes = [];
+  for (let t = 0; t < 300000 && !m.finished; t++) {
+    if (m.awaitingLineup) {
+      notes.push(...quarterObservations(m));
+      E.applyLineup(m, E.aiLineup(home.team, home.avail, m.quartersPlayed), {});
+    }
+    E.tick(m);
+  }
+  return { m, notes };
+}
+
+test('the state machine is the default engine, and the old one can be chosen', () => {
+  assert.equal(E.matchEngine(), 'chain');
+  assert.deepEqual(E.MATCH_ENGINES, ['chain', 'emulate']);
+  assert.equal(E.setMatchEngine('nonsense'), 'chain');
+  const L = E.makeLeague(5);
+  const [a, b] = L.clubs;
+  assert.equal(E.playAIMatch(a, b, 3).engine, 'chain');
+  assert.equal(withEngine('emulate', () => E.playAIMatch(a, b, 3)).engine, 'emulate');
+  // A match passed an engine keeps it, whatever the default.
+  const lu = E.aiLineup(a.team, a.avail, null);
+  assert.equal(E.createMatch(a.team, b.team, a.tactics, 1, lu, {}, b.avail, { engine: 'emulate' }).engine, 'emulate');
+  // Only chain possessions carry what really happened.
+  assert.ok(E.playAIMatch(a, b, 3).possessions.every((p) => p.real && Array.isArray(p.tells) && !p.chain));
+  assert.ok(withEngine('emulate', () => E.playAIMatch(a, b, 3)).possessions.every((p) => !p.real));
+});
+
+test('real passes: each starts where the last one ended, and the feeder threw the last ball to the shooter', () => {
+  const L = E.makeLeague(9);
+  for (let s = 1; s <= 6; s++) {
+    const m = E.playAIMatch(L.clubs[0], L.clubs[1], s);
+    for (const p of m.possessions) {
+      const r = p.real;
+      // After an offensive rebound either shooter may have it back.
+      if (!p.putback) {
+        for (let i = 1; i < r.completed.length; i++) assert.equal(r.completed[i][0], r.completed[i - 1][1]);
+        if (r.failed && r.completed.length) assert.equal(r.failed[0], r.completed[r.completed.length - 1][1]);
+      }
+      if (p.shooter && r.feeder) {
+        const last = [...r.completed].reverse().find(([, to]) => to === p.shooter);
+        assert.equal(last[0], r.feeder);
+      }
+      if (p.outcome === 'turnover') assert.ok(r.winner, `a turnover has a winner (${p.turnoverKind})`);
+    }
+  }
+});
+
+test('the stats add up from the real passes', () => {
+  const { m } = managed(4);
+  for (const side of ['home', 'away']) {
+    const st = m.stats[side];
+    const byGirl = Object.values(m.participation[side]).reduce((t, e) => t + e.stats.passes, 0);
+    assert.equal(byGirl, st.passesComplete, `${side}: every completed pass belongs to a girl`);
+    assert.ok(st.passesComplete <= st.passes);
+    const goals = Object.values(m.participation[side]).reduce((t, e) => t + e.stats.goals, 0);
+    assert.equal(goals, m.score[side]);
+  }
+});
+
+test('a re-roll starts from what really happened', () => {
+  const L = E.makeLeague(31);
+  const [a, b] = L.clubs;
+  const lu = (c) => Object.fromEntries(Object.entries(E.aiLineup(c.team, c.avail, null)).map(([pos, id]) => [pos, { player: c.team.players.find((p) => p.id === id), fatigue: 0 }]));
+  const cfg = { home: { onCourt: lu(a) }, away: { onCourt: lu(b) } };
+  const first = playChainLive({ ...cfg, seed: 11 });
+  const past = first.possessions.slice(0, 40);
+  const q = past.at(-1).quarter;
+  const again = playChainLive({ ...cfg, seed: 99, past, fromQuarter: q });
+  // A quarter already over is not extended, and the new play starts where
+  // the real play stopped.
+  const inQ = (ps, n) => ps.filter((p) => p.quarter === n).length;
+  for (let n = 1; n < q; n++) assert.equal(inQ(again.possessions, n), inQ(first.possessions, n));
+  const next = again.possessions[40];
+  assert.equal(next.quarter, q);
+  assert.ok(Math.abs(next.clockAt - (past[39].clockAt + past[39].secs)) < 0.11, `${next.clockAt} after ${past[39].clockAt} + ${past[39].secs}`);
+  for (let i = 0; i < 40; i++) {
+    assert.equal(again.possessions[i].outcome, past[i].outcome);
+    assert.equal(again.possessions[i].side, past[i].side);
+  }
+  // The rest is new, and the score counts both.
+  const goals = (ps, side) => ps.filter((p) => p.side === side && p.outcome === 'goal').length;
+  assert.equal(again.score.home, goals(again.possessions, 'home'));
+  assert.equal(again.score.away, goals(again.possessions, 'away'));
+});
+
+test('the picture draws every real possession, and shows the girl who was penalised when it can', () => {
+  const L = E.makeLeague(14);
+  let shown = 0;
+  for (let s = 1; s <= 12; s++) {
+    const m = E.playAIMatch(L.clubs[s % 4], L.clubs[(s + 1) % 4], s);
+    for (const p of m.possessions) {
+      const pic = buildPicture(p, { seed: 1 });
+      assert.ok(pic);
+      const plan = passPlan(p);
+      assert.deepEqual(plan.completed, p.real.completed);
+      const bb = breakdownBibs(p);
+      if (p.turnoverKind === 'footwork' && ['GS', 'GA', 'WA', 'C'].includes(bb.culprit)) {
+        const cue = JSON.stringify(pic.events || pic);
+        assert.ok(cue.includes(`[att ${bb.culprit}] moved her landing foot`), 'the picture shows who stepped');
+        shown++;
+      }
+    }
+  }
+  assert.ok(shown > 0);
+});
+
+/* No numbers, no mechanism: what a watcher sees. */
+const GIVES_IT_AWAY = /\d|%|temperament|nervy|battler|frontrunner|big-game|cohesion|familiar|sharpness|separation|probab|trait|rating|attribute/i;
+
+test('the tells read like the sideline, never like the engine', () => {
+  for (const r of [...OUR_TELLS, ...THEIR_TELLS]) {
+    for (const line of r.lines) assert.ok(!GIVES_IT_AWAY.test(line), line);
+  }
+});
+
+test('the sideline notices how girls are playing, not only the scoresheet', () => {
+  const lines = new Set([...OUR_TELLS, ...THEIR_TELLS].flatMap((r) => r.lines.map((l) => l.split('{n}').join('').split('{m}').join(''))));
+  const isTell = (text) => [...lines].some((l) => {
+    const bits = l.split(/\s{2,}|^ | $/).filter((x) => x.length > 12);
+    return bits.length && bits.every((b) => text.includes(b.trim()));
+  });
+  let breaks = 0, told = 0;
+  for (const seed of [1, 2, 3, 5, 8]) {
+    const { notes } = managed(seed);
+    breaks += 3;
+    told += notes.filter((n) => isTell(n.text)).length;
+    for (const n of notes) assert.ok(!/undefined|NaN|\{n\}|\{m\}/.test(n.text), n.text);
+  }
+  assert.ok(told >= breaks / 3, `tells at ${told} of ${breaks} breaks`);
+});
+
+test('the match clock: each quarter ends at the hooter, and time comes from the play', () => {
+  const L = E.makeLeague(31);
+  const [a, b] = L.clubs;
+  const lu = (c) => Object.fromEntries(Object.entries(E.aiLineup(c.team, c.avail, null)).map(([pos, id]) => [pos, { player: c.team.players.find((p) => p.id === id), fatigue: 0 }]));
+  const counts = new Set();
+  for (const seed of [1, 2, 3, 4, 5]) {
+    const { possessions } = playChainLive({ home: { onCourt: lu(a) }, away: { onCourt: lu(b) }, seed });
+    for (let q = 1; q <= 4; q++) {
+      const ps = possessions.filter((p) => p.quarter === q);
+      counts.add(ps.length);
+      assert.equal(ps[0].clockAt, 0, 'each quarter starts at the whistle');
+      for (let i = 1; i < ps.length; i++) {
+        assert.ok(Math.abs(ps[i].clockAt - (ps[i - 1].clockAt + ps[i - 1].secs)) < 0.11, 'possessions follow on');
+        assert.ok(ps[i].secs >= ps[i].liveSecs, 'restart and play');
+        if (ps[i - 1].outcome === 'goal') assert.ok(ps[i].secs - ps[i].liveSecs >= CLOCK.CENTRE, 'a centre pass after a goal');
+      }
+      const last = ps.at(-1);
+      assert.ok(last.clockAt + last.secs <= QUARTER_SECONDS, 'nothing after the hooter');
+    }
+  }
+  assert.ok(counts.size > 3, `quarters vary in length of play: ${[...counts]}`);
+});
+
+test('centre passes alternate, whoever scored, and so does the first of each quarter', () => {
+  let scorerAgain = 0;
+  for (const seed of [1, 2, 3, 4, 5, 6]) {
+    const L = E.makeLeague(seed);
+    const ps = E.playAIMatch(L.clubs[0], L.clubs[1], seed).possessions;
+    const opener = {};
+    let last = null, q = 0;
+    ps.forEach((p, i) => {
+      if (p.quarter !== q) { q = p.quarter; last = null; }
+      if (p.real.route[0].type === 'centre') {
+        if (last) assert.notEqual(p.side, last, `seed ${seed}: two centre passes in a row for ${p.side}`);
+        last = p.side;
+        opener[q] ??= p.side;
+      }
+      if (p.outcome === 'goal' && ps[i + 1]?.quarter === p.quarter && ps[i + 1].side === p.side) scorerAgain++;
+    });
+    assert.ok(opener[1] === opener[3] && opener[2] === opener[4] && opener[1] !== opener[2], `seed ${seed}: quarter openers`);
+  }
+  assert.ok(scorerAgain > 0, 'a side that scores from a won ball can have the next centre pass too');
+});
+
+test('the picture draws the real passes end to end: every catch where the chain put it, the ball always with its holder', () => {
+  const BAND_Y = [[0, 5.5], [0, 10.17], [10.17, 20.33], [20.33, 30.5], [25, 30.5]];
+  let catches = 0;
+  for (let s = 1; s <= 4; s++) {
+    const L = E.makeLeague(s);
+    const m = E.playAIMatch(L.clubs[0], L.clubs[1], s);
+    for (const p of m.possessions) {
+      assert.ok(p.real && p.real.route && p.real.route.length, 'each possession carries its route');
+      const pic = buildPicture(p, { seed: 1 });
+      assert.ok(pic.real, 'drawn from the real passes');
+      assert.ok(pic.duration > 0 && pic.duration < 400, `duration ${pic.duration}`);
+      for (const f of pic.frames) {
+        if (!f.holder || f.flight) continue;
+        const [tm, b] = f.holder.split(':');
+        const q = f[tm][b];
+        assert.ok(Math.hypot(q[0] - f.ball[0], q[1] - f.ball[1]) < 0.6, 'ball with its holder');
+      }
+      let ti = 0;
+      const sent = pic.events.filter(e => e.kind === 'pass' && e.to && e.to.startsWith('att:'));
+      for (const r of p.real.route.filter(r => r.k === 'pass')) {
+        const e = sent.find(e => e.from === `att:${r.from}` && e.to === `att:${r.to}` && e.t >= ti);
+        if (!e) continue;
+        ti = e.t + 1;
+        const f = pic.frames.find((f, t) => t > e.t && f.holder === `att:${r.to}`);
+        if (!f) continue;
+        const y = f.att[r.to][1];
+        const [lo, hi] = BAND_Y[r.toBand];
+        assert.ok(y >= lo - 1 && y <= hi + 1, `${r.to} caught at y=${y.toFixed(1)}, band ${r.toBand}`);
+        catches++;
+      }
+      if (p.outcome === 'goal' || p.outcome === 'miss') assert.ok(pic.shot, 'a shot is drawn');
+    }
+  }
+  assert.ok(catches > 300, `checked ${catches} catches`);
+});

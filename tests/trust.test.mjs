@@ -146,12 +146,16 @@ test('the position talk listens mostly to trust; mood only tilts it', () => {
 });
 
 test('the position talk agrees about as often as before (within 5 points)', () => {
-  /* The same measurement as tools/dev-harness/position-talk-rate.mjs, on
-     fewer leagues. Before phase 1: 6.3% of all talks agreed, 27.0% of talks
-     about a bib that suits her. */
+  /* A lighter version of tools/dev-harness/position-talk-rate.mjs: one week,
+     no trust records. The harness's own figures before phase 1 were 6.3% of
+     all talks and 27.0% of talks about a bib that suits her; it still gives
+     about 6.6% and 28.6%. This simpler measurement, on these 40 leagues and
+     the code before 12 Dec 2026 (new player generation), gave 5.7% and
+     21.1%: those are the baselines here. With only 12 leagues it used to
+     pass by under a point, which is less than its own sampling noise. */
   const MOODS = [[35, 1], [50, 2], [60, 3], [70, 4], [80, 3], [90, 1]];
   let agreed = 0, n = 0, cAgreed = 0, cn = 0;
-  for (let seed = 1; seed <= 12; seed++) {
+  for (let seed = 1; seed <= 40; seed++) {
     const L = E.makeLeague(seed * 7919);
     const you = E.playerClub(L);
     you.morale = {};
@@ -173,8 +177,8 @@ test('the position talk agrees about as often as before (within 5 points)', () =
       }
     }
   }
-  assert.ok(Math.abs(100 * agreed / n - 6.3) <= 5, `all: ${(100 * agreed / n).toFixed(1)}%`);
-  assert.ok(Math.abs(100 * cAgreed / cn - 27.0) <= 5, `suits: ${(100 * cAgreed / cn).toFixed(1)}%`);
+  assert.ok(Math.abs(100 * agreed / n - 5.7) <= 5, `all: ${(100 * agreed / n).toFixed(1)}%`);
+  assert.ok(Math.abs(100 * cAgreed / cn - 21.1) <= 5, `suits: ${(100 * cAgreed / cn).toFixed(1)}%`);
 });
 
 test('the developer view is plain JSON, and the story log is off unless asked for', () => {
