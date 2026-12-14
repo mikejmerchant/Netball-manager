@@ -455,7 +455,10 @@ function resolveRest(m) {
     homeHabit: m.homeHabit || 0, awayHabit: m.awayHabit || 0,
     homeShock: m.shock && m.shock.home, awayShock: m.shock && m.shock.away,
     homeTrust,
-    homeEmphasis: emphasisOf(m.tactics), awayEmphasis: null,
+    /* A side the computer runs picks its own priority from the score and the
+       clock, possession by possession (chain-live.js's aiIntent). */
+    homeEmphasis: m.engine !== 'emulate' && m.homeIsAI ? 'auto' : emphasisOf(m.tactics),
+    awayEmphasis: m.engine === 'emulate' ? null : 'auto',
     /* Each girl's brief. Only the chain plays them out pass by pass. */
     homeInstructions: m.instructions || {}, awayInstructions: m.awayInstructions || {},
     /* The chain starts the re-roll from the real score; emulate ignores it. */
@@ -768,6 +771,7 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     maxAwayStops: 4,
     cue: null, segSecs: 0, segDt: 0, blendFrom: null,
     headless: !!o.headless,
+    homeIsAI: !!o.homeIsAI,
     /* What each side wears, decided before the whistle with any clash
        resolved: { home: {primary, secondary}, away: {...} }, where `home` is
        the manager's side as everywhere in this object. Display only. */
@@ -912,8 +916,13 @@ export function clubPlaybook(club) {
   return { plays: Object.keys(pb.plays), sharpness: { ...pb.plays } };
 }
 
-export function playAIMatch(homeClub, awayClub, seed) {
-  const plan = (c) => c.tactics || DEFAULT_TACTICS;
+/* `opts.homePriority` plays the home side as a manager would: a fixed
+   priority ('balanced', 'attack' or 'defence') all match, not the computer's
+   reading of the score. For measuring what a priority is worth. */
+export function playAIMatch(homeClub, awayClub, seed, opts = {}) {
+  const plan = (c) => (c === homeClub && opts.homePriority
+    ? { ...(c.tactics || DEFAULT_TACTICS), emphasis: opts.homePriority }
+    : c.tactics || DEFAULT_TACTICS);
   const fam = familiarityFraction(homeClub.familiarity, plan(homeClub));
   const level = Math.round(fam * 100);
   const homePb = clubPlaybook(homeClub);
@@ -922,6 +931,7 @@ export function playAIMatch(homeClub, awayClub, seed) {
   const m = createMatch(homeClub.team, awayClub.team, plan(homeClub), seed, lineup, briefs,
     awayClub.avail, {
       headless: true,
+      homeIsAI: !opts.homePriority,
       managedVenue: 'home',
       managedAvail: homeClub.avail,
       managedFamiliarity: homeClub.familiarity,
@@ -936,7 +946,6 @@ export function playAIMatch(homeClub, awayClub, seed) {
         },
     });
   m.homeAvail = homeClub.avail;
-  m.homeIsAI = true;
   while (!m.finished) {
     endQuarter(m);
     if (m.awaitingLineup) applyLineup(m, aiLineup(homeClub.team, homeClub.avail, m.quartersPlayed), briefs);

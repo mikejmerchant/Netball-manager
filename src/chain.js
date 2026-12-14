@@ -102,6 +102,13 @@ export function placeOf(S, bib) {
   return b;
 }
 
+/* The GD is free to help in the circle when the GA she marks is no threat
+   there: out of the circle and not on the ball. A GA feeding from the edge
+   keeps her busy; a GA standing at the edge, or deep, does not. */
+export function gdFree(S) {
+  return !!S.defence.GD && !!S.bands && S.bands.GA !== 4 && S.carrier !== 'GA';
+}
+
 /* ---- TUNABLE CONSTANTS -------------------------------------------------- */
 
 /* One object, so the visualiser can show and adjust them live. Every number
@@ -147,13 +154,13 @@ export const K = {
   FAST_FORWARD: 0.03, FAST_HURRY: 0.04, FAST_RUN: 0.15, FAST_TRANSITION: 1.2, FAST_WILD: 1.6,
   ONE_ON_ONE_DENY: 0.025, ZONE_DEEP: 0.3, ZONE_GIVE: 0.45, ZONE_LANE: 1.3, ZONE_DECAY: 0.35,
   PRESS_FEED: 1.5, PRESS_SPACE: 0.1,
-  /* Sideline emphasis. */
-  EMPH_SEP: 0.3, EMPH_RISK: 0.03, EMPH_SAFE: 0.2, EMPH_DENY: 0.25, EMPH_LANE: 0.2,
   /* Team intent: where the WA and GA stand, how far she throws it. */
   INTENT_SHORT: 0.03, INTENT_SUPPORT: 0.5, INTENT_CARE: 0.4, INTENT_LONG: 0.015, INTENT_GA_RANGE: 0.75,
   /* Defensive intent: the GA's screen, the outlet, the double-lead back. */
-  SCREEN_SEP: 0.1, SCREEN_LANE: 0.3, SCREEN_GD_FREE: 0.9, INTENT_OUTLET: 0.5,
+  SCREEN_SEP: 0.25, SCREEN_LANE: 0.8, SCREEN_GD_FREE: 0.4, INTENT_OUTLET: 0.5,
   /* Attacking intent: hanging high on their ball, the break on ours. */
+  /* The free GD: drops off a GA who is no threat to double the GS. */
+  GD_SAG_SEP: 0.35, GD_SAG_LANE: 0.6, GD_SAG_PRESS: 0.35,
   HIGH_GAP: 0.2, HIGH_WD_FREE: 0.3, HIGH_PIN: 0.3, HIGH_PICK: 0.6, HIGH_CUT: 0.5, HIGH_LEAD: 0.5,
   DLEAD_BIAS: -2.2, DLEAD_SLOPE: 3, DLEAD_CHAIN: 0.35, DLEAD_COUNTER: 1.5,
   /* Player instructions (lineup screen), by rung and how she manages it. */
@@ -270,15 +277,13 @@ export const K_INFO = {
   ZONE_DECAY: info('...the lanes and the deep line fading by this share with each pass the attack makes: a patient attack pulls a zone apart.', [...SCANS, ...PASS_ODDS]),
   PRESS_FEED: info('Defence plan "pressure on the feed": the feed tip goes up by this share per half-second the feeder holds it. A quick feeder is through it.', FEED_ODDS),
   PRESS_SPACE: info('Defence plan "pressure on the feed": the press leaves space behind; shooters freer by this (logit).', ['A_SCAN']),
-  EMPH_SEP: info('Sideline emphasis "attack": attackers in the attacking third and circle freer by this (logit); "defence": less, by half.', SCANS),
-  EMPH_RISK: info('Emphasis "attack": a bolder passer (taken off her threshold).', CHOOSES),
-  EMPH_SAFE: info('Emphasis "defence": losing the ball weighs this much more.', CHOOSES),
-  EMPH_DENY: info('The DEFENDING side\'s emphasis: "defence" tightens every receiver by this (logit), "attack" loosens them.', SCANS),
-  EMPH_LANE: info('The defending side\'s emphasis: "defence" reads the lanes this much better, "attack" this much worse.', PASS_ODDS),
   SCREEN_SEP: info('Intent "defence", their ball: the GA drops into the centre third with the C and WA, a midfield screen. Receivers in the centre third tighter by this (logit).', SCANS),
   SCREEN_LANE: info('...and she reads the lanes through the centre third as an extra help defender, at this share of a full one.', PASS_ODDS),
   SCREEN_GD_FREE: info('...the price: the GD she should be marking is free in her own defensive third by this (logit).', SCANS),
   INTENT_OUTLET: info('Intent "defence", ball just won: the GA, already deep, is the outlet for the clear: freer by this (logit) for the first two passes.', SCANS),
+  GD_SAG_SEP: info('The GA out of the circle and off the ball: her GD drops in to double the GS. The GS tighter by this (logit).', ['A_SCAN', 'CIRCLE']),
+  GD_SAG_LANE: info('...the GD reads the feed lane this share better, sitting in it...', FEED_ODDS),
+  GD_SAG_PRESS: info('...and adds this share of the keeper\'s pressure to the GS\'s shot, from the GD\'s marking, intercepting and height.', SHOT),
   HIGH_GAP: info('Intent "attack", their ball: the WA and GA hang high, so there is no screen. Their receivers in the centre third freer by this (logit).', SCANS),
   HIGH_WD_FREE: info('...the WA leaves the first-phase pressure to the C: their WD freer by this (logit)...', SCANS),
   HIGH_PIN: info('...but the GA pins their GD deep (she may not step into the centre third) and marks her tight: by this (logit)...', SCANS),
@@ -670,7 +675,7 @@ export const STATES = {
 
   RELEASE: { label: 'Release', lane: 'PASS', col: 6, row: 2, kind: 'step', what: 'An ordinary pass (not a clear, not a feed). Her own marker, at three feet, tries to tip it.', reads: R(['passer: accuracy, feed, vision', 'marker: marking, intercepting, height'], [], [], [], ['penalty: marker out']) },
   TIPPED: { label: 'Tipped at release', lane: 'PASS', col: 7, row: 1, kind: 'turnover', what: 'Her marker got a hand to it.', reads: R() },
-  FLIGHT: { label: 'In flight', lane: 'PASS', col: 7, row: 2, kind: 'step', what: 'Off target with nobody near it, or picked off by a help defender in the lane. Zone defences cover the lanes (until a patient attack wears them down); a defensive emphasis reads them better.', reads: R(['passer: accuracy', 'help: intercepting'], ['help: helpCover'], ['defence plan: zone', 'emphasis'], ['cover briefs', 'hold_the_width'], ['distance', 'receiver\'s separation', 'passes so far']) },
+  FLIGHT: { label: 'In flight', lane: 'PASS', col: 7, row: 2, kind: 'step', what: 'Off target with nobody near it, or picked off by a help defender in the lane. Zone defences cover the lanes (until a patient attack wears them down); a defensive GA screening the centre third adds a help defender there.', reads: R(['passer: accuracy', 'help: intercepting'], ['help: helpCover'], ['defence plan: zone', 'emphasis'], ['cover briefs', 'hold_the_width'], ['distance', 'receiver\'s separation', 'passes so far']) },
   WAYWARD: { label: 'Wayward / out', lane: 'PASS', col: 8, row: 1, kind: 'turnover', what: 'Off target. Out of court or loose; the receiver\'s marker restarts it.', reads: R() },
   LANE_INT: { label: 'Lane interception', lane: 'PASS', col: 8, row: 0, kind: 'turnover', what: 'A help defender read it.', reads: R() },
   ARRIVE: { label: 'Arrives', lane: 'PASS', col: 8, row: 2, kind: 'step', what: 'If she is not free, her marker contests it. Then she must hold it; contact by the marker is a penalty.', reads: R(['receiver: holding, leading, height', 'marker: marking, intercepting, height'], [], [], [], ['separation']) },
@@ -768,12 +773,12 @@ export function separation(rng, S, bib, band, opts = {}) {
     else terms.push(['their zone: gives the short ball', K.ZONE_GIVE * S.defPull]);
   }
   /* Sideline emphasis, both sides. */
-  if (band >= 3 && S.atkEmphasis === 'attack') terms.push(['emphasis: attack', K.EMPH_SEP]);
-  if (band >= 3 && S.atkEmphasis === 'defence') terms.push(['emphasis: defence (fewer forward)', -K.EMPH_SEP / 2]);
   /* Defensive intent: players kept deeper are close support, easy to find
      with the short ball. */
   if (S.atkEmphasis === 'defence' && band < 4 && band <= S.ball + 1) terms.push(['intent: defence, close support', K.INTENT_SUPPORT]);
   if (S.atkEmphasis === 'defence' && S.counter && bib === 'GA' && band === 2 && S.passes < 2) terms.push(['intent: defence, GA the outlet', K.INTENT_OUTLET]);
+  /* A GA who is no threat lets her GD double the GS. */
+  if (bib === 'GS' && inCircle && gdFree(S)) terms.push(['their GD doubling: GA no threat', -K.GD_SAG_SEP]);
   /* Attacking intent on the break: the WA cuts to the pocket, the GA is
      one move from the circle. */
   if (S.atkEmphasis === 'attack' && S.counter && S.passes < 3) {
@@ -791,8 +796,6 @@ export function separation(rng, S, bib, band, opts = {}) {
     if (band === 2) terms.push(['their midfield screen', -K.SCREEN_SEP]);
     if (bib === 'GD' && band <= 1) terms.push(['their GA screening, not marking', K.SCREEN_GD_FREE]);
   }
-  if (S.defEmphasis === 'defence') terms.push(['their emphasis: defence', -K.EMPH_DENY]);
-  if (S.defEmphasis === 'attack') terms.push(['their emphasis: attack (pushed up)', K.EMPH_DENY]);
   /* The play: its receiver is freed if it suits the picture; if it does not,
      four girls are in the wrong shape and everyone else pays. A defender
      told to switch takes some of it off. */
@@ -904,8 +907,6 @@ function laneRead(S, h, to) {
      side's short passes pull it apart. */
   if (S.defPlan?.defenceStyle === 'zone') read *= 1 + K.ZONE_LANE * S.defPull * Math.max(0, 1 - K.ZONE_DECAY * S.passes) * (dist >= 1 ? 1 : 0.35);
   read *= 1 + K.DCOH_LANE * dcoh(S);
-  if (S.defEmphasis === 'defence') read *= 1 + K.EMPH_LANE;
-  if (S.defEmphasis === 'attack') read *= 1 - K.EMPH_LANE;
   const cv = brief(S, 'def', h, COVER_INS);
   if (cv.f) read *= 1 + K.INS_COVER * cv.f;
   read *= S.width;
@@ -945,7 +946,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   const dSit = mirror(situation);
   const tipQ = 0.4 * eff(pMark, 'marking', pMarkBib, dSit) + 0.35 * eff(pMark, 'intercepting', pMarkBib, dSit) + 0.25 * heightOf(pMark);
   let base = K.RELEASE_BASE;
-  if (kind === 'clear') base = K.CLEAR_PRESS * (S.defEmphasis === 'attack' ? 1.4 : 1);
+  if (kind === 'clear') base = K.CLEAR_PRESS;
   if (kind === 'feed') base = K.FEED_TIP * (S.defPlan?.defenceStyle === 'pressureFeed' ? 1 + K.PRESS_FEED * S.defPull * (1 + S.held / K.HALF) : 1);
   const choreo = onScript(S, bib) ? 1 - K.PLAY_LANE * (S.execution || 0) : 1;
   const throwSal = handSalience(passer, 'accuracy', S.carrier, situation);
@@ -968,7 +969,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   if (kind === 'feed') {
     for (const h of ['GK', 'GD']) {
       if (h === rMarkBib || !defence[h]) continue;
-      const read = laneRead(S, h, 4);
+      const read = laneRead(S, h, 4) * (h === 'GD' && gdFree(S) ? 1 + K.GD_SAG_LANE : 1);
       const p = clamp(K.FEED_INT * read * (1.5 - sep) * (lob ? 0.7 : 1) * (feedType === 'bounce' ? K.BOUNCE_LANE : 1) * (1 - 0.3 * early) * choreo * reach(h), 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
@@ -1033,9 +1034,15 @@ export function shotOdds(S, bib, sep, range = 'mid') {
   const acc = (p.attr.shooting * 0.65 + p.attr.accuracy * 0.35) * fitFactor(p, bib)
     * moodOf(p, situation) * trustConfidence(sh);
   const dSit = mirror(situation);
-  const press = K.SHOT_PRESSURE * clamp(0.5 * eff(d, 'marking', dBib, dSit) + 0.2 * eff(d, 'intercepting', dBib, dSit)
+  let press = K.SHOT_PRESSURE * clamp(0.5 * eff(d, 'marking', dBib, dSit) + 0.2 * eff(d, 'intercepting', dBib, dSit)
     + 0.3 * heightOf(d) - 0.25 * (heightOf(sh) - 0.5), 0, 1) * (1 - 0.6 * sep)
     * Math.max(0, 1 + K.HAND_BLOCK * handDuel(d, sh, (handSalience(d, 'marking', dBib, dSit) + handSalience(sh, 'shooting', bib, situation)) / 2));
+  /* The GD, free of a GA who is no threat, doubles the GS. */
+  if (bib === 'GS' && gdFree(S)) {
+    const g = defence.GD;
+    press += K.GD_SAG_PRESS * K.SHOT_PRESSURE * clamp(0.5 * eff(g, 'marking', 'GD', dSit) + 0.2 * eff(g, 'intercepting', 'GD', dSit)
+      + 0.3 * heightOf(g), 0, 1) * (1 - 0.6 * sep);
+  }
   const tired = K.SHOT_TIRED * (sh.fatigue || 0);
   const r = range === 'close' ? K.SHOT_CLOSE : range === 'long' ? -K.SHOT_LONG : 0;
   const play = (playDone(S) ? K.PLAY_SHOT * (S.execution || 0) : 0) + (S.atVenue ? K.VENUE_EDGE : 0);
@@ -1227,13 +1234,11 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     /* How much losing it weighs in her choice. */
     let lossW = 1;
     if (aStyle === 'patient') lossW *= 1 + K.PATIENT_SAFE * S.atkPull;
-    if (atkEmphasis === 'defence') lossW *= 1 + K.EMPH_SAFE;
     if (safe) lossW *= 1 + K.INS_SAFE * safe;
     lossW = Math.max(0.3, lossW);
     let threshold = K.ACCEPT_START + [K.PATIENCE_T0, K.PATIENCE_T1, K.PATIENCE_T2, K.PATIENCE_T3][tier] - K.ACCEPT_DROP * (S.held / K.HALF);
     if (aStyle === 'patient') threshold += K.PATIENT_WAIT * S.atkPull;
     if (aStyle === 'fast') threshold -= K.FAST_HURRY * S.atkPull;
-    if (atkEmphasis === 'attack') threshold -= K.EMPH_RISK;
     if (choice.key === 'wait_for_the_better_ball') threshold += K.INS_WAIT * choice.f;
     /* The safe ball is the simple one that is on now: she does not hold out. */
     if (safe) threshold -= K.INS_SAFE_GO * safe;

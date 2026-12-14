@@ -120,7 +120,7 @@ What differs by zone:
 
 | Zone | Scan | Choice | The pass |
 |---|---|---|---|
-| **Defensive third** (bands 0–1) | Receivers of the clear (WD, C, GD) against the other side's attackers | A ball into the centre third is a **CLEAR**; anything else is a reset. Losing it here hands the other side the ball in their attacking third, so the value model makes her careful. | `CLEAR`: tipped at release with base `CLEAR_PRESS` (×1.4 if the defending side's emphasis is attack, i.e. pushed up). Lanes are busier (`CLEAR_LANE`). A tip ends in `PRESSED`. |
+| **Defensive third** (bands 0–1) | Receivers of the clear (WD, C, GD) against the other side's attackers | A ball into the centre third is a **CLEAR**; anything else is a reset. Losing it here hands the other side the ball in their attacking third, so the value model makes her careful. | `CLEAR`: tipped at release with base `CLEAR_PRESS`. Lanes are busier (`CLEAR_LANE`). A tip ends in `PRESSED`. |
 | **Centre third** (band 2) | Every legal receiver; at a centre pass, only those in band 2 | Value, not bib; forward options are seen first | `RELEASE`, as before |
 | **Attacking third** (band 3) | The circle: shooters work against their keeper (holding, circle work, height). Pressure on the feed leaves them a little freer (`PRESS_SPACE`). | A ball into the circle is a **FEED**, valued by the shot it should lead to (`shotValue`), so the free shooter is worth more than the marked one | `FEED`: one categorical draw (tipped by the feeder's marker, astray, picked off by GK/GD, contested, dropped, stepped). The feed type is chosen from the picture: a **lob** over a fronting keeper or to a much taller shooter (height counts more, wilder), a **bounce** past tight marking (harder to read, wilder) or **flat**. Under pressure on the feed, the tip chance grows with every half-second held. |
 | **Circle** (band 4) | Merged into `CIRCLE` | Shoot, pass across to the other shooter, or back out. The range (close, mid or long) comes from separation at the catch, holding and bib. | The shot depends on range (`SHOT_CLOSE`, `SHOT_LONG`). On a miss, the defence's boxing briefs cut the attack's rebound chance. |
@@ -169,14 +169,9 @@ What doesn't yet:
 - the zone is the strongest defence against everything, and pressure on the feed is the weakest overall;
 - `STYLE_FIT` wants one-on-one ahead against a fast side.
 
-### Sideline emphasis (attack, defence or balanced, for each side)
+### Sideline priority: team intent (attack, defence or balanced, for each side)
 
-| Emphasis | Effect | Constants |
-|---|---|---|
-| Attack, own ball | Forward receivers freer; she takes more risk (lower threshold) | `EMPH_SEP`, `EMPH_RISK` |
-| Defence, own ball | Fewer forward runners; losing the ball weighs more | `EMPH_SEP`, `EMPH_SAFE` |
-| Defending side: defence | Markers deny more; lanes read better | `EMPH_DENY`, `EMPH_LANE` |
-| Defending side: attack | Pushed up: receivers freer, clears pressed harder | `EMPH_DENY`, `CLEAR_PRESS` ×1.4 |
+The priority acts only through positions and choices, below. The blanket bonuses it once carried (`EMPH_SEP`, `EMPH_RISK`, `EMPH_SAFE`, `EMPH_DENY`, `EMPH_LANE`, and the clear pressed ×1.4 against a pushed-up side) were removed on 14 Dec 2026: each did, in general, what a positional mechanism now does in particular, so with both the priority counted twice.
 
 **Team intent (14 Dec 2026).** The same priority also moves the WA and GA (`placeOf`) and sets how far the ball is thrown. Balanced changes nothing.
 
@@ -188,15 +183,21 @@ What doesn't yet:
 - *Defence, ball just won:* the GA is already deep, so she is the outlet for the clear: in the centre third she is freer by `INTENT_OUTLET` for the first two passes of a counter.
 - *Defence, their ball (the screen):* the GA drops into the centre third with the C and WA, a midfield wall. Their receivers in the centre third are tighter (`SCREEN_SEP`). She joins every lane through the centre third as an extra help defender, at `SCREEN_LANE` of a full one. The price: their GD, whom she should be marking, is freer in her own defensive third (`SCREEN_GD_FREE`), and the GA's quarter costs her ×1.3 fatigue (`SCREEN_WORK` in emulate-match.js, chain engine only).
 
-Measured over 200 AI matches, with the managed side's priority set (home side only; club 0 against club 1):
+**The free GD (all priorities).** A GA out of the circle and off the ball is no threat there, so her GD drops in to double the GS (`gdFree`): the GS is tighter in the circle (`GD_SAG_SEP`), the GD reads the feed lane better (`GD_SAG_LANE`), and she adds pressure to the GS's shot (`GD_SAG_PRESS`). A GA feeding from the edge keeps her GD busy. This is the price of a GA who stays out: prioritising defence, or a balanced GA when the ball goes in from the centre third.
 
-| Priority | GA share of shots | Passes per possession | Turnovers | Goals for / against |
-|---|---|---|---|---|
-| Balanced | 16% | 2.8 | 42% | 19.4 / 21.3 |
-| Attack | 50% | 2.4 | 36% | 22.2 / 23.1 |
-| Defence | 4% | 3.5 | 44% | 18.6 / 18.3 |
+**The computer's priority.** A side the computer runs picks its own priority possession by possession, from the score and the clock (`aiIntent` in chain-live.js): behind by at least max(3, 0.35 × minutes left) it chases (attack); ahead by as much it protects the lead (defence); otherwise balanced. `playAIMatch(home, away, seed, { homePriority })` plays the home side with a fixed priority instead, to measure one.
 
-(400 matches each.) Prioritising defence, the GA works her double-lead into the circle in 38% of possessions from a centre pass and 12% of counters, and ends the match at fatigue 0.79 against 0.61. Against balanced, the priority before intent was added was attack −1.1 and defence +1.1 goals of margin; now attack +1.1 and defence +2.3. A counter-attack won in the defensive third scores 35% prioritising attack, against 33% balanced; it scored 19% before the WA was moved back to the top of the centre third, as nobody was there to take the clear.
+Measured 14 Dec 2026, after all three: 400 fixtures over many pairings, the home side with a fixed priority against a computer side choosing its own. Favourite and underdog are by paper strength (a gap over 0.6).
+
+| Home priority | Favourite: margin, wins | Even: margin, wins | Underdog: margin, wins |
+|---|---|---|---|
+| Balanced | +5.1, 75% | +0.7, 53% | −5.2, 24% |
+| Attack | +7.1, 83% | +2.9, 62% | −3.3, 33% |
+| Defence | +5.9, 77% | −0.1, 47% | −5.2, 21% |
+| The computer's own choice | +5.2, 74% | +0.9, 51% | −5.2, 26% |
+
+Attack is now the best choice everywhere, by about two goals; defence is about level with balanced. The positional mechanisms that cost attack something (the open midfield) are not yet costing it much. See §7 for what is still missing.
+
 
 ### Player instructions (lineup screen)
 
@@ -485,6 +486,8 @@ The GA shoots slightly further out on average.
 ---
 
 ## 7. Deliberately left out of the prototype
+
+- **Team intent: what is still missing (14 Dec 2026).** (1) The screen is fully set from the first pass; it should take a few passes to form, so a fast break or a quick centre pass beats it. (2) Hanging high should cost attack more: a side that breaks the first press reaches the circle before the defence is set. (3) Who plays matters too little: the screen should read the GA's and C's defending, hanging high the GA's shooting and speed. (4) The GA's extra running is only in-match fatigue, cleared by a substitution; it could carry into the week's condition.
 
 - *(Done, 12 Dec 2026: see "Handedness" under Live.)* **Handedness.** `match.js` had a full model (`HAND_PASS`, `HAND_REACH`).
 - *(Done in the live engine, 13 Dec 2026: see "The match clock" under Live. The prototype's `playChainMatch` still plays 14 possessions per quarter per side, for comparison with the emulation.)* **A clock-driven match.**

@@ -211,12 +211,16 @@ const FINGERPRINT = {
    Updated 13 Dec 2026: centre passes alternate, as in netball, instead of
    going to the side that conceded. Goals per AI match 41.2 -> 40.8; the mean
    winning margin 4.7 -> 6.2, because a goal from a won ball is now often
-   followed by the scorer's own centre pass. */
+   followed by the scorer's own centre pass.
+   Updated 14 Dec 2026: team intent. A GA who is no threat in the circle lets
+   her GD double the GS; the old blanket emphasis bonuses are gone; and a
+   computer side picks its own priority from the score and the clock. Goals
+   per AI match 40.8 -> 40.1; mean winning margin 6.2 -> 5.1. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 22, away: 19 },
-  bc7: { home: 25, away: 17 },
-  managed7: { home: 19, away: 22 },
-  wary10: { home: 18, away: 16 },
+  ab42: { home: 23, away: 13 },
+  bc7: { home: 24, away: 20 },
+  managed7: { home: 14, away: 19 },
+  wary10: { home: 21, away: 19 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

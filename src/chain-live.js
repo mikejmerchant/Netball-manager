@@ -187,6 +187,13 @@ export function playChainLive(cfg) {
       const restart = restartAfter(prev) + (prev ? -CLOCK.STOP * Math.log(1 - clockRng()) : 0);
       if (clock + restart >= QUARTER_SECONDS) break;
       const g = possessions.length;
+      const intent = (side) => {
+        const e = of(side, homeEmphasis, awayEmphasis);
+        if (e !== 'auto') return e;
+        const them = side === 'home' ? 'away' : 'home';
+        return aiIntent(score[side] - score[them], (QUARTERS - q) * QUARTER_SECONDS + QUARTER_SECONDS - clock);
+      };
+      const atkIntent = intent(att), defIntent = intent(other);
       const p = resolveChain(rng, {
         attack: of(att, home, away).onCourt, defence: of(att, away, home).onCourt,
         repertoire: of(att, homeRepertoire, awayRepertoire),
@@ -197,7 +204,7 @@ export function playChainLive(cfg) {
         defUnderstanding: of(att, awayUnderstanding, homeUnderstanding),
         atkPlan: of(att, homePlan, awayPlan), defPlan: of(att, awayPlan, homePlan),
         defFamiliarity: of(att, awayFamiliarity, homeFamiliarity),
-        atkEmphasis: of(att, homeEmphasis, awayEmphasis), defEmphasis: of(att, awayEmphasis, homeEmphasis),
+        atkEmphasis: atkIntent, defEmphasis: defIntent,
         instructions: of(att, homeInstructions, awayInstructions) || {},
         defInstructions: of(att, awayInstructions, homeInstructions) || {},
         atkMuddle: muddle(att, g), defMuddle: muddle(other, g),
@@ -210,6 +217,7 @@ export function playChainLive(cfg) {
       if (clock + restart + live > QUARTER_SECONDS) break;
       p.quarter = q; p.side = att; p.index = possessions.length;
       p.engine = 'chain';
+      if (atkIntent || defIntent) p.intent = { atk: atkIntent, def: defIntent };
       p.clockAt = +clock.toFixed(1);
       p.secs = +(restart + live).toFixed(1);
       p.liveSecs = +live.toFixed(1);
@@ -224,6 +232,22 @@ export function playChainLive(cfg) {
     }
   }
   return { score, stats, possessions, seed };
+}
+
+/* ---- THE COMPUTER'S PRIORITY --------------------------------------------- */
+
+/* A side the computer runs reads the scoreboard and the clock, as a coach on
+   the sideline would: well behind with time running out, it chases the game
+   (attack); well ahead, it protects the lead (defence); otherwise it plays
+   balanced. "Well" shrinks with the time left: 3 goals in the last few
+   minutes, about 7 with 20 minutes to go, more than 20 in the first quarter.
+   It sees only the score and the clock, not the other side's priority. */
+export const AI_INTENT = { MIN_GAP: 3, PER_MINUTE: 0.35 };
+export function aiIntent(lead, secondsLeft) {
+  const need = Math.max(AI_INTENT.MIN_GAP, AI_INTENT.PER_MINUTE * secondsLeft / 60);
+  if (lead <= -need) return 'attack';
+  if (lead >= need) return 'defence';
+  return null;
 }
 
 /* ---- WHAT HAPPENED, AND WHAT A WATCHER WOULD HAVE NOTICED ----------------- */

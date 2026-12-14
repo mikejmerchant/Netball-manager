@@ -508,7 +508,7 @@ function candidatesTable(t) {
 function chooseHtml(t) {
   return `<div class="kv" style="margin-top:6px"><b>Vision</b><span>${t.vision} → sees ${t.sees} option${t.sees === 1 ? '' : 's'}, ${t.brief?.startsWith('take_the_safe_ball') ? 'freest first (safe ball)' : 'forward ones first'}</span>
     <b>ballChoice tier</b><span>${t.tier} of 3</span>
-    <b>Loss weight</b><span>×${t.lossWeight}${t.lossWeight > 1 ? ' (patient plan, defensive emphasis or safe-ball brief)' : ''}</span>
+    <b>Loss weight</b><span>×${t.lossWeight}${t.lossWeight > 1 ? ' (patient plan or safe-ball brief)' : ''}</span>
     <b>Lets go if</b><span>seen value − value of keeping it (${t.holdValue}) ≥ ${t.threshold}</span>
     <b>Value of the ball</b><span>×${t.vScale} for this side's shooters${t.stale < 1 ? `, ×${t.stale} stale (gone round the edge)` : ''}</span>
     ${t.brief ? `<b>Her brief</b><span>${esc(t.brief)}</span>` : ''}
@@ -1292,7 +1292,7 @@ function renderDrill() {
 const K_GROUPS = {
   SEP_SLOPE: 'Separation', PLAY_SUITED: 'Set plays (drilling: sharpness)', COH_SEP: 'Cohesion (drilling: familiarity)', RELEASE_BASE: 'An ordinary pass',
   CLEAR_PRESS: 'Defensive third: the clear', FEED_TIP: 'Attacking third: the feed', V_D_CIRCLE: 'The choice',
-  SHOT_BASE: 'The shot', TEMPER: 'Temperament', PATIENT_WAIT: 'Team plan', EMPH_SEP: 'Sideline emphasis', INS_W1: 'Player instructions',
+  SHOT_BASE: 'The shot', TEMPER: 'Temperament', PATIENT_WAIT: 'Team plan', INTENT_SHORT: 'Team intent (sideline priority)', INS_W1: 'Player instructions',
 };
 
 function renderConsts() {

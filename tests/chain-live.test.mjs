@@ -232,3 +232,17 @@ test('the picture draws the real passes end to end: every catch where the chain 
   }
   assert.ok(catches > 300, `checked ${catches} catches`);
 });
+
+test('a computer side picks its priority from the score and the clock', async () => {
+  const { aiIntent } = await import('../src/chain-live.js');
+  /* Early on, nothing short of a rout moves it. */
+  assert.equal(aiIntent(-8, 50 * 60), null);
+  assert.equal(aiIntent(8, 50 * 60), null);
+  /* Late, a few goals behind it chases; a few ahead it protects the lead. */
+  assert.equal(aiIntent(-3, 4 * 60), 'attack');
+  assert.equal(aiIntent(3, 4 * 60), 'defence');
+  assert.equal(aiIntent(-2, 4 * 60), null);
+  /* With 20 minutes left it takes about seven. */
+  assert.equal(aiIntent(-7, 20 * 60), 'attack');
+  assert.equal(aiIntent(-6, 20 * 60), null);
+});
