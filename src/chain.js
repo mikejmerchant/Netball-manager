@@ -209,7 +209,7 @@ export const K_INFO = {
   MAX_HELD: info('The three-second rule.', [...HOLDS, 'HELD_BALL']),
   HALF: info('Seconds per scan: how long each hold lasts.', HOLDS),
   FLIGHT: info('Seconds a pass is in the air, for the clock only.', ['FLIGHT']),
-  VENUE_EDGE: info('Home advantage: the side at its own venue (cfg.venue) scores this much more often. Small on purpose: it matters little in junior netball. The live engine\'s is worth about 1.5 goals; this about half a goal.', SHOT),
+  VENUE_EDGE: info('Home advantage: the side at its own venue (cfg.venue) scores this much more often. Small on purpose: it matters little in club netball. The live engine\'s is worth about 1.5 goals; this about half a goal.', SHOT),
   SHOT_BASE: info('Chance an average shooter scores, all else even.', SHOT),
   SHOT_SLOPE: info('Per point of shooting/accuracy mix above 10.', SHOT),
   SHOT_SEP: info('A shooter who caught it free shoots better (per unit of separation above 0.5).', SHOT),

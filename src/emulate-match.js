@@ -1504,7 +1504,7 @@ function endQuarter(m) {
 }
 
 /* THE AWARDS. There is no overall Player of the Match: each team has two
-   awards of its own, as in junior netball.
+   awards of its own, as in club netball.
 
    PLAYERS' PLAYER OF THE MATCH: chosen by the OTHER team's players, from
    this side. They notice whoever stood out against them, judged against what

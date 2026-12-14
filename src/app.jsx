@@ -8097,7 +8097,7 @@ export default function NetballManager() {
                     });
                     if (a.countyCallUp) items.push({
                       k: AWARDS.COUNTY_CALL_UP.name, who: a.countyCallUp.name,
-                      detail: 'Called up to the county academy',
+                      detail: 'Called up to the county squad',
                       sub: AWARDS.COUNTY_CALL_UP.sub, mine: true,
                     });
                     return items;

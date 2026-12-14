@@ -73,7 +73,7 @@ const PASS_STATES = new Set(['CLEAR', 'RELEASE', 'FEED']);
 
    So a side that holds the ball, or keeps conceding free passes, uses up
    the clock, and a quarter of quick turnovers has more possessions in it.
-   The constants are junior-netball times, with STOP fitted so that the
+   The constants are club-netball times, with STOP fitted so that the
    league's quarters hold about 28 possessions on average, the count the
    engine was balanced on.
 

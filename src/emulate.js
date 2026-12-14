@@ -83,7 +83,7 @@ export const QUARTERS = 4;
    comes out in what they do with them, which is how netball actually works. */
 export const POSSESSIONS_PER_QUARTER = 14;
 
-/* HOME ADVANTAGE. Small in junior netball but not nothing: the coaching
+/* HOME ADVANTAGE. Small in club netball but not nothing: the coaching
    record (`expectedMargin` in career.js) has always expected 1.5 goals for
    playing at home, and the AI-v-AI results give the home side 6% on its
    rating, but the managed match never applied any, so every home fixture
@@ -574,7 +574,7 @@ export function resolvePossession(rng, ctx) {
   /* Under pressure from the keeper, and tired legs late on. */
   const pressure = clamp((dStr - 10) / 18, 0, 0.30);
   const tired = sh ? 0.20 * sh.fatigue : 0;
-  /* About two in three for an average junior shooter, more for a good one.
+  /* About two in three for an average club shooter, more for a good one.
      Was 0.325 + 0.040 per point, capped at 0.88; see POSSESSIONS_PER_QUARTER
      for why. The steeper slope keeps a better shooter worth having now that
      she takes half as many shots. */

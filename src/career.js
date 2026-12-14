@@ -6513,7 +6513,7 @@ const AWARDS = {
   DEFENSIVE_WALL:    { name: 'Defensive Wall', sub: 'Most interceptions in the division', category: 'Player', morale: 30 },
   CENTRE_PASS_QUEEN: { name: 'Centre Pass Queen', sub: 'Most goal assists in the division: passes that led straight to a goal', category: 'Player', morale: 30 },
   MOST_IMPROVED:     { name: 'Most Improved Player', sub: 'Improved the most this season', category: 'Player', morale: 20 },
-  COUNTY_CALL_UP:    { name: 'County Honours', sub: 'Selected for the county academy', category: 'Player', morale: 40 },
+  COUNTY_CALL_UP:    { name: 'County Honours', sub: 'Selected for the county squad', category: 'Player', morale: 40 },
   MANAGER_OF_SEASON: { name: 'Coach of the Season', category: 'Manager', reputation: 100 },
 };
 
