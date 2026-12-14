@@ -69,12 +69,26 @@ export const legalPass = (from, to) => Math.abs(THIRD_OF_BAND[from] - THIRD_OF_B
    forward, inside what the rules allow. Shape, not physics — the separation
    score carries the rest. */
 const AHEAD = { GS: 2, GA: 1, WA: 1, C: 0, WD: -1, GD: -1, GK: -2 };
-export function bandOf(bib, ball) {
-  const want = clamp(ball + AHEAD[bib], 0, 4);
+export function bandOf(bib, ball, ahead = AHEAD[bib]) {
+  const want = clamp(ball + ahead, 0, 4);
   const legal = LEGAL[bib];
   let best = legal[0];
   for (const b of legal) if (Math.abs(b - want) < Math.abs(best - want)) best = b;
   return best;
+}
+
+/* Team intent (the sideline's priority) moves the WA and GA. Attacking, the
+   longer ball lets them live higher: the WA on the circle edge, the GA in the
+   circle as soon as the ball is in the centre third, a second GS. Defending,
+   the WA stays level with the ball and the GA feeds from the edge: she goes
+   in only once a long passing chain has worked the defence (INTENT_CHAIN).
+   Balanced, nothing moves. */
+const INTENT_AHEAD = { attack: { WA: 2, GA: 2 }, defence: { WA: 0 } };
+export function placeOf(S, bib) {
+  const intent = S.atkEmphasis;
+  const b = bandOf(bib, S.ball, INTENT_AHEAD[intent]?.[bib] ?? AHEAD[bib]);
+  if (intent === 'defence' && bib === 'GA' && S.passes < K.INTENT_CHAIN) return Math.min(b, 3);
+  return b;
 }
 
 /* ---- TUNABLE CONSTANTS -------------------------------------------------- */
@@ -124,6 +138,8 @@ export const K = {
   PRESS_FEED: 1.5, PRESS_SPACE: 0.1,
   /* Sideline emphasis. */
   EMPH_SEP: 0.3, EMPH_RISK: 0.03, EMPH_SAFE: 0.2, EMPH_DENY: 0.25, EMPH_LANE: 0.2,
+  /* Team intent: where the WA and GA stand, how far she throws it. */
+  INTENT_CHAIN: 5, INTENT_SHORT: 0.03, INTENT_SUPPORT: 0.5, INTENT_CARE: 0.4, INTENT_LONG: 0.015, INTENT_GA_RANGE: 0.75,
   /* Player instructions (lineup screen), by rung and how she manages it. */
   INS_W1: 0.23, INS_W2: 0.33, INS_W3: 0.43, INS_STRETCHED: 0.5, INS_FLOUNDER: -0.6,
   INS_SAFE: 4.0, INS_SAFE_GO: 0.25, INS_WAIT: 0.12, INS_EARLY: 1.6, INS_LEAD: 1.6, INS_CIRCLE: 1.6,
@@ -243,6 +259,12 @@ export const K_INFO = {
   EMPH_SAFE: info('Emphasis "defence": losing the ball weighs this much more.', CHOOSES),
   EMPH_DENY: info('The DEFENDING side\'s emphasis: "defence" tightens every receiver by this (logit), "attack" loosens them.', SCANS),
   EMPH_LANE: info('The defending side\'s emphasis: "defence" reads the lanes this much better, "attack" this much worse.', PASS_ODDS),
+  INTENT_CHAIN: info('Intent "defence": the GA stays on the circle edge, feeding, until the possession has made this many passes.', SCANS),
+  INTENT_SHORT: info('Intent "defence": value taken off a pass for each band it gains beyond one: she plays the short, safe ball.', CHOOSES),
+  INTENT_SUPPORT: info('Intent "defence": receivers level with the ball or one band ahead (not in the circle) freer by this (logit): close support for the short ball.', SCANS),
+  INTENT_CARE: info('Intent "defence": a short pass (a band or less) goes astray this share less often: thrown with care.', PASS_ODDS),
+  INTENT_LONG: info('Intent "attack": value added to a pass for each band it gains beyond one: the long ball up to a high WA and GA.', CHOOSES),
+  INTENT_GA_RANGE: info('Intent "attack": the GA plays closer to the GS role; this much is added to her close-shot logit (the GS bib has 1.0 over her).', ['CIRCLE', 'FEED']),
   INS_W1: info('How hard a rung-1 instruction pulls on her play.', ['READ']),
   INS_W2: info('How hard a rung-2 instruction pulls.', ['READ']),
   INS_W3: info('How hard a rung-3 instruction pulls.', ['READ']),
@@ -719,6 +741,9 @@ export function separation(rng, S, bib, band, opts = {}) {
   /* Sideline emphasis, both sides. */
   if (band >= 3 && S.atkEmphasis === 'attack') terms.push(['emphasis: attack', K.EMPH_SEP]);
   if (band >= 3 && S.atkEmphasis === 'defence') terms.push(['emphasis: defence (fewer forward)', -K.EMPH_SEP / 2]);
+  /* Defensive intent: players kept deeper are close support, easy to find
+     with the short ball. */
+  if (S.atkEmphasis === 'defence' && band < 4 && band <= S.ball + 1) terms.push(['intent: defence, close support', K.INTENT_SUPPORT]);
   if (S.defEmphasis === 'defence') terms.push(['their emphasis: defence', -K.EMPH_DENY]);
   if (S.defEmphasis === 'attack') terms.push(['their emphasis: attack (pushed up)', K.EMPH_DENY]);
   /* The play: its receiver is freed if it suits the picture; if it does not,
@@ -874,7 +899,9 @@ export function passOdds(S, bib, sep, opts = {}) {
   const acc = eff(passer, 'accuracy', S.carrier, situation);
   const pWild = clamp(K.WILD_BASE * (1.6 - acc) * (1 + 0.5 * dist)
     * (lob ? K.LOB_WILD : 1) * (feedType === 'bounce' ? K.BOUNCE_WILD : 1)
-    * (S.atkPlan?.attackStyle === 'fast' ? 1 + K.FAST_WILD * S.atkPull : 1) * (1 - K.COH_ERR * coh(S)), 0, 0.4);
+    * (S.atkPlan?.attackStyle === 'fast' ? 1 + K.FAST_WILD * S.atkPull : 1) * (1 - K.COH_ERR * coh(S))
+    /* Defensive intent: the short ball to close support, thrown with care. */
+    * (S.atkEmphasis === 'defence' && dist <= 1 ? 1 - K.INTENT_CARE : 1), 0, 0.4);
 
   /* The lanes: help defenders on the way. A feed's lane is the circle
      defenders other than her own keeper. */
@@ -932,7 +959,8 @@ export function passOdds(S, bib, sep, opts = {}) {
 /* Where in the circle she has it: close (under the post), mid, or long. */
 function rangeOf(S, bib, sep) {
   const a = S.attack[bib];
-  const z = K.CLOSE_BIAS + 3 * (sep - 0.5) + 1.5 * (eff(a, 'holding', bib, S.situation) - 0.5) + (bib === 'GS' ? 0.5 : -0.5);
+  const z = K.CLOSE_BIAS + 3 * (sep - 0.5) + 1.5 * (eff(a, 'holding', bib, S.situation) - 0.5) + (bib === 'GS' ? 0.5 : -0.5)
+    + (bib === 'GA' && S.atkEmphasis === 'attack' ? K.INTENT_GA_RANGE : 0);
   return z > 0.8 ? 'close' : z < -0.6 ? 'long' : 'mid';
 }
 
@@ -1068,7 +1096,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       }))])),
   });
 
-  const placeAttack = () => { for (const b of ATTACK_BIBS) S.bands[b] = bandOf(b, S.ball); S.bands[S.carrier] = S.ball; };
+  const placeAttack = () => { for (const b of ATTACK_BIBS) S.bands[b] = placeOf(S, b); S.bands[S.carrier] = S.ball; };
   placeAttack();
   /* A centre pass must be caught in the centre third, so the four who may
      take it (GA, WA, WD, GD) break into it from the line. */
@@ -1165,7 +1193,11 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         /* A feed is worth the shot it should lead to; a pass across the circle
            likewise; anything else the value of the band. */
         const worth = (sep) => (c.band === 4 ? shotValue(Sx, c.bib, sep, rangeOf(Sx, c.bib, sep)).ev : value(c.band) * Sx.vScale * (c.band === 3 ? Sx.stale : 1));
-        const fwd = aStyle === 'fast' ? K.FAST_FORWARD * Sx.atkPull * Math.max(0, c.band - Sx.ball) : 0;
+        let fwd = aStyle === 'fast' ? K.FAST_FORWARD * Sx.atkPull * Math.max(0, c.band - Sx.ball) : 0;
+        /* Intent: the long ball sought, or avoided. */
+        const long = Math.max(0, c.band - Sx.ball - 1);
+        if (atkEmphasis === 'attack') fwd += K.INTENT_LONG * long;
+        if (atkEmphasis === 'defence') fwd -= K.INTENT_SHORT * long;
         const loss = lossW * value(4 - c.band);
         const ev = oTrue.caught * worth(sepTrue) - (1 - oTrue.caught) * value(4 - c.band);
         const pev = oSeen.perceivedCaught * (worth(sepSeen) + fwd) - (1 - oSeen.perceivedCaught) * loss;

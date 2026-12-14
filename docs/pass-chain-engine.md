@@ -178,6 +178,21 @@ What doesn't yet:
 | Defending side: defence | Markers deny more; lanes read better | `EMPH_DENY`, `EMPH_LANE` |
 | Defending side: attack | Pushed up: receivers freer, clears pressed harder | `EMPH_DENY`, `CLEAR_PRESS` ×1.4 |
 
+**Team intent (14 Dec 2026).** The same priority also moves the WA and GA (`placeOf`) and sets how far the ball is thrown. Balanced changes nothing.
+
+- *Attack:* the WA stands two bands ahead of the ball (on the circle edge once it is in the centre third), and the GA two bands ahead, so she is in the circle as soon as the ball is in the centre third. A pass gaining two bands is valued higher (`INTENT_LONG`). The GA plays closer to the GS role: her close-shot logit gains `INTENT_GA_RANGE`.
+- *Defence:* the WA stays level with the ball. The GA stays on the circle edge, feeding, until the possession has made `INTENT_CHAIN` passes. Then she goes in as usual. A pass gaining two bands is valued lower (`INTENT_SHORT`). Receivers level with the ball, or one band ahead outside the circle, are close support: freer (`INTENT_SUPPORT`). A short pass goes astray less often (`INTENT_CARE`).
+
+Measured over 200 AI matches, with the managed side's priority set (home side only; club 0 against club 1):
+
+| Priority | GA share of shots | Passes per possession | Turnovers | Goals for / against |
+|---|---|---|---|---|
+| Balanced | 16% | 2.8 | 42% | 19.7 / 21.1 |
+| Attack | 40% | 2.8 | 42% | 20.1 / 22.9 |
+| Defence | 5% | 3.5 | 44% | 18.6 / 18.9 |
+
+The goal margins are within noise of the priority before intent was added (attack −2.8, defence −0.3).
+
 ### Player instructions (lineup screen)
 
 **Design change: please confirm.** In the live engine, briefs change only what a player *learns*. Their match effect was deliberately left out (see the comment on `aiBriefsFor` in `emulate-match.js`). In the chain they change the match, because the request was for the chain to react to them.

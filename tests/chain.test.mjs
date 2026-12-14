@@ -296,3 +296,23 @@ test('handedness: centred on the population, slight at U13, growing with skill',
   const lead = (v, h) => handLead({ attack: { GA: girl('GA', v, h) }, defence: { GD: girl('GD', v, 'R') }, situation: null }, 'GA');
   assert.ok(lead(16, 'L') > lead(12, 'L') && lead(12, 'L') > 0 && lead(16, 'R') < 0);
 });
+
+test('team intent moves the WA and GA: high when attacking, deep when defending, unchanged when balanced', async () => {
+  const { placeOf } = await import('../src/chain.js');
+  const at = (atkEmphasis, bib, ball, passes = 0) => placeOf({ atkEmphasis, ball, passes }, bib);
+  /* Balanced: the GA is in the circle only once the ball is in the attacking third. */
+  assert.equal(at(null, 'GA', 2), 3);
+  assert.equal(at(null, 'GA', 3), 4);
+  assert.equal(at(null, 'WA', 1), 2);
+  /* Attacking: the GA is in as soon as the ball is in the centre third, the WA on the edge. */
+  assert.equal(at('attack', 'GA', 2), 4);
+  assert.equal(at('attack', 'WA', 1), 3);
+  /* Defending: the WA level with the ball, the GA on the edge until a long chain. */
+  assert.equal(at('defence', 'WA', 2), 2);
+  assert.equal(at('defence', 'GA', 3), 3);
+  assert.equal(at('defence', 'GA', 3, K.INTENT_CHAIN), 4);
+  /* Nobody else moves. */
+  for (const e of ['attack', 'defence']) for (const b of ['GS', 'C', 'WD', 'GD', 'GK']) for (const ball of [0, 1, 2, 3, 4]) {
+    assert.equal(at(e, b, ball), at(null, b, ball));
+  }
+});
