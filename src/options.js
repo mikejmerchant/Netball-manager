@@ -9,7 +9,7 @@ export const OPTIONS_KEY = 'netball-manager:options';
 export const ENGINE_CHOICES = [
   {
     id: 'chain', label: 'State machine',
-    note: 'Every pass, catch and decision is played out, one girl at a time. Stats, commentary and the sideline notes come from what really happened.',
+    note: 'Every pass, catch and decision is played out, one player at a time. Stats, commentary and the sideline notes come from what really happened.',
   },
   {
     id: 'emulate', label: 'Chain',

@@ -51,7 +51,7 @@ test('a season: development news every week, a development review, and a fresh s
     const hadGroup = you.development.length > 0;
     const news = playWeek(league, you, rng);
     if (hadGroup || you.development.length) {
-      if (news.some((n) => n.dev && /^Development group: /.test(n.text))) devWeeks++;
+      if (news.some((n) => n.dev && /^Reserves: /.test(n.text))) devWeeks++;
     }
     festivalNews += news.filter((n) => /festival/i.test(n.text)).length;
   }

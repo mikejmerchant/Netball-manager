@@ -23,7 +23,7 @@
 
    Lines: {n} her full name, {first} her first name, {pos} the bib she last
    played, {pref} the bib she thinks of as hers.
-   Keep them light, kind and suitable for a twelve-year-old's game.
+   Keep them light and kind.
 
    THE DATABASE. Every line now lives in checkin-lines.js, indexed by the
    state she is in (mood:happy, reason:benched, temperament:nervy and so on),
@@ -52,7 +52,7 @@
    season's ledger of every line said: a line anybody has said this season is
    the last choice, and a state whose lines are all used is rarely picked.
 
-   AGE. Some lines are only said by a girl at school, some only by a grown-up
+   AGE. Some lines are only said by a younger player, some only by an older one
    (see checkin-lines.js). */
 
 import {
@@ -417,9 +417,9 @@ export function checkIn(league, club, player) {
     .replace(/\{rival\}/g, s.rival ? nameBeside(s.rival.rival, player) : 'her rival')
     .replace(/\{captain\}/g, s.captain ? nameBeside(s.captain, player) : 'the captain')
     .replace(/\{mentor\}/g, s.mentor ? nameBeside(s.mentor.mentor, player) : 'her mentor')
-    .replace(/\{mentee\}/g, s.mentee ? nameBeside(s.mentee, player) : 'the new girl')
+    .replace(/\{mentee\}/g, s.mentee ? nameBeside(s.mentee, player) : 'the new player')
     .replace(/\{joker\}/g, s.jokerLift ? nameBeside(s.jokerLift, player) : 'somebody')
-    .replace(/\{source\}/g, s.heard ? nameBeside(s.heard.source, player) : 'one of the girls');
+    .replace(/\{source\}/g, s.heard ? nameBeside(s.heard.source, player) : 'one of the players');
   const m = s.lastMatch;
   const filled = !m ? text : text
     .replace(/\{opp\}/g, m.opp)

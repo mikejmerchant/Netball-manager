@@ -95,7 +95,7 @@ const UNDERSTANDING = {
   },
   transition: {
     label: 'The turnover moment',
-    why: "The two seconds after the ball changes sides. At this age, most goals come from a player who moves before the other team has turned round.",
+    why: "The two seconds after the ball changes sides. Most goals come from a player who moves before the other team has turned round.",
     side: 'both',
     tiers: [
       'Stops and watches when the ball is lost.',
@@ -133,7 +133,7 @@ const UNDERSTANDING = {
      Help is about her own player. Switching is about her partner's. */
   switching: {
     label: 'Switching marks',
-    why: "Swapping players with a team-mate when their two attackers cross, so neither defender has to chase through a crowd. It only works if both girls call it and both hear it.",
+    why: "Swapping players with a team-mate when their two attackers cross, so neither defender has to chase through a crowd. It only works if both players call it and both hear it.",
     side: 'defence',
     tiers: [
       'Chases her own player through the crowd.',
@@ -784,7 +784,7 @@ const TACTICS = {
     payoff: 'separation',
     difficulty: 1.15,
     explain: [
-      'The shooters never stand still. They cross behind and in front of each other in a slow figure of eight. Neither defender ever gets a clear look at the girl she is meant to be marking.',
+      'The shooters never stand still. They cross behind and in front of each other in a slow figure of eight. Neither defender ever gets a clear look at the player she is meant to be marking.',
       'Every crossing forces a choice. Follow her through the crowd, or swap and mark the other one? Most under-13 defenders do neither in time, and that half-second is when the pass goes in.',
       'It tires both shooters. It also makes passing in harder, because the target keeps moving. Against defenders who already swap well, it does very little.',
     ],
@@ -846,7 +846,7 @@ const TACTICS = {
     explain: [
       'As soon as the ball leaves her hands, she is running. Most defenders watch the pass. And a defender watching the pass is a defender standing still.',
       'It only works if she goes straight away. If she stops for a moment to admire her pass, her defender catches up, and she has taken herself out of the game instead.',
-      'This is the easiest tactic in the book. It suits a girl with more legs than court sense, because the decision is made for her: she has just passed, so she goes.',
+      'This is the easiest tactic in the book. It suits a player with more legs than court sense, because the decision is made for her: she has just passed, so she goes.',
     ],
     demo: {
       id: 'demo:give_and_go',
@@ -897,7 +897,7 @@ const TACTICS = {
     explain: [
       'A defender leaning on her is telling her which way she cannot go. The lean tells her what she needs to know.',
       'She stays still long enough to feel the weight. Then she spins the other way, round behind the defender, where the defender cannot see her or reach her.',
-      'Against a defender who stands back, it does nothing at all, because there is no weight to feel. This is a tactic for the girl who keeps getting bullied, and it turns that against the bully.',
+      'Against a defender who stands back, it does nothing at all, because there is no weight to feel. This is a tactic for the player who keeps getting bullied, and it turns that against the bully.',
     ],
     demo: {
       id: 'demo:roll_off',
@@ -948,7 +948,7 @@ const TACTICS = {
     explain: [
       'If the defender is behind her, the ball has to go over the defender to reach her. That is the pass that gets knocked away.',
       'So she runs sharply across in front of the defender and takes the space nearer the post. Now the ball comes to her chest, not over her head, and there is nothing to intercept.',
-      'The risk is a penalty for contact. Running across in front of a player is allowed. Bumping into her is not. A girl who does this clumsily gives away penalties in the circle, which is the worst place to give them away.',
+      'The risk is a penalty for contact. Running across in front of a player is allowed. Bumping into her is not. A player who does this clumsily gives away penalties in the circle, which is the worst place to give them away.',
     ],
     demo: {
       id: 'demo:front_cut',
@@ -999,7 +999,7 @@ const TACTICS = {
     explain: [
       'Instead of running away from the post, she stays under it. She gets her body between the defender and the ball, and puts a hand up.',
       'The player passing in no longer has to look for a gap. She is looking for a target, and the target is not moving. A high ball into that hand cannot be stopped from behind.',
-      'It needs a shooter who can stand her ground, and someone who can throw a good high pass. If nobody can throw the high ball, it is just a girl standing still.',
+      'It needs a shooter who can stand her ground, and someone who can throw a good high pass. If nobody can throw the high ball, it is just a player standing still.',
     ],
     demo: {
       id: 'demo:the_hold',
@@ -1049,7 +1049,7 @@ const TACTICS = {
     payoff: 'separation',
     difficulty: 0.95,
     explain: [
-      'The two of them stand almost on top of each other on the line. A defender cannot mark a girl who is standing behind another girl, so both defenders have to guess.',
+      'The two of them stand almost on top of each other on the line. A defender cannot mark a player who is standing behind another player, so both defenders have to guess.',
       'On the whistle they split, one each way. Whichever defender guessed wrong is a metre behind before anyone has really moved.',
       'It only wins the first pass. If the Centre cannot see which one is free in the time she has, it wins nothing.',
     ],
@@ -1239,7 +1239,7 @@ const TACTICS = {
     explain: [
       'A crowded circle edge is usually your own fault: three attackers in the same small space, each with a defender attached.',
       'So one of them leaves, and leaves properly. She runs a long way from the ball and takes her defender with her. That is two players gone from the middle.',
-      'The next runner comes through the gap that has just opened. It all depends on the first girl running hard towards nothing, which is the hardest thing to teach an eleven-year-old.',
+      'The next runner comes through the gap that has just opened. It all depends on the first player running hard towards nothing, which is the hardest thing to teach anyone.',
     ],
     play: {
       id: 'clear_and_drive',

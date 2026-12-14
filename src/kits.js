@@ -2,12 +2,11 @@
 
    A kit is two colours: `primary`, the body of the dress, which fills a
    player's circle on the court; and `secondary`, the trim, which is the
-   circle's outline. Trafford Juniors play in red with blue trim, so their
-   girls are red circles ringed in blue.
+   circle's outline. Trafford Thunder play in red with blue trim, so their
+   players are red circles ringed in blue.
 
    A club the manager has customised carries `club.kit`. Every other club gets
-   a default here, keyed by its name with the age-band suffix removed, so saves
-   from before kits existed are dressed properly too. Clubs not in the table
+   a default here, keyed by its name. Clubs not in the table
    (the wider pools used as a career goes on) are dressed from their single
    `colour` with a trim chosen to stand out against it.
 
@@ -26,7 +25,7 @@ export const KIT_SWATCHES = [
 ];
 
 const DEFAULT_KITS = {
-  'Trafford': { primary: '#E2483D', secondary: '#2F6FA8' },
+  'Trafford Thunder': { primary: '#E2483D', secondary: '#2F6FA8' },
   'Marple Meadows': { primary: '#2F6FA8', secondary: '#F2EEE6' },
   'Hazelford Hawks': { primary: '#4E9B6A', secondary: '#F5D76E' },
   'Didsbury Darts': { primary: '#C08A3E', secondary: '#141414' },

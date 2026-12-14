@@ -29,10 +29,10 @@
 
    Her reactions when the coach answers are in REPLY_DB, at the end.
 
-   AGES. The game follows a squad from under-13s to seniors. A plain string
-   suits anyone. K('…') is only said by a girl under 18 (school, parents,
-   bedtimes); A('…') only by a grown-up (work, flatmates, a mortgage). Lines
-   with no tag must read naturally at 12 and at 30.
+   AGES. Every player is an adult, 18 or over. A plain string suits anyone.
+   K('…') is only said by a younger player, under VETERAN_AGE (26): university,
+   first jobs, flatshares. A('…') only by an older one (a mortgage, a career).
+   Lines with no tag must read naturally at 18 and at 33.
 
    ORDER MATTERS. A line is remembered as said by its state and its position
    in the list (`mood:happy:3`), in saves. Add new lines at the END of a list;
@@ -50,22 +50,22 @@ export const CHECKIN_DB = {
   'mood:happy': {
     group: 'mood', when: 'Mood 65 or more.',
     reveals: 'She is happy at the club.',
-    manage: 'Nothing to fix. A happy girl trains harder: keep doing what you are doing with her.',
+    manage: 'Nothing to fix. A happy player trains harder: keep doing what you are doing with her.',
     lines: [
       '{n} is super excited because her K-pop idol liked her comment. She has screenshotted it eleven times.',
-      K('{n} is buzzing because the school canteen has brought the cookies back.'),
+      K('{n} is buzzing because the uni canteen has brought the cookies back.'),
       '{n} has named her new trainers. They are called Gerald, and they are fast.',
       '{n} is delighted. Her nan has learned to send voice notes, and they are all forty seconds of wind.',
       '{n} says this is the best week of her life, and it is only Tuesday.',
-      '{n} beat her dad at Mario Kart. He says he let her win. He did not let her win.',
-      K('{n} is in a great mood. Her science teacher called her experiment "ambitious", which she has decided is a compliment.'),
+      '{n} beat her brother at Mario Kart. He says he let her win. He did not let her win.',
+      K('{n} is in a great mood. Her lecturer called her dissertation idea "ambitious", which she has decided is a compliment.'),
       '{n} has been practising a goal celebration. It involves a cartwheel. She would like to know if that is allowed.',
       '{n} is thrilled because her dog has learned to high-five. Mostly it just slaps people.',
       '{n} reports that her hair did exactly what she wanted today, which has never happened before.',
       '{n} is grinning and will not say why. It is probably a boy band.',
       '{n} says the vibes are immaculate.',
       '{n} has been asked to be a bridesmaid and has already chosen the dance for the reception.',
-      K('{n} got a merit for her poem about a sock. She will read it to you if you like. You have been warned.'),
+      K('{n} got a first for her essay about socks in Victorian literature. She will read it to you if you like. You have been warned.'),
       // added
       '{n} found a two-pound coin in her coat pocket and is treating it as a sign from the universe.',
       '{n} has learned to whistle with two fingers and would like to demonstrate. Repeatedly.',
@@ -88,10 +88,10 @@ export const CHECKIN_DB = {
       '{n} has got her favourite bib, her favourite socks and her favourite hairband on, all at once. It may never happen again.',
       '{n} has baked flapjacks for the squad. They are mainly golden syrup, held together by hope.',
       '{n} is beaming. She says she just likes it here.',
-      K('{n} got full marks in her spelling test, including "necessary", which she has been after for years.'),
-      K('{n} has been allowed to stay up late on Friday and is planning it like a military operation.'),
-      K('{n} has been made a prefect and is taking the badge very seriously. She has polished it.'),
-      K('{n} has persuaded her mum to let her get a goldfish. She has already ordered the castle.'),
+      K('{n} passed her driving test, including the parallel park, which she has been after for years.'),
+      K('{n} has a free Friday night for the first time in a month and is planning it like a military operation.'),
+      K('{n} has been made a shift supervisor and is taking the badge very seriously. She has polished it.'),
+      K('{n} has persuaded her landlord to let her get a goldfish. She has already ordered the castle.'),
       A('{n} got a parking space right outside, which she says is the best thing that has happened to her this year.'),
       A('{n} has had a pay rise and is celebrating with a new pair of netball socks. The fancy ones. With grips.'),
       A('{n} says her flatmate finally cleaned the oven, and life is good.'),
@@ -109,7 +109,7 @@ export const CHECKIN_DB = {
       '{n} has strong opinions about which biscuit is best and would like to share all of them.',
       '{n} is fine. She says "fine" like someone who has been asked a lot today.',
       '{n} is mostly thinking about whether a hot dog is a sandwich.',
-      K('{n} is quietly confident about her French test, and not at all confident about her French.'),
+      K('{n} is quietly confident about her exam, and not at all confident about the module.'),
       '{n} is worried that Pogi’s dominance will make the Tour de France boring.',
       '{n} wonders whether netball bibs come in a less itchy fabric.',
       '{n} says she’s alright, ta, and asks if there’s any orange squash.',
@@ -141,10 +141,10 @@ export const CHECKIN_DB = {
       '{n} wonders if the moon is the same moon everywhere, or whether other countries get their own.',
       '{n} has had her ears pierced and keeps touching them to check they are still there.',
       '{n} says she is fine, and then asks what the plan is for Saturday, which is a good sign.',
-      K('{n} has a book report due and has chosen the shortest book in the library. It is about a mole.'),
-      K('{n} has been put next to the boy who hums in maths. She is coping. Just.'),
-      K('{n} has been trying to convince her parents that she needs a phone upgrade, for netball reasons.'),
-      K('{n} says school is fine, lunch is fine and everything is fine, apart from PE, where they are doing rounders.'),
+      K('{n} has an essay due and has chosen the shortest book on the reading list. It is about a mole.'),
+      K('{n} has been put next to the man who hums in the open-plan office. She is coping. Just.'),
+      K('{n} has been trying to convince herself that she needs a phone upgrade, for netball reasons.'),
+      K('{n} says uni is fine, the flat is fine and everything is fine, apart from the washing-up rota.'),
       A('{n} has been to IKEA and has come back with a lamp, two plants and no idea how it happened.'),
       A('{n} says work is fine. Her boss has discovered GIFs, which is a worry.'),
       A('{n} has started a sourdough starter and has named it. It is called Doughnald.'),
@@ -161,7 +161,7 @@ export const CHECKIN_DB = {
       '{n} shrugs and says netball is "fine". The shrug did most of the talking.',
       '{n} is grumpy because it rained on the way here and her shoes are still squelching.',
       '{n} says she’s tired. Of what, she would not say.',
-      K('{n} has been listening to the same sad song on repeat. Her mum has asked her to stop.'),
+      K('{n} has been listening to the same sad song on repeat. Her flatmates have asked her to stop.'),
       '{n} asks, not quite as a joke, whether badminton is any good.',
       '{n} says it’s been "a week". Just "a week".',
       '{n} is staring at the ball like it owes her money.',
@@ -183,8 +183,8 @@ export const CHECKIN_DB = {
       '{n} asks whether you think she is any good. She asks it to the floor.',
       '{n} is eating a cereal bar very slowly, like it is the only thing going right.',
       '{n} has been looking at the club noticeboard for a long time. Not reading it. Just looking.',
-      K('{n} says her mum asked if she is enjoying netball, and she said "yeah", and then thought about it on the way here.'),
-      K('{n} has been sent to bed early twice this week and is taking it out on her pillow.'),
+      K('{n} says a friend asked if she is enjoying netball, and she said "yeah", and then thought about it on the way here.'),
+      K('{n} has had two early starts this week and is taking it out on her alarm.'),
       A('{n} says work has been a lot, and netball is supposed to be the fun bit. She says "supposed to".'),
       A('{n} has had a week of meetings that could have been emails, and would like this to not be one of those.'),
     ],
@@ -196,7 +196,7 @@ export const CHECKIN_DB = {
     lines: [
       '{n} gives you a look that could curdle milk.',
       '{n} answers in one word. The word is "whatever".',
-      K('{n} mentions that her mum says she could do drama on Saturdays instead. Just so you know.'),
+      K('{n} mentions that the uni team has asked her to play for them on Saturdays instead. Just so you know.'),
       '{n} is thinking about taking up the oboe. Nobody takes up the oboe on a good day.',
       '{n} has put her earphones in. There is nothing playing.',
       '{n} says she’s "not being funny, but", and then is not funny.',
@@ -217,7 +217,7 @@ export const CHECKIN_DB = {
       '{n} says the badminton club seems "really friendly", and looks at you to see if it landed.',
       '{n} says she has had more fun at the dentist.',
       '{n} is sitting as far from the court as the hall allows.',
-      K('{n} says her dad has offered to drive her to hockey instead. She has not said no.'),
+      K('{n} says her friends have asked her to join their hockey team instead. She has not said no.'),
       A('{n} says she has been offered a Saturday shift at work, and is "thinking about it".'),
     ],
   },
@@ -254,7 +254,7 @@ export const CHECKIN_DB = {
       '{n} has made a highlights video of herself. It is mostly her waving from the bench.',
       // added
       '{n} asks, very politely, whether you have seen her play. Recently. Or at all.',
-      '{n} has noticed that the girls she beats in training are starting ahead of her. She has done the maths.',
+      '{n} has noticed that the players she beats in training are starting ahead of her. She has done the maths.',
       '{n} says she is not one to complain. Then she complains, quite well, for about a minute.',
       '{n} wonders aloud what the starting seven has that she has not. She has a list of guesses.',
       '{n} says she has been patient. She has been so patient she has impressed herself.',
@@ -308,7 +308,7 @@ export const CHECKIN_DB = {
     reveals: 'She has stopped getting better and it is getting to her.',
     manage: 'Change what she works on: a new individual focus, a different session, or more court time in a bib she knows.',
     lines: [
-      K('{n} feels like she’s been doing the same drill since Year 7.'),
+      K('{n} feels like she’s been doing the same drill since school.'),
       '{n} says she’s stuck, like a phone update at 99%.',
       '{n} asks if there is a cheat code. There is not.',
       // added
@@ -324,17 +324,17 @@ export const CHECKIN_DB = {
     ],
   },
   'reason:stoodDown': {
-    group: 'reason', when: 'Recently moved to the development group, and minding it.',
+    group: 'reason', when: 'Recently moved to the reserves, and minding it.',
     reveals: 'She is hurt about being stood down and wants to earn her way back.',
     manage: 'She will work harder for a while. Bring her back at a window if she earns it, or she sours.',
     lines: [
       '{n} is still cross about being stood down, but she has been practising her footwork in the kitchen. The kitchen has suffered.',
-      '{n} says the development group is fine. She said "fine" through her teeth.',
+      '{n} says the reserves are fine. She said "fine" through her teeth.',
       '{n} has a point to prove, and has written it on a Post-it on her mirror.',
       // added
       '{n} has been doing extra sit-ups. She says it is "not about anything".',
       '{n} has made a chart of the days until the next registration window. It is laminated.',
-      '{n} says she is going to be so good in the development group that you will have to bring her back.',
+      '{n} says she is going to be so good in the reserves that you will have to bring her back.',
       '{n} still has her first-team bib. She is keeping it safe. For later.',
       '{n} asks what she needs to do to get back. She has a pen ready.',
       '{n} has been first to arrive and last to leave every session. She wants you to have noticed.',
@@ -342,11 +342,11 @@ export const CHECKIN_DB = {
     ],
   },
   'reason:waiting': {
-    group: 'reason', when: 'An ambitious girl in the development group for more than eight weeks.',
+    group: 'reason', when: 'An ambitious player in the reserves for more than eight weeks.',
     reveals: 'She wants the first team and feels forgotten.',
-    manage: 'Promote her at the next window, or let her play up. Otherwise she may look elsewhere.',
+    manage: 'Promote her at the next window, or call her up. Otherwise she may look elsewhere.',
     lines: [
-      '{n} wonders if anyone has looked at the development group lately. She has been there ages. She has grown a centimetre.',
+      '{n} wonders if anyone has looked at the reserves lately. She has been there ages. She has aged visibly.',
       '{n} asks, politely, whether she is being saved for something.',
       '{n} has started a countdown to the next registration window. It is on her phone. It has an alarm.',
       // added
@@ -356,7 +356,7 @@ export const CHECKIN_DB = {
       '{n} says some of the other clubs have nice kits. She is not saying anything. Just that they have nice kits.',
       '{n} has learned every first-team drill by watching. She could do them in her sleep. She has done them in her sleep.',
       '{n} says she is ready. She said it last month as well, and she was ready then too.',
-      '{n} wonders if you would like her to play up, just once, to see.',
+      '{n} wonders if you would like to call her up, just once, to see.',
     ],
   },
 
@@ -369,7 +369,7 @@ export const CHECKIN_DB = {
   'attitude:adaptable': {
     group: 'attitude', when: 'Adaptable, playing away from her own bib.',
     reveals: 'She puts everything into wherever you play her.',
-    manage: 'A good girl to move around: she loses little out of her own bib and does not sulk about it.',
+    manage: 'A good player to move around: she loses little out of her own bib and does not sulk about it.',
     lines: [
       '{n} says she is enjoying having a go at {pos}. She would still pick {pref}, if anybody asked her.',
       K('{n} has been practising the {pos} footwork at home. Her sister has been a very patient GK.'),
@@ -440,12 +440,12 @@ export const CHECKIN_DB = {
   /* ============================================================ SITUATION
      What is going on around her. */
   'situation:playingUp': {
-    group: 'situation', when: 'Playing up from the development group.',
+    group: 'situation', when: 'Called up from the reserves.',
     reveals: 'She is thrilled to be trusted with the first team.',
     manage: 'A big boost for her. Keep it going if she is coping; it is a step towards promotion.',
     lines: [
-      K('{n} can’t believe she is playing up for the first team. She has told everyone, including the bus driver.'),
-      '{n} is terrified and thrilled about playing up. Mostly terrified. Thrilled is catching up.',
+      K('{n} can’t believe she is called up to the first team. She has told everyone, including the bus driver.'),
+      '{n} is terrified and thrilled about being called up. Mostly terrified. Thrilled is catching up.',
       // added
       '{n} has slept in her first-team bib. Twice.',
       '{n} keeps saying "the first team" out loud, to see how it sounds.',
@@ -460,19 +460,19 @@ export const CHECKIN_DB = {
     reveals: 'She is grateful for the second chance.',
     manage: 'She will repay trust. Play her.',
     lines: [
-      K('{n} is back in the first team and says she never doubted it. Her mum says she doubted it every day.'),
+      K('{n} is back in the first team and says she never doubted it. Her flatmate says she doubted it every day.'),
       '{n} is thrilled by the trust you placed in her, and is going to repay it, starting with remembering her kit.',
       // added
       '{n} says it feels like coming home, if home had a scoreboard.',
       '{n} has kept the Post-it from her mirror. It says "prove it". She has stuck it inside her kit bag now.',
-      '{n} says she learned a lot in the development group, mostly about how much she missed this.',
+      '{n} says she learned a lot in the reserves, mostly about how much she missed this.',
       '{n} says thank you. Then she says it again, in case you did not hear.',
       '{n} has bought new laces to celebrate. Gold ones.',
       '{n} says she is not going back down. She says it to herself, but loud enough for you to hear.',
     ],
   },
   'situation:newcomer': {
-    group: 'situation', when: 'New to the development group.',
+    group: 'situation', when: 'New to the reserves.',
     reveals: 'She is new and still finding her feet.',
     manage: 'Nothing to fix. Who she is will show in the weeks ahead.',
     lines: [
@@ -481,7 +481,7 @@ export const CHECKIN_DB = {
       '{n} asks if there is a club hoodie, and whether it comes in glitter.',
       // added
       '{n} asks where the toilets are. Again. It is a big building.',
-      '{n} says everyone has been really friendly, especially the girl who lent her a hairband.',
+      '{n} says everyone has been really friendly, especially the player who lent her a hairband.',
       '{n} is not sure what a centre pass is, but she is nodding very confidently.',
       '{n} says she has told all her friends about the club. Two of them want to come.',
       '{n} asks if there is a secret handshake she should know about.',
@@ -510,8 +510,8 @@ export const CHECKIN_DB = {
     reveals: 'Netball is fighting for space in a busy life. She will miss some sessions and matches.',
     manage: 'Expect absences and do not rely on her every week. She is not unhappy, just busy; it will pass.',
     lines: [
-      K('{n} has a maths test, a trumpet recital and a sleepover, all on Thursday. She would like Thursday cancelled.'),
-      K('{n} is juggling Guides, swimming, homework and netball, and is currently losing to the homework.'),
+      K('{n} has an exam, a shift and a birthday party, all on Thursday. She would like Thursday cancelled.'),
+      K('{n} is juggling lectures, a part-time job, coursework and netball, and is currently losing to the coursework.'),
       '{n} has colour-coded her week. Netball is purple. There is a lot of purple fighting for space.',
       // added
       '{n} has arrived straight from something else and is still wearing half of it.',
@@ -520,8 +520,8 @@ export const CHECKIN_DB = {
       '{n} says she might be a bit late on Saturday, depending on how long the other thing takes.',
       '{n} has a calendar app with so many alerts her phone sounds like a fruit machine.',
       '{n} says she is not ignoring netball, she is just doing six other things at the same time.',
-      K('{n} has a swimming gala, a school play and a dentist appointment this week. The dentist is the relaxing one.'),
-      K('{n} has started doing her homework in the car on the way to training. Her handwriting has suffered.'),
+      K('{n} has a deadline, a job interview and a dentist appointment this week. The dentist is the relaxing one.'),
+      K('{n} has started doing her coursework on the bus to training. Her laptop battery has suffered.'),
       A('{n} is working late most nights this month, and says netball is the only meeting she actually wants to go to.'),
       A('{n} is moving flats, starting a course and looking after her sister’s dog. Netball is the calm bit.'),
     ],
@@ -529,18 +529,18 @@ export const CHECKIN_DB = {
   'situation:keen': {
     group: 'situation', when: 'Ambitious and reasonably happy.',
     reveals: 'She is hungry to get better and to play at the highest level.',
-    manage: 'She will thrive on responsibility and hard training, and hates being left in the development group.',
+    manage: 'She will thrive on responsibility and hard training, and hates being left in the reserves.',
     lines: [
       '{n} asks if she can do extra sessions. And extra extra sessions.',
       '{n} has watched last year’s Super League final four times and taken notes. In a notebook. With tabs.',
-      K('{n} has drawn the court on her bedroom wall. Her dad has not found it yet.'),
+      K('{n} has drawn the court on her bedroom wall. Her landlord has not found it yet.'),
       // added
       '{n} asks what she has to do to play for the county. She is ready to start today.',
       '{n} has written her goals for the season on a list. Number one is "win everything".',
       '{n} wants to know what the best players in the country do differently. She is willing to try all of it.',
       '{n} has asked for a stopwatch for her birthday. For training. Obviously.',
       '{n} says she wants to be the best in the league. Then she says, "and then the next league".',
-      '{n} has set her alarm half an hour early to practise before school. Or work. Or whatever. Before.',
+      '{n} has set her alarm half an hour early to practise before work.',
       '{n} asks for feedback. Not "good job". Proper feedback. With bullet points.',
       '{n} wants to be the one on court when it matters. She would like you to know that.',
       '{n} has a poster of a famous netballer above her bed. She says hello to it every morning.',
@@ -619,14 +619,14 @@ export const CHECKIN_DB = {
     reveals: 'She is going through a growth spurt.',
     manage: 'Height is coming: worth thinking about which bib it suits.',
     lines: [
-      K('{n} has grown again. None of her trousers fit and she keeps hitting her head on the top bunk.'),
+      K('{n} has grown again, at nineteen. None of her trousers fit and she is taking it personally.'),
       '{n} says her arms seem to have got longer overnight and she is still getting used to where her hands are.',
-      K('{n} has gone up a shoe size for the third time this year. Her mum has opinions.'),
+      K('{n} has had to buy new trainers again. Her bank balance has opinions.'),
       // added
       '{n} keeps tripping over her own feet. She says they are new and she has not read the manual.',
       '{n} can now reach the top shelf at home, and has found three lost Easter eggs.',
-      '{n} says she is taller than her mum now, and her mum is taking it badly.',
-      '{n} says her knees ache at night. Her nan says it is "growing pains" and gave her a hot-water bottle.',
+      '{n} says she is taller than her mum, and has been for years, and her mum is still taking it badly.',
+      '{n} says her knees ache at night. Her nan says it is "your age" and gave her a hot-water bottle.',
       '{n} has had to let the hem down on her netball skirt. Twice.',
       '{n} says she is hungry all the time. She has eaten a whole loaf this week. Not in one go. Nearly.',
       '{n} says everything is further away than it used to be, especially the floor.',
@@ -709,7 +709,7 @@ export const CHECKIN_DB = {
   'temperament:battler': {
     group: 'temperament', when: 'Always (personality).',
     reveals: 'She plays above herself when the team is behind.',
-    manage: 'Have her on court, or ready on the bench, when you are losing. She is your comeback girl.',
+    manage: 'Have her on court, or ready on the bench, when you are losing. She is your comeback player.',
     lines: [
       '{n} says she plays her best netball when they are losing, which she admits is a strange thing to be good at.',
       '{n} likes it when the other team thinks they have already won. She likes their faces afterwards.',
@@ -752,11 +752,11 @@ export const CHECKIN_DB = {
       '{n} has set up a group chat for the defence. It has rules. And a logo.',
       '{n} told the others to take a deep breath in the last quarter, and they did, and it helped.',
       '{n} has organised a rota for the water bottles. Nobody asked her to. Everybody is grateful.',
-      '{n} noticed the new girl looked nervous and sat with her. That is just what she does.',
+      '{n} noticed the new player looked nervous and sat with her. That is just what she does.',
       '{n} says it is not about her playing well. It is about everybody playing well. She means it.',
       '{n} has opinions about the team plan. Lots. She would like to talk them through.',
       '{n} says when the score is close, somebody has to be calm, so she is.',
-      '{n} has been teaching one of the younger girls how to pivot. Without being asked.',
+      '{n} has been teaching one of the younger players how to pivot. Without being asked.',
       '{n} gave a speech on the bus. It was short and it was good.',
       '{n} says she likes it when everyone looks at her in a tight match, because then she knows what to do.',
       '{n} has noticed who is having a bad week and has quietly sorted out a hug.',
@@ -833,7 +833,7 @@ export const CHECKIN_DB = {
       '{n} has done the stretches from last session every night. She has the calves of a gazelle.',
       '{n} says she never misses training. Not for birthdays, not for snow, not for anything.',
       '{n} has been practising her chest passes against the garage door. The garage door is losing.',
-      '{n} wants to know if there is homework. She would like there to be homework.',
+      '{n} wants to know if there is homework. She would like there to be homework. She is twenty-four.',
       '{n} says the best part of a session is the bit where it gets hard.',
       '{n} has already packed her kit for Saturday. It is Monday.',
       '{n} asks if she can stay behind and help put the cones away, then practises with them instead.',
@@ -847,7 +847,7 @@ export const CHECKIN_DB = {
   'ethic:distracted': {
     group: 'ethic', when: 'Always (personality).',
     reveals: 'Easily distracted: she gets less from training than most, and is more likely to miss a match for something else.',
-    manage: 'Do not build the team round her turning up. Training is wasted on her more than on most; a happy girl works harder, so keep her enjoying it.',
+    manage: 'Do not build the team round her turning up. Training is wasted on her more than on most; a happy player works harder, so keep her enjoying it.',
     lines: [
       '{n} is answering a different question to the one you asked. It was a good answer, though.',
       '{n} has forgotten her trainers. Again. She has brought one flip-flop, which is not a pair.',
@@ -871,7 +871,7 @@ export const CHECKIN_DB = {
   'drive:social': {
     group: 'drive', when: 'Always (personality).',
     reveals: 'She plays for her friends and the fun, not to climb. She minds standing still, being stood down and losing far less than most.',
-    manage: 'She is happy in the development group and will not chase the first team. Not improving does not bother her.',
+    manage: 'She is happy in the reserves and will not chase the first team. Not improving does not bother her.',
     lines: [
       '{n} says the best bit of netball is the minibus. And the snacks. And then the netball.',
       '{n} has made friendship bracelets for the whole squad. Including you. It is purple.',
@@ -881,7 +881,7 @@ export const CHECKIN_DB = {
       '{n} likes training because it is where she sees everyone. The netball is a bonus.',
       '{n} has already planned the end-of-season party. There will be a chocolate fountain.',
       '{n} says winning is nice, but the singing on the way home is better.',
-      '{n} asks if the development group are doing anything fun this week. She has heard rumours of dodgeball.',
+      '{n} asks if the reserves are doing anything fun this week. She has heard rumours of dodgeball.',
       '{n} says she is not bothered about being the best. She just likes being part of it.',
       '{n} knows everyone’s birthday at the club. Including the referee’s.',
       '{n} says the best thing about netball is that it is a team, and teams are basically friends with a ball.',
@@ -994,7 +994,7 @@ export const CHECKIN_DB = {
   'friend:together': {
     group: 'friend', when: 'She has a close best friend at the club, in the same group.',
     reveals: 'She and {mate} are inseparable. Being together keeps her happy.',
-    manage: 'Think twice before splitting these two between the first team and the development group.',
+    manage: 'Think twice before splitting these two between the first team and the reserves.',
     lines: [
       '{n} and {mate} have invented a secret handshake. It takes nine seconds and involves an elbow.',
       '{n} says she and {mate} are going to play together for ever. Possibly at the Olympics.',
@@ -1054,7 +1054,7 @@ export const CHECKIN_DB = {
     lines: [
       '{n} says she has always been good at sport. She was good at sport in nursery.',
       '{n} says everything came easily when she was younger, and now she has to work for it, which is new.',
-      '{n} noticed some of the younger girls are catching up. She is not worried. She is a bit worried.',
+      '{n} noticed some of the younger players are catching up. She is not worried. She is a bit worried.',
       '{n} says she was the best in her year at nine, and is still quite good, and that is fine.',
       '{n} says she got good at netball fast, and has been getting good at it slowly ever since.',
       '{n} wonders if she was a child prodigy. She asks if you can be a prodigy at netball.',
@@ -1134,7 +1134,7 @@ export const CHECKIN_DB = {
     lines: [
       '{n} was messing about as {gem} at the end of training and was weirdly good at it.',
       '{n} says she has always secretly wondered what it would be like to play {gem}.',
-      '{n} played {gem} in a game at school and everybody stopped to watch.',
+      '{n} played {gem} in a game at uni and everybody stopped to watch.',
       '{n} says when she watches netball on the telly, she always watches the {gem}.',
       '{n} has been copying what the {gem} does in training. Just for fun. It looks quite natural.',
       '{n} says her cousin plays {gem} and says she would be good at it. She laughed. Then she thought about it.',
@@ -1153,7 +1153,7 @@ export const CHECKIN_DB = {
   'event:potm': {
     group: 'event', when: 'She was Players’ Player of the Match last week (chosen by the other team).',
     reveals: 'She knows she played well, and it meant a lot.',
-    manage: 'A confident girl this week. Recognition lands well; it is a good moment to ask more of her.',
+    manage: 'A confident player this week. Recognition lands well; it is a good moment to ask more of her.',
     lines: [
       '{n} has not taken off the Players’ Player grin since the {opp} game.',
       '{n} has told everyone she has ever met that she was Players’ Player against {opp}. Including a lollipop lady.',
@@ -1209,7 +1209,7 @@ export const CHECKIN_DB = {
   'event:heavyLoss': {
     group: 'event', when: 'Lost by 10 or more last week.',
     reveals: 'The heavy defeat is still with her.',
-    manage: 'How hard it lands depends on her. A fierce girl needs something to aim at; a nervy one needs reassurance.',
+    manage: 'How hard it lands depends on her. A fierce player needs something to aim at; a nervy one needs reassurance.',
     lines: [
       '{n} would rather not talk about {opp}. She would rather not think about {opp}. She is thinking about {opp}.',
       '{n} says {them}–{us} against {opp} felt like being run over by a very polite bus.',
@@ -1222,7 +1222,7 @@ export const CHECKIN_DB = {
   'event:narrowLoss': {
     group: 'event', when: 'Lost by three goals or fewer last week.',
     reveals: 'The near miss is bothering her.',
-    manage: 'She knows they were close. A fierce girl will be furious; most will want to go again.',
+    manage: 'She knows they were close. A fierce player will be furious; most will want to go again.',
     lines: [
       '{n} is still thinking about the last minute against {opp}. She has replayed it so many times it has worn out.',
       '{n} says losing {us}–{them} to {opp} is worse than losing by twenty, because you can taste it.',
@@ -1235,7 +1235,7 @@ export const CHECKIN_DB = {
   'event:narrowWin': {
     group: 'event', when: 'Won by three goals or fewer last week.',
     reveals: 'She loved, or survived, the tight finish.',
-    manage: 'Listen to how she talks about it: a nervy girl found it hard, a battler or leader loved it.',
+    manage: 'Listen to how she talks about it: a nervy player found it hard, a battler or leader loved it.',
     lines: [
       '{n} says the end of the {opp} game took three years off her life, and she would do it again.',
       '{n} has not stopped talking about the last two minutes against {opp}. Nobody else has either.',
@@ -1248,7 +1248,7 @@ export const CHECKIN_DB = {
   'event:takenOff:minds': {
     group: 'event', when: 'Taken off at a quarter break last week, and she minds.',
     reveals: 'She did not want to come off, and she noticed.',
-    manage: 'Explain, or give her the full match next time. Ambitious and fierce girls mind this most.',
+    manage: 'Explain, or give her the full match next time. Ambitious and fierce players mind this most.',
     lines: [
       '{n} is still a bit cross you took her off after the {q} quarter against {opp}.',
       '{n} would like to know what she did wrong in the {q} quarter against {opp}. She has been through it frame by frame.',
@@ -1276,7 +1276,7 @@ export const CHECKIN_DB = {
   'event:dropped': {
     group: 'event', when: 'Available last week, did not play, and played the week before.',
     reveals: 'She was left out and she noticed.',
-    manage: 'Tell her why, or put her back in. A specialist or ambitious girl takes it hardest.',
+    manage: 'Tell her why, or put her back in. A specialist or ambitious player takes it hardest.',
     lines: [
       '{n} watched the whole of the {opp} game from the bench. She would like to know what changed.',
       '{n} says she brought her kit to {opp} and it did not get dirty. She has never been so sad about clean kit.',
@@ -1304,11 +1304,11 @@ export const CHECKIN_DB = {
   'event:movedBib': {
     group: 'event', when: 'Played more than one bib last week.',
     reveals: 'She was moved between bibs during the match.',
-    manage: 'Adaptable girls enjoy it; specialists and willing girls would rather stay put.',
+    manage: 'Adaptable players enjoy it; specialists and willing players would rather stay put.',
     lines: [
       '{n} started at {from} and finished at {to} against {opp}, and would like to know which one she is.',
       '{n} says swapping from {from} to {to} against {opp} made her brain do a forward roll.',
-      '{n} says {from} to {to} in one match is a lot of bibs for one girl.',
+      '{n} says {from} to {to} in one match is a lot of bibs for one player.',
       '{n} says being moved from {from} to {to} against {opp} was either very exciting or very confusing. She is still deciding which.',
       '{n} says she enjoyed being {to} against {opp}, once she had worked out where she was standing.',
       '{n} says that against {opp} she was {from}, then {to}, and by the end she was mostly just tired.',
@@ -1319,7 +1319,7 @@ export const CHECKIN_DB = {
   'milestone:quarters': {
     group: 'milestone', when: 'Passed 50, 100, 150… quarters for the club last week.',
     reveals: 'She has been here a long time, and she is proud of it.',
-    manage: 'A loyal girl. Worth marking.',
+    manage: 'A loyal player. Worth marking.',
     lines: [
       '{n} played her {count}th quarter for the club against {opp}. She would like a cake. A small one is fine. A big one is better.',
       '{n} has worked out she has now played {count} quarters for the club. That is a lot of orange slices.',
@@ -1340,7 +1340,7 @@ export const CHECKIN_DB = {
       '{n} turned {age} and got a new pair of trainers. They are her fastest pair yet, she says.',
       '{n} says {age} is going to be her year.',
       '{n} has turned {age} and has been reminding everyone, in case they forgot to say happy birthday.',
-      K('{n} turned {age} and had a sleepover. Nobody slept. It was a success.'),
+      K('{n} turned {age} and had a house party. Nobody slept. It was a success.'),
       A('{n} turned {age} and says she is officially too old for a cake with candles. She had one anyway.'),
     ],
   },
@@ -1350,7 +1350,7 @@ export const CHECKIN_DB = {
      Placeholders: {rival}, {captain}, {mentor} (who looks after her),
      {mentee} (who she looks after), {joker}. All first names. */
   'rival:neck': {
-    group: 'rival', when: 'She and a first-team girl of the same bib and level are neck and neck.',
+    group: 'rival', when: 'She and a first-team player of the same bib and level are neck and neck.',
     reveals: 'She has a rival for her bib, and it is pushing her on.',
     manage: 'Both train harder while it is close. Keep it close if you can: once one is clearly picked, the other minds.',
     lines: [
@@ -1367,7 +1367,7 @@ export const CHECKIN_DB = {
   'rival:behind': {
     group: 'rival', when: 'Her rival for the bib got at least two more quarters than her last Saturday.',
     reveals: 'She is losing the battle for her bib, and minds.',
-    manage: 'Give her quarters, or a different bib, or tell her straight where she stands. A fierce girl minds most.',
+    manage: 'Give her quarters, or a different bib, or tell her straight where she stands. A fierce player minds most.',
     lines: [
       '{n} has noticed {rival} is getting more quarters. She has counted them.',
       '{n} says {rival} is very good, and she says it like it hurts a bit.',
@@ -1382,7 +1382,7 @@ export const CHECKIN_DB = {
   'rival:ahead': {
     group: 'rival', when: 'She got at least two more quarters than her rival for the bib last Saturday.',
     reveals: 'She is winning the battle for her bib, and enjoying it.',
-    manage: 'She is happy. Keep an eye on the girl she is beating.',
+    manage: 'She is happy. Keep an eye on the player she is beating.',
     lines: [
       '{n} is trying very hard not to look pleased that she started ahead of {rival}. It is not working.',
       '{n} says she feels a bit sorry for {rival}. A small bit. A very small bit.',
@@ -1458,7 +1458,7 @@ export const CHECKIN_DB = {
       '{n} says {captain} remembered her birthday, which is more than her brother did.',
       '{n} says when {captain} says "come on", you sort of have to.',
       '{n} says {captain} is the reason she did not give up on Saturday.',
-      '{n} says {captain} makes the new girls feel welcome. She remembers when she was new.',
+      '{n} says {captain} makes the new players feel welcome. She remembers when she was new.',
       '{n} would follow {captain} anywhere. Possibly not into the sea. Most places.',
       '{n} says {captain} is brilliant at the huddle. Short and loud. The best kind.',
     ],
@@ -1483,7 +1483,7 @@ export const CHECKIN_DB = {
     lines: [
       '{n} says {mentor} showed her how to do the footwork properly, and now it is easy.',
       '{n} says {mentor} saves her a seat on the bus and explains the plan on the way.',
-      '{n} says {mentor} is the best. She wants to be {mentor} when she grows up. Or now.',
+      '{n} says {mentor} is the best. She wants to be {mentor} in five years. Or now.',
       '{n} says she was nervous about joining, but {mentor} made it fine.',
       '{n} asked {mentor} a silly question and {mentor} did not even laugh. Well. A tiny laugh. A nice one.',
       '{n} says {mentor} watches her drills and tells her one thing to fix. Just one. It helps.',
@@ -1494,7 +1494,7 @@ export const CHECKIN_DB = {
   'mentee:poor': {
     group: 'mentee', when: 'Somebody is looking after her, not very well.',
     reveals: '{mentor} is not much of a mentor for her.',
-    manage: 'Somebody else might look after her better: a leader, or a dedicated girl.',
+    manage: 'Somebody else might look after her better: a leader, or a dedicated player.',
     lines: [
       '{n} says {mentor} is nice, but she mostly talks about her own matches.',
       '{n} says {mentor} keeps forgetting she is meant to be looking after her.',
@@ -1552,7 +1552,7 @@ export const CHECKIN_DB = {
   'squad:bickering': {
     group: 'squad', when: 'After a defeat, when four or more of the first team are fierce competitors and none of the first team is a leader.',
     reveals: 'The squad turned on each other after the defeat. Too many fierce competitors, and nobody to calm them.',
-    manage: 'A natural leader in the first team would settle them. So would fewer fierce girls in the same team.',
+    manage: 'A natural leader in the first team would settle them. So would fewer fierce players in the same team.',
     lines: [
       '{n} says the bus home after {opp} was not a nice place to be. Everyone was blaming everyone.',
       '{n} says three people had an argument about whose fault the {opp} result was. It was a very long argument.',
@@ -1583,7 +1583,7 @@ export const CHECKIN_DB = {
      the manager that what is happening to her is working on her, for better
      or worse. */
   'arc:toward:calm': {
-    group: 'arc', when: 'A nervy girl, halfway or more to becoming steady.',
+    group: 'arc', when: 'A nervy player, halfway or more to becoming steady.',
     reveals: 'Coming through close games is settling her nerves.',
     manage: 'Keep giving her minutes in close games she can come through.',
     lines: [
@@ -1626,7 +1626,7 @@ export const CHECKIN_DB = {
   'arc:changed:grit': {
     group: 'arc', when: 'Was a front-runner, has become a battler.',
     reveals: 'She has learned to fight from behind. She raises her game when you are losing now.',
-    manage: 'She is your comeback girl now. Have her on court when you are behind.',
+    manage: 'She is your comeback player now. Have her on court when you are behind.',
     lines: [
       '{n} says she used to love being ahead. Now she loves catching up.',
       '{n} says being behind makes her angry now, and angry makes her good.',
@@ -1664,9 +1664,9 @@ export const CHECKIN_DB = {
     ],
   },
   'arc:toward:lead': {
-    group: 'arc', when: 'A steady girl, halfway or more to becoming a leader.',
+    group: 'arc', when: 'A steady player, halfway or more to becoming a leader.',
     reveals: 'Responsibility is bringing her out of herself.',
-    manage: 'Keep giving her responsibility: the armband, or a newer girl to look after.',
+    manage: 'Keep giving her responsibility: the armband, or a newer player to look after.',
     lines: [
       '{n} says she found herself telling the others what to do at the quarter break, and they listened.',
       '{n} says being in charge of something is more fun than she expected.',
@@ -1678,7 +1678,7 @@ export const CHECKIN_DB = {
   },
   'arc:changed:lead': {
     group: 'arc', when: 'Was steady, has become a leader.',
-    reveals: 'She has become a leader. She lifts the girls around her now, especially when it is tight.',
+    reveals: 'She has become a leader. She lifts the players around her now, especially when it is tight.',
     manage: 'Keep her on court in close games, and consider the armband.',
     lines: [
       '{n} says somewhere along the way she stopped waiting for somebody else to say something.',
@@ -1687,11 +1687,11 @@ export const CHECKIN_DB = {
       '{n} says when it got tight on Saturday, she told everyone to calm down, and they did.',
       '{n} says she has realised she is good at helping other people be good.',
       '{n} says she used to be quiet. She is not quiet any more. She says it loudly.',
-      '{n} says the younger girls keep coming to her, and she does not mind at all.',
+      '{n} says the younger players keep coming to her, and she does not mind at all.',
     ],
   },
   'arc:toward:focus': {
-    group: 'arc', when: 'A distracted or ordinary girl, halfway or more to knuckling down.',
+    group: 'arc', when: 'A distracted or ordinary player, halfway or more to knuckling down.',
     reveals: 'Enjoying it, playing and being trusted are sharpening her focus.',
     manage: 'Keep her happy, playing and trusted; responsibility helps most.',
     lines: [
@@ -1730,7 +1730,7 @@ export const CHECKIN_DB = {
     ],
   },
   'arc:toward:neglect': {
-    group: 'arc', when: 'A dedicated or ordinary girl, halfway or more to giving up a little.',
+    group: 'arc', when: 'A dedicated or ordinary player, halfway or more to giving up a little.',
     reveals: 'Being left out or unhappy is wearing down her commitment.',
     manage: 'Get her on court and happier, before she stops trying as hard.',
     lines: [
@@ -1756,7 +1756,7 @@ export const CHECKIN_DB = {
     ],
   },
   'arc:toward:open': {
-    group: 'arc', when: 'A specialist or willing girl, halfway or more to loosening up about other bibs.',
+    group: 'arc', when: 'A specialist or willing player, halfway or more to loosening up about other bibs.',
     reveals: 'Playing other bibs while happy is opening her up to them.',
     manage: 'Keep it up: she is learning to enjoy other bibs.',
     lines: [
@@ -1844,7 +1844,7 @@ export const CHECKIN_DB = {
     lines: [
       '{n} says you told her she would get her chance, and she got it. She has not forgotten.',
       '{n} gives you a high-five on the way in. She does not usually do high-fives.',
-      '{n} says she told her mum you would give her a go. She told her mum you did, too.',
+      '{n} says she told her mum you would give her a go. She told her you did, too.',
       '{n} is first to the cones and last to leave. She says she is making the most of it.',
       '{n} shakes your hand, very formally, and then laughs at herself.',
       '{n} says you said she would get a fair go here. She says she got one.',
@@ -1881,10 +1881,10 @@ export const CHECKIN_DB = {
     reveals: 'She remembered what you said, and she noticed it did not happen.',
     manage: 'It is done. Being straight with her next time costs less than this.',
     lines: [
-      '{n} mentions, not looking at you, that you said she would be fine. She is in the development group.',
+      '{n} mentions, not looking at you, that you said she would be fine. She is in the reserves.',
       '{n} hands her first-team bib back folded into a very small square.',
       '{n} says she remembers exactly what you said. She does not repeat it.',
-      '{n} goes to the other end of the hall with the development group without being asked.',
+      '{n} goes to the other end of the hall with the reserves without being asked.',
       '{n} says she would rather have been told. Then she goes to get a drink.',
       '{n} nods when you say hello. Just a nod.',
     ],
@@ -1918,7 +1918,7 @@ export const CHECKIN_DB = {
   'promise:kept:TOGETHER': {
     group: 'promise', when: 'You told her she and her best friend would be together, and they were.',
     reveals: 'She remembered what you said, and she noticed you did it.',
-    manage: 'Both girls heard it. Both will remember.',
+    manage: 'Both players heard it. Both will remember.',
     lines: [
       '{n} and {mate} come in arm in arm and both wave at you.',
       '{n} says you said she and {mate} would end up together. They did. {mate} says so too.',
@@ -1988,7 +1988,7 @@ export const CHECKIN_DB = {
       '{n} says she did not expect that. She gives you a high-five anyway, to be safe.',
       '{n} brings you a biscuit. She does not say what for.',
       '{n} says nobody told her it was coming. She grins and goes to warm up.',
-      '{n} tells the girl next to her about it while you are still in earshot.',
+      '{n} tells the player next to her about it while you are still in earshot.',
       '{n} gives you a thumbs up from the other end of the hall.',
       '{n} says that was a nice surprise. She says it twice.',
     ],
@@ -1997,9 +1997,9 @@ export const CHECKIN_DB = {
      girl. Only the big ones: a promised chance or court time kept, a place
      promised and then taken away. {source} is the girl it happened to. */
   'heard:kept': {
-    group: 'promise', when: 'You kept a promise to another girl, and her friend, mentor or the captain heard about it.',
-    reveals: 'Word gets round. What you do for one girl, her friends hear about.',
-    manage: 'Keeping your word to one girl is keeping it to the squad.',
+    group: 'promise', when: 'You kept a promise to another player, and her friend, mentor or the captain heard about it.',
+    reveals: 'Word gets round. What you do for one player, her friends hear about.',
+    manage: 'Keeping your word to one player is keeping it to the squad.',
     lines: [
       '{n} says {source} told her you kept your word.',
       '{n} says {source} told her what you said, and that you did it.',
@@ -2010,20 +2010,20 @@ export const CHECKIN_DB = {
     ],
   },
   'heard:broken': {
-    group: 'promise', when: 'You promised another girl her place and then stood her down, and her friend, mentor or the captain heard about it.',
-    reveals: 'Word gets round. What you do to one girl, her friends hear about.',
-    manage: 'It is done. Be straight with the next girl before you promise.',
+    group: 'promise', when: 'You promised another player her place and then stood her down, and her friend, mentor or the captain heard about it.',
+    reveals: 'Word gets round. What you do to one player, her friends hear about.',
+    manage: 'It is done. Be straight with the next player before you promise.',
     lines: [
       '{n} says {source} told her what happened.',
       '{n} asks whether you told {source} she was safe in the team. She does not wait for the answer.',
       '{n} sat with {source} at the end of training. She does not look over.',
-      '{n} says {source} is in the development group now. She says it to the floor.',
+      '{n} says {source} is in the reserves now. She says it to the floor.',
       '{n} mentions that {source} was told she would be fine.',
       '{n} walks in with {source} and goes straight to her spot without saying hello.',
     ],
   },
   'heard:captain:kept': {
-    group: 'promise', when: 'You kept a promise to another girl, and the captain told the whole squad.',
+    group: 'promise', when: 'You kept a promise to another player, and the captain told the whole squad.',
     reveals: 'The captain passes everything on, good and bad.',
     manage: 'A captain who trusts you is your best ally.',
     lines: [
@@ -2036,7 +2036,7 @@ export const CHECKIN_DB = {
     ],
   },
   'heard:captain:broken': {
-    group: 'promise', when: 'You promised another girl her place and then stood her down, and the captain told the whole squad.',
+    group: 'promise', when: 'You promised another player her place and then stood her down, and the captain told the whole squad.',
     reveals: 'The captain passes everything on, good and bad.',
     manage: 'It is done. The squad is watching what you do next.',
     lines: [
@@ -2186,7 +2186,7 @@ export const REPLY_DB = {
     when: 'A joke; a polite laugh.',
     reveals: 'Nothing much either way.',
     lines: [
-      '{first} laughs politely, the way you laugh at a grown-up’s joke.',
+      '{first} laughs politely, the way you laugh at your boss’s joke.',
       '{first} smiles and says "good one", kindly.',
       '{first} says she has heard that one before. She laughs anyway.',
       '{first} does a small laugh and a big nod.',
@@ -2242,7 +2242,7 @@ export const REPLY_DB = {
       '{first} says right, and asks what she needs to do about it.',
       '{first} looks you in the eye and says that is fair.',
       '{first} says she would rather hear it from you than work it out herself.',
-      '{first} shakes your hand, which is a very grown-up thing to do.',
+      '{first} shakes your hand, firmly, like a job interview.',
       '{first} says okay. Then she says it again, more to herself, and goes to warm up.',
       '{first} says at least now she knows, and she looks almost pleased about it.',
       '{first} asks if she can come and talk to you again in a few weeks. You say yes.',
@@ -2331,7 +2331,7 @@ export const ROLE_DB = {
     ],
   },
   'role:mentor:keen': {
-    when: 'Asked to look after a newer girl, and keen.',
+    when: 'Asked to look after a newer player, and keen.',
     lines: [
       '{first} says she would love to look after {mentee}, and goes straight over to say hello.',
       '{first} says yes, and already has a list of things to show {mentee}.',
@@ -2342,7 +2342,7 @@ export const ROLE_DB = {
     ],
   },
   'role:mentor:willing': {
-    when: 'Asked to look after a newer girl; willing.',
+    when: 'Asked to look after a newer player; willing.',
     lines: [
       '{first} says okay, she can keep an eye on {mentee}.',
       '{first} says sure, as long as {mentee} does not mind her being bossy.',
@@ -2353,7 +2353,7 @@ export const ROLE_DB = {
     ],
   },
   'role:mentor:reluctant': {
-    when: 'Asked to look after a newer girl, and reluctant.',
+    when: 'Asked to look after a newer player, and reluctant.',
     lines: [
       '{first} says she will look after {mentee}, but she has a lot on with her own game.',
       '{first} says okay. It is a slow okay.',

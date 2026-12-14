@@ -75,7 +75,7 @@ const SKILL_INFO = {
     label: 'Accuracy',
     short: 'Passing to the right spot',
     text: 'Putting the ball where a team-mate can catch it easily: in front of her, away from the defender, at a good height.',
-    matters: 'At this age, most lost balls come from bad passes, not clever interceptions.',
+    matters: 'Below the top level, most lost balls come from bad passes, not clever interceptions.',
     key: ['C', 'WA', 'WD'],
   },
   vision: {
@@ -598,7 +598,7 @@ const ABSENCE_EXCUSES = {
     'has declared a national emergency because her favourite hair scrunchie went through the wash',
     'is mourning the tragic loss of her 400-day Snapchat streak',
     'cracked her phone screen and is too emotionally compromised to travel to the court',
-    'is on strike after her mum brought the wrong brand of fruit juice to the match',
+    'is on strike after the club bar ran out of her usual',
     'tried an experimental home hair dye that has turned her fringe highlighter green',
   ],
   absurd: [
@@ -884,7 +884,7 @@ const TRAINING = {
     blurb: 'Lots of shots close to the post, then from further out.',
     skills: { shooting: 1.0, holding: 0.3 },
     appliesTo: ['GS', 'GA'],
-    about: 'Only the Goal Shooter and Goal Attack may shoot, and only from inside the circle. Most junior goals come from close to the post. So what matters is a calm, balanced shot, done the same way every time. She also needs the strength to keep her space under the post while the ball comes in.',
+    about: 'Only the Goal Shooter and Goal Attack may shoot, and only from inside the circle. Most goals come from close to the post. So what matters is a calm, balanced shot, done the same way every time. She also needs the strength to keep her space under the post while the ball comes in.',
   },
   passing_drill: {
     label: 'Passing and decisions', group: 'Players', area: 'player',
@@ -1206,7 +1206,7 @@ function sessionReport(league, club, o) {
               : 'They look a little more settled in it.'}`
       : 'The week went on the team plan.';
   } else if (o.schoolWeek) {
-    headline = 'No squad session this week: the coaches were at the school visit.';
+    headline = 'No squad session this week: the coaches were scouting at the university.';
   } else if (!t && o.tacticDrill) {
     headline = 'The week went on the playbook rather than on individual skills.';
   } else if (!t) {
@@ -2344,7 +2344,7 @@ function scoutReport(club, league) {
 /* ============================================================
    WHO YOU PLAY AGAINST
 
-   At U13 the league is other south Manchester clubs — the sides you
+   In the Local League the opposition is other south Manchester clubs — the sides you
    would actually meet on a Saturday. As the team climbs, the pool
    widens: Greater Manchester, then the north west, then nationally.
    Your own club travels with you; the opposition does not.
@@ -3309,8 +3309,8 @@ const MORALE_REASONS = {
   stalled:      { label: 'Not improving', note: 'She has not got better in a long time.' },
   losing:       { label: 'Fed up of losing', note: 'The results are wearing her down.' },
   overlooked:   { label: 'Overlooked', note: 'She is good enough to start and is not starting.' },
-  stoodDown:    { label: 'Stood down', note: 'She has been moved to the development group.' },
-  waiting:      { label: 'Waiting for a chance', note: 'She has been in the development group a long time and wants the first team.' },
+  stoodDown:    { label: 'Stood down', note: 'She has been moved to the reserves.' },
+  waiting:      { label: 'Waiting for a chance', note: 'She has been in the reserves a long time and wants the first team.' },
 };
 
 
@@ -3947,7 +3947,7 @@ const DEPARTURE_EXCUSES = [
   'has handed in her bib. She got cast as "Background Tree #3" in a touring musical and says netball conflicts with her rigorous stage rehearsals.',
   'has decided to step away from netball after accidentally joining an underwater hockey team and realising she prefers playing without shoes.',
   'will not be returning this season. She took up the ukulele and refuses to play any sport that might risk a callus on her strumming fingers.',
-  'has left the team to focus entirely on launching an artisan sourdough bakery from her mum\u2019s kitchen.',
+  'has left the team to focus entirely on launching an artisan sourdough bakery from her flat.',
   'has resigned from the squad. She won a local raffle for a year\u2019s supply of craft slime and has dedicated all her weekend time to making ASMR videos.',
   'has left the club. She insists her true calling is high-speed competitive cup stacking and says netball court lines are "too emotionally restrictive".',
   'has informed you she cannot play this season because she is running an increasingly demanding Instagram fan page for her neighbour\u2019s cat.',
@@ -3955,7 +3955,7 @@ const DEPARTURE_EXCUSES = [
   'has left the team. She claims she needs to retire from sports to focus strictly on her upcoming GCSEs\u2026 despite only being 12 years old.',
   'has quit the squad after taking up roller derby, citing a desire for a sport where "stepping" is actively encouraged.',
   'has handed in her kit. She won a year-long pass to a local trampoline park and refuses to land on hardwood courts ever again.',
-  'has left the club. Her parents report she has become deeply involved in the world of competitive alpaca breeding.',
+  'has left the club. Her housemates report she has become deeply involved in the world of competitive alpaca breeding.',
   'has decided not to re-register. She is convinced she has mastered the game of netball and wishes to "leave while at the top of her craft".',
 ];
 
@@ -4105,7 +4105,7 @@ function processSquadDepartures(rng, club, usedExcuses) {
 /* ============================================================
    SQUADS: THE FIRST TEAM AND THE DEVELOPMENT GROUP
 
-   Junior netball has no transfer market. Girls play for the club where they
+   Club netball has no transfer market. Players play for the club where they
    live, and they rarely move. What a coach controls is who is registered for
    the first team, who trains with the development group, and who she invites
    in from the taster sessions at the start of a season.
@@ -4133,16 +4133,16 @@ function processSquadDepartures(rng, club, usedExcuses) {
    departure-risk system as everybody else.
    ============================================================ */
 
-/* Real reasons a twelve-to-sixteen-year-old steps back for a while. */
+/* Real reasons an adult player steps back for a while. */
 const LIFE_REASONS = [
-  'her swimming squad', 'her music exams', 'the school play', 'her schoolwork',
-  'her dancing', 'Scouts and Duke of Edinburgh', 'her football team', 'helping out at home',
+  'a new job', 'her university finals', 'a promotion at work', 'night shifts',
+  'her wedding', 'a new baby', 'caring for her mum', 'training for a marathon',
 ];
 
 const FIRST_TEAM_MIN = 10;   // seven on court and cover for knocks and holidays
 const FIRST_TEAM_MAX = 12;   // the league's registered squad
 const DEV_PLACES = 8;        // what the volunteer coaches and the court can take
-const HELPER_PLACES = 2;     // each parent helper makes room for two more
+const HELPER_PLACES = 2;     // each volunteer coach makes room for two more
 const MAX_HELPERS = 2;
 
 /* Development places: the coaches' own eight, and two for each parent who
@@ -4239,7 +4239,7 @@ function standDown(league, playerId) {
   if (why) return { ok: false, error: why };
   const i = club.team.players.findIndex((p) => p.id === playerId);
   if (i < 0) return { ok: false, error: 'She is not in the first team.' };
-  if (club.team.players[i].playingUp) return { ok: false, error: 'She is only playing up this week. She is still in the development group.' };
+  if (club.team.players[i].playingUp) return { ok: false, error: 'She is only called up for this week. She is still in the reserves.' };
   if (registeredOf(club).length <= FIRST_TEAM_MIN) {
     return { ok: false, error: `The first team needs at least ${FIRST_TEAM_MIN}. Register someone else first.` };
   }
@@ -4276,7 +4276,7 @@ function standDown(league, playerId) {
   noteHardMoment(league, mor, 'stoodDown', (mor.trustRecord || 0) - recBefore);
   for (const e of expectationsOf(club, p)) if (e.kind === 'TOGETHER') e.movedDown = true;
   mor.reasons = delta < 0 ? ['stoodDown'] : [];
-  logEntry(league, club, p.id, { kind: 'squad', text: `Stood down to the development group. ${text}` });
+  logEntry(league, club, p.id, { kind: 'squad', text: `Stood down to the reserves. ${text}` });
   return { ok: true, news: [{ kind: 'squad', text }] };
 }
 
@@ -4297,7 +4297,7 @@ function promote(league, playerId) {
   const dev = developmentOf(club);
   const upNow = club.team.players.find((p) => p.id === playerId && p.playingUp);
   const p = upNow || dev.find((x) => x.id === playerId);
-  if (!p) return { ok: false, error: 'She is not in the development group.' };
+  if (!p) return { ok: false, error: 'She is not in the reserves.' };
   if (registeredOf(club).length >= FIRST_TEAM_MAX) {
     return { ok: false, error: `The first team is full (${FIRST_TEAM_MAX}). Stand someone down first.` };
   }
@@ -5082,7 +5082,7 @@ const SEASON_ROSE = [
    both..."). Nothing if nobody stands out. Read before the season rolls
    over. */
 function seasonTrustLines(league, club) {
-  const girls = [...club.team.players, ...developmentOf(club)].map((p) => {
+  const players = [...club.team.players, ...developmentOf(club)].map((p) => {
     const mor = club.morale && club.morale[p.id];
     const t = trustLevel(club, p);
     const start = mor && mor.tauStart && mor.tauStart.seasonNo === league.seasonNo ? mor.tauStart.tau : t;
@@ -5091,9 +5091,9 @@ function seasonTrustLines(league, club) {
   const key = `${league.seasonNo}`;
   const lines = [];
   const used = new Set();
-  const riser = girls.filter((g) => g.rise >= 0.15).sort((a, b) => b.rise - a.rise)[0];
+  const riser = players.filter((g) => g.rise >= 0.15).sort((a, b) => b.rise - a.rise)[0];
   if (riser) { used.add(riser.p.id); lines.push(hashPick(`${riser.p.id}:${key}:rose`, SEASON_ROSE).replace('{n}', nameOf(riser.p))); }
-  const high = girls.filter((g) => !used.has(g.p.id) && g.t >= 0.7).sort((a, b) => b.t - a.t).slice(0, 2);
+  const high = players.filter((g) => !used.has(g.p.id) && g.t >= 0.7).sort((a, b) => b.t - a.t).slice(0, 2);
   if (high.length === 2 && lines.length < 3) {
     lines.push(`${nameOf(high[0].p)} and ${nameOf(high[1].p)} both give you double high-fives on the way out.`);
     high.forEach((g) => used.add(g.p.id));
@@ -5101,7 +5101,7 @@ function seasonTrustLines(league, club) {
     lines.push(hashPick(`${high[0].p.id}:${key}:high`, SEASON_HIGH).replace('{n}', nameOf(high[0].p)));
     used.add(high[0].p.id);
   }
-  const low = girls.filter((g) => !used.has(g.p.id) && g.t < 0.25).sort((a, b) => a.t - b.t)[0];
+  const low = players.filter((g) => !used.has(g.p.id) && g.t < 0.25).sort((a, b) => a.t - b.t)[0];
   if (low && lines.length < 3) lines.push(hashPick(`${low.p.id}:${key}:low`, SEASON_LOW).replace('{n}', nameOf(low.p)));
   return lines.slice(0, 3);
 }
@@ -5385,7 +5385,7 @@ function developmentWeek(rng, club, week) {
       results.push(...applyMatchExperience(rng, p, d, DEV_GAME_QUARTERS, p.pos));
       if (results.length) improved = true;
       trained.push({ p, improved });
-      news.push(...results.map((r) => ({ ...r, text: `Development group: ${r.text}` })));
+      news.push(...results.map((r) => ({ ...r, text: `Reserves: ${r.text}` })));
     }
     if (o.pointToProve > 0) o.pointToProve -= 1;
     /* Where her mood settles while she is in the group. A girl there for her
@@ -5420,7 +5420,7 @@ function developmentWeek(rng, club, week) {
     const sessionName = TRAINING[session] ? TRAINING[session].label.toLowerCase() : 'training';
     if (trained.length === 1) {
       news.push({ kind: 'squad', dev: true,
-        text: `Development group: only ${trained[0].p.name} made it to ${sessionName} this week, so there was no game at the end.` });
+        text: `Reserves: only ${trained[0].p.name} made it to ${sessionName} this week, so there was no game at the end.` });
     } else if (trained.length) {
       const look = (x) => Object.values(x.p.attr).reduce((a, b) => a + b, 0) / 12;
       const pick = trained
@@ -5429,12 +5429,12 @@ function developmentWeek(rng, club, week) {
       devHonour(club, pick.p.id).session += 1;
       news.push({
         kind: 'squad', dev: true,
-        text: `Development group: ${sessionName} this week, ${trained.length} of ${dev.length} there.`
+        text: `Reserves: ${sessionName} this week, ${trained.length} of ${dev.length} there.`
           + ` Pick of the game at the end: ${pick.p.name}.`
           + (missing > 0 ? ` ${missing} missed it.` : ''),
       });
     } else {
-      news.push({ kind: 'squad', dev: true, text: 'Development group: nobody could make the session this week.' });
+      news.push({ kind: 'squad', dev: true, text: 'Reserves: nobody could make the session this week.' });
     }
   }
   return news;
@@ -5445,20 +5445,20 @@ function developmentWeek(rng, club, week) {
    that stood out — and decides who to invite into the development group.
    They replace the automatic newcomers that used to appear in the squad. */
 const TASTER_LINES = {
-  tall: ['Tall for her age.', 'Has height, and does not know what to do with it yet.'],
+  tall: ['Tall, and uses it.', 'Has height, and does not know what to do with it yet.'],
   short: ['One of the smallest there.'],
-  quick: ['Quick off the mark.', 'Got to everything first in the tag game.'],
+  quick: ['Quick off the mark.', 'Got to everything first in the warm-up.'],
   slow: ['Not the quickest.'],
   hands: ['Catches cleanly.', 'Safe pair of hands.'],
   fumbles: ['Dropped a few.'],
   shoots: ['Put a few in at the end without much fuss.'],
   reads: ['Seemed to know where the ball was going before it went.'],
   stamina: ['Still running at the end.'],
-  keen: ['First to arrive, last to leave.', 'Asked if there was another session this week.'],
+  keen: ['First to arrive, last to leave.', 'Asked when the next session is before she had her coat off.'],
   chatty: ['Chatted through most of the drills.', 'Spent a lot of time talking to her friend.'],
   nervy: ['Very quiet. Hung at the back.'],
   bold: ['Not shy about calling for the ball.'],
-  beginner: ['Has never played before.'],
+  beginner: ['Has not played since school.', 'Has only played back-garden netball.'],
 };
 
 function tasterObservations(rng, p, squad) {
@@ -5487,7 +5487,6 @@ function tasterObservations(rng, p, squad) {
 }
 
 function makeTasterPlayer(rng, club, seasonNo, idx, taken) {
-  const band = bandForSeason(seasonNo);
   /* Newer to the game than anyone in the club, but anything is possible:
      potential and development rate are drawn exactly as for anyone else. */
   const strength = Math.max(3.5, club.strength - 1.6 - rng() * 1.8);
@@ -5496,7 +5495,10 @@ function makeTasterPlayer(rng, club, seasonNo, idx, taken) {
   let guard = 0;
   while (taken.has(p.name) && guard < 40) { p = makePlayer(rng, pos, strength, 700 + idx); guard++; }
   p.age = 12;
-  setAge(rng, p, ageLikeSquad(p, club.team.players, band.tier));
+  /* Mostly young, 18 to 23, out of school or university sides; now and
+     then an older one coming back to the game. */
+  const h = traitHash(p.id, 'trial-age');
+  setAge(rng, p, h < 0.8 ? 18 + Math.floor(h / 0.8 * 6) : 24 + Math.floor((h - 0.8) / 0.2 * 9));
   for (const k of Object.keys(p.understanding)) p.understanding[k] = Math.max(0, p.understanding[k] - 1);
   outlookOf(p);
   return p;
@@ -5504,7 +5506,7 @@ function makeTasterPlayer(rng, club, seasonNo, idx, taken) {
 
 /* HOW MANY COME. A club's reputation travels by word of mouth: a happy
    squad brings friends, a good season gets noticed, and a coach who gives up
-   a week's training to run a session at a local school is remembered by the
+   a week's training to run a session at a university club is remembered by the
    girls who were there. None of this is shown as a number; the manager sees
    only who turns up. */
 function tasterTurnout(league, club, kind) {
@@ -5620,10 +5622,10 @@ function tasterSession(league) {
     } else {
       attendees.unshift(...rivalMoves(rng, league, club));
     }
-    /* When things are going well, a parent may offer before being asked. */
+    /* When things are going well, a volunteer may offer before being asked. */
     if ((club.helpers || []).length < MAX_HELPERS && squadMood(club) > (win.kind === 'preseason' ? 68 : 62) && rng() < 0.3) {
       const h = recruitHelper(rng, club);
-      if (h) notice = `${h.of}’s ${h.parent} has offered to help with the development group. Two more places.`;
+      if (h) notice = `${helperLabel(h)} has offered to help coach the reserves. Two more places.`;
     }
   }
   league.taster = { key, seasonNo: league.seasonNo, week: league.week, kind: win.kind, attendees, notice };
@@ -5645,43 +5647,45 @@ function joinDevelopment(club, a, league = null) {
 function inviteFromTaster(league, playerId) {
   const club = playerClub(league);
   const t = league.taster;
-  if (!t || t.key !== tasterKey(league)) return { ok: false, error: 'The taster session is over.' };
+  if (!t || t.key !== tasterKey(league)) return { ok: false, error: 'The open trials are over.' };
   const a = t.attendees.find((x) => x.player.id === playerId);
   if (!a || a.invited) return { ok: false, error: 'She has already been invited.' };
   if (developmentOf(club).length >= devPlacesOf(club)) {
-    return { ok: false, error: `The development group is full (${devPlacesOf(club)}).${(club.helpers || []).length < MAX_HELPERS ? ' A parent helper would make room for two more: ask for one.' : ''}` };
+    return { ok: false, error: `The reserves are full (${devPlacesOf(club)}).${(club.helpers || []).length < MAX_HELPERS ? ' A volunteer coach would make room for two more: ask for one.' : ''}` };
   }
   a.invited = true;
   joinDevelopment(club, a, league);
   const p = a.player;
   if (a.experienced) club.morale[p.id].value = 66;
   return { ok: true, news: [{ kind: 'squad', text: a.returning
-    ? `${p.name} is back at the club, in the development group.`
-    : a.experienced ? `${p.name} has joined from ${a.from}, into the development group.`
-      : a.comingUp ? `${p.name} has come up from the club’s ${a.from}s, into the development group.`
-        : `${p.name} has joined the development group.` }] };
+    ? `${p.name} is back at the club, in the reserves.`
+    : a.experienced ? `${p.name} has joined from ${a.from}, into the reserves.`
+        : `${p.name} has joined the reserves.` }] };
 }
 
 /* A SCHOOL VISIT. The coach gives up the week's team session to run one at a
-   local school. Remembered at the next taster session. */
-const SCHOOLS = ['St Mary’s Primary', 'Kingsway High', 'Oakfield Academy', 'Brookside Primary',
-  'Hillcrest School', 'Meadowbank Primary', 'Fairfield High', 'Ashgrove Academy'];
+   university or college club. Remembered at the next open trials. */
+const SCHOOLS = ['the university', 'the sixth-form college', 'the leisure centre’s back-to-netball night',
+  'the university’s second team', 'a works league', 'the college', 'the walking netball group', 'a summer league'];
 function schoolVisit(league, club) {
   club.schoolVisits = Math.min(2, (club.schoolVisits || 0) + 1);
   const school = SCHOOLS[(league.seasonNo * 3 + league.week) % SCHOOLS.length];
-  return { kind: 'squad', text: `Ran a session at ${school}. A few girls asked about the club.` };
+  return { kind: 'squad', text: `Ran a session with ${school}. A few players asked about the club.` };
 }
 
-/* ---- PARENT HELPERS ----------------------------------------------------
+/* ---- VOLUNTEER COACHES -------------------------------------------------
 
-   A development group is as big as the adults running it. A parent who helps
-   makes room for two more girls. Whether anyone will give up their Tuesday
-   evenings depends on how the squad feels: happy girls make for willing
-   parents. The coach can ask once in each registration window, and now and
-   then, when things are going well, someone offers before being asked.
+   The reserves are as big as the coaches running them. A volunteer coach
+   makes room for two more players. Whether anyone will give up their
+   Tuesday evenings depends on how the squad feels: a happy squad brings
+   willing helpers. The coach can ask once in each registration window, and
+   now and then, when things are going well, someone offers before being
+   asked.
 
-   Each helper is somebody's mum or dad. If her daughter leaves the club, so
-   does she, and occasionally a parent has to step back for her own reasons. */
+   Each volunteer comes through a player: her partner, her sister, a
+   flatmate, her old coach. If the player leaves the club, so does the
+   volunteer, and occasionally one has to step back for her own reasons.
+   (The fields are still called `helpers` and `parent` in saves.) */
 function squadMood(club) {
   const all = [...registeredOf(club), ...developmentOf(club)];
   const moods = all.map((p) => (club.morale && club.morale[p.id] ? club.morale[p.id].value : MORALE_START));
@@ -5692,14 +5696,15 @@ function recruitHelper(rng, club) {
   const linked = new Set((club.helpers || []).map((h) => h.playerId));
   const pool = [...registeredOf(club), ...developmentOf(club)].filter((p) => !linked.has(p.id));
   if (!pool.length) return null;
-  /* A happier girl's parent is likelier to offer. */
+  /* Someone close to a happier player is likelier to offer. */
   pool.sort((a, b) => ((club.morale[b.id]?.value) || 0) - ((club.morale[a.id]?.value) || 0));
   const p = pool[Math.floor(rng() * Math.min(4, pool.length))];
-  const helper = { playerId: p.id, parent: rng() < 0.5 ? 'mum' : 'dad', of: p.name };
+  const helper = { playerId: p.id, parent: VOLUNTEER_LINKS[Math.floor(rng() * VOLUNTEER_LINKS.length)], of: p.name };
   club.helpers = [...(club.helpers || []), helper];
   return helper;
 }
 
+const VOLUNTEER_LINKS = ['partner', 'sister', 'flatmate', 'old coach'];
 const helperLabel = (h) => `${h.of.split(' ')[0]}’s ${h.parent}`;
 
 /* When the manager can ask the parents for a helper: at any registration
@@ -5708,13 +5713,13 @@ const helperLabel = (h) => `${h.of.split(' ')[0]}’s ${h.parent}`;
    otherwise why not. */
 const HELPER_ASK_GAP = 3;
 function helperAskBlock(league, club = playerClub(league)) {
-  if ((club.helpers || []).length >= MAX_HELPERS) return 'You already have as many helpers as the hall can take.';
+  if ((club.helpers || []).length >= MAX_HELPERS) return 'You already have as many volunteer coaches as the hall can take.';
   if (club.helperAskKey === tasterKey(league)) return 'You have already asked this week.';
   if (registrationWindow(league).open) return null;
-  if (developmentOf(club).length < devPlacesOf(club)) return 'Ask at a registration window, or when the development group is full.';
+  if (developmentOf(club).length < devPlacesOf(club)) return 'Ask at a registration window, or when the reserves are full.';
   const last = club.helperAsked;
   if (last && last.seasonNo === league.seasonNo && league.week - last.week < HELPER_ASK_GAP) {
-    return `You asked the parents recently. Try again in week ${last.week + HELPER_ASK_GAP}.`;
+    return `You asked around recently. Try again in week ${last.week + HELPER_ASK_GAP}.`;
   }
   return null;
 }
@@ -5732,11 +5737,11 @@ function askForHelper(league) {
   const pos = table.findIndex((c) => c.id === club.id) + 1;
   const chance = clamp(0.2 + (mood - 50) / 80 + (pos && pos <= 3 ? 0.1 : 0), 0.08, 0.7);
   if (rng() >= chance) {
-    return { ok: true, news: [{ kind: 'squad', text: 'You asked around the parents for a helper. Nobody could commit this time.' }] };
+    return { ok: true, news: [{ kind: 'squad', text: 'You asked around the club for a volunteer coach. Nobody could commit this time.' }] };
   }
   const h = recruitHelper(rng, club);
   if (!h) return { ok: true, news: [{ kind: 'squad', text: 'Nobody could commit this time.' }] };
-  return { ok: true, news: [{ kind: 'squad', text: `${h.of}’s ${h.parent} has offered to help with the development group. Two more places.` }] };
+  return { ok: true, news: [{ kind: 'squad', text: `${helperLabel(h)} has offered to help coach the reserves. Two more places.` }] };
 }
 
 /* Helpers whose daughters have gone go with them; now and then one has to
@@ -5756,7 +5761,7 @@ function reviewHelpers(rng, club) {
 
 /* ---- PLAYERS FROM RIVAL CLUBS -------------------------------------------
 
-   The one real transfer in junior netball: a girl who is unhappy at her club
+   The one real transfer in club netball: a player who is unhappy at her club
    — almost always because she is not getting a game — leaves at a window and
    turns up somewhere else. Sometimes that is here. She arrives with her
    record from her old club, and with the experience she has, but she has
@@ -5809,7 +5814,7 @@ function rivalMoves(rng, league, you, seasonEnd = false) {
       const fs = club.festivalStats && club.festivalStats[p.id];
       const record = st && st.matches
         ? `${st.matches} matches for them ${when}${st.goals ? `, ${st.goals} goal${st.goals === 1 ? '' : 's'}` : ''}${st.intercepts ? `, ${st.intercepts} intercept${st.intercepts === 1 ? '' : 's'}` : ''}.`
-        : fs && fs.matches ? `Played in their development group.` : 'Did not get many games there.';
+        : fs && fs.matches ? `Played in their reserves.` : 'Did not get many games there.';
       const dev = club.dev[p.id];
       removeFromClub(club, p);
       delete club.dev[p.id];
@@ -5916,7 +5921,7 @@ function autoCallUps(league) {
     const gi = gaps.indexOf(p.pos);
     if (gi >= 0) gaps.splice(gi, 1);
     called.push(p);
-    news.push({ kind: 'squad', text: `${opt.absent} first-team players are out this week, so ${p.name} has been called up from the development group. She will play up for the first team.` });
+    news.push({ kind: 'squad', text: `${opt.absent} first-team players are out this week, so ${p.name} has been called up from the reserves for the first team.` });
   }
   return { called, news };
 }
@@ -5925,20 +5930,20 @@ function callUp(league, playerId) {
   const club = playerClub(league);
   const opt = playUpOptions(league);
   const p = opt.eligible.find((x) => x.id === playerId);
-  if (!p) return { ok: false, error: 'She cannot play up this week.' };
-  if (opt.slots <= 0) return { ok: false, error: 'No more girls can play up this week.' };
+  if (!p) return { ok: false, error: 'She cannot be called up this week.' };
+  if (opt.slots <= 0) return { ok: false, error: 'No more reserves can be called up this week.' };
   p.playingUp = { seasonNo: league.seasonNo, week: league.week };
   moveToFirstTeam(club, p);
   const o = outlookOf(p);
   const mor = club.morale[p.id] || (club.morale[p.id] = newMorale());
   mor.value = clamp(mor.value + (o.busy >= 0.6 ? 2 : o.drive === 'ambitious' ? 10 : 6), 0, 100);
-  return { ok: true, news: [{ kind: 'squad', text: `${p.name} will play up for the first team this week.` }] };
+  return { ok: true, news: [{ kind: 'squad', text: `${p.name} is called up to the first team this week.` }] };
 }
 
 function cancelCallUp(league, playerId) {
   const club = playerClub(league);
   const p = club.team.players.find((x) => x.id === playerId && x.playingUp);
-  if (!p) return { ok: false, error: 'She is not playing up.' };
+  if (!p) return { ok: false, error: 'She is not called up.' };
   if (league.weekLifecycle && league.weekLifecycle.fixturesComplete) return { ok: false, error: 'The match has been played.' };
   delete p.playingUp;
   moveToDevelopment(club, p);
@@ -6039,7 +6044,7 @@ function squadProblem(league) {
    THE WEEK IN REVIEW
 
    A round-up once the match is done. The numbers are real; the tone
-   is the parents' WhatsApp group.
+   is the supporters' WhatsApp group.
    ============================================================ */
 
 /* Quotes are keyed by the position a player actually spent most of her
@@ -6115,7 +6120,7 @@ const RECAP_QUOTES = {
       '{n} (GD) has aged visibly since the first quarter.',
     ],
     GS: [
-      '{n} (GS) says the last two minutes were more intense than her school drama exam.',
+      '{n} (GS) says the last two minutes were more intense than her driving test.',
       '{n} (GS) would like everyone to know she called for it.',
     ],
     GA: [
@@ -6189,7 +6194,7 @@ const RECAP_MORALE = {
     'Morale is soaring. The squad are convinced they are going straight to the Super League by Friday.',
     'Morale is elite. Everyone is taking tactical selfies with the match ball.',
     'Morale is dangerously high. The squad are lobbying to change the club crest to a tiger riding a rocket.',
-    'Morale is sky-high. The players are insisting on wearing their bibs home over their school uniforms.',
+    'Morale is sky-high. The players are insisting on wearing their bibs to work on Monday.',
   ],
   narrow_loss: [
     'Morale is flat rather than broken. They know that one was there for the taking.',
@@ -6212,36 +6217,36 @@ const RECAP_MORALE = {
 
 const RECAP_PARENTS = {
   heavy_loss: [
-    'Parent support: 2/10. Three dads spent the fourth quarter muttering that they could have set up a better zone with four folding chairs.',
-    'Parent support: critical. The parent WhatsApp group has generated 84 unread messages demanding tactical changes.',
-    'A parent was seen aggressively folding up their lawn chair at the final whistle and driving off without saying goodbye.',
-    'Parent support: 1/10. The WhatsApp group has renamed itself "Tactical Emergency Response Unit".',
-    'Parent support: fragile. Two mums have offered to take over line-up duties next week to save everyone further embarrassment.',
-    'Parent support: toxic. Someone\u2019s grandad spent ten minutes lecturing the assistant coach about the lost art of the chest pass.',
+    'Supporters: 2/10. Three regulars spent the fourth quarter muttering that they could have set up a better zone with four folding chairs.',
+    'Supporters: critical. The supporters\u2019 WhatsApp group has generated 84 unread messages demanding tactical changes.',
+    'A supporter was seen aggressively folding up her camping chair at the final whistle and driving off without saying goodbye.',
+    'Supporters: 1/10. The WhatsApp group has renamed itself "Tactical Emergency Response Unit".',
+    'Supporters: fragile. Two partners in the stand have offered to take over line-up duties next week to save everyone further embarrassment.',
+    'Supporters: toxic. A club life member spent ten minutes lecturing the assistant coach about the lost art of the chest pass.',
   ],
   big_win: [
-    'Parent support: 10/10. The parents are planning a parade down the high street in a rented minibus.',
-    'Parent support: ecstatic. One mum produced an emergency batch of cupcakes she had been saving for a miracle.',
-    'The sideline was deafening. Two grandmas nearly got carded by the umpire for cheering too loudly.',
-    'Parent support: 10/10. An over-enthusiastic dad has already printed "UNDEFEATED LEGENDS" bumper stickers at home.',
-    'Parent support: unstoppable. The group chat is flooded with 142 party-popper emojis and a petition for team jackets.',
+    'Supporters: 10/10. The club is planning a parade down the high street in a rented minibus.',
+    'Supporters: ecstatic. The club bar produced an emergency batch of cupcakes it had been saving for a miracle.',
+    'The stand was deafening. Two season-ticket holders nearly got carded by the umpire for cheering too loudly.',
+    'Supporters: 10/10. An over-enthusiastic regular has already printed "UNDEFEATED LEGENDS" bumper stickers at home.',
+    'Supporters: unstoppable. The group chat is flooded with 142 party-popper emojis and a petition for team jackets.',
   ],
   narrow_loss: [
-    'Parent support: 5/10. The sideline is quiet, in the way that means people are thinking things.',
-    'Parent support: patient. One dad said "that\u2019s progress" and clearly meant it, which was almost worse.',
-    'Parent support: steady. The WhatsApp group has gone suspiciously silent.',
+    'Supporters: 5/10. The stand is quiet, in the way that means people are thinking things.',
+    'Supporters: patient. One regular said "that\u2019s progress" and clearly meant it, which was almost worse.',
+    'Supporters: steady. The WhatsApp group has gone suspiciously silent.',
   ],
   narrow: [
-    'Parent support: 7/10. Most parents are relieved, though two need a lie-down after that finish.',
-    'Parent support: solid. The sideline spent the last quarter pacing up and down like Premier League managers.',
-    'The applause was loud, followed by a collective sigh of relief from thirty exhausted parents.',
-    'Parent support: 6/10. Three parents have officially reported elevated heart rates on their smartwatches.',
-    'Parent support: tense. A heated debate has broken out over whether the umpire\u2019s whistle was pitch-defective.',
+    'Supporters: 7/10. Most of the stand is relieved, though two need a lie-down after that finish.',
+    'Supporters: solid. The stand spent the last quarter pacing up and down like football managers.',
+    'The applause was loud, followed by a collective sigh of relief from a hundred exhausted supporters.',
+    'Supporters: 6/10. Three of them have officially reported elevated heart rates on their smartwatches.',
+    'Supporters: tense. A heated debate has broken out in the bar over whether the umpire\u2019s whistle was pitch-defective.',
   ],
   general: [
-    'Parent support: confused. Two parents spent the third quarter watching the wrong court and cheering for another club.',
-    'Parent support: 5/10. A squad mum was spotted bribing her daughter with a fast-food trip for the next interception.',
-    'Parent support: distracted. Half the sideline missed the best goal while looking at a photo of a new labradoodle.',
+    'Supporters: confused. Two of them spent the third quarter watching the wrong court and cheering for another club.',
+    'Supporters: 5/10. Somebody\u2019s partner was spotted promising the whole team chips for the next interception.',
+    'Supporters: distracted. Half the stand missed the best goal while looking at a photo of a new labradoodle.',
   ],
 };
 

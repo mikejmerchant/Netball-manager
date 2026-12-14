@@ -1,11 +1,11 @@
 /* ============================================================
    IN THE PAPERS
    Now and then a week makes the papers. The bigger the moment, the
-   bigger the paper: the local Courier for a junior side's big win, Centre
+   bigger the paper: the local Courier for a local-league side's big win, Centre
    Pass (the netball weekly) for the National Performance League and the
-   regional leagues, the National Chronicle for the Super League and
+   regional leagues, the National Chronicle for the Premiership and
    national titles, and COURTSIDE, the world's netball magazine, on its
-   cover, for Super League champions. Small things only sometimes make
+   cover, for Premiership champions. Small things only sometimes make
    the news; the big ones always do. At most one cutting a week.
 
    The week's facts are gathered by the app as the week closes (see
@@ -50,9 +50,9 @@ export function outletName(club, tier) {
   return tier === 1 ? `The ${placeOf(club)} Courier` : OUTLETS[tier].name;
 }
 
-/* Which paper covers this league as a matter of course. Junior netball is
-   local news; the NPL and the regional leagues are the weekly's; the Super
-   League is national. Big moments go one paper up. */
+/* Which paper covers this league as a matter of course. The local and
+   county leagues are local news; the regional and national leagues are the
+   weekly's; the Premiership is national. Big moments go one paper up. */
 export function pressLevel(tier, division) {
   if (tier >= 4 && division === 'NSL') return 3;
   if (tier >= 3) return 2;
@@ -84,12 +84,12 @@ const T = {
   title: {
     1: ['Champions! {town} win the {division}', 'Trophy time in {town}', '{town} lift the title', 'Winners! {town} netballers celebrate'],
     2: ['{town} crowned {division} champions', 'Who can stop {town}?', '{town} rule the {division}'],
-    3: ['{town}: national champions!', 'From school hall to champions: the {town} story', 'The best in the country: {town}'],
-    4: ['{town}: the best in the land', 'SUPER LEAGUE CHAMPIONS', 'The {town} dynasty'],
+    3: ['{town}: national champions!', 'From sports hall to champions: the {town} story', 'The best in the country: {town}'],
+    4: ['{town}: the best in the land', 'PREMIERSHIP CHAMPIONS', 'The {town} dynasty'],
   },
   promoted: ['Up we go! {town} promoted', '{town} climb to the {division}', 'Promotion party in {town}', 'Going up! {town}'],
   relegated: ['Down but not out: {town} relegated', 'Relegation heartbreak for {town}', '{town} drop to the {division}'],
-  graduated: ['{town} grow up: on to the {band} league', 'Big step up! {town} move up to {band}', 'A new chapter for {town}', 'Moving on up: {town} reach the {band} league'],
+  graduated: ['{town} step up to the {band}', 'Big step up! {town} reach the {band}', 'A new chapter for {town}', 'Moving on up: {town} into the {band}'],
   county: ['{full} picked for the county!', 'County call-up for {town}’s {name}', 'From {town} to the county squad: {full}'],
 };
 
@@ -107,7 +107,7 @@ const STAND = {
   title: 'Champions of the league, and the whole club is celebrating.',
   promoted: 'A season to remember ends with a step up a division.',
   relegated: 'A hard season ends with the drop. Next year, the fightback.',
-  graduated: 'The squad moves up an age group, into faster and tougher netball.',
+  graduated: 'Up a level, into a new league, faster and tougher netball.',
   county: 'A call-up to the county squad for one of the club’s players.',
 };
 
@@ -131,7 +131,7 @@ function hash(str) {
    facts: {
      seasonNo, week,                 the fixture just played
      tier, division,                 the league it was played in
-     divisionLabel,                  e.g. 'U13 Division 2'
+     divisionLabel,                  e.g. 'Local League Division 2'
      us, them, opponent,             the score and the opposition's name
      posBefore, posAfter, oppPos,    league places (1 = top) before and after
      clubs,                          how many in the league
@@ -140,8 +140,8 @@ function hash(str) {
      winRun,                         wins in a row, this one included
      coachMonth: bool,               Coach of the Month this week
      season: null | {                set on the season's last week
-       position, action ('PROMOTE' | 'RELEGATE' | 'RETAIN' | 'GRADUATE'),
-       nextDivisionLabel, nextBand, county: name | null,
+       position, action ('PROMOTE' | 'RELEGATE' | 'RETAIN'), levelChange,
+       nextDivisionLabel, nextBand (the next level's name), county: name | null,
      },
    }
    A story: { key, tier, chance, rank, vars }. `rank` breaks ties between
@@ -158,7 +158,7 @@ export function storiesFor(facts) {
     const champTier = facts.tier >= 4 && facts.division === 'NSL' ? 4 : lvl + 1;
     if (s.position === 1) add('title', champTier, 1, 100);
     if (s.action === 'PROMOTE') add('promoted', lvl + (s.position === 1 ? 0 : 1), 1, 80, { division: s.nextDivisionLabel });
-    if (s.action === 'GRADUATE') add('graduated', lvl, 0.9, 60, { band: s.nextBand });
+    if (s.action === 'PROMOTE' && s.levelChange) add('graduated', lvl, 0.9, 60, { band: s.nextBand });
     if (s.action === 'RELEGATE') add('relegated', lvl, 0.9, 70, { division: s.nextDivisionLabel });
     if (s.county) add('county', lvl, 0.8, 50, { full: s.county, name: s.county.split(' ')[0] });
   }
