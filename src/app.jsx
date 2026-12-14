@@ -2193,7 +2193,7 @@ const prefColour = (p) => (isAllRounder(p) ? ALL_ROUNDER_COLOUR : POSITIONS[pref
    confusion and is not drilled. It lasts until the final whistle. */
 const EMPHASIS_CHOICES = [
   ['balanced', 'Balanced', 'Everyone does their usual job at both ends.'],
-  ['attack', 'Prioritise attack', 'Push players forward and play the longer ball. Your WA lives on the circle edge and your GA plays almost as a second shooter. It leaves more space behind them when the ball is lost.'],
+  ['attack', 'Prioritise attack', 'Push players forward and play the longer ball. Your GA hangs high, pinning their GD back, and plays almost as a second shooter; when you win the ball your WA cuts straight into the pocket and you shoot within a few passes. Neither helps in midfield, so a side that beats your first press has space.'],
   ['defence', 'Prioritise defence', 'Keep players back to make every shot against you harder. Your GA drops into the centre third with the C and WA to screen their attack, and is the outlet when you win the ball. Your passes are shorter and safer, but the GA mostly feeds: she has to work hard to get back into the circle, and tires faster.'],
 ];
 const EMPHASIS_LABEL = { attack: 'prioritising attack', defence: 'prioritising defence' };

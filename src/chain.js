@@ -78,18 +78,27 @@ export function bandOf(bib, ball, ahead = AHEAD[bib]) {
 }
 
 /* Team intent (the sideline's priority) moves the WA and GA. Attacking, the
-   longer ball lets them live higher: the WA on the circle edge, the GA in the
-   circle as soon as the ball is in the centre third, a second GS. Defending,
+   GA hangs high, pinning their GD, and is in the circle as soon as the ball is
+   out of defence, a second GS; the WA hovers at the top of the centre third
+   and breaks into the pocket. Defending,
    the WA stays level with the ball and the GA, who has dropped into the
    centre third to screen, feeds from the edge: she gets into the circle only
    by working a double-lead (`S.gaIn`, rolled in resolveChain), which a long
    passing chain gives her time for and a counter-attack does not.
    Balanced, nothing moves. */
-const INTENT_AHEAD = { attack: { WA: 2, GA: 2 }, defence: { WA: 0 } };
+const INTENT_AHEAD = { defence: { WA: 0 } };
 export function placeOf(S, bib) {
   const intent = S.atkEmphasis;
   const b = bandOf(bib, S.ball, INTENT_AHEAD[intent]?.[bib] ?? AHEAD[bib]);
   if (intent === 'defence' && bib === 'GA' && !S.gaIn) return Math.min(b, 3);
+  /* Attacking, the GA hangs high: across the attacking transverse line while
+     the ball is in the defensive third, in the circle once it is out. The WA
+     hovers at the top of the centre third, a pass away, and cuts on (her
+     usual shape, plus HIGH_CUT on the break). */
+  if (intent === 'attack' && bib === 'GA') return S.ball <= 1 ? 3 : 4;
+  /* Their attacking intent: their GA hangs high and pins this side's GD in
+     her own defensive third, so she cannot step up to help clear. */
+  if (S.defEmphasis === 'attack' && bib === 'GD') return Math.min(b, 1);
   return b;
 }
 
@@ -144,6 +153,8 @@ export const K = {
   INTENT_SHORT: 0.03, INTENT_SUPPORT: 0.5, INTENT_CARE: 0.4, INTENT_LONG: 0.015, INTENT_GA_RANGE: 0.75,
   /* Defensive intent: the GA's screen, the outlet, the double-lead back. */
   SCREEN_SEP: 0.1, SCREEN_LANE: 0.3, SCREEN_GD_FREE: 0.9, INTENT_OUTLET: 0.5,
+  /* Attacking intent: hanging high on their ball, the break on ours. */
+  HIGH_GAP: 0.2, HIGH_WD_FREE: 0.3, HIGH_PIN: 0.3, HIGH_PICK: 0.6, HIGH_CUT: 0.5, HIGH_LEAD: 0.5,
   DLEAD_BIAS: -2.2, DLEAD_SLOPE: 3, DLEAD_CHAIN: 0.35, DLEAD_COUNTER: 1.5,
   /* Player instructions (lineup screen), by rung and how she manages it. */
   INS_W1: 0.23, INS_W2: 0.33, INS_W3: 0.43, INS_STRETCHED: 0.5, INS_FLOUNDER: -0.6,
@@ -268,6 +279,12 @@ export const K_INFO = {
   SCREEN_LANE: info('...and she reads the lanes through the centre third as an extra help defender, at this share of a full one.', PASS_ODDS),
   SCREEN_GD_FREE: info('...the price: the GD she should be marking is free in her own defensive third by this (logit).', SCANS),
   INTENT_OUTLET: info('Intent "defence", ball just won: the GA, already deep, is the outlet for the clear: freer by this (logit) for the first two passes.', SCANS),
+  HIGH_GAP: info('Intent "attack", their ball: the WA and GA hang high, so there is no screen. Their receivers in the centre third freer by this (logit).', SCANS),
+  HIGH_WD_FREE: info('...the WA leaves the first-phase pressure to the C: their WD freer by this (logit)...', SCANS),
+  HIGH_PIN: info('...but the GA pins their GD deep (she may not step into the centre third) and marks her tight: by this (logit)...', SCANS),
+  HIGH_PICK: info('...and the WA, hovering high, reads their clear out of defence as an extra help defender, at this share of a full one.', PASS_ODDS),
+  HIGH_CUT: info('Intent "attack", ball just won: the WA\'s explosive diagonal cut to the pocket. In the attacking third, freer by this (logit) for the first three passes.', SCANS),
+  HIGH_LEAD: info('...and the GA, already high, needs one sharp move: in the circle, freer by this (logit) for the first three passes.', SCANS),
   DLEAD_BIAS: info('Intent "defence": the GA\'s double-lead into the circle, logit at each catch once the ball is in the centre third or beyond...', SCANS),
   DLEAD_SLOPE: info('...plus this times her speed, driving and leading (average, less 0.5)...', SCANS),
   DLEAD_CHAIN: info('...plus this for each pass the possession has made: a long chain gives her time to get there...', SCANS),
@@ -757,6 +774,18 @@ export function separation(rng, S, bib, band, opts = {}) {
      with the short ball. */
   if (S.atkEmphasis === 'defence' && band < 4 && band <= S.ball + 1) terms.push(['intent: defence, close support', K.INTENT_SUPPORT]);
   if (S.atkEmphasis === 'defence' && S.counter && bib === 'GA' && band === 2 && S.passes < 2) terms.push(['intent: defence, GA the outlet', K.INTENT_OUTLET]);
+  /* Attacking intent on the break: the WA cuts to the pocket, the GA is
+     one move from the circle. */
+  if (S.atkEmphasis === 'attack' && S.counter && S.passes < 3) {
+    if (bib === 'WA' && band === 3) terms.push(['intent: attack, WA cuts to the pocket', K.HIGH_CUT]);
+    if (bib === 'GA' && band === 4) terms.push(['intent: attack, GA one move from goal', K.HIGH_LEAD]);
+  }
+  /* Their attacking intent: their WA and GA hang high. */
+  if (S.defEmphasis === 'attack') {
+    if (band === 2) terms.push(['their WA and GA hanging high: no screen', K.HIGH_GAP]);
+    if (bib === 'WD') terms.push(['their WA not containing', K.HIGH_WD_FREE]);
+    if (bib === 'GD') terms.push(['pinned by their high GA', -K.HIGH_PIN]);
+  }
   /* Their defensive intent: the GA screens the centre third, leaving the GD. */
   if (S.defEmphasis === 'defence' && S.defence.GA) {
     if (band === 2) terms.push(['their midfield screen', -K.SCREEN_SEP]);
@@ -854,6 +883,13 @@ function laneDefenders(S, from, to, receiverBib) {
   }
   /* A defensive GA screens the centre third, wherever the GD is. */
   if (S.defEmphasis === 'defence' && S.defence.GA && lo <= 2 && hi >= 2 && receiverBib !== 'GD' && !out.includes('GA')) out.push('GA');
+  /* An attacking WA and GA hang high: no help in midfield, but the WA sits
+     in the lane of the clear, waiting for it. */
+  if (S.defEmphasis === 'attack') {
+    if (passKind(from, to) === 'clear') {
+      if (S.defence.WA && receiverBib !== 'WD' && !out.includes('WA')) out.push('WA');
+    } else if (hi >= 2) return out.filter((h) => h !== 'WA' && h !== 'GA');
+  }
   return out;
 }
 
@@ -938,7 +974,8 @@ export function passOdds(S, bib, sep, opts = {}) {
     }
   } else {
     for (const h of laneDefenders(S, from, to, bib)) {
-      const screen = h === 'GA' && S.defEmphasis === 'defence' && !(S.bands.GD >= Math.min(from, to) && S.bands.GD <= Math.max(from, to)) ? K.SCREEN_LANE : 1;
+      const screen = h === 'GA' && S.defEmphasis === 'defence' && !(S.bands.GD >= Math.min(from, to) && S.bands.GD <= Math.max(from, to)) ? K.SCREEN_LANE
+        : h === 'WA' && S.defEmphasis === 'attack' && kind === 'clear' && !(S.bands.WD >= Math.min(from, to) && S.bands.WD <= Math.max(from, to)) ? K.HIGH_PICK : 1;
       const p = clamp(screen * [K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, dist)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
         * (kind === 'clear' ? K.CLEAR_LANE : 1) * (1 - 0.3 * early) * choreo * reach(h), 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;

@@ -304,15 +304,22 @@ test('team intent moves the WA and GA: high when attacking, deep when defending,
   assert.equal(at(null, 'GA', 2), 3);
   assert.equal(at(null, 'GA', 3), 4);
   assert.equal(at(null, 'WA', 1), 2);
-  /* Attacking: the GA is in as soon as the ball is in the centre third, the WA on the edge. */
+  /* Attacking: the GA hangs across the attacking transverse line while the
+     ball is in defence, and is in the circle once it is out; the WA keeps her
+     shape, a pass away at the top of the centre third. */
+  assert.equal(at('attack', 'GA', 0), 3);
+  assert.equal(at('attack', 'GA', 1), 3);
   assert.equal(at('attack', 'GA', 2), 4);
-  assert.equal(at('attack', 'WA', 1), 3);
+  assert.equal(at('attack', 'WA', 1), 2);
+  /* Their attacking intent pins this side's GD in her defensive third. */
+  assert.equal(placeOf({ defEmphasis: 'attack', ball: 3 }, 'GD'), 1);
+  assert.equal(placeOf({ defEmphasis: null, ball: 3 }, 'GD'), 2);
   /* Defending: the WA level with the ball, the GA on the edge until her double-lead gets her in. */
   assert.equal(at('defence', 'WA', 2), 2);
   assert.equal(at('defence', 'GA', 3), 3);
   assert.equal(at('defence', 'GA', 3, true), 4);
   /* Nobody else moves. */
-  for (const e of ['attack', 'defence']) for (const b of ['GS', 'C', 'WD', 'GD', 'GK']) for (const ball of [0, 1, 2, 3, 4]) {
+  for (const e of ['attack', 'defence']) for (const b of ['GS', 'C', 'WD', 'GD', 'GK'].concat(e === 'attack' ? ['WA'] : [])) for (const ball of [0, 1, 2, 3, 4]) {
     assert.equal(at(e, b, ball), at(null, b, ball));
   }
 });
