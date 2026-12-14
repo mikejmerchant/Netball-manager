@@ -7530,6 +7530,14 @@ function registerMatchEngine(engine) {
 }
 
 
+/* THE FAST5 CUP. Registered from outside too (engine.js registers cup.js),
+   so this file does not depend on it: `{ due(league, week), run(league) }`. */
+let CUP_RUNNER = null;
+function registerCup(runner) {
+  CUP_RUNNER = runner && typeof runner.run === 'function' ? runner : null;
+}
+
+
 /* What a match does to the girls who played it, for an AI club. The same
    consequences the manager's players have always had in processMatchEnd —
    match experience in the bib she wore, the condition it costs, and a
@@ -8180,6 +8188,15 @@ function completeWeeklyLifecycle(rng, league, managedMatch) {
   // Anyone who played up goes back to the development group.
   releaseCallUps(you, managedMatch, completedSeasonNo);
 
+  /* The Fast5 Cup, on the Sunday after the halfway week's match. It has its
+     own seeded stream, so it moves no draw in the league's. */
+  let cup = null;
+  if (CUP_RUNNER && CUP_RUNNER.due(league, completedWeek)) {
+    const ran = CUP_RUNNER.run(league);
+    cup = ran.cup;
+    matchNews.push(...ran.news);
+  }
+
   lifecycle.fixturesComplete = true;
   managedMatch.completedLeagueWeek = { seasonNo: completedSeasonNo, week: completedWeek };
   league.lastCompletedLifecycle = { seasonNo: completedSeasonNo, week: completedWeek };
@@ -8195,6 +8212,7 @@ function completeWeeklyLifecycle(rng, league, managedMatch) {
     results: results.map(({ match, ...rest }) => rest),
     news: [...matchNews, ...availabilityNews],
     availabilityAtFixture: lifecycle.availabilityAtFixture || {},
+    cup,
   };
 }
 
@@ -8400,6 +8418,7 @@ export {
   registeredOf, playUpOptions, callUp, autoCallUps, cancelCallUp, schoolVisit,
   devPlacesOf, askForHelper, helperAskBlock, squadMood,
   registerMatchEngine,
+  registerCup,
   processAIMatchEnd,
   tacticBlockedBy,
   drillableTactics,

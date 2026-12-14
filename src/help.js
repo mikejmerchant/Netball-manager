@@ -780,6 +780,16 @@ export const HELP_ENTRIES = [
     see: ['promotion'],
   },
   {
+    id: 'fast5-cup', term: 'Fast5 Cup', section: 'League and seasons',
+    text: [
+      'Once a season, on the Sunday after the halfway week, the eight clubs in your division play the Fast5 Cup: a one-day knockout, with the quarter-finals, semi-finals and final all on the day. It does not count in the league.',
+      'It is Fast5: five a side (GS, GA, C, GD and GK) and four six-minute quarters. Each bib has a starter and can have a sub, who plays the second and fourth quarters. Long shots are worth 2 or 3 points. Each side names a power play quarter, in which its goals count double. A draw is settled by golden goal.',
+      'Pick the side on the FAST5 CUP tab, from anyone at the club: the first team or the reserves. It is a first-team match for a reserve, and a chance to see what she can do the week before the mid-season window. Any bib you leave empty, the assistant fills: starters from the first team, subs from the reserves.',
+      'Everyone who plays gains match experience in her bib, and tires a little for the next week. A reserve who is picked is glad to be noticed. Afterwards the tab shows the results, and what each of your players did.',
+    ],
+    see: ['development-places', 'playing-up', 'promotion'],
+  },
+  {
     id: 'promotion', term: 'Promotion and relegation', section: 'League and seasons',
     text: [
       'At the end of a season, clubs near the top of a division can go up to the division above. This is promotion. Clubs near the bottom can go down to the division below. This is relegation. The season review tells you where your club goes next.',

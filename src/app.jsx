@@ -117,6 +117,9 @@ import {
   validatePlaybookSelection,
   rehearseTactic,
   setMatchEngine,
+  positionRating,
+  CUP_NAME, FAST5_POS, cupWeek, cupThisSeason, cupPickOf, cupCandidates, setCupSlot, setCupPowerPlay,
+  clearCupPick, cupLineupFor,
 } from './engine.js';
 import { loadOptions, storeOptions, ENGINE_CHOICES } from './options.js';
 import { recordMatch, seasonHonours, seasonTopScorer, leaders } from './records.js';
@@ -1077,6 +1080,7 @@ const SQUAD_LAYOUTS = [
 const TAB_NAME = {
   news: 'News', squad: 'Squad', training: 'Training', lineup: 'Line-up', match: 'Match', recap: 'Week review', notebook: 'Notebook',
   league: 'League', season: 'Season', record: 'Record', replays: 'Replays', club: 'Club', help: 'Help',
+  cup: 'Fast5 Cup',
 };
 /* A match decided by this many goals or fewer (a draw included) counts as
    close: the Week review shows the team worn out rather than celebrating or
@@ -1086,6 +1090,7 @@ const CLOSE_MATCH = 3;
 const TAB_ICON = {
   news: '🗞️', squad: '👥', training: '🏃', lineup: '📋', match: '🏐', recap: '📰', notebook: '📓',
   league: '🏆', season: '📅', record: '📖', replays: '🔁', club: '🏠', help: '❓',
+  cup: '🏅',
 };
 
 /* ============================================================
@@ -2209,6 +2214,179 @@ const FOCUS_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac'
    player with what the coach needs to choose her extra work: the position she
    usually plays, where she has actually been playing, every skill, and how
    her recent matches went. */
+/* THE FAST5 CUP. Before it: the side for the day, picked from anyone at the
+   club, with the assistant filling any bib left empty, and the power play
+   quarter. After it: the day's results and what each of her players did. */
+function CupTab({ league, you, S, onChange, onOpen }) {
+  const played = cupThisSeason(league);
+  const week = cupWeek(league);
+  const history = (league.cupHistory || []).filter((h) => !played || h.seasonNo !== played.seasonNo).slice(-6).reverse();
+  const note = { fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) };
+  const nameOf = (id) => {
+    const p = [...you.team.players, ...(you.development || [])].find((x) => x.id === id);
+    return p ? p.name : null;
+  };
+  const rules = (
+    <p style={note}>
+      A one-day knockout for the eight clubs in your division: quarter-finals, semi-finals and the final, all on the Sunday after
+      week {week}, the week before the mid-season window. Five a side (GS, GA, C, GD, GK), four six-minute quarters and rolling subs:
+      each bib has a starter and can have a sub, who plays the second and fourth quarters. Long shots are worth 2 or 3, and in your
+      power play quarter your goals count double. Pick anyone at the club, from the first team or the reserves: it is a first-team
+      match for a reserve, and a chance to see what she can do before the window.
+    </p>
+  );
+  const past = history.length > 0 && (
+    <div style={{ ...S.panel, marginTop: 12 }}>
+      <h2 style={S.h}>Past winners</h2>
+      {history.map((h) => (
+        <div key={h.seasonNo} style={{ fontSize: fs(11.5), color: fg('#C4B49A'), lineHeight: lh(1.6) }}>
+          Season {h.seasonNo}: <strong style={{ color: fg('#E8DCC6') }}>{h.winnerName}</strong>
+          {h.yourResult ? <span style={{ color: fg('#8A7758') }}> · you: {h.yourResult.toLowerCase()}</span> : null}
+        </div>
+      ))}
+    </div>
+  );
+
+  if (played) {
+    const mine = Object.entries(played.players).filter(([, s]) => s.clubId === you.id)
+      .sort((a, b) => (b[1].quarters - a[1].quarters) || (b[1].points - a[1].points));
+    return (
+      <div>
+        <div style={S.panel}>
+          <h2 style={S.h}>{CUP_NAME} · season {played.seasonNo}</h2>
+          <p style={{ fontSize: fs(13), color: fg('#E8DCC6'), margin: '0 0 6px' }}>
+            {played.winnerId === you.id ? 'Winners!' : played.yourResult || 'You did not play.'}
+            <span style={{ color: fg('#8A7758'), fontSize: fs(11.5) }}> · cup winners: {played.winnerName}</span>
+          </p>
+          {played.best && (
+            <p style={note}>Player of the tournament: <strong style={{ color: fg('#E3C98A') }}>{played.best.name}</strong> ({played.best.clubName}),
+              {' '}{played.best.points} point{played.best.points === 1 ? '' : 's'}, {played.best.gains} ball{played.best.gains === 1 ? '' : 's'} won back.</p>
+          )}
+          <div style={{ display: 'grid', gridTemplateColumns: cols('repeat(3, minmax(0, 1fr))', { tablet: '1fr' }), gap: 10 }}>
+            {played.rounds.map((rd) => (
+              <div key={rd.name}>
+                <div style={{ fontSize: fs(9.5), letterSpacing: ls('1.2px'), textTransform: tt('uppercase'), color: fg('#7A6849'), marginBottom: 5 }}>{rd.name === 'Final' ? 'Final' : `${rd.name}s`}</div>
+                {rd.matches.map((mt, i) => {
+                  const mineHere = mt.home === you.id || mt.away === you.id;
+                  const side = (id, nm, sc) => (
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8,
+                                  color: mt.winner === id ? fg('#E8DCC6') : fg('#8A7758'), fontWeight: id === you.id ? 800 : 400 }}>
+                      <span>{nm}</span><span>{sc}</span>
+                    </div>
+                  );
+                  return (
+                    <div key={i} style={{ fontSize: fs(11.5), padding: '6px 8px', marginBottom: 6, borderRadius: 4,
+                                          background: bg('#1E1811'), border: `1px solid ${mineHere ? bd('#6B5325') : bd('#2C251C')}` }}>
+                      {side(mt.home, mt.homeName, mt.score.home)}
+                      {side(mt.away, mt.awayName, mt.score.away)}
+                      <div style={{ fontSize: fs(10), color: fg('#6B5B42'), marginTop: 2 }}>
+                        By quarter {mt.quarters.map((q) => q.join('–')).join(', ')}{mt.goldenGoal ? ', then golden goal' : ''}
+                        {' '}· power plays Q{mt.powerPlay.home} and Q{mt.powerPlay.away}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div style={{ ...S.panel, marginTop: 12 }}>
+          <h2 style={S.h}>Your players on the day</h2>
+          {mine.length === 0 && <p style={note}>Nobody played.</p>}
+          {mine.map(([id, st]) => (
+            <div key={id} style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 1.4fr) 60px 1fr', gap: 10, fontSize: fs(11.5), padding: '5px 0',
+                                   borderBottom: `1px solid ${bd('#2C251C')}`, color: fg('#C4B49A') }}>
+              <span>
+                {onOpen && nameOf(id) ? (
+                  <button onClick={() => onOpen([...you.team.players, ...(you.development || [])].find((x) => x.id === id))}
+                          style={{ background: 'transparent', border: 'none', padding: 0, font: 'inherit', color: fg('#E8DCC6'), cursor: 'pointer', borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{st.name}</button>
+                ) : st.name}
+                {st.reserve && <span style={{ fontSize: fs(9.5), color: fg('#9FBF9F'), marginLeft: 6 }}>reserves</span>}
+              </span>
+              <strong style={{ color: ac(POSITIONS[st.pos] ? POSITIONS[st.pos].colour : '#C4B49A') }}>{st.pos}</strong>
+              <span>
+                {st.quarters} quarter{st.quarters === 1 ? '' : 's'}
+                {st.points ? `, ${st.points} point${st.points === 1 ? '' : 's'}${st.longGoals ? ` (${st.longGoals} from long range)` : ''}` : ''}
+                {st.gains ? `, ${st.gains} ball${st.gains === 1 ? '' : 's'} won back` : ''}
+              </span>
+            </div>
+          ))}
+          <p style={{ ...note, marginTop: 8, marginBottom: 0 }}>Everyone who played gained match experience in her bib. The next {CUP_NAME} is after week {week} next season.</p>
+        </div>
+        {past}
+      </div>
+    );
+  }
+
+  const pick = cupPickOf(league);
+  const line = cupLineupFor(league);
+  const cands = cupCandidates(you);
+  const toGo = week - league.week;
+  const reservesIn = FAST5_POS.flatMap((pos) => [line.slots[pos].starter, line.slots[pos].sub])
+    .filter((id) => id && cands.some((c) => c.player.id === id && c.group === 'reserves')).length;
+  const set = (pos, role, id) => { setCupSlot(league, pos, role, id || null); onChange(); };
+  const select = (pos, role) => {
+    const chosen = pick.slots[pos][role];
+    const auto = line.chosenBy[`${pos}:${role}`] === 'assistant' ? nameOf(line.slots[pos][role]) : null;
+    const option = (c) => (
+      <option key={c.player.id} value={c.player.id} disabled={!c.available}>
+        {c.player.name} · {positionRating(c.player, pos).toFixed(1)}{c.available ? '' : ' (unavailable)'}
+      </option>
+    );
+    return (
+      <select value={chosen || ''} aria-label={`${pos} ${role}`} onChange={(e) => set(pos, role, e.target.value)}
+              style={{ width: '100%', fontSize: fs(11), background: bg('#2A2319'), color: chosen ? fg('#E8DCC6') : fg('#8A7758'),
+                       border: `1px solid ${chosen ? bd('#6B5325') : bd('#3E342A')}`, borderRadius: 4, padding: '4px 5px' }}>
+        <option value="">{auto ? `Assistant’s pick: ${auto}` : role === 'sub' ? '— no sub —' : '— nobody —'}</option>
+        <optgroup label="First team">{cands.filter((c) => c.group === 'first').map(option)}</optgroup>
+        <optgroup label="Reserves">{cands.filter((c) => c.group === 'reserves').map(option)}</optgroup>
+      </select>
+    );
+  };
+  return (
+    <div>
+      <div style={S.panel}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+          <h2 style={{ ...S.h, flex: 1 }}>
+            {CUP_NAME} · {toGo > 0 ? `after week ${week}, in ${toGo} week${toGo === 1 ? '' : 's'}` : toGo === 0 ? 'this Sunday, after this week’s match' : `after week ${week}`}
+          </h2>
+          <button onClick={() => { clearCupPick(league); onChange(); }} style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10) }}>{up('CLEAR')}</button>
+        </div>
+        {rules}
+        {!isCompact() && (
+          <div style={{ display: 'grid', gridTemplateColumns: '50px 1fr 1fr', gap: '0 12px', fontSize: fs(9), letterSpacing: ls('1px'),
+                        textTransform: tt('uppercase'), color: fg('#7A6849'), padding: '0 0 5px', borderBottom: `1px solid ${bd('#2C251C')}` }}>
+            <span>Bib</span><span>Starter · quarters 1 and 3, and 2 and 4 with no sub</span><span>Sub · quarters 2 and 4</span>
+          </div>
+        )}
+        {FAST5_POS.map((pos) => (
+          <div key={pos} style={{ display: 'grid', gridTemplateColumns: cols('50px 1fr 1fr', { tablet: '50px 1fr' }), gap: '6px 12px', alignItems: 'center',
+                                  padding: '7px 0', borderBottom: `1px solid ${bd('#2C251C')}` }}>
+            <strong style={{ color: ac(POSITIONS[pos].colour), fontSize: fs(13) }}>{pos}</strong>
+            {select(pos, 'starter')}
+            {isCompact() && <span />}
+            {select(pos, 'sub')}
+          </div>
+        ))}
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginTop: 10, fontSize: fs(11.5), color: fg('#C4B49A') }}>
+          <label>
+            Power play:{' '}
+            <select value={pick.powerPlay} onChange={(e) => { setCupPowerPlay(league, e.target.value); onChange(); }}
+                    style={{ fontSize: fs(11), background: bg('#2A2319'), color: fg('#E8DCC6'), border: `1px solid ${bd('#3E342A')}`, borderRadius: 4, padding: '3px 5px' }}>
+              {[1, 2, 3, 4].map((q) => <option key={q} value={q}>Quarter {q}</option>)}
+            </select>
+          </label>
+          <span style={{ color: fg('#8A7758') }}>
+            {reservesIn ? `${reservesIn} reserve${reservesIn === 1 ? '' : 's'} in the side.` : 'No reserves in the side.'}
+            {' '}Any bib you leave, the assistant fills: first-team starters and reserve subs.
+          </span>
+        </div>
+      </div>
+      {past}
+    </div>
+  );
+}
+
 function IndividualFocusPage({ league, you, squad, reserves = [], individual, setIndividual, trainingDone, squadSession, onOpen, S }) {
   const everyone = [...squad, ...reserves];
   const setCount = everyone.filter((p) => individual[p.id]).length;
@@ -4131,6 +4309,10 @@ export default function NetballManager() {
     return club;
   }, [league]);
   const squad = you.team.players;
+  /* The Fast5 Cup wants attention in its week (pick the side) and the week
+     after (the results). */
+  const cupNews = (league.week === cupWeek(league) && !cupThisSeason(league))
+    || (!!cupThisSeason(league) && league.week === cupThisSeason(league).week + 1);
   const m = matchRef.current;
   const matchSummary = m ? managedMatchSummary(m) : null;
 
@@ -5932,7 +6114,7 @@ export default function NetballManager() {
         {dyslexic() && (() => {
           /* Dyslexia mode: the tabs in two labelled rows, each with an icon and
              a plain name, and the word "New" where classic shows a dot. */
-          const isNew = (t) => (t === 'lineup' && m && m.awaitingLineup) || (t === 'season' && seasonReport) || (t === 'recap' && recap);
+          const isNew = (t) => (t === 'lineup' && m && m.awaitingLineup) || (t === 'season' && seasonReport) || (t === 'recap' && recap) || (t === 'cup' && cupNews);
           const row = (label, ids) => (
             <div role="group" aria-label={label} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
               <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), width: 92, ...(isMobile() ? { flexBasis: '100%' } : {}) }}>{label}</span>
@@ -5948,7 +6130,7 @@ export default function NetballManager() {
           );
           return (
             <div style={{ marginBottom: 12 }}>
-              {row('This week', ['news', 'squad', 'training', 'lineup', 'match', 'recap', 'notebook'])}
+              {row('This week', ['news', 'squad', 'training', 'lineup', 'match', 'recap', 'cup', 'notebook'])}
               {row('Club', ['league', 'season', 'record', 'replays', 'club', 'help'])}
             </div>
           );
@@ -5960,17 +6142,19 @@ export default function NetballManager() {
           ? { display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'nowrap', overflowX: 'auto', position: 'sticky', top: 0, zIndex: 20,
               background: bg('#191510'), margin: '0 -8px 10px', padding: '6px 8px', borderBottom: `1px solid ${bd('#2C251C')}` }
           : { display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
-          {['news', 'squad', 'training', 'lineup', 'match', 'recap', 'notebook', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
+          {['news', 'squad', 'training', 'lineup', 'match', 'recap', 'cup', 'notebook', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
             <button key={t} onClick={() => setTab(t)} data-tab={t} style={{
               ...(isMobile() ? { flex: '0 0 auto', whiteSpace: 'nowrap' } : {}),
               ...S.btn(tab === t),
               ...(t === 'lineup' && m && m.awaitingLineup ? { borderColor: bd('#C08A3E') } : {}),
               ...(t === 'season' && seasonReport ? { borderColor: bd('#C08A3E') } : {}),
               ...(t === 'recap' && recap ? { borderColor: bd('#C08A3E') } : {}),
+              ...(t === 'cup' && cupNews ? { borderColor: bd('#C08A3E') } : {}),
             }}>
               {up(t.toUpperCase())}{t === 'lineup' && m && m.awaitingLineup ? ' •' : ''}
               {t === 'season' && seasonReport ? ' •' : ''}
               {t === 'recap' && recap ? ' •' : ''}
+              {t === 'cup' && cupNews ? ' •' : ''}
             </button>
           ))}
         </div>
@@ -5978,6 +6162,8 @@ export default function NetballManager() {
 
         {/* ============ SQUAD DASHBOARD ============ */}
         {tab === 'help' && <HelpTab S={S} />}
+        {tab === 'cup' && <CupTab league={league} you={you} S={S} onOpen={openPlayer}
+                                  onChange={() => { setLeague({ ...league }); force((n) => n + 1); }} />}
 
         {tab === 'club' && (
           <ClubEditor you={you} opponent={opponent} atHome={atHome}

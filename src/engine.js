@@ -288,3 +288,13 @@ export {
 import { registerMatchEngine as registerAIEngine } from './career.js';
 import { playAIMatch as playAIFixture } from './emulate-match.js';
 registerAIEngine({ playAIMatch: playAIFixture });
+
+/* The Fast5 Cup, run by the weekly lifecycle at the halfway week. */
+import { registerCup } from './career.js';
+import { cupDue, runCup } from './cup.js';
+registerCup({ due: cupDue, run: runCup });
+export {
+  CUP_NAME, FAST5_POS, CUP_QUARTERS, CUP_SUB_QUARTERS, FAST5_QUARTER, FAST5_KEY_ATTRS,
+  cupWeek, cupThisSeason, cupDue, cupPickOf, cupCandidates, setCupSlot, setCupPowerPlay,
+  clearCupPick, cupLineupFor, runCup,
+} from './cup.js';
