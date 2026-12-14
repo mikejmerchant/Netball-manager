@@ -41,7 +41,7 @@ import {
   TICK,
   TRAINING,
   TRAINING_KEYS,
-  ownFocusFor,
+  ownFocusFor, reserveSessionFor,
   UNDERSTANDING,
   UNDERSTANDING_KEYS,
   acknowledgeSeasonEnd,
@@ -2209,8 +2209,10 @@ const FOCUS_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac'
    player with what the coach needs to choose her extra work: the position she
    usually plays, where she has actually been playing, every skill, and how
    her recent matches went. */
-function IndividualFocusPage({ league, you, squad, individual, setIndividual, trainingDone, squadSession, onOpen, S }) {
-  const setCount = squad.filter((p) => individual[p.id]).length;
+function IndividualFocusPage({ league, you, squad, reserves = [], individual, setIndividual, trainingDone, squadSession, onOpen, S }) {
+  const everyone = [...squad, ...reserves];
+  const setCount = everyone.filter((p) => individual[p.id]).length;
+  const reserveSession = reserveSessionFor(league.week);
   const tip = (label, title, body, w = 240) => (
     <Info title={title} body={body} width={w}>
       <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{label}</span>
@@ -2219,13 +2221,13 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
   return (
     <div style={S.panel}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-        <h2 style={{ ...S.h, flex: 1 }}>Individual focus · {setCount} of {squad.length} chosen by you</h2>
+        <h2 style={{ ...S.h, flex: 1 }}>Individual focus · {setCount} of {everyone.length} chosen by you</h2>
         {!trainingDone && setCount > 0 && (
           <button onClick={() => setIndividual({})} style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10) }}>{up("CLEAR ALL")}</button>
         )}
       </div>
       <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) }}>
-        Every player does some extra work of her own, on top of the squad session. Choose it for her, or leave her choice: she picks a skill her usual position needs. What you choose carries on from week to week until you change it.
+        Every player does some extra work of her own, on top of the squad session, and so does every reserve, on top of the reserves’ session. Choose it for her, or leave her choice: she picks a skill her usual position needs. What you choose carries on from week to week until you change it.
         {trainingDone ? ' This week’s training is done; changes now apply from next week.' : ''}
       </p>
       {!isCompact() && <div style={{ display: 'grid', gridTemplateColumns: 'minmax(170px, 1.1fr) minmax(250px, 1.3fr) minmax(220px, 1.6fr) minmax(160px, 0.9fr)',
@@ -2236,12 +2238,20 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
         <span>{tip(`Last ${FORM_MATCHES} matches`, 'Recent matches', `Her numbers over the last ${FORM_MATCHES} matches she played, her best match among them, and any awards.`)}</span>
         <span>{tip('Extra work', 'Extra work', 'Her own session this week. If you leave it, she chooses one for a skill her usual position needs. What you choose stays set until you change it.')}</span>
       </div>}
-      {squad.map((p) => {
+      {everyone.map((p, idx) => {
+        const reserve = idx >= squad.length;
+        const session = reserve ? reserveSession : squadSession;
         const f = recentForm(league, p);
         const keys = POS_KEY_ATTRS[preferredPos(p)] || [];
         const mor = you.morale && you.morale[p.id];
         return (
-          <div key={p.id} style={{ display: 'grid', gap: isCompact() ? '8px 14px' : '0 14px', alignItems: 'start', padding: isCompact() ? '11px 0' : '9px 0', borderBottom: `1px solid ${bd('#2C251C')}`,
+          <React.Fragment key={p.id}>
+          {reserve && idx === squad.length && (
+            <div style={{ fontSize: fs(9.5), letterSpacing: ls('1.2px'), textTransform: tt('uppercase'), color: fg('#7A6849'), padding: '14px 0 4px', borderBottom: `1px solid ${bd('#2C251C')}` }}>
+              Reserves · their session this week: {TRAINING[reserveSession].label}
+            </div>
+          )}
+          <div style={{ display: 'grid', gap: isCompact() ? '8px 14px' : '0 14px', alignItems: 'start', padding: isCompact() ? '11px 0' : '9px 0', borderBottom: `1px solid ${bd('#2C251C')}`,
                                    gridTemplateColumns: cols('minmax(170px, 1.1fr) minmax(250px, 1.3fr) minmax(220px, 1.6fr) minmax(160px, 0.9fr)', { tablet: 'minmax(0, 1fr) minmax(0, 1fr)' }) }}>
             {/* Who she is, and where she has been playing */}
             <div>
@@ -2270,7 +2280,7 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
                       </span>
                     ))}
                   </>
-                ) : <span style={{ color: fg('#5C4E39') }}>No matches recorded yet</span>}
+                ) : <span style={{ color: fg('#5C4E39') }}>{reserve ? 'In the reserves' : 'No matches recorded yet'}</span>}
               </div>
             </div>
 
@@ -2314,7 +2324,7 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
                   )}
                 </>
               ) : (
-                <span style={{ color: fg('#5C4E39') }}>{f.matches ? 'Not played lately.' : 'No matches recorded yet.'}</span>
+                <span style={{ color: fg('#5C4E39') }}>{reserve ? 'Plays in the reserves’ weekly game.' : f.matches ? 'Not played lately.' : 'No matches recorded yet.'}</span>
               )}
             </div>
 
@@ -2324,13 +2334,14 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
                       onChange={(e) => setIndividual((prev) => ({ ...prev, [p.id]: e.target.value || null }))}
                       style={{ width: '100%', fontSize: fs(11), background: bg('#2A2319'), color: individual[p.id] ? fg('#E8DCC6') : fg('#8A7758'),
                                border: `1px solid ${individual[p.id] ? bd('#6B5325') : bd('#3E342A')}`, borderRadius: 4, padding: '4px 5px' }}>
-                <option value="">{(() => { const own = ownFocusFor(p, squadSession); return own ? `Her choice: ${TRAINING[own].label}` : '— none —'; })()}</option>
+                <option value="">{(() => { const own = ownFocusFor(p, session); return own ? `Her choice: ${TRAINING[own].label}` : '— none —'; })()}</option>
                 {TRAINING_KEYS.map((k) => (
                   <option key={k} value={k}>{sessionOption(k)}</option>
                 ))}
               </select>
             </div>
           </div>
+          </React.Fragment>
         );
       })}
     </div>
@@ -4523,9 +4534,10 @@ export default function NetballManager() {
     }
     /* Individual focus carries over from week to week until the coach
        changes it: re-picking the same extra work for twelve girls every
-       week was admin, not a decision. Only girls still in the first team
-       keep theirs. */
-    const stillHere = new Set((playerClub(next) || you).team.players.map((p) => p.id));
+       week was admin, not a decision. Only players still at the club, in the
+       first team or the reserves, keep theirs. */
+    const nextClub = playerClub(next) || you;
+    const stillHere = new Set([...nextClub.team.players, ...(nextClub.development || [])].map((p) => p.id));
     const carried = Object.fromEntries(Object.entries(individual)
       .map(([id, k]) => [id, currentSession(k)])
       .filter(([id, k]) => k && stillHere.has(id) && TRAINING[k]));
@@ -4891,7 +4903,11 @@ export default function NetballManager() {
         for (const pos of POS_ORDER) if (next[pos] === removedId) next[pos] = null;
         return next;
       });
-      setIndividual((prev) => { const n = { ...prev }; delete n[removedId]; return n; });
+      /* Her extra work stays set while she is still at the club: stood down,
+         she does it with the reserves. */
+      const club = playerClub(league);
+      const still = !!club && [...club.team.players, ...developmentOf(club)].some((p) => p.id === removedId);
+      if (!still) setIndividual((prev) => { const n = { ...prev }; delete n[removedId]; return n; });
     }
     setWeekNews((prev) => [...(res.news || []), ...prev]);
     setLeague({ ...league });
@@ -5705,7 +5721,7 @@ export default function NetballManager() {
     const st = (you.seasonStats || {})[p.id] || {};
     const f = isFirst ? recentForm(league, p) : null;
     const squadSession = teamSession && TRAINING[teamSession] ? teamSession : null;
-    const own = isFirst ? ownFocusFor(p, squadSession) : null;
+    const own = ownFocusFor(p, isFirst ? squadSession : reserveSessionFor(league.week));
     const chosen = individual[p.id] || null;
     const label = { fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 5 };
     const line = { fontSize: fs(11), color: fg('#C4B49A'), lineHeight: lh(1.5), marginBottom: 3 };
@@ -5725,7 +5741,7 @@ export default function NetballManager() {
         </div>
 
         <div style={{ ...label, marginTop: 10 }}>Personal training</div>
-        {isFirst ? (
+        {(
           <>
             <div style={line}>
               {chosen
@@ -5745,14 +5761,17 @@ export default function NetballManager() {
             {chosen && TRAINING[chosen].blurb && (
               <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), lineHeight: lh(1.45), marginTop: 5 }}>{TRAINING[chosen].blurb}</div>
             )}
-            {squadSession && (
+            {isFirst && squadSession && (
               <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginTop: 5 }}>
                 Squad session this week: {TRAINING[squadSession].label}.
               </div>
             )}
+            {!isFirst && (
+              <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginTop: 5 }}>
+                She trains with the reserves: {TRAINING[reserveSessionFor(league.week)].label} this week, then her extra work, then a game.
+              </div>
+            )}
           </>
-        ) : (
-          <div style={line}>She trains with the reserves in their own weekly session, which finishes with a game.</div>
         )}
 
         <div style={{ ...label, marginTop: 10 }}>This season</div>
@@ -6259,7 +6278,7 @@ export default function NetballManager() {
              is in its plan, and fitness. One sub-tab for each, plus This week
              for the report and the news. The bar above them carries the week's
              choices and the RUN button, so the week can be run from anywhere. */
-          const nIndiv = squad.filter((p) => individual[p.id]).length;
+          const nIndiv = [...squad, ...developmentOf(you)].filter((p) => individual[p.id]).length;
           const area = (id) => TRAINING_AREAS.find((a) => a.id === id);
           const drillPlan = planToDrill || tactics;
           const sessionLabel = tacticDrill ? `Practise ${TACTICS[tacticDrill].name}`
@@ -6369,7 +6388,7 @@ export default function NetballManager() {
                 {kindHead('Squad sessions')}
                 {cards(TRAINING_KEYS.filter((k) => TRAINING[k].area === 'player'))}
               </div>
-              <IndividualFocusPage league={league} you={you} squad={squad} individual={individual}
+              <IndividualFocusPage league={league} you={you} squad={squad} reserves={developmentOf(you)} individual={individual}
                                    setIndividual={setIndividual} trainingDone={trainingDone} onOpen={openPlayer}
                                    squadSession={teamSession && TRAINING[teamSession] ? teamSession : null} S={S} />
             </>)}

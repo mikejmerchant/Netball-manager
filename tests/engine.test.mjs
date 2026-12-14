@@ -1054,3 +1054,31 @@ test("players' player: every bib wins it sometimes, none most of the time", () =
     assert.ok(share > 0.04 && share < 0.3, `${pos} wins ${(100 * share).toFixed(1)}%`);
   }
 });
+
+test('reserves do extra work of their own: what the manager sets, or their own choice', () => {
+  const L = E.makeLeague(56);
+  const you = E.playerClub(L);
+  const res = structuredClone(L.clubs[1].team.players.slice(0, 2)).map((p) => ({ ...p, id: `${p.id}-r` }));
+  you.development = res;
+  for (const p of res) {
+    you.avail[p.id] = E.newAvailability(); you.dev[p.id] = E.newDevelopment(p);
+    you.morale[p.id] = { ...E.newMorale(), value: 70 };
+    E.outlookOf(p).busy = 0;          // she comes every week
+  }
+  const session = E.reserveSessionFor(L.week);
+  const [a, b] = res;
+  // Something other than the session and her own choice.
+  const set = ['defensive_drill', 'rebound_drill', 'footwork_drill'].find((k) => k !== session && k !== E.ownFocusFor(a, session));
+  const progress = (individual) => {
+    const club = structuredClone(you);
+    E.developmentWeek(E.makeSeededRng(4), club, L.week, individual);
+    return club.dev;
+  };
+  const withSet = progress({ [a.id]: set });
+  const without = progress({});
+  const total = (dev, id, key) => Object.keys(E.TRAINING[key].skills).reduce((t, k) => t + (dev[id].skillProg[k] || 0), 0);
+  assert.ok(total(withSet, a.id, set) > total(without, a.id, set), 'the extra work you set trains its skills');
+  const own = E.ownFocusFor(b, session);
+  assert.ok(own && own !== session, 'with nothing set, she picks her own');
+  assert.ok(total(without, b.id, own) > 0, 'and does it');
+});

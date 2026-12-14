@@ -5282,12 +5282,24 @@ function devHonour(club, id) {
   return club.devHonours[id] || (club.devHonours[id] = { session: 0, festival: 0 });
 }
 
-function developmentWeek(rng, club, week) {
+/* The reserves' session in a given league week, on their rotation. */
+function reserveSessionFor(week) {
+  const sessions = DEV_SESSIONS.filter((k) => TRAINING[k]);
+  return sessions.length ? sessions[((week - 1) % sessions.length + sessions.length) % sessions.length] : TRAINING_KEYS[0];
+}
+
+/* `individual`: the extra work the manager has set, by player id (her club
+   only). Like the first team, every reserve does extra work of her own after
+   the session: what the manager set, or else her own choice (ownFocusFor); a
+   rival club's coach picks it as for its first team (aiFocusFor). Without it
+   the reserves improved at under a third of the first team's rate; with it,
+   about nine-tenths, the gap being the first team's matches. */
+const POINT_TO_PROVE_BOND = 1.2;
+function developmentWeek(rng, club, week, individual = null) {
   const news = [];
   const dev = club.development || [];
   if (!dev.length) return news;
-  const sessions = DEV_SESSIONS.filter((k) => TRAINING[k]);
-  const session = sessions.length ? sessions[(week - 1) % sessions.length] : TRAINING_KEYS[0];
+  const session = reserveSessionFor(week);
   const trained = [];   // who took part, and whether she came on, for the pick of the week
   for (const p of dev) {
     const av = club.avail[p.id];
@@ -5298,11 +5310,13 @@ function developmentWeek(rng, club, week) {
     let improved = false;
     /* A busy girl misses sessions; nobody else does. */
     if (av && d && canTrain(av) && rng() >= o.busy * 0.55) {
-      /* A point to prove is a second session's worth of effort. */
-      const extra = o.pointToProve > 0 ? TRAINING_KEYS[Math.floor(rng() * TRAINING_KEYS.length)] : null;
+      const extra = (club.isPlayer && individual && TRAINING[individual[p.id]] ? individual[p.id] : null)
+        || (club.isPlayer ? ownFocusFor(p, session) : aiFocusFor(p));
+      /* A point to prove: she works harder at all of it. */
+      const proving = o.pointToProve > 0 ? POINT_TO_PROVE_BOND : 1;
       const results = trainPlayer(rng, p, d, av, session, extra, null,
         club.morale && club.morale[p.id] ? club.morale[p.id].value : null, 1,
-        club.isPlayer ? relationsTraining(club, p) : 1);
+        (club.isPlayer ? relationsTraining(club, p) : 1) * proving);
       /* Logged and counted exactly as the first team's training is. It was
          not, so a development girl's improvement never registered anywhere
          that looks for it (the check-in, the season's improvement tally). */
@@ -7999,7 +8013,7 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
 
   // 2c. The development group's own session, and how each girl feels about
   // being in it. Nothing runs, and no randomness is used, without one.
-  news.push(...developmentWeek(rng, you, league.week));
+  news.push(...developmentWeek(rng, you, league.week, individual));
   if (league.squads) {
     for (const club of league.clubs) if (!club.isPlayer) developmentWeek(rng, club, league.week);
   }
@@ -8473,6 +8487,7 @@ export {
   shiftWorkEthic,
   retireChance,
   moveRivals,
+  reserveSessionFor,
   birthWeekOf,
   earnAttributePoint,
   headroomForYear,

@@ -169,10 +169,10 @@ export const HELP_ENTRIES = [
     id: 'individual-focus', term: 'Individual focus', section: 'Training',
     image: 'individual-focus', caption: 'Individual focus, on the Players page of the Training tab.',
     text: [
-      'As well as the squad session, every player does some extra work of her own. Individual focus is on the PLAYERS page of the Training tab, below the squad sessions.',
+      'As well as the squad session, every player does some extra work of her own. So does every reserve, after the reserves’ own session. Individual focus is on the PLAYERS page of the Training tab, below the squad sessions: the first team, then the reserves.',
       'Each row shows a player’s usual position and the positions you have played her in this season (in quarters). It shows all twelve of her skills. The ones her usual position uses most are underlined. It also shows her last four matches: her numbers, her best match, and any awards.',
       'The list at the end of her row is her extra work. If you leave it, it says "Her choice" and the session she will do: one for a skill her usual position needs, and not the same as the squad session if she can help it.',
-      'To choose for her, pick a session from the list. What you choose carries on each week until you change it. If she leaves the first team, it is cleared. CLEAR ALL puts every player back to her own choice.',
+      'To choose for her, pick a session from the list. What you choose carries on each week until you change it, including when she moves between the first team and the reserves. If she leaves the club, it is cleared. You can also set it on her own page. CLEAR ALL puts every player back to her own choice.',
     ],
     see: ['training', 'training-areas'],
   },

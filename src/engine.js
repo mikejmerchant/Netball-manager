@@ -139,6 +139,7 @@ export {
   shiftWorkEthic,
   retireChance,
   moveRivals,
+  reserveSessionFor,
   birthWeekOf,
   earnAttributePoint,
   headroomForYear,
