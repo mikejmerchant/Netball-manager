@@ -73,8 +73,10 @@ the new engine unchanged.
 `localhost` will not appear on the Netlify URL, and a deploy preview gets its
 own URL and therefore its own saves.
 
-**Save version is 10.** Careers saved before the ninth understanding concept
-(`switching`) migrate automatically.
+**Save version is 14: the adult game.** Every player is 18 or over, and a
+career climbs from the Local League to the Premiership; there are no junior
+age groups. Careers saved by the junior game (version 13 and before) are not
+read: they do not appear on the load screen, and a file of one is refused.
 
 ## Tests and lint
 

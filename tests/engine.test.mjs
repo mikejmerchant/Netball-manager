@@ -31,8 +31,8 @@ function playManaged(home, away, seed, trust = null) {
   return { m, breaks };
 }
 
-test('save version is 12', () => {
-  assert.equal(E.SAVE_VERSION, 13);
+test('save version is 14, the adult game', () => {
+  assert.equal(E.SAVE_VERSION, 14);
 });
 
 test('league generation is deterministic', () => {
@@ -85,32 +85,11 @@ test('a league survives serialise → JSON → revive', () => {
   assert.equal(json(E.serialiseLeague(back)), json(E.serialiseLeague(L)));
 });
 
-test('saves are stamped with the current version and older saves migrate', () => {
+test('saves are stamped with the current version; junior-game saves are not read', () => {
   const save = E.makeSave('test', E.makeLeague(5), { name: 'Coach' });
   assert.equal(save.version, E.SAVE_VERSION);
-  const old = JSON.parse(json({ ...save, version: 9 }));
-  const migrated = E.migrateSave(old);
-  assert.equal(migrated.version, E.SAVE_VERSION);
-  assert.equal(migrated.migratedFrom, 9);
-});
-
-/* P2.2: quarters in each bib (save v11). */
-test('a v10 save gains a bib record: the seed, plus what the archive remembers', () => {
-  const L = E.makeLeague(5);
-  const club = L.clubs.find((c) => c.isPlayer);
-  const p = club.team.players[0];
-  const other = E.POS_ORDER.find((pos) => pos !== p.pos);
-  L.recapHistory = [{ performances: [{ player: { id: p.id }, positions: { [other]: 3, [p.pos]: 1 } }] }];
-  const raw = JSON.parse(json(E.makeSave('old', L, { name: 'Coach' })));
-  raw.version = 10;
-  for (const c of raw.league.clubs) for (const pl of c.team.players) delete pl.bibQuarters;
-
-  const m = E.migrateSave(raw);
-  const mp = m.league.clubs.find((c) => c.isPlayer).team.players[0];
-  assert.deepEqual(mp.bibQuarters, { [p.pos]: E.BIB_SEED_QUARTERS + 1, [other]: 3 });
-  const anyAI = m.league.clubs.find((c) => !c.isPlayer).team.players[0];
-  assert.deepEqual(anyAI.bibQuarters, { [anyAI.pos]: E.BIB_SEED_QUARTERS });
-  assert.deepEqual(E.migrateSave(m).league, m.league, 'migrating twice changes nothing');
+  assert.equal(E.migrateSave(JSON.parse(json(save))).version, E.SAVE_VERSION);
+  for (const v of [9, 12, 13]) assert.equal(E.migrateSave(JSON.parse(json({ ...save, version: v }))), null, `v${v}`);
 });
 
 test('the bib record survives a save and reload', () => {
@@ -192,12 +171,16 @@ test('engine fingerprint', () => {
    shuffle (career.js `shuffled`) instead of sort(() => rng() - 0.5), whose
    number of draws depended on the JavaScript engine. Every generated player
    after the first lapse shuffle differs, so league 123's squads, and these
-   scores, are new. The match engine is unchanged. */
+   scores, are new. The match engine is unchanged.
+   Updated 14 Dec 2026 for the adult game: every player is 18 to 30, grown
+   from twelve by agePlayer, so league 123's squads are new. The match engine
+   is unchanged: goals per AI match at the bottom level 43.8 -> 43.1 over 40
+   fixtures. */
 const FINGERPRINT = {
-  ab42: { home: 20, away: 15 },
-  bc7: { home: 27, away: 11 },
-  managed7: { home: 19, away: 14 },
-  wary10: { home: 14, away: 17 },
+  ab42: { home: 23, away: 24 },
+  bc7: { home: 17, away: 13 },
+  managed7: { home: 15, away: 16 },
+  wary10: { home: 15, away: 25 },
 };
 /* The same four matches under the pass-chain engine (chain.js through
    chain-live.js), the default since 12 Dec 2026.
@@ -213,10 +196,10 @@ const FINGERPRINT = {
    winning margin 4.7 -> 6.2, because a goal from a won ball is now often
    followed by the scorer's own centre pass. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 22, away: 19 },
-  bc7: { home: 25, away: 17 },
-  managed7: { home: 19, away: 22 },
-  wary10: { home: 18, away: 16 },
+  ab42: { home: 21, away: 30 },
+  bc7: { home: 21, away: 17 },
+  managed7: { home: 15, away: 27 },
+  wary10: { home: 14, away: 25 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

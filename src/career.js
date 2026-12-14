@@ -2858,7 +2858,7 @@ function processMatchEnd(rng, match, club) {
    player means two extra rng draws during generation, so every squad in every
    existing career regenerates. There is no migration that avoids this: the
    alternative is players who can never learn either concept. */
-const SAVE_VERSION = 13;  // v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
+const SAVE_VERSION = 14;  // v14: the adult game. Saves of 13 and before are the junior game, and are not read.
 
 const SAVE_PREFIX = 'netball-manager:save:';
 
@@ -3019,86 +3019,14 @@ function serialiseLeague(league) {
 }
 
 
-/* Bring a save forward rather than throwing it away.
-
-   Deliberately crude: anything missing gets a plausible value and the career
-   carries on. It is not worth reconstructing what a girl's ballChoice "would
-   have been" — she simply has one now, at roughly the level of her other
-   understanding, and the manager can coach it from there.
-
-   With keyRoll in place this should be the last time a squad needs patching at
-   all: new concepts land as extra keys on existing players without disturbing
-   anything else. */
+/* SAVES FROM THE JUNIOR GAME. Version 14 is the adult game. Careers saved
+   by the junior game (version 13 and before) follow a squad of children
+   through age groups that no longer exist, so they are not carried over:
+   they do not appear on the load screen and a file of one is refused. */
 function migrateSave(raw) {
   if (!raw || !raw.league) return raw;
   if (raw.version === SAVE_VERSION) return raw;
-  if (!(raw.version >= 1)) return null;      // too old to reason about
-  const from = raw.version;
-
-  const rng = mulberry32(0xC0FFEE ^ (raw.savedAt ? raw.savedAt.length : 1));
-  for (const club of raw.league.clubs || []) {
-    for (const p of (club.team && club.team.players) || []) {
-      if (!p.understanding) p.understanding = {};
-      // Roughly where the rest of her sits, so nobody arrives as a prodigy.
-      const known = UNDERSTANDING_KEYS.filter((k) => p.understanding[k] !== undefined);
-      const avg = known.length
-        ? known.reduce((a, k) => a + p.understanding[k], 0) / known.length : 1;
-      for (const k of UNDERSTANDING_KEYS) {
-        if (p.understanding[k] === undefined) {
-          p.understanding[k] = clamp(Math.round(avg + (rng() - 0.5) * 1.2), 0, 3);
-        }
-      }
-      const caps = p.hidden && p.hidden.tierCap;
-      if (caps) {
-        for (const k of UNDERSTANDING_KEYS) {
-          if (caps[k] === undefined) {
-            caps[k] = clamp(Math.round(p.understanding[k] + 0.8 + rng() * 1.6), p.understanding[k], 3);
-          }
-        }
-      }
-    }
-    if (club.isPlayer && !club.playbook) club.playbook = newPlaybook();
-  }
-
-  /* v11: quarters in each bib. Everyone starts with the seed in her registered
-     bib, plus whatever the match archive remembers of the manager's girls.
-     Players outside the clubs (development group, festival squads) get the
-     same seed the first time they play, from addBibQuarters. */
-  if (from < 11) {
-    const archived = {};
-    for (const r of raw.league.recapHistory || []) {
-      for (const e of r.performances || []) {
-        const id = e.player && e.player.id;
-        if (!id) continue;
-        const a = archived[id] || (archived[id] = {});
-        for (const [pos, q] of Object.entries(e.positions || {})) a[pos] = (a[pos] || 0) + q;
-      }
-    }
-    for (const club of raw.league.clubs || []) {
-      for (const p of (club.team && club.team.players) || []) {
-        if (p.bibQuarters) continue;
-        p.bibQuarters = { [p.pos]: BIB_SEED_QUARTERS };
-        for (const [pos, q] of Object.entries(archived[p.id] || {})) {
-          p.bibQuarters[pos] = (p.bibQuarters[pos] || 0) + q;
-        }
-      }
-    }
-  }
-  /* v12: ages run on real time. Birthdays come from each girl's id
-     (birthTermOf), so nothing on the players needs writing; their ages and
-     the league's tier are kept. Old squads are all one age until new girls
-     arrive, so they move up on the old timetable for now. */
-  if (from < 12 && raw.league.bandSeason === undefined) {
-    const s = raw.league.seasonNo || 1;
-    raw.league.bandSeason = (raw.league.tier || 1) < 4 ? ((s - 1) % 3) + 1 : Math.max(1, s - 9);
-  }
-  /* v13: expectations (trust plan, phase 3). Nobody is holding the manager
-     to anything yet: every girl starts with none, which is what a missing
-     list already means. Nothing to change. */
-  raw.version = SAVE_VERSION;
-  // Was written after `version` was overwritten, so it recorded the new one.
-  raw.migratedFrom = raw.migratedFrom || from;
-  return raw;
+  return null;
 }
 
 
@@ -3280,7 +3208,7 @@ function importSave(text) {
   }
   let mig = null;
   try { mig = migrateSave(raw); } catch { mig = null; }
-  if (!mig) return { ok: false, error: 'That save is too old for this version of the game to read.' };
+  if (!mig) return { ok: false, error: 'That save is from the junior version of the game, which this version cannot read.' };
   let slot = `slot-${Date.now()}`;
   try {
     while (window.localStorage.getItem(SAVE_PREFIX + slot) !== null) slot = `slot-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;

@@ -105,6 +105,10 @@ test('a file that is not a save is refused, and nothing is stored', () => {
   const res = E.importSave(JSON.stringify(newer));
   assert.equal(res.ok, false);
   assert.match(res.error, /newer version/);
+  const junior = { ...E.makeSave('x', league, {}, {}), version: 13 };
+  const res2 = E.importSave(JSON.stringify(junior));
+  assert.equal(res2.ok, false);
+  assert.match(res2.error, /junior version/);
   assert.equal(window.localStorage.length, before);
 });
 
