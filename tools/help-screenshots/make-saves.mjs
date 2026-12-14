@@ -41,7 +41,7 @@ function windowMoves({ league, you }) {
   const w = K.registrationWindow(league);
   if (!w.open) return;
   const t = K.tasterSession(league);
-  const pri = (a) => (a.comingUp ? 3 : a.experienced ? 2 : a.returning ? 1 : 0);
+  const pri = (a) => (a.experienced ? 2 : a.returning ? 1 : 0);
   for (const a of [...t.attendees].sort((x, y) => pri(y) - pri(x)).slice(0, 4)) K.inviteFromTaster(league, a.player.id);
   const dev = [...you.development].sort((a, b) => total(b) - total(a));
   const reg = K.registeredOf(you).sort((a, b) => total(a) - total(b));
@@ -115,9 +115,9 @@ const write = (name, league) => {
   console.log(`seasonend.json: finished ${awards.position}, birthdays ${report.growth.length}, leaving ${turnover.departures.length}`);
 }
 
-/* Season 4 pre-season: the squad has just moved up to U15. The screenshot
-   needs girls coming up AND one from another club at the same session, so
-   careers are tried in a fixed order until one shows both. */
+/* Season 4 pre-season open trials. The screenshot needs new trialists AND
+   one from another club at the same session, so careers are tried in a
+   fixed order until one shows both. */
 {
   let found = false;
   for (const seed of [31, 41, 51, 61, 71]) {
@@ -128,11 +128,11 @@ const write = (name, league) => {
         endSeason(c);
       }
       const t = K.tasterSession(c.league);
-      const up = t.attendees.filter((a) => a.comingUp).length;
+      const up = t.attendees.filter((a) => !a.experienced && !a.returning).length;
       const other = t.attendees.filter((a) => a.experienced).length;
       if (up && other) {
         write('season4', c.league);
-        console.log(`season4.json (seed ${seed}, club ${club}): coming up ${up}, from other clubs ${other}, helpers ${(c.you.helpers || []).length}`);
+        console.log(`season4.json (seed ${seed}, club ${club}): trialists ${up}, from other clubs ${other}, volunteers ${(c.you.helpers || []).length}`);
         found = true;
         break;
       }
@@ -140,7 +140,7 @@ const write = (name, league) => {
     if (found) break;
   }
   if (!found) {
-    console.error('No career gave a season-4 taster with both kinds of arrival. Widen the seeds or clubs tried.');
+    console.error('No career gave season-4 open trials with both kinds of arrival. Widen the seeds or clubs tried.');
     process.exit(1);
   }
 }

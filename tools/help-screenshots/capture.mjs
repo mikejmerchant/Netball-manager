@@ -197,7 +197,7 @@ try {
     const panel = p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..');
     if (!wasOn) { await panel.locator('button', { hasText: /^on$/i }).click(); await p.waitForTimeout(300); }
     await shot(p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..'), 'reading-settings');
-    if (!wasOn) { await p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..').locator('button', { hasText: /^off$/i }).click(); await p.waitForTimeout(300); }
+    if (!wasOn) { await p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..').locator('button', { hasText: /^off$/i }).first().click(); await p.waitForTimeout(300); }
   }
   await p.click('text=NEW GAME');
   await p.waitForTimeout(300);
@@ -424,7 +424,7 @@ try {
   await shot(gridOf(p, 'Club name'), 'club');
   await p.close();
 
-  /* ---- Season 4 pre-season: arrivals, girls coming up, helpers -------- */
+  /* ---- Season 4 pre-season: open trials, a player from another club, volunteers -------- */
   p = await open('season4.json');
   await button(p, 'SQUAD').click(); await p.waitForTimeout(400);
   await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-arrivals');
