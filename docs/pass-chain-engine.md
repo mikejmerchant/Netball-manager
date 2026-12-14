@@ -181,17 +181,20 @@ What doesn't yet:
 **Team intent (14 Dec 2026).** The same priority also moves the WA and GA (`placeOf`) and sets how far the ball is thrown. Balanced changes nothing.
 
 - *Attack:* the WA stands two bands ahead of the ball (on the circle edge once it is in the centre third), and the GA two bands ahead, so she is in the circle as soon as the ball is in the centre third. A pass gaining two bands is valued higher (`INTENT_LONG`). The GA plays closer to the GS role: her close-shot logit gains `INTENT_GA_RANGE`.
-- *Defence:* the WA stays level with the ball. The GA stays on the circle edge, feeding, until the possession has made `INTENT_CHAIN` passes. Then she goes in as usual. A pass gaining two bands is valued lower (`INTENT_SHORT`). Receivers level with the ball, or one band ahead outside the circle, are close support: freer (`INTENT_SUPPORT`). A short pass goes astray less often (`INTENT_CARE`).
+- *Defence, own ball:* the WA stays level with the ball. A pass gaining two bands is valued lower (`INTENT_SHORT`). Receivers level with the ball, or one band ahead outside the circle, are close support: freer (`INTENT_SUPPORT`). A short pass goes astray less often (`INTENT_CARE`).
+- *Defence, the GA's double-lead:* the GA has dropped deep, so she stays on the circle edge, feeding, until she works a double-lead into the circle. It is rolled at each catch once the ball is in the centre third or beyond. The logit is `DLEAD_BIAS` + `DLEAD_SLOPE` × (her speed, driving and leading − 0.5) + `DLEAD_CHAIN` per pass made, less `DLEAD_COUNTER` on a counter-attack (ball won in play), when she starts deep. Once in, she stays in for the possession; the record carries `gaLeadAt`.
+- *Defence, ball just won:* the GA is already deep, so she is the outlet for the clear: in the centre third she is freer by `INTENT_OUTLET` for the first two passes of a counter.
+- *Defence, their ball (the screen):* the GA drops into the centre third with the C and WA, a midfield wall. Their receivers in the centre third are tighter (`SCREEN_SEP`). She joins every lane through the centre third as an extra help defender, at `SCREEN_LANE` of a full one. The price: their GD, whom she should be marking, is freer in her own defensive third (`SCREEN_GD_FREE`), and the GA's quarter costs her ×1.3 fatigue (`SCREEN_WORK` in emulate-match.js, chain engine only).
 
 Measured over 200 AI matches, with the managed side's priority set (home side only; club 0 against club 1):
 
 | Priority | GA share of shots | Passes per possession | Turnovers | Goals for / against |
 |---|---|---|---|---|
-| Balanced | 16% | 2.8 | 42% | 19.7 / 21.1 |
-| Attack | 40% | 2.8 | 42% | 20.1 / 22.9 |
-| Defence | 5% | 3.5 | 44% | 18.6 / 18.9 |
+| Balanced | 16% | 2.8 | 42% | 19.4 / 21.3 |
+| Attack | 40% | 2.8 | 42% | 19.8 / 23.3 |
+| Defence | 4% | 3.5 | 44% | 18.6 / 18.3 |
 
-The goal margins are within noise of the priority before intent was added (attack −2.8, defence −0.3).
+(400 matches each.) Prioritising defence, the GA works her double-lead into the circle in 38% of possessions from a centre pass and 12% of counters, and ends the match at fatigue 0.79 against 0.61. Against balanced, the priority before intent was added was attack −1.1 and defence +1.1 goals of margin; now attack −1.5 and defence +2.3.
 
 ### Player instructions (lineup screen)
 

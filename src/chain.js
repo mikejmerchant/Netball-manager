@@ -80,14 +80,16 @@ export function bandOf(bib, ball, ahead = AHEAD[bib]) {
 /* Team intent (the sideline's priority) moves the WA and GA. Attacking, the
    longer ball lets them live higher: the WA on the circle edge, the GA in the
    circle as soon as the ball is in the centre third, a second GS. Defending,
-   the WA stays level with the ball and the GA feeds from the edge: she goes
-   in only once a long passing chain has worked the defence (INTENT_CHAIN).
+   the WA stays level with the ball and the GA, who has dropped into the
+   centre third to screen, feeds from the edge: she gets into the circle only
+   by working a double-lead (`S.gaIn`, rolled in resolveChain), which a long
+   passing chain gives her time for and a counter-attack does not.
    Balanced, nothing moves. */
 const INTENT_AHEAD = { attack: { WA: 2, GA: 2 }, defence: { WA: 0 } };
 export function placeOf(S, bib) {
   const intent = S.atkEmphasis;
   const b = bandOf(bib, S.ball, INTENT_AHEAD[intent]?.[bib] ?? AHEAD[bib]);
-  if (intent === 'defence' && bib === 'GA' && S.passes < K.INTENT_CHAIN) return Math.min(b, 3);
+  if (intent === 'defence' && bib === 'GA' && !S.gaIn) return Math.min(b, 3);
   return b;
 }
 
@@ -139,7 +141,10 @@ export const K = {
   /* Sideline emphasis. */
   EMPH_SEP: 0.3, EMPH_RISK: 0.03, EMPH_SAFE: 0.2, EMPH_DENY: 0.25, EMPH_LANE: 0.2,
   /* Team intent: where the WA and GA stand, how far she throws it. */
-  INTENT_CHAIN: 5, INTENT_SHORT: 0.03, INTENT_SUPPORT: 0.5, INTENT_CARE: 0.4, INTENT_LONG: 0.015, INTENT_GA_RANGE: 0.75,
+  INTENT_SHORT: 0.03, INTENT_SUPPORT: 0.5, INTENT_CARE: 0.4, INTENT_LONG: 0.015, INTENT_GA_RANGE: 0.75,
+  /* Defensive intent: the GA's screen, the outlet, the double-lead back. */
+  SCREEN_SEP: 0.1, SCREEN_LANE: 0.3, SCREEN_GD_FREE: 0.9, INTENT_OUTLET: 0.5,
+  DLEAD_BIAS: -2.2, DLEAD_SLOPE: 3, DLEAD_CHAIN: 0.35, DLEAD_COUNTER: 1.5,
   /* Player instructions (lineup screen), by rung and how she manages it. */
   INS_W1: 0.23, INS_W2: 0.33, INS_W3: 0.43, INS_STRETCHED: 0.5, INS_FLOUNDER: -0.6,
   INS_SAFE: 4.0, INS_SAFE_GO: 0.25, INS_WAIT: 0.12, INS_EARLY: 1.6, INS_LEAD: 1.6, INS_CIRCLE: 1.6,
@@ -259,7 +264,14 @@ export const K_INFO = {
   EMPH_SAFE: info('Emphasis "defence": losing the ball weighs this much more.', CHOOSES),
   EMPH_DENY: info('The DEFENDING side\'s emphasis: "defence" tightens every receiver by this (logit), "attack" loosens them.', SCANS),
   EMPH_LANE: info('The defending side\'s emphasis: "defence" reads the lanes this much better, "attack" this much worse.', PASS_ODDS),
-  INTENT_CHAIN: info('Intent "defence": the GA stays on the circle edge, feeding, until the possession has made this many passes.', SCANS),
+  SCREEN_SEP: info('Intent "defence", their ball: the GA drops into the centre third with the C and WA, a midfield screen. Receivers in the centre third tighter by this (logit).', SCANS),
+  SCREEN_LANE: info('...and she reads the lanes through the centre third as an extra help defender, at this share of a full one.', PASS_ODDS),
+  SCREEN_GD_FREE: info('...the price: the GD she should be marking is free in her own defensive third by this (logit).', SCANS),
+  INTENT_OUTLET: info('Intent "defence", ball just won: the GA, already deep, is the outlet for the clear: freer by this (logit) for the first two passes.', SCANS),
+  DLEAD_BIAS: info('Intent "defence": the GA\'s double-lead into the circle, logit at each catch once the ball is in the centre third or beyond...', SCANS),
+  DLEAD_SLOPE: info('...plus this times her speed, driving and leading (average, less 0.5)...', SCANS),
+  DLEAD_CHAIN: info('...plus this for each pass the possession has made: a long chain gives her time to get there...', SCANS),
+  DLEAD_COUNTER: info('...less this on a counter-attack (ball won in play), when she starts deep.', SCANS),
   INTENT_SHORT: info('Intent "defence": value taken off a pass for each band it gains beyond one: she plays the short, safe ball.', CHOOSES),
   INTENT_SUPPORT: info('Intent "defence": receivers level with the ball or one band ahead (not in the circle) freer by this (logit): close support for the short ball.', SCANS),
   INTENT_CARE: info('Intent "defence": a short pass (a band or less) goes astray this share less often: thrown with care.', PASS_ODDS),
@@ -744,6 +756,12 @@ export function separation(rng, S, bib, band, opts = {}) {
   /* Defensive intent: players kept deeper are close support, easy to find
      with the short ball. */
   if (S.atkEmphasis === 'defence' && band < 4 && band <= S.ball + 1) terms.push(['intent: defence, close support', K.INTENT_SUPPORT]);
+  if (S.atkEmphasis === 'defence' && S.counter && bib === 'GA' && band === 2 && S.passes < 2) terms.push(['intent: defence, GA the outlet', K.INTENT_OUTLET]);
+  /* Their defensive intent: the GA screens the centre third, leaving the GD. */
+  if (S.defEmphasis === 'defence' && S.defence.GA) {
+    if (band === 2) terms.push(['their midfield screen', -K.SCREEN_SEP]);
+    if (bib === 'GD' && band <= 1) terms.push(['their GA screening, not marking', K.SCREEN_GD_FREE]);
+  }
   if (S.defEmphasis === 'defence') terms.push(['their emphasis: defence', -K.EMPH_DENY]);
   if (S.defEmphasis === 'attack') terms.push(['their emphasis: attack (pushed up)', K.EMPH_DENY]);
   /* The play: its receiver is freed if it suits the picture; if it does not,
@@ -834,6 +852,8 @@ function laneDefenders(S, from, to, receiverBib) {
     const b = S.bands[atkBib];
     if (b >= lo && b <= hi) out.push(dBib);
   }
+  /* A defensive GA screens the centre third, wherever the GD is. */
+  if (S.defEmphasis === 'defence' && S.defence.GA && lo <= 2 && hi >= 2 && receiverBib !== 'GD' && !out.includes('GA')) out.push('GA');
   return out;
 }
 
@@ -918,7 +938,8 @@ export function passOdds(S, bib, sep, opts = {}) {
     }
   } else {
     for (const h of laneDefenders(S, from, to, bib)) {
-      const p = clamp([K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, dist)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
+      const screen = h === 'GA' && S.defEmphasis === 'defence' && !(S.bands.GD >= Math.min(from, to) && S.bands.GD <= Math.max(from, to)) ? K.SCREEN_LANE : 1;
+      const p = clamp(screen * [K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, dist)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
         * (kind === 'clear' ? K.CLEAR_LANE : 1) * (1 - 0.3 * early) * choreo * reach(h), 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
@@ -1096,7 +1117,16 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       }))])),
   });
 
-  const placeAttack = () => { for (const b of ATTACK_BIBS) S.bands[b] = placeOf(S, b); S.bands[S.carrier] = S.ball; };
+  /* Defensive intent: the GA, deep, works a double-lead to get into the circle. */
+  S.counter = startType === 'turnover';
+  const doubleLead = () => {
+    if (atkEmphasis !== 'defence' || S.gaIn || !attack.GA || S.carrier === 'GA' || S.ball < 2) return;
+    const g = attack.GA;
+    const work = avg(['speed', 'driving', 'leading'].map((k) => eff(g, k, 'GA', situation)));
+    const p = sig(K.DLEAD_BIAS + K.DLEAD_SLOPE * (work - 0.5) + K.DLEAD_CHAIN * S.passes - (S.counter ? K.DLEAD_COUNTER : 0));
+    if (rng() < p) { S.gaIn = true; S.gaLeadAt = S.passes; }
+  };
+  const placeAttack = () => { doubleLead(); for (const b of ATTACK_BIBS) S.bands[b] = placeOf(S, b); S.bands[S.carrier] = S.ball; };
   placeAttack();
   /* A centre pass must be caught in the centre third, so the four who may
      take it (GA, WA, WD, GD) break into it from the line. */
@@ -1430,7 +1460,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     breakAt: result === 'turnover' ? breakAt : 1,
     shooter, made, rushed, putback,
     /* New. */
-    passes: S.passes, seconds: +S.clock.toFixed(1), lostBy: result === 'turnover' ? S.carrier : null,
+    passes: S.passes, seconds: +S.clock.toFixed(1), gaLeadAt: S.gaLeadAt ?? null, lostBy: result === 'turnover' ? S.carrier : null,
     chain: trace,
     /* Where the other side starts, in ITS frame: band b here is 4 - b there. */
     end: result === 'goal' ? { type: 'centre' }

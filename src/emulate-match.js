@@ -247,12 +247,16 @@ const RECOVERY_PER_QUARTER = 0.22;
    sets how far she runs (workloadOf: a C covers the most court, a GS or GK
    the least), and her stamina how much the running takes out of her. The two
    multiply, so stamina counts for most in the centre. */
-function quarterCost(a, quarter) {
-  const base = FATIGUE_PER_QUARTER * workloadOf(a.pos) * (1.45 - 0.045 * (a.player.attr.stamina || 11));
+function quarterCost(a, quarter, m) {
+  let base = FATIGUE_PER_QUARTER * workloadOf(a.pos) * (1.45 - 0.045 * (a.player.attr.stamina || 11));
+  /* Prioritising defence, the GA screens the centre third and works the
+     double-lead back into the circle: more running. */
+  if (m && a.isHome && a.pos === 'GA' && m.engine !== 'emulate' && emphasisOf(m.tactics) === 'defence') base *= SCREEN_WORK;
   /* The bad habit of fading late: the last quarter costs her more. */
   return quarter === 4 && (a.player.lapses || []).includes('fades_late') ? base * FADES_LATE : base;
 }
 const FADES_LATE = 1.5;
+const SCREEN_WORK = 1.3;
 
 /* CONDITION, carried in from the week. A girl who arrives tired starts the
    match with some fatigue already in her legs, and a quarter on the bench
@@ -279,7 +283,7 @@ function paceFatigue(m) {
   const frac = clamp((m.clock - (m.quarter - 1) * QUARTER_SECONDS) / QUARTER_SECONDS, 0, 1);
   for (const a of [...m.home, ...m.away]) {
     const base = m.fatigueIn[a.player.id] ?? 0;
-    a.fatigue = clamp(base + quarterCost(a, m.quarter) * frac, 0, 1);
+    a.fatigue = clamp(base + quarterCost(a, m.quarter, m) * frac, 0, 1);
   }
 }
 
@@ -287,7 +291,7 @@ function paceFatigue(m) {
 function settleFatigue(m) {
   const onCourt = new Set([...m.home, ...m.away].map((a) => a.player.id));
   for (const a of [...m.home, ...m.away]) {
-    m.fatigueById[a.player.id] = clamp((m.fatigueIn[a.player.id] ?? 0) + quarterCost(a, m.quarter), 0, 1);
+    m.fatigueById[a.player.id] = clamp((m.fatigueIn[a.player.id] ?? 0) + quarterCost(a, m.quarter, m), 0, 1);
   }
   for (const id of Object.keys(m.fatigueById)) {
     if (onCourt.has(id)) continue;
