@@ -370,7 +370,10 @@ export function grasp(a, k) {
   return clamp(t * (1 - fade * (a.fatigue || 0)), 0, 1);
 }
 
-export const heightOf = (a) => (a ? clamp((a.player.heightCm - 145) / 30, 0, 1) : 0.5);
+/* Height on a 0..1 scale across the range of adult players (about 163 to
+   194cm; the middle, 178cm, is about 0.5). It was 145 to 175cm when the
+   game was played by juniors, which put three adults in four at the top. */
+export const heightOf = (a) => (a ? clamp((a.player.heightCm - 163) / 31, 0, 1) : 0.5);
 
 /* ---- HANDEDNESS --------------------------------------------------------
 

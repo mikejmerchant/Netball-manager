@@ -908,7 +908,7 @@ export const HELP_ENTRIES = [
     image: 'squad-table', caption: 'The squad table. Tap a heading to sort by it.',
     text: [
       'On the Squad tab. Tap any column heading to sort the squad by it. Tap again to reverse the order. Tap the small ? next to a heading to see what it means. Tap a player to open her player page.',
-      'Pos: usual position. This is the one she thinks of as hers, also shown as Prefers. It can change over her career. All means she is an all-rounder, happy to play anywhere. Age. Ht: height, compared with other players her age: very short, short, medium, tall or very tall. Hand: L for left-handed, R for right-handed.',
+      'Pos: usual position. This is the one she thinks of as hers, also shown as Prefers. It can change over her career. All means she is an all-rounder, happy to play anywhere. Age. Ht: height, compared with other players: very short, short, medium, tall or very tall. Hand: L for left-handed, R for right-handed.',
       'Sh Shooting · Ld Leading · Fd Feed · Vi Vision · Ac Accuracy · Mk Marking · In Intercepting · Rb Rebounding · Sp Speed · St Stamina.',
       'Mood: how she feels about the club. Cond: condition, how fresh she is this week.',
     ],

@@ -138,6 +138,7 @@ export {
   moodUptake,
   shiftWorkEthic,
   retireChance,
+  moveOnClub,
   earnAttributePoint,
   headroomForYear,
   benchFor,

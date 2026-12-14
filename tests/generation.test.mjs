@@ -23,13 +23,14 @@ test('the seeded shuffle is a permutation that uses exactly n - 1 draws', () => 
 });
 
 /* GOLDEN. If this changes, every generated league changes for every seed:
-   only do that on purpose, and say so in the commit. */
+   only do that on purpose, and say so in the commit. Changed 14 Dec 2026
+   for the adult game: the same players, at their adult heights. */
 test('a generated team is pinned for its seed', () => {
   const t = makeTeam(4242, 'T', 11, '#000');
   const got = t.players.slice(0, 3).map((p) => ({ name: p.name, pos: p.pos, heightCm: p.heightCm, lapses: p.lapses, attr: p.attr }));
   assert.deepEqual(got, [
-    { name: 'Brooke Speakman', pos: 'GS', heightCm: 165, lapses: ['loses_mark'], attr: { leading: 14, holding: 10, driving: 13, accuracy: 13, vision: 9, feed: 12, marking: 9, intercepting: 9, rebounding: 9, speed: 9, stamina: 9, shooting: 9 } },
-    { name: 'Chloe Lockwood', pos: 'GA', heightCm: 169, lapses: ['rush_shot'], attr: { leading: 12, holding: 14, driving: 10, accuracy: 11, vision: 13, feed: 12, marking: 8, intercepting: 12, rebounding: 10, speed: 12, stamina: 8, shooting: 12 } },
-    { name: 'Amber Hodgson', pos: 'WA', heightCm: 158, lapses: ['fades_late'], attr: { leading: 12, holding: 12, driving: 9, accuracy: 12, vision: 10, feed: 9, marking: 11, intercepting: 9, rebounding: 12, speed: 14, stamina: 8, shooting: 12 } },
+    { name: 'Brooke Speakman', pos: 'GS', heightCm: 183, lapses: ['loses_mark'], attr: { leading: 14, holding: 10, driving: 13, accuracy: 13, vision: 9, feed: 12, marking: 9, intercepting: 9, rebounding: 9, speed: 9, stamina: 9, shooting: 9 } },
+    { name: 'Chloe Lockwood', pos: 'GA', heightCm: 185, lapses: ['rush_shot'], attr: { leading: 12, holding: 14, driving: 10, accuracy: 11, vision: 13, feed: 12, marking: 8, intercepting: 12, rebounding: 10, speed: 12, stamina: 8, shooting: 12 } },
+    { name: 'Amber Hodgson', pos: 'WA', heightCm: 175, lapses: ['fades_late'], attr: { leading: 12, holding: 12, driving: 9, accuracy: 12, vision: 10, feed: 9, marking: 11, intercepting: 9, rebounding: 12, speed: 14, stamina: 8, shooting: 12 } },
   ]);
 });

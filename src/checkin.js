@@ -169,7 +169,7 @@ function signals(league, club, p) {
     // She has been Players' Player of the Match (chosen by the other team).
     playerOfMatch: !!(rec && rec.ppom > 0),
     festivalStar: !!(fest && ((fest.goals || 0) >= 10 || (fest.intercepts || 0) >= 5)),
-    growing: (p.age || 12) >= 13 && (p.age || 12) <= 15,
+    growing: false,   // adults have stopped growing; the state is kept for old line keys
     attitude: attitudeToBibs(p),
     awayFromHome: !isAllRounder(p) && !!(mor.lastPlayedPos && mor.lastPlayedPos !== preferredPos(p)),
     /* Personality, and how it meets this week. */

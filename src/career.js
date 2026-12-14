@@ -419,7 +419,8 @@ function makePlayer(rng, pos, strength, idx) {
   // "weak" team does not accidentally field a shooting-16 star or a shooting-5 GS.
   const r = (spread = 3) => Math.max(1, Math.min(20, Math.round(base + (rng() - 0.5) * spread * 2)));
 
-  // Height: U13 girls, roughly 145-172cm, shooters/keepers taller
+  // Height at twelve, roughly 145-172cm, shooters/keepers taller; makeAdult
+  // adds her growth to eighteen
   const tallPos = ['GS', 'GK', 'GD', 'GA'].includes(pos);
   const heightCm = Math.round(150 + rng() * 16 + (tallPos ? 6 : 0));
 
@@ -532,7 +533,7 @@ function makePlayer(rng, pos, strength, idx) {
 
 function makeTeam(seed, name, strength, colour) {
   const rng = mulberry32(seed);
-  // U13 squads are twelve: seven on court, five off. Enough for rotation,
+  // Squads are twelve: seven on court, five off. Enough for rotation,
   // knocks, holidays and suspensions without leaving you short.
   const roster = [...POS_ORDER, 'GA', 'WD', 'GD', 'C', 'WA'];
   const taken = new Set();
@@ -542,6 +543,8 @@ function makeTeam(seed, name, strength, colour) {
     while (taken.has(pl.name) && guard < 40) { pl = makePlayer(rng, p, strength, i); guard++; }
     if (taken.has(pl.name)) pl.name = `${pl.name} ${String.fromCharCode(65 + i)}`;
     taken.add(pl.name);
+    // An adult, at her own age (18 to 30, from her id). Draws nothing.
+    makeAdult(pl, bandAgeFor(pl));
     return pl;
   });
   return { name, colour, players };
@@ -3880,7 +3883,7 @@ const DEPARTURE_EXCUSES = [
   'has left the club. She insists her true calling is high-speed competitive cup stacking and says netball court lines are "too emotionally restrictive".',
   'has informed you she cannot play this season because she is running an increasingly demanding Instagram fan page for her neighbour\u2019s cat.',
   'has retired from netball. She took one look at the horizontal winter rain at Wright Robinson Sports College and decided to learn flamenco instead.',
-  'has left the team. She claims she needs to retire from sports to focus strictly on her upcoming GCSEs\u2026 despite only being 12 years old.',
+  'has left the team. She claims she needs to retire from sports to focus strictly on her fantasy football league\u2026 which she joined last week.',
   'has quit the squad after taking up roller derby, citing a desire for a sport where "stepping" is actively encouraged.',
   'has handed in her kit. She won a year-long pass to a local trampoline park and refuses to land on hardwood courts ever again.',
   'has left the club. Her housemates report she has become deeply involved in the world of competitive alpaca breeding.',
@@ -3897,8 +3900,7 @@ function departureExcuse(rng, playerName, used) {
 }
 
 
-/* A new girl joins. She is generated at the squad's current age band, so
-   an U17 side does not suddenly acquire a twelve-year-old.            */
+/* A new player joins, at the age of one of the players she joins. */
 function makeReplacement(rng, club, seasonNo, idx) {
   const band = bandForSeason(seasonNo);
   // New arrivals are a little below the squad's standard: she has to earn it
@@ -6573,16 +6575,15 @@ function advanceSeason(league) {
   const report = { graduated: false, movements: [], growth: [], band: null, agedOut: 0 };
 
   /* BIRTHDAYS. Everyone whose birthday falls at the end of this season gets a
-     year older, wherever she is: every club's first team, development group,
-     girls taking a year out, girls coming up, and rivals heading here. The
-     managed squad's growth goes in the report. */
+     year older, wherever she is: every club's first team, the reserves,
+     players taking a season out, and rivals heading here. Adults do not grow,
+     so `report.growth` stays empty; it is kept for the review's shape. */
   const term = seasonOfYear(league.seasonNo);
   const youBefore = playerClub(league);
   const ownSquad = new Set(youBefore ? youBefore.team.players.map((p) => p.id) : []);
   const birthday = (p) => {
     if (birthTermOf(p) !== term) return;
     const change = agePlayer(rng, p, 1);
-    // Adults have stopped growing; the report only mentions anyone who has not.
     if (ownSquad.has(p.id) && change.grew > 0) {
       report.growth.push({
         name: p.name, pos: p.pos, age: p.age,
@@ -6680,6 +6681,13 @@ function advanceSeason(league) {
     if (swapped.length) report.newOpposition = { poolLabel: CLUB_POOLS[poolKey].label, newClubs: swapped };
   }
 
+  // 3c. Moving on, at a year's end: a rival club's best players outgrow it
+  //     and join bigger clubs, and young players take their places. Without
+  //     it every club in a division improved year on year for ever.
+  if (isYearEnd(league.seasonNo)) {
+    report.movedOn = 0;
+    for (const c of league.clubs) if (!c.isPlayer) report.movedOn += moveOnClub(rng, c);
+  }
   // 3d. Retirements, at a year's end. Rival clubs replace theirs with young
   //     players; the manager's go in the report, never more than two a year
   //     or below ten in the first team.
@@ -6928,11 +6936,17 @@ function typicalHeight(age) {
 const HEIGHT_BANDS = [
   [1.4, 'Very tall'], [0.5, 'Tall'], [-0.5, 'Medium'], [-1.4, 'Short'], [-Infinity, 'Very short'],
 ];
+/* Adults are judged against adults: every player is 18 or over and has
+   stopped growing, so one typical height and spread (those of the players
+   makeAdult makes) serves every age. */
+const ADULT_TYPICAL_HEIGHT = 178.4;
+const ADULT_HEIGHT_SPREAD = 5.8;
 /* `p` is a player, or a height in cm with `age` given. */
-function heightBand(p, age = (p && p.age) ?? 12) {
+function heightBand(p, age = (p && p.age) ?? 18) {
   const cm = p && typeof p === 'object' ? p.heightCm : p;
-  const typical = typicalHeight(age);
-  const spread = 5.5 + Math.max(0, typical - HEIGHT_TYPICAL_AT_12) * 0.1;
+  const adult = age >= ADULT_AGE;
+  const typical = adult ? ADULT_TYPICAL_HEIGHT : typicalHeight(age);
+  const spread = adult ? ADULT_HEIGHT_SPREAD : 5.5 + Math.max(0, typical - HEIGHT_TYPICAL_AT_12) * 0.1;
   const z = (cm - typical) / spread;
   return { word: HEIGHT_BANDS.find(([min]) => z >= min)[1], z };
 }
@@ -6966,11 +6980,13 @@ function agePlayer(rng, player, years) {
 
   for (let y = 0; y < years; y++) {
     const age = player.age ?? 12;
-    let vel = heightVelocity(age) * g.rate;
-    // Late developers get a little extra once the others have stopped, until
-    // about 20; nobody keeps growing through her twenties.
-    if (age >= 15 && age < 20) vel += g.tail * 0.35;
-    player.heightCm = Math.round(player.heightCm + vel + (rng() - 0.5) * 1.2);
+    // Adults have stopped growing: a birthday at 18 or over changes nothing
+    // about her height, and so nothing about the skills that follow it.
+    if (age < ADULT_AGE) {
+      let vel = heightVelocity(age) * g.rate;
+      if (age >= 15) vel += g.tail * 0.35;
+      player.heightCm = Math.round(player.heightCm + vel + (rng() - 0.5) * 1.2);
+    }
     player.age = age + 1;
   }
   changes.heightAfter = player.heightCm;
@@ -7050,6 +7066,39 @@ function agePlayer(rng, player, years) {
   return changes;
 }
 
+/* MAKING AN ADULT. A player rolled by makePlayer has skills at the club's
+   level and ceilings a few points above them. As an adult:
+   - her height is her adult height: the growth from 12 to 18 her own growth
+     pattern would have given her, and no more after that;
+   - her skills are as rolled;
+   - her ceilings sit closer to her skills the older she is: all of her
+     room at 18, about a third at 27, none from 31 (vision and feed, the
+     reading of the game, keep some to 35).
+   No random draws, so it costs nothing in the sequence. */
+const ADULT_AGE = 18;
+function adultGrowth(player) {
+  const g = player.hidden && player.hidden.growth ? player.hidden.growth : { rate: 1, tail: 1 };
+  let cm = 0;
+  for (let a = 12; a < ADULT_AGE; a++) cm += heightVelocity(a) * g.rate + (a >= 15 ? (g.tail || 0) * 0.35 : 0);
+  return cm;
+}
+function headroomShare(age, craft) {
+  const end = (craft ? CRAFT_END : PEAK_END) + 4;
+  return clamp((end - age) / (end - ADULT_AGE), 0, 1);
+}
+function makeAdult(player, age) {
+  player.heightCm = Math.round(player.heightCm + adultGrowth(player));
+  const h = player.hidden;
+  if (h && h.potential) {
+    for (const k of Object.keys(h.potential.byAttr)) {
+      const now = player.attr[k];
+      const room = Math.max(0, h.potential.byAttr[k] - now);
+      h.potential.byAttr[k] = now + Math.round(room * headroomShare(age, CRAFT_ATTRS.includes(k)));
+    }
+  }
+  player.age = age;
+}
+
 /* Mean ceiling opening for the birthday that makes her `age`. */
 function headroomForYear(age, craft) {
   if (age <= 17) return 1.0;
@@ -7064,6 +7113,37 @@ const CRAFT_END = 32;     // vision and feed keep opening until here
 const DECLINE_FROM = 29;  // physical decline starts on her 29th birthday
 const CRAFT_ATTRS = ['vision', 'feed'];
 const PHYSICAL_ATTRS = ['speed', 'stamina', 'driving', 'rebounding'];
+
+/* MOVING ON. A rival club holds its level: while its first team's average
+   skill is more than OUTGROWN_BY above the club's own strength, its best
+   player leaves for a bigger club (at most MOVE_ON_MAX a year) and a young
+   player, 18 to 22, made at the club's strength, takes her bib. Draws only
+   for the new players. Returns how many moved on. */
+const OUTGROWN_BY = 1.0;
+const MOVE_ON_MAX = 2;
+const skillOf = (p) => Object.values(p.attr).reduce((a, b) => a + b, 0) / Object.keys(p.attr).length;
+function moveOnClub(rng, club) {
+  let n = 0;
+  const players = [...club.team.players];
+  const level = () => players.reduce((t, p) => t + skillOf(p), 0) / players.length;
+  while (n < MOVE_ON_MAX && players.length && level() > club.strength + OUTGROWN_BY) {
+    let best = 0;
+    for (let i = 1; i < players.length; i++) if (skillOf(players[i]) > skillOf(players[best])) best = i;
+    const old = players[best];
+    const taken = new Set(players.map((p) => p.name));
+    let np = makePlayer(rng, old.pos, club.strength, 980 + best);
+    let guard = 0;
+    while (taken.has(np.name) && guard < 40) { np = makePlayer(rng, old.pos, club.strength, 980 + best); guard++; }
+    setAge(rng, np, 18 + Math.floor(traitHash(np.id, 'move-on-age') * 5));
+    if (club.avail) { delete club.avail[old.id]; club.avail[np.id] = newAvailability(); }
+    if (club.dev) { delete club.dev[old.id]; club.dev[np.id] = newDevelopment(np); }
+    if (club.morale) { delete club.morale[old.id]; club.morale[np.id] = newMorale(); }
+    players[best] = np;
+    n++;
+  }
+  if (n) club.team.players = players;
+  return n;
+}
 
 /* Retirement: from 30, a senior's chance of calling it a day at the end of a
    year rises by 15% a year, to at most 80%. */
@@ -7159,10 +7239,13 @@ function birthTermOf(player) {
   return player.birthTerm;
 }
 
-/* Set a newly made player (made at 12, then grown up) to an age. Younger
-   means shorter, by the growth she has not had yet; older runs agePlayer. */
+/* Set a newly made player to an age. makePlayer makes everyone at 12; a
+   player made for the adult game (18 or over) is put straight at her age by
+   makeAdult, never grown year by year, which would add the strength of six
+   years' growth to skills already rolled at the club's level. */
 function setAge(rng, player, age) {
   const now = player.age ?? 12;
+  if (now <= 12 && age >= ADULT_AGE) { makeAdult(player, age); return; }
   if (age > now) { agePlayer(rng, player, age - now); return; }
   if (age < now) {
     const g = player.hidden && player.hidden.growth ? player.hidden.growth : { rate: 1 };
@@ -8374,6 +8457,7 @@ export {
   moodUptake,
   shiftWorkEthic,
   retireChance,
+  moveOnClub,
   earnAttributePoint,
   headroomForYear,
   benchFor,

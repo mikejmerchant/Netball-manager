@@ -3531,7 +3531,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                   {/* In the Squads layout there is room to say more about everyone. */}
                   {detailed && (
                     <Info title={p.name} width={240}
-                          body={`${heightWord(p)} for her age. Usually plays ${preferredPos(p)}. The number after ${preferredPos(p)}, ${keyAvg(p)}, is the average of the ${(POS_KEY_ATTRS[preferredPos(p)] || []).length} skills a ${preferredPos(p)} uses most: ${(POS_KEY_ATTRS[preferredPos(p)] || []).join(', ')}.`}
+                          body={`${heightWord(p)}. Usually plays ${preferredPos(p)}. The number after ${preferredPos(p)}, ${keyAvg(p)}, is the average of the ${(POS_KEY_ATTRS[preferredPos(p)] || []).length} skills a ${preferredPos(p)} uses most: ${(POS_KEY_ATTRS[preferredPos(p)] || []).join(', ')}.`}
                           note={you.seasonStats && you.seasonStats[p.id] && you.seasonStats[p.id].matches
                             ? `Played in ${you.seasonStats[p.id].matches} league match${you.seasonStats[p.id].matches === 1 ? '' : 'es'} this season.` : 'No league matches yet this season.'}>
                       <span style={{ color: fg('#6B5B42'), marginLeft: 6, fontSize: fs(10), borderBottom: `1px dotted ${bd('#3E342A')}` }}>
@@ -5487,7 +5487,7 @@ export default function NetballManager() {
                   <PositionTalk league={league} player={selected} onTalk={onPositionTalk}
                                 reply={posChat && posChat.id === selected.id ? posChat : null} S={S} />
                   <div style={{ fontSize: fs(11), color: fg('#B39B78'), marginBottom: 12 }}>
-                    Usually plays {selected.pos} · age {selected.age ?? 12} · {heightWord(selected).toLowerCase()} for her age ·{' '}
+                    Usually plays {selected.pos} · age {selected.age ?? 12} · {heightWord(selected).toLowerCase()} ·{' '}
                     {HAND_LABEL[handOf(selected)].toLowerCase()}-handed ·
                     condition {Math.round(you.avail[selected.id].condition)}
                   </div>
@@ -6055,7 +6055,7 @@ export default function NetballManager() {
                       Ht
                       <Info title="Height"
                             body={HEIGHT_TIP}
-                            note="Adults have stopped growing, so it stays the same. A late developer can still grow a little at eighteen or nineteen.">
+                            note="Adults have stopped growing, so it does not change.">
                         <span style={S.q}>?</span>
                       </Info>
                     </th>
@@ -8034,42 +8034,6 @@ export default function NetballManager() {
                       )}
                     </div>
                   ));
-          const birthdaysPart = seasonReport && (seasonReport.report.growth.length > 0 && (
-                    <div style={S.panel}>
-                      <h2 style={S.h}>Still growing</h2>
-                      <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) }}>
-                        {seasonReport.report.growth.length === 1 ? 'One player' : `${seasonReport.report.growth.length} players`} had a birthday this season and grew a little. A late developer can still grow at eighteen or nineteen.
-                      </p>
-                      {seasonReport.report.growth.map((g, i) => (
-                        <div key={i} style={{
-                          display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0',
-                          borderBottom: `1px solid ${bd('#2C251C')}`, fontSize: fs(11),
-                        }}>
-                          <span style={{ color: fg('#6B5B42'), width: wd(24) }}>{g.pos}</span>
-                          <span style={{ flex: 1, color: fg('#C4B49A') }}>{g.name} <span style={{ color: fg('#6B5B42') }}>· {g.age}</span></span>
-                          {/* Words, not centimetres: each judged against girls
-                              of the age she was then and is now, so "Medium →
-                              Tall" means she has grown faster than the others. */}
-                          <span style={{ color: fg('#8A7758') }}>{heightWord(g.from, g.age - 1)}</span>
-                          <span style={{ color: fg('#5C4E3A') }}>→</span>
-                          <span style={{ color: fg('#E8DCC6'), width: wd(66) }}>{heightWord(g.to, g.age)}</span>
-                          <span style={{
-                            width: wd(70), textAlign: 'right', fontWeight: 700,
-                            color: ac(g.grew >= 5 ? fg('#9FD8A8') : g.grew >= 3 ? fg('#C9E08A') : fg('#8A7758')),
-                          }}>
-                            {g.grew >= 5 ? 'grew a lot' : g.grew >= 3 ? 'grew' : g.grew >= 1 ? 'grew a little' : 'no change'}
-                          </span>
-                          {g.spurt && (
-                            <Info title="Growth spurt"
-                                  body="She has grown quickly. A player who grows fast is clumsy for a while. Her passing and her fast starts have got worse while she gets used to her new size."
-                                  note="It comes back. Keep training her.">
-                              <span style={{ fontSize: fs(9), color: fg('#D08A7A'), borderBottom: `1px dotted ${bd('#6A3F36')}` }}>spurt</span>
-                            </Info>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ));
           const historyPart = league.history && league.history.length > 0 && (
                 <div style={{ ...S.panel, maxHeight: 260, overflowY: 'auto' }}>
                   <h2 style={S.h}>Your record</h2>
@@ -8262,7 +8226,6 @@ export default function NetballManager() {
                 retiredPart && { id: 'retired', title: 'Retiring', body: retiredPart },
                 trustPart && { id: 'way-out', title: 'On the way out', body: trustPart },
                 leavingPart && { id: 'leaving', title: 'Leaving the club', body: leavingPart },
-                birthdaysPart && { id: 'birthdays', title: 'Birthdays', body: birthdaysPart },
                 ...awardItems.map((it, i) => ({ id: `award${i}`, title: it.k, body: (
                   <div style={{ ...S.panel, borderLeft: `5px solid ${it.mine ? bd('#C08A3E') : bd('#4A3F30')}` }}>
                     <h2 style={S.h}>{it.k}</h2>
@@ -8293,7 +8256,6 @@ export default function NetballManager() {
 
                   {leavingPart}
 
-                  {birthdaysPart}
 
                   {devPart}
                 </>

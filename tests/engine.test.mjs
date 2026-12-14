@@ -172,15 +172,16 @@ test('engine fingerprint', () => {
    number of draws depended on the JavaScript engine. Every generated player
    after the first lapse shuffle differs, so league 123's squads, and these
    scores, are new. The match engine is unchanged.
-   Updated 14 Dec 2026 for the adult game: every player is 18 to 30, grown
-   from twelve by agePlayer, so league 123's squads are new. The match engine
-   is unchanged: goals per AI match at the bottom level 43.8 -> 43.1 over 40
-   fixtures. */
+   Updated 14 Dec 2026 for the adult game: every player is 18 to 30, made
+   straight at her age (makeAdult) with her skills as rolled, so the emulate
+   scores are back to what they were for the same players as juniors. The
+   chain engine's change is height: it is now read on the adult scale
+   (chain.js heightOf). Goals per AI match at the bottom level 43.1. */
 const FINGERPRINT = {
-  ab42: { home: 23, away: 24 },
-  bc7: { home: 17, away: 13 },
-  managed7: { home: 15, away: 16 },
-  wary10: { home: 15, away: 25 },
+  ab42: { home: 20, away: 15 },
+  bc7: { home: 27, away: 11 },
+  managed7: { home: 19, away: 14 },
+  wary10: { home: 14, away: 17 },
 };
 /* The same four matches under the pass-chain engine (chain.js through
    chain-live.js), the default since 12 Dec 2026.
@@ -196,10 +197,10 @@ const FINGERPRINT = {
    winning margin 4.7 -> 6.2, because a goal from a won ball is now often
    followed by the scorer's own centre pass. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 21, away: 30 },
-  bc7: { home: 21, away: 17 },
-  managed7: { home: 15, away: 27 },
-  wary10: { home: 14, away: 25 },
+  ab42: { home: 24, away: 14 },
+  bc7: { home: 24, away: 14 },
+  managed7: { home: 19, away: 21 },
+  wary10: { home: 21, away: 15 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
@@ -476,6 +477,51 @@ test('every girl has one birthday in three seasons, wherever she is', () => {
     if (!before.has(p.id)) continue;             // aged-out replacements
     assert.equal(p.age, before.get(p.id) + 1, `${p.name}`);
   }
+});
+
+test('adults do not grow: a birthday never changes her height', () => {
+  const p = structuredClone(E.makeLeague(51).clubs[0].team.players[0]);
+  const h = p.heightCm;
+  const rng = E.makeSeededRng(3);
+  for (let i = 0; i < 12; i++) assert.equal(E.agePlayer(rng, p, 1).grew, 0);
+  assert.equal(p.heightCm, h);
+  const L = E.makeLeague(52);
+  const before = new Map(L.clubs.flatMap((c) => c.team.players).map((p) => [p.id, p.heightCm]));
+  for (let s = 0; s < 6; s++) {
+    const r = E.advanceSeason(L);
+    assert.deepEqual(r.growth, [], 'nobody grew');
+  }
+  for (const p of L.clubs.flatMap((c) => c.team.players)) if (before.has(p.id)) assert.equal(p.heightCm, before.get(p.id), p.name);
+});
+
+test('an adult is made at her age: skills as rolled, room to improve shrinking with age', () => {
+  const players = [0, 1, 2, 3, 4].flatMap((s) => E.makeLeague(60 + s).clubs.flatMap((c) => c.team.players));
+  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const avg = (k) => mean(players.map((p) => p.attr[k]));
+  assert.ok(Math.abs(avg('speed') - avg('shooting')) < 0.5, `speed ${avg('speed')} v shooting ${avg('shooting')}: growing up must not inflate the physical skills`);
+  const room = (p) => mean(Object.keys(p.attr).map((k) => p.hidden.potential.byAttr[k] - p.attr[k]));
+  const young = mean(players.filter((p) => p.age <= 21).map(room));
+  const old = mean(players.filter((p) => p.age >= 29).map(room));
+  assert.ok(young > 3 && old < 1.5, `room: ${young.toFixed(1)} at 18-21, ${old.toFixed(1)} at 29+`);
+  const team = E.makeTeam(9, 'T', 11, '#000');
+  assert.ok(team.players.every((p) => p.age >= 18 && p.heightCm >= 155), 'makeTeam makes adults');
+});
+
+test('a rival club that outgrows its level loses its best players to bigger clubs', () => {
+  const L = E.makeLeague(53);
+  const c = L.clubs.find((x) => !x.isPlayer);
+  const skill = (p) => Object.values(p.attr).reduce((a, b) => a + b, 0) / 12;
+  const level = () => c.team.players.reduce((t, p) => t + skill(p), 0) / c.team.players.length;
+  assert.equal(E.moveOnClub(E.makeSeededRng(1), c), 0, 'a club at its level keeps everyone');
+  for (const p of c.team.players) for (const k of Object.keys(p.attr)) p.attr[k] = Math.min(20, p.attr[k] + 4);
+  const best = [...c.team.players].sort((a, b) => skill(b) - skill(a))[0];
+  const before = level();
+  const n = E.moveOnClub(E.makeSeededRng(1), c);
+  assert.equal(n, 2, 'two a year at most');
+  assert.equal(c.team.players.length, 12);
+  assert.ok(!c.team.players.includes(best), 'the best one goes first');
+  assert.ok(level() < before);
+  assert.ok(c.team.players.every((p) => c.avail[p.id] && c.dev[p.id]));
 });
 
 test('no age groups: a club climbs the levels by winning its league', () => {
