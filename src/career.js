@@ -5453,8 +5453,11 @@ function tasterTurnout(league, club, kind) {
     results = pos === 1 ? 1 : 0;
   }
   const schools = Math.min(2, club.schoolVisits || 0) * 2;
-  const base = kind === 'preseason' ? 3 : 1;
-  return { n: Math.max(kind === 'preseason' ? 2 : 1, base + word + results + schools), word };
+  /* With one season a year there are only two windows a year, so each draws
+     a bigger crowd: about eight before the season and four at halfway, as
+     many in a year as the six smaller sessions of three seasons drew. */
+  const base = kind === 'preseason' ? 7 : 3;
+  return { n: Math.max(kind === 'preseason' ? 5 : 2, base + word + results + schools), word };
 }
 
 /* The girls at a taster session: anyone who stepped away and now has more
