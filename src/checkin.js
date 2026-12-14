@@ -58,7 +58,7 @@
 import {
   outlookOf, attitudeToBibs, isAllRounder, preferredPos, competitivenessOf, varietyOf, sessionAppetite,
   hiddenGemOf, bibQuartersOf, mateStatus, insightOf, epiphanyOf,
-  birthTermOf, seasonOfYear, clamp, VETERAN_AGE,
+  birthWeekOf, clamp, VETERAN_AGE,
   rivalStatus, captainOf, captainFit, mentorOf, menteeOf, mentoringFeel, isJoker, squadMix,
   arcProgress, recentArcChange, nudgeArc, replyTrust,
   createExpectation, withdrawExpectations, noticeFromReply, cushionHardMoment,
@@ -187,7 +187,7 @@ function signals(league, club, p) {
     epiphany: epiphanyOf(p) >= 0.4,
     gem: gem && bibQuartersOf(p, gem) < GEM_FOUND ? gem : null,
     lastMatch: lastWeeksMatch(league, mor),
-    birthday: league.seasonNo > 1 && league.week <= 3 && birthTermOf(p) === seasonOfYear(league.seasonNo - 1),
+    birthday: league.week >= birthWeekOf(p) && league.week <= birthWeekOf(p) + 2,
     age: p.age ?? 12,
     ...relationSignals(league, club, p, mor),
     arcToward: Object.entries(arcProgress(p)).filter(([, v]) => v >= 0.5 && v < 1).map(([k]) => k),

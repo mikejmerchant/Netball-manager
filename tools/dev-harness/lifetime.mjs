@@ -2,7 +2,7 @@
    Takes 1,200 generated U13 girls and runs each through a plain regime for
    twenty years: every week a squad session (rotating) and an individual focus
    on her bib's main session, and three quarters of match play in her bib.
-   14 weeks a season, three seasons a year, birthdays on her own season,
+   14 weeks a season, SEASONS_PER_YEAR seasons a year, a year older each year,
    condition held at 80. Reports, year by year: her average key attribute,
    how many of her key attributes sit at or past their ceiling, points gained
    in the year, and how many girls gained nothing in the year's last four weeks.
@@ -32,10 +32,10 @@ let season = 0;
 for (let year = 1; year <= 20; year++) {
   const startSum = girlsN.map(keySum);
   let lateStart = null;
-  for (let t = 0; t < 3; t++) {
+  for (let t = 0; t < E.SEASONS_PER_YEAR; t++) {
     season++;
     for (let w = 1; w <= WEEKS; w++) {
-      if (t === 2 && w === WEEKS - 3) lateStart = girlsN.map(keySum);
+      if (t === E.SEASONS_PER_YEAR - 1 && w === WEEKS - 3) lateStart = girlsN.map(keySum);
       const team = ROTATION[(season * WEEKS + w) % ROTATION.length];
       for (const g of girlsN) {
         E.trainPlayer(rng, g.p, g.dev, avail, team, FOCUS[g.p.pos]);

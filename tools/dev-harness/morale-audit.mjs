@@ -54,7 +54,7 @@ for (const mood of MOODS) {
   const byYear = [];
   let season = 0;
   for (let year = 1; year <= 3; year++) {
-    for (let t = 0; t < 3; t++) {
+    for (let t = 0; t < E.SEASONS_PER_YEAR; t++) {
       season++;
       for (let w = 1; w <= WEEKS; w++) {
         const team = ROTATION[(season * WEEKS + w) % ROTATION.length];

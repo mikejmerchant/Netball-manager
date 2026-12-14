@@ -465,16 +465,16 @@ test('every start level offers Trafford, at that level\'s strength', () => {
   assert.ok(high[0] > low[7], 'the weakest national side is stronger than the best local one');
 });
 
-test('every girl has one birthday in three seasons, wherever she is', () => {
+test('every player is a year older after each season, wherever she is', () => {
   const L = E.makeLeague(32);
   const you = E.playerClub(L);
   const extra = structuredClone(L.clubs[1].team.players[0]);
   you.development = [extra];
   const all = () => L.clubs.flatMap((c) => E.everyGirlOf(c));
   const before = new Map(all().map((p) => [p.id, p.age]));
-  for (let i = 0; i < 3; i++) E.advanceSeason(L);
+  E.advanceSeason(L);
   for (const p of all()) {
-    if (!before.has(p.id)) continue;             // aged-out replacements
+    if (!before.has(p.id)) continue;             // replacements and new clubs
     assert.equal(p.age, before.get(p.id) + 1, `${p.name}`);
   }
 });
@@ -507,21 +507,31 @@ test('an adult is made at her age: skills as rolled, room to improve shrinking w
   assert.ok(team.players.every((p) => p.age >= 18 && p.heightCm >= 155), 'makeTeam makes adults');
 });
 
-test('a rival club that outgrows its level loses its best players to bigger clubs', () => {
-  const L = E.makeLeague(53);
-  const c = L.clubs.find((x) => !x.isPlayer);
-  const skill = (p) => Object.values(p.attr).reduce((a, b) => a + b, 0) / 12;
-  const level = () => c.team.players.reduce((t, p) => t + skill(p), 0) / c.team.players.length;
-  assert.equal(E.moveOnClub(E.makeSeededRng(1), c), 0, 'a club at its level keeps everyone');
-  for (const p of c.team.players) for (const k of Object.keys(p.attr)) p.attr[k] = Math.min(20, p.attr[k] + 4);
-  const best = [...c.team.players].sort((a, b) => skill(b) - skill(a))[0];
-  const before = level();
-  const n = E.moveOnClub(E.makeSeededRng(1), c);
-  assert.equal(n, 2, 'two a year at most');
-  assert.equal(c.team.players.length, 12);
-  assert.ok(!c.team.players.includes(best), 'the best one goes first');
-  assert.ok(level() < before);
-  assert.ok(c.team.players.every((p) => c.avail[p.id] && c.dev[p.id]));
+test('one season a year, with birthdays spread across its weeks', () => {
+  assert.equal(E.SEASONS_PER_YEAR, 1);
+  const players = E.makeLeague(54).clubs.flatMap((c) => c.team.players);
+  const weeks = new Set(players.map((p) => E.birthWeekOf(p)));
+  assert.ok([...weeks].every((w) => w >= 1 && w <= 14) && weeks.size > 10, 'birthdays spread across the season');
+});
+
+test('rivals go up and down by the table when the managed club stays put', () => {
+  const L = E.makeLeague(55, 0, 1);   // County League Division 2
+  const table = E.leagueTable(L);
+  const you = E.playerClub(L);
+  // Put the managed club mid-table, as if she finished fourth.
+  const order = [table[0], table[1], table[2], you, ...table.filter((c) => c !== you).slice(3)].filter((c, i, a) => a.indexOf(c) === i);
+  const before = order.map((c) => c.name);
+  const moves = E.moveRivals(E.makeSeededRng(2), L, order, 2, 'D2');
+  // County D2: the top two go up, the bottom two drop to the Local League.
+  assert.deepEqual(moves.map((m) => m.action), ['PROMOTE', 'PROMOTE', 'RELEGATE', 'RELEGATE']);
+  assert.deepEqual(moves.map((m) => m.outgoing), [before[0], before[1], before[6], before[7]]);
+  const names = L.clubs.map((c) => c.name);
+  assert.equal(new Set(names).size, 8, 'no club twice');
+  for (const m of moves) { assert.ok(names.includes(m.incoming)); assert.ok(!names.includes(m.outgoing)); }
+  assert.ok(names.includes(you.name) && you.isPlayer);
+  for (const c of L.clubs.filter((c) => moves.some((m) => m.incoming === c.name))) {
+    assert.ok(c.team.players.every((p) => c.avail[p.id] && c.dev[p.id] && p.age >= 18));
+  }
 });
 
 test('no age groups: a club climbs the levels by winning its league', () => {

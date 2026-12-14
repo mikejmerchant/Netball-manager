@@ -1082,8 +1082,7 @@ function learningRate(player, attrKey, dev) {
   let rate = h.learning.rate;
 
   // Curve shape: how far through her development is she? Counted in years
-  // (three seasons each); it used to count seasons, so the curve ran three
-  // times faster than intended and a front-loaded girl hit her floor in U15.
+  // (SEASONS_PER_YEAR seasons each).
   const years = ((dev && dev.seasonsTrained) || 0) / SEASONS_PER_YEAR;
   if (h.learning.curve === 'front-loaded') {
     rate *= clamp(1.25 - years * 0.22, 0.35, 1.25);
@@ -6566,6 +6565,58 @@ function shiftWorkEthic(player, dev, mor) {
 
 
 
+/* A club leaves the managed club's division and another takes its place:
+   the same slot (id and colours), a new name, a new squad made at
+   `strength`, and a fresh record. */
+function replaceClub(rng, league, outgoing, name, strength) {
+  league.seenClubs = league.seenClubs || [];
+  if (!league.seenClubs.includes(name)) league.seenClubs.push(name);
+  outgoing.name = name;
+  outgoing.strength = strength;
+  outgoing.team = makeTeam(Math.floor(rng() * 1e9), outgoing.name, strength, outgoing.colour);
+  outgoing.avail = {}; outgoing.dev = {}; outgoing.morale = {};
+  outgoing.seasonStats = {};
+  /* A new club: its own development group starts at its first window. */
+  outgoing.development = []; outgoing.steppedAway = []; outgoing.festivalStats = {};
+  outgoing.festivals = []; outgoing.aiWindowKey = null;
+  for (const p of outgoing.team.players) {
+    outgoing.avail[p.id] = newAvailability();
+    outgoing.dev[p.id] = newDevelopment(p);
+    outgoing.morale[p.id] = newMorale();
+  }
+  assignClubTactics(rng, [outgoing], league.seasonNo || 1);
+}
+
+/* Rival promotion and relegation, for a season the managed club stays in
+   its division. Each rival in a promotion place goes up and is replaced by
+   a club coming down, a little stronger than the division's usual; each in
+   a relegation place goes down and is replaced by a club coming up, a little
+   weaker. New names come from the level's pool, never one already in the
+   division. Returns [{ outgoing, incoming, action }]. */
+function moveRivals(rng, league, table, tier, div) {
+  const pool = CLUB_POOLS[poolForTier(tier)];
+  const present = new Set(league.clubs.map((c) => c.name));
+  const centre = tierStrengthBand(tier, div);
+  const moves = [];
+  table.forEach((club, i) => {
+    if (club.isPlayer) return;
+    const { action } = applyMovement(tier, div, i + 1);
+    if (action === 'RETAIN') return;
+    const fresh = pool.clubs.filter((n) => !present.has(n));
+    if (!fresh.length) return;
+    const name = fresh[Math.floor(rng() * fresh.length)];
+    present.add(name);
+    const outgoing = club.name;
+    const strength = action === 'PROMOTE'
+      ? centre + 0.3 + rng() * 0.9
+      : centre - 0.6 + rng() * 0.9;
+    replaceClub(rng, league, club, name, clamp(strength, 4, 19));
+    moves.push({ outgoing, incoming: name, action });
+  });
+  return moves;
+}
+
+
 /* Roll the whole competition on a season: movement between divisions,
    graduation to the next age band, ageing, and a fresh fixture list.
    Returns a report the manager can read.                              */
@@ -6574,15 +6625,13 @@ function advanceSeason(league) {
   const table = leagueTable(league);
   const report = { graduated: false, movements: [], growth: [], band: null, agedOut: 0 };
 
-  /* BIRTHDAYS. Everyone whose birthday falls at the end of this season gets a
-     year older, wherever she is: every club's first team, the reserves,
-     players taking a season out, and rivals heading here. Adults do not grow,
+  /* A YEAR OLDER. Everyone gets a year older at the end of the season,
+     wherever she is: every club's first team, the reserves, players taking
+     a season out, and rivals heading here. Adults do not grow,
      so `report.growth` stays empty; it is kept for the review's shape. */
-  const term = seasonOfYear(league.seasonNo);
   const youBefore = playerClub(league);
   const ownSquad = new Set(youBefore ? youBefore.team.players.map((p) => p.id) : []);
   const birthday = (p) => {
-    if (birthTermOf(p) !== term) return;
     const change = agePlayer(rng, p, 1);
     if (ownSquad.has(p.id) && change.grew > 0) {
       report.growth.push({
@@ -6659,34 +6708,24 @@ function advanceSeason(league) {
       const name = fresh[Math.floor(rng() * fresh.length)];
       if (!name || present.has(name)) continue;
       present.add(name);
-      if (!league.seenClubs.includes(name)) league.seenClubs.push(name);
-      const strength = clamp(centre + (rng() - 0.35) * 2.2, 4, 19);
-      outgoing.name = name;
-      outgoing.strength = strength;
-      outgoing.team = makeTeam(Math.floor(rng() * 1e9), outgoing.name, strength, outgoing.colour);
-      outgoing.avail = {}; outgoing.dev = {}; outgoing.morale = {};
-      outgoing.seasonStats = {};
-      /* A new club: its own development group starts at its first window. */
-      outgoing.development = []; outgoing.steppedAway = []; outgoing.festivalStats = {};
-      outgoing.festivals = []; outgoing.aiWindowKey = null;
-      for (const p of outgoing.team.players) {
-        outgoing.avail[p.id] = newAvailability();
-        outgoing.dev[p.id] = newDevelopment(p);
-        outgoing.morale[p.id] = newMorale();
-        setAge(rng, p, bandAgeFor(p, dest.tier));
-      }
-      assignClubTactics(rng, [outgoing], league.seasonNo || 1);
+      replaceClub(rng, league, outgoing, name, clamp(centre + (rng() - 0.35) * 2.2, 4, 19));
       swapped.push(outgoing.name);
     }
     if (swapped.length) report.newOpposition = { poolLabel: CLUB_POOLS[poolKey].label, newClubs: swapped };
   }
 
-  // 3c. Moving on, at a year's end: a rival club's best players outgrow it
-  //     and join bigger clubs, and young players take their places. Without
-  //     it every club in a division improved year on year for ever.
-  if (isYearEnd(league.seasonNo)) {
-    report.movedOn = 0;
-    for (const c of league.clubs) if (!c.isPlayer) report.movedOn += moveOnClub(rng, c);
+  // 3c. Staying put: the rivals move as the table says. Those finishing in
+  //     the promotion places go up, and a club relegated from above takes
+  //     each place; those finishing in the relegation places go down, and a
+  //     club promoted from below takes each place. A rival that has grown too
+  //     strong for the division wins it, and goes. Without this every club in
+  //     a division improved year on year for ever.
+  if (!levelChange && dest.action === 'RETAIN') {
+    report.rivalMoves = moveRivals(rng, league, table, dest.tier, dest.div);
+    if (report.rivalMoves.length) {
+      report.newOpposition = { poolLabel: CLUB_POOLS[poolForTier(dest.tier)].label,
+        newClubs: report.rivalMoves.map((m) => m.incoming) };
+    }
   }
   // 3d. Retirements, at a year's end. Rival clubs replace theirs with young
   //     players; the manager's go in the report, never more than two a year
@@ -7114,37 +7153,6 @@ const DECLINE_FROM = 29;  // physical decline starts on her 29th birthday
 const CRAFT_ATTRS = ['vision', 'feed'];
 const PHYSICAL_ATTRS = ['speed', 'stamina', 'driving', 'rebounding'];
 
-/* MOVING ON. A rival club holds its level: while its first team's average
-   skill is more than OUTGROWN_BY above the club's own strength, its best
-   player leaves for a bigger club (at most MOVE_ON_MAX a year) and a young
-   player, 18 to 22, made at the club's strength, takes her bib. Draws only
-   for the new players. Returns how many moved on. */
-const OUTGROWN_BY = 1.0;
-const MOVE_ON_MAX = 2;
-const skillOf = (p) => Object.values(p.attr).reduce((a, b) => a + b, 0) / Object.keys(p.attr).length;
-function moveOnClub(rng, club) {
-  let n = 0;
-  const players = [...club.team.players];
-  const level = () => players.reduce((t, p) => t + skillOf(p), 0) / players.length;
-  while (n < MOVE_ON_MAX && players.length && level() > club.strength + OUTGROWN_BY) {
-    let best = 0;
-    for (let i = 1; i < players.length; i++) if (skillOf(players[i]) > skillOf(players[best])) best = i;
-    const old = players[best];
-    const taken = new Set(players.map((p) => p.name));
-    let np = makePlayer(rng, old.pos, club.strength, 980 + best);
-    let guard = 0;
-    while (taken.has(np.name) && guard < 40) { np = makePlayer(rng, old.pos, club.strength, 980 + best); guard++; }
-    setAge(rng, np, 18 + Math.floor(traitHash(np.id, 'move-on-age') * 5));
-    if (club.avail) { delete club.avail[old.id]; club.avail[np.id] = newAvailability(); }
-    if (club.dev) { delete club.dev[old.id]; club.dev[np.id] = newDevelopment(np); }
-    if (club.morale) { delete club.morale[old.id]; club.morale[np.id] = newMorale(); }
-    players[best] = np;
-    n++;
-  }
-  if (n) club.team.players = players;
-  return n;
-}
-
 /* Retirement: from 30, a senior's chance of calling it a day at the end of a
    year rises by 15% a year, to at most 80%. */
 const RETIRE_FROM = 30;
@@ -7204,11 +7212,12 @@ const START_LEVELS = [
 ];
 
 
-/* TIME. A season is a tournament, and there are three a year. Players get
-   a year older on their own birthday, at the end of one of the year's three
-   seasons (birthTermOf). SEASONS_PER_BAND and YEARS_PER_GRADUATION remain
-   for code that still counts seasons that way. */
-const SEASONS_PER_YEAR = 3;
+/* TIME. A season is a year: fourteen league weeks, then the summer. Everyone
+   is a year older at the end of each season, as sport counts age. Her own
+   birthday is a week of the season (birthWeekOf), only for the check-ins.
+   SEASONS_PER_BAND and YEARS_PER_GRADUATION remain for code that still
+   counts seasons that way. */
+const SEASONS_PER_YEAR = 1;
 const SEASONS_PER_BAND = 3;
 const YEARS_PER_GRADUATION = 2;
 
@@ -7221,7 +7230,7 @@ function bandForSeason(seasonNo, league = null) {
   return bandForTier(league && league.tier ? league.tier : 1);
 }
 
-/* 0, 1 or 2: which of the year's three seasons this is. */
+/* Which of the year's seasons this is: always 0, with one season a year. */
 function seasonOfYear(seasonNo) {
   return ((seasonNo - 1) % SEASONS_PER_YEAR + SEASONS_PER_YEAR) % SEASONS_PER_YEAR;
 }
@@ -7230,13 +7239,16 @@ function isYearEnd(seasonNo) {
   return seasonOfYear(seasonNo) === SEASONS_PER_YEAR - 1;
 }
 
-/* Which season's end she has her birthday at: 0, 1 or 2. Worked out from
-   her id, so it is the same on every load and draws no random numbers. */
-function birthTermOf(player) {
-  if (player.birthTerm === undefined) {
-    player.birthTerm = Math.min(SEASONS_PER_YEAR - 1, Math.floor(traitHash(player.id, 'birthday') * SEASONS_PER_YEAR));
-  }
-  return player.birthTerm;
+/* Which season's end she gets a year older at: always 0, with one season
+   a year. Kept for callers that ask. */
+function birthTermOf(_player) {
+  return 0;
+}
+
+/* The league week of her birthday, 1 to 14. Worked out from her id, so it
+   is the same on every load and draws no random numbers. */
+function birthWeekOf(player) {
+  return 1 + Math.min(13, Math.floor(traitHash(player.id, 'birthday') * 14));
 }
 
 /* Set a newly made player to an age. makePlayer makes everyone at 12; a
@@ -8457,7 +8469,8 @@ export {
   moodUptake,
   shiftWorkEthic,
   retireChance,
-  moveOnClub,
+  moveRivals,
+  birthWeekOf,
   earnAttributePoint,
   headroomForYear,
   benchFor,

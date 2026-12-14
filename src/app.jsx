@@ -7948,8 +7948,17 @@ export default function NetballManager() {
                       <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 9px', lineHeight: lh(1.5) }}>
                         {seasonReport.report.levelChange
                           ? `You are now playing ${seasonReport.report.newOpposition.poolLabel} opposition. The clubs you knew are in another league.`
-                          : 'Moving division means a different set of opponents.'}
+                          : seasonReport.report.rivalMoves && seasonReport.report.rivalMoves.length
+                            ? 'You stay in this division, but the table moves other clubs on.'
+                            : 'Moving division means a different set of opponents.'}
                       </p>
+                      {(seasonReport.report.rivalMoves || []).length > 0 && (
+                        <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), margin: '0 0 9px', lineHeight: lh(1.5) }}>
+                          {seasonReport.report.rivalMoves.map((m, i) => (
+                            <div key={i}>{m.outgoing} {m.action === 'PROMOTE' ? 'go up' : 'go down'}. {m.incoming} {m.action === 'PROMOTE' ? 'come down to replace them' : 'come up to replace them'}.</div>
+                          ))}
+                        </div>
+                      )}
                       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                         {seasonReport.report.newOpposition.newClubs.map((n, i) => (
                           <span key={i} style={{

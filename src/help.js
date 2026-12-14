@@ -784,6 +784,7 @@ export const HELP_ENTRIES = [
     text: [
       'At the end of a season, clubs near the top of a division can go up to the division above. This is promotion. Clubs near the bottom can go down to the division below. This is relegation. The season review tells you where your club goes next.',
       'Each division has eight clubs. The top two of a lower division go up; the bottom two of an upper division go down. The top two of a level’s upper division step up a level, and the bottom two of a lower division drop a level.',
+      'The same rules apply to every club. If you stay in your division, the clubs that went up or down are replaced by clubs coming the other way, so a rival that grows too strong wins the division and moves on.',
     ],
     see: ['league', 'season-review', 'age-groups'],
   },
@@ -792,7 +793,7 @@ export const HELP_ENTRIES = [
     text: [
       'There are four levels. The Local League (South Manchester) and the County League (Greater Manchester) each have Division 2 and Division 1. The Regional League (the north west) has the Championship and the Premier. The National League has National League 2, National League 1 and, at the top, the Premiership.',
       'When your club steps up a level it keeps its name and its players, and meets a whole new league from further afield.',
-      'There are three seasons a year, and every player has her own birthday. Players are 18 or over. Most improve into their mid-twenties; speed and stamina start to go after thirty, though reading the game keeps improving for longer. From about 30 they may retire at the end of a year. The season review lists anyone retiring.',
+      'A season is a year: fourteen league weeks, then the summer break. Everyone is a year older at the end of each season. Players are 18 or over. Most improve into their mid-twenties; speed and stamina start to go after thirty, though reading the game keeps improving for longer. From about 30 they may retire at the end of a year. The season review lists anyone retiring.',
     ],
     see: ['promotion', 'season-review'],
   },

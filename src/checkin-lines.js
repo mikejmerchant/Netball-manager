@@ -1330,7 +1330,7 @@ export const CHECKIN_DB = {
     ],
   },
   'milestone:birthday': {
-    group: 'milestone', when: 'Her birthday came over the break before this season.',
+    group: 'milestone', when: 'Her birthday was in the last fortnight.',
     reveals: 'She has just had a birthday.',
     manage: 'Nothing to fix. A nice thing to know.',
     lines: [
