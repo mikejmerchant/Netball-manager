@@ -12,8 +12,9 @@ import {
   CIRCLE_R,
   CLUB_BLURB,
   CLUB_COLOURS,
-  CLUB_NAMES,
-  CLUB_STRENGTH,
+  START_LEVELS,
+  startingClubNames,
+  startingStrengths,
   COURT_L,
   COURT_W,
   DEFAULT_TACTICS,
@@ -46,8 +47,7 @@ import {
   acknowledgeSeasonEnd,
   advanceSeason,
   applyLineup,
-  bandForSeason,
-  graduationDue,
+  levelForTier,
   buildRecap,
   centrePass,
   changeTactics,
@@ -62,7 +62,6 @@ import {
   importSave,
   dist,
   divisionName,
-  bandForTier,
   emptyLineup,
   familiarityOf,
   planHabit,
@@ -3995,6 +3994,7 @@ export default function NetballManager() {
   const [saveMsg, setSaveMsg] = useState(null);
   const [newName, setNewName] = useState('');
   const [newClub, setNewClub] = useState(0);
+  const [newLevel, setNewLevel] = useState(0);
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [fileMsg, setFileMsg] = useState(null);   // the load screen: how a save file went
   const fileInput = useRef(null);
@@ -4472,7 +4472,7 @@ export default function NetballManager() {
 
     let seasonFacts = null;
     if (next.week > next.fixtures.length) {
-      const bandBefore = bandForSeason(next.seasonNo, next);
+      const levelBefore = levelForTier(next.tier);
       const divBefore = divisionName(next.tier, next.division);
       const awards = seasonAwards(next);
       // Read before advanceSeason clears the season's numbers.
@@ -4481,11 +4481,8 @@ export default function NetballManager() {
       // Who has had enough? Worked out before the season's birthdays; any
       // replacement takes a team-mate's age and has birthdays of her own.
       next.usedExcuses = next.usedExcuses || [];
-      // Replacements are created at the CURRENT band's age. advanceSeason
-      // then ages the whole squad together at a graduation, so passing the
-      // next season here would age the newcomers twice.
-      // Squads: nobody is put in automatically; new faces come to the taster
-      // session at the start of the next season.
+      // Squads: nobody is put in automatically; new faces come to the open
+      // trials at the start of the next season.
       // How the squad took to you this season, in what they do (trust plan P5).
       // Read before anyone leaves or the season rolls over.
       const trustLines = seasonTrustLines(next, you);
@@ -4499,12 +4496,12 @@ export default function NetballManager() {
       news.push(...(turnover.notes || []));
       next.history = [...(next.history || []), {
         seasonNo: next.seasonNo - 1,
-        band: bandBefore.label,
+        band: levelBefore.short,
         division: divBefore,
         position: awards.position,
         champion: awards.champion ? awards.champion.name : null,
         action: report.playerMove.action,
-        graduated: report.graduated,
+        levelChange: !!report.levelChange,
         // The coaching record: what she actually did, judged against what an
         // average coach would have done with the same fixtures.
         coaching: report.coaching || null,
@@ -4521,9 +4518,10 @@ export default function NetballManager() {
       setSeasonReport({ awards, report });
       seasonFacts = {
         position: awards.position,
-        action: report.graduated ? 'GRADUATE' : report.playerMove.action,
+        action: report.playerMove.action,
+        levelChange: !!report.levelChange,
         nextDivisionLabel: divisionName(next.tier, next.division),
-        nextBand: (bandForTier(next.tier) || {}).label,
+        nextBand: levelForTier(next.tier).label,
         county: awards.countyCallUp ? awards.countyCallUp.name : null,
       };
     }
@@ -4788,7 +4786,7 @@ export default function NetballManager() {
 
   const startNewGame = useCallback(() => {
     const seed = Math.floor(Math.random() * 1e9);
-    const fresh = makeLeague(seed, newClub);
+    const fresh = makeLeague(seed, newClub, newLevel);
     const who = { name: newName.trim() || 'Manager' };
     rngRef.current = makeSeededRng(seed ^ 0x5f3759df);
     matchRef.current = null;
@@ -4799,7 +4797,7 @@ export default function NetballManager() {
     setTab('squad');
     setScreen('playing');
     force((n) => n + 1);
-  }, [newClub, newName, resetCareerView]);
+  }, [newClub, newLevel, newName, resetCareerView]);
 
   /* Write the game as it stands to its slot. Used by the SAVE button and by
      the auto-save below; returns writeSave's result, or null with no slot. */
@@ -5248,7 +5246,7 @@ export default function NetballManager() {
           {/* ---- TITLE ---- */}
           {screen === 'title' && (
             <>
-              <button onClick={() => { setNewName(manager.name || ''); setNewClub(0); setScreen('new'); }}
+              <button onClick={() => { setNewName(manager.name || ''); setNewClub(0); setNewLevel(0); setScreen('new'); }}
                       style={{ ...S.btn(true), width: '100%', padding: '13px', fontSize: fs(14), marginBottom: 8 }}>
                 {up("NEW GAME")}
               </button>
@@ -5289,10 +5287,32 @@ export default function NetballManager() {
 
               <div style={{ fontSize: fs(10), letterSpacing: ls('1.2px'), color: fg('#7A6849'),
                             textTransform: tt('uppercase'), marginBottom: 8 }}>
+                Where to start
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: 4, marginBottom: 16 }}>
+                {START_LEVELS.map((lvl, i) => (
+                  <div key={lvl.key} onClick={() => setNewLevel(i)}
+                       style={{
+                         padding: '9px 10px', borderRadius: 5, cursor: 'pointer',
+                         background: newLevel === i ? bg('#2E2519') : bg('#1E1811'),
+                         border: `1px solid ${newLevel === i ? bd('#C08A3E') : bd('#2C251C')}`,
+                       }}>
+                    <div style={{ fontSize: fs(13), color: fg('#E8DCC6'), fontWeight: newLevel === i ? 700 : 500 }}>
+                      {lvl.label}
+                    </div>
+                    <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), lineHeight: lh(1.4) }}>
+                      {lvl.blurb}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div style={{ fontSize: fs(10), letterSpacing: ls('1.2px'), color: fg('#7A6849'),
+                            textTransform: tt('uppercase'), marginBottom: 8 }}>
                 Choose your club
               </div>
               <div style={{ marginBottom: 16 }}>
-                {CLUB_NAMES.map((name, i) => (
+                {startingClubNames(newLevel).map((name, i) => (
                   <div key={name} onClick={() => setNewClub(i)}
                        style={{
                          display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px',
@@ -5319,7 +5339,7 @@ export default function NetballManager() {
                         {[0, 1, 2, 3, 4].map((d) => (
                           <div key={d} style={{
                             width: 7, height: 7, borderRadius: '50%',
-                            background: d < Math.round((CLUB_STRENGTH[i] - 8) / 1.2)
+                            background: d < Math.round((startingStrengths(0)[i] - 8) / 1.2)
                               ? ac('#8FA84E') : bd('#2A241E'),
                           }} />
                         ))}
@@ -5334,7 +5354,7 @@ export default function NetballManager() {
                   {up("BACK")}
                 </button>
                 <button onClick={startNewGame} style={{ ...S.btn(true), flex: 1, padding: '11px 14px', fontSize: fs(13) }}>
-                  {up("START WITH")} {dyslexic() ? CLUB_NAMES[newClub] : CLUB_NAMES[newClub].toUpperCase()}
+                  {up("START WITH")} {dyslexic() ? startingClubNames(newLevel)[newClub] : startingClubNames(newLevel)[newClub].toUpperCase()}
                 </button>
               </div>
             </>
@@ -7887,7 +7907,9 @@ export default function NetballManager() {
                                 style={{ margin: '0 auto 12px', borderRadius: 4 }} />
                     )}
                     <h2 style={{ ...S.h, color: fg('#E3C98A') }}>
-                      {seasonReport.report.graduated ? 'The team moves up an age group' : 'Season complete'}
+                      {seasonReport.report.levelChange
+                        ? (seasonReport.report.playerMove.action === 'PROMOTE' ? `Up to the ${seasonReport.report.level.label}` : `Down to the ${seasonReport.report.level.label}`)
+                        : 'Season complete'}
                     </h2>
                     <div style={{ fontSize: fs(14), color: fg('#F5E9D4'), marginBottom: 6 }}>
                       Finished {seasonReport.awards.position}
@@ -7896,11 +7918,10 @@ export default function NetballManager() {
                     </div>
                     {(() => {
                       const mv = seasonReport.report.playerMove;
-                      const tone = mv.action === 'PROMOTE' || mv.action === 'GRADUATE' ? ac('#9FD8A8')
+                      const tone = mv.action === 'PROMOTE' ? ac('#9FD8A8')
                                  : mv.action === 'RELEGATE' ? ac('#E5A99B') : ac('#C4B49A');
-                      const text = mv.action === 'PROMOTE' ? 'Promoted.'
-                                 : mv.action === 'RELEGATE' ? 'Relegated.'
-                                 : mv.action === 'GRADUATE' ? 'The squad has grown too old for this age group.'
+                      const text = mv.action === 'PROMOTE' ? (seasonReport.report.levelChange ? 'Promoted, and up a level.' : 'Promoted.')
+                                 : mv.action === 'RELEGATE' ? (seasonReport.report.levelChange ? 'Relegated, and down a level.' : 'Relegated.')
                                  : 'Staying in the same division.';
                       return (
                         <div style={{ fontSize: fs(12), color: ac(tone), lineHeight: lh(1.5), marginBottom: 8 }}>
@@ -7926,11 +7947,11 @@ export default function NetballManager() {
           const newOppPart = seasonReport && (seasonReport.report.newOpposition && (
                     <div style={{ ...S.panel, border: `1px solid ${bd('#3A5068')}` }}>
                       <h2 style={{ ...S.h, color: fg('#A8C0D8') }}>
-                        {seasonReport.report.graduated ? 'A wider world' : 'New faces in the division'}
+                        {seasonReport.report.levelChange ? 'A new league' : 'New faces in the division'}
                       </h2>
                       <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 9px', lineHeight: lh(1.5) }}>
-                        {seasonReport.report.graduated
-                          ? `You are now competing at ${seasonReport.report.newOpposition.poolLabel} level. The clubs you grew up against have gone their own way.`
+                        {seasonReport.report.levelChange
+                          ? `You are now playing ${seasonReport.report.newOpposition.poolLabel} opposition. The clubs you knew are in another league.`
                           : 'Moving division means a different set of opponents.'}
                       </p>
                       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
@@ -8019,9 +8040,9 @@ export default function NetballManager() {
                   ));
           const birthdaysPart = seasonReport && (seasonReport.report.growth.length > 0 && (
                     <div style={S.panel}>
-                      <h2 style={S.h}>Birthdays</h2>
+                      <h2 style={S.h}>Still growing</h2>
                       <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) }}>
-                        {seasonReport.report.growth.length === 1 ? 'One girl' : `${seasonReport.report.growth.length} girls`} had a birthday this season. Girls grow fastest at about twelve, and have nearly stopped by sixteen. So the early years change the team most.
+                        {seasonReport.report.growth.length === 1 ? 'One player' : `${seasonReport.report.growth.length} players`} had a birthday this season and grew a little. A late developer can still grow at eighteen or nineteen.
                       </p>
                       {seasonReport.report.growth.map((g, i) => (
                         <div key={i} style={{
@@ -8241,7 +8262,7 @@ export default function NetballManager() {
             return (
               <Steps key={league.seasonNo} S={S} finish={nextSeasonBtn} steps={[
                 { id: 'summary', title: 'How it went', body: summaryPart },
-                newOppPart && { id: 'new', title: seasonReport.report.graduated ? 'A wider world' : 'New faces', body: newOppPart },
+                newOppPart && { id: 'new', title: seasonReport.report.levelChange ? 'A new league' : 'New faces', body: newOppPart },
                 retiredPart && { id: 'retired', title: 'Retiring', body: retiredPart },
                 trustPart && { id: 'way-out', title: 'On the way out', body: trustPart },
                 leavingPart && { id: 'leaving', title: 'Leaving the club', body: leavingPart },
@@ -8285,16 +8306,15 @@ export default function NetballManager() {
                   <h2 style={S.h}>Season</h2>
                   <p style={{ fontSize: fs(12), color: fg('#8A7758'), lineHeight: lh(1.5) }}>
                     Play through to the end of the season and the review will appear here: where you
-                    finished, who won what, and whether the team moves up.
+                    finished, who won what, and whether the team goes up or down.
                   </p>
                   <div style={{ marginTop: 10, fontSize: fs(12), color: fg('#C4B49A'), lineHeight: lh(1.6) }}>
                     Currently <strong style={{ color: fg('#F5E9D4') }}>{you.name}</strong> in{' '}
                     <strong style={{ color: fg('#E3C98A') }}>{divisionName(league.tier, league.division)}</strong>,
-                    season {league.bandSeason || 1} of the {bandForSeason(league.seasonNo, league).label} age group.
+                    season {league.bandSeason || 1} in the {levelForTier(league.tier).label}.
                   </div>
                   <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginTop: 8, lineHeight: lh(1.5) }}>
-                    {bandForSeason(league.seasonNo, league).note}
-                    {graduationDue(league) && ' This is the last season before the team moves up an age group.'}
+                    {levelForTier(league.tier).note}
                   </div>
                 </div>
               )}

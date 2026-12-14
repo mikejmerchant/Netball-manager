@@ -19,7 +19,7 @@ function squad(seed = 5) {
 /* A plain girl: no personality that scales results, a child, slow to see
    things for herself (so poor form does not excuse a drop outright). */
 function plain(you, i = 0) {
-  const kids = you.team.players.filter((p) => (p.age ?? 12) < 18 && E.insightOf(p) < 1.25);
+  const kids = you.team.players.filter((p) => !E.isVeteran(p) && E.insightOf(p) < 1.25);
   const p = kids[i];
   p.hidden = p.hidden || {};
   p.hidden.temperament = 'battler';

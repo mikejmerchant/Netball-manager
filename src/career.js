@@ -641,45 +641,35 @@ function absenceExcuse(rng, player) {
    quarter arrives a little tired; see CONDITION_RECOVERY and `startFatigue`).
    Now and then somebody turns up worse than that, and it is announced on match
    day. The reasons depend on who she is: anybody can be ill and play on
-   regardless; the young ones go to sleepovers, the teenagers revise and
-   binge, and the grown-ups work late and go dancing. Every one costs her some
+   regardless, and the rest of them work late, cover shifts and go dancing. Every one costs her some
    condition on top of what the week already took, so she kicks off with more
    fatigue in her legs. A dedicated girl does this rarely, a distracted one
    rather more. */
 const ARRIVAL_REASONS = {
   ill: [
     'has a streaming cold and a great many tissues, but says she is "absolutely fine" and sneezes the word',
-    'is running a temperature of "only a bit" and has slipped out past her mum with a flask of lemon and honey',
+    'is running a temperature of "only a bit" and has slipped out past her housemates with a flask of lemon and honey',
     'has lost her voice entirely and is communicating exclusively by pointing',
     'has a tickly cough that sounds like a seal, and refuses point-blank to be left out',
     'woke up with a sore throat, a blocked nose and a fierce determination to play anyway',
     'is a little green around the edges and insists it is "just the bus"',
-    'has been told by her mum to stay in bed, and has been told by her heart to play netball',
+    'has been told by her GP to stay in bed, and has been told by her heart to play netball',
   ],
   general: [
     'was woken at 3 a.m. by a neighbour\u2019s car alarm and spent four hours composing a strongly worded note',
     'finished a really good book at dawn and is still processing the ending',
     'got up at 5 a.m. to watch a meteor shower and saw, she reports, "one cloud"',
-    'was practising her shooting in the garden by torchlight until somebody called her in',
+    'was practising her shooting in the garden by torchlight until the neighbours complained',
     'was kept awake by a hedgehog. She does not wish to talk about the hedgehog',
     'has been up since 4 a.m. for no reason she can name and is now extremely cheerful about it',
   ],
-  young: [
-    'went to a sleepover and has had, by her own estimate, forty minutes of sleep and a great deal of marshmallow',
-    'stayed up until 4 a.m. at a sleepover filming a dance that, she reports, "slaps"',
-    'was at a sleepover where nobody was allowed to be the first to fall asleep. Everybody lost',
-    'watched three scary films at a sleepover and has been sleeping with one eye open since',
-    'had her sleepover interrupted by a pizza delivery at midnight, and again at two',
-    'spent the night in a blanket fort that collapsed twice and then became her bed',
-    'is on her third bag of sleepover sweets and has not blinked since Friday',
-  ],
-  teen: [
-    'stayed up all night revising and has retained, mostly, the colour of her highlighters',
-    'watched an entire series in one night "for research"',
-    'was up until dawn finishing a coursework essay she describes as "mostly adjectives"',
-    'spent the night on a group video call that turned out to be everybody yawning at each other',
-    'went to a gig last night and her ears are still ringing in four-four time',
-    'stayed up to see whether her crush would reply. He replied at 6 a.m. with a thumbs-up',
+  work: [
+    'covered a colleague\u2019s late shift and got home after midnight, still in her lanyard',
+    'had a deadline at work that moved, in her words, "from Friday to yesterday"',
+    'was on call last night and the phone rang at 1, 3 and 5 a.m.',
+    'drove back from a work conference in the small hours with the radio on very loud',
+    'was up early for a client call in another time zone and has been awake since four',
+    'has been doing overtime all week to pay for the netball tour, and it shows',
   ],
   adult: [
     'was at the office until 2 a.m. finishing a report called "Q3 Synergies (Final) (Final 2)"',
@@ -695,17 +685,14 @@ const ARRIVAL_REASONS = {
 const ARRIVAL_LABEL = {
   ill: 'Playing on regardless',
   general: 'A bad night',
-  young: 'Sleepover',
-  teen: 'Late night',
-  adult: 'Grown-up problems',
+  work: 'Work',
+  adult: 'A late night',
 };
 
-/* Who she is picks the pool; most of the time it is the one for her age. */
-function tiredArrival(rng, player) {
-  const age = player.age ?? 12;
-  const own = age <= 14 ? 'young' : age <= 17 ? 'teen' : 'adult';
+/* Anybody can be ill or have a bad night; the rest is work or a late one. */
+function tiredArrival(rng) {
   const r = rng();
-  const cat = r < 0.28 ? 'ill' : r < 0.44 ? 'general' : own;
+  const cat = r < 0.28 ? 'ill' : r < 0.44 ? 'general' : r < 0.72 ? 'work' : 'adult';
   const list = ARRIVAL_REASONS[cat];
   const text = list[Math.floor(rng() * list.length)];
   /* Ill and playing on anyway costs the most. Condition points off. */
@@ -2364,7 +2351,7 @@ function scoutReport(club, league) {
    ============================================================ */
 
 const CLUB_POOLS = {
-  // Tier 1: U13. South Manchester and north Cheshire.
+  // Level 1: the local leagues. South Manchester and north Cheshire.
   local: {
     label: 'South Manchester',
     clubs: [
@@ -2373,34 +2360,38 @@ const CLUB_POOLS = {
       'Sale Sparks', 'Heaton Harriers', 'Gatley Green', 'Romiley Rockets',
     ],
   },
-  // Tier 2: U15. The rest of Greater Manchester comes into range.
+  // Level 2: the county league. The rest of Greater Manchester.
   county: {
     label: 'Greater Manchester',
     clubs: [
       'Oldham Owls', 'Bolton Blaze', 'Salford Storm', 'Bury Bullets',
-      'Rochdale Raptors', 'Wigan Wildcats', 'Stockport Saints', 'Trafford Titans',
+      'Rochdale Raptors', 'Wigan Wildcats', 'Stockport Saints', 'Altrincham Avocets',
       'Tameside Thistles', 'Middleton Meteors', 'Radcliffe Rangers', 'Eccles Eagles',
     ],
   },
-  // Tier 3: U17. National Performance League — the north west.
+  // Level 3: the regional league. The north west.
   regional: {
     label: 'North West',
     clubs: [
-      'Liverpool Lightning', 'Preston Phoenix', 'Chester Chargers', 'Lancaster Lions',
+      'Mersey Mariners', 'Preston Phoenix', 'Chester Chargers', 'Lancaster Lions',
       'Blackburn Bears', 'Warrington Waves', 'Crewe Crusaders', 'Carlisle Comets',
       'Burnley Bolts', 'Southport Sabres', 'Macclesfield Falcons', 'Kendal Kestrels',
     ],
   },
-  // Tier 4: Seniors. The whole country.
+  // Level 4: the national leagues and the Premiership. The whole country.
+  // Made-up clubs: none of them is a real side.
   national: {
     label: 'National',
     clubs: [
-      'Loughborough Lightning', 'Surrey Storm', 'Bath Pulse', 'Leeds Rhinos Netball',
-      'Cardiff Dragons', 'Glasgow Sirens', 'Birmingham Bees', 'Nottingham Forest Netball',
-      'Newcastle Nova', 'Bristol Belles', 'Sheffield Steelers', 'Norwich Nightjars',
+      'Charnwood Chargers', 'Thames Valley Tempest', 'Avon Aurora', 'Pennine Panthers',
+      'Cardiff Cranes', 'Clyde Comets', 'Midland Monarchs', 'Trent Navigators',
+      'Tyne Nova', 'Severn Swifts', 'Sheaf Sparrowhawks', 'Broadland Nightjars',
     ],
   },
 };
+
+/* The manager's own club, at every level she can start from. */
+const HOME_CLUB = 'Trafford Thunder';
 
 
 function poolForTier(tier) {
@@ -2408,10 +2399,10 @@ function poolForTier(tier) {
 }
 
 
-/* Opposition strength climbs with the tier: a good U13 side would be
-   well out of its depth against Super League opposition.              */
+/* Opposition strength climbs with the level: a good local-league side
+   would be well out of its depth in the Premiership.                  */
 function tierStrengthBand(tier, division) {
-  // Tier 1 D2 sits deliberately low: it is where a struggling U13 side starts,
+  // Level 1 D2 sits deliberately low: it is where a struggling local side starts,
   // and she should be able to compete in it from week one.
   const base = tier === 1 ? 9.4 : tier === 2 ? 10.8 : tier === 3 ? 12.2 : 13.6;
   // The upper division of any tier is harder than the lower
@@ -2430,7 +2421,7 @@ function rebuildOpposition(rng, league, tier, division, bandSuffix) {
   // Clubs already used, so a side does not appear twice in a career
   league.seenClubs = league.seenClubs || [];
   // A name the manager chose herself is kept as she typed it (see renameClub).
-  const yourBase = you.baseName || you.name.replace(/ (Juniors|U15s|U17s|Seniors)$/, '');
+  const yourBase = you.baseName || you.name;
 
   const available = pool.clubs.filter((n) => n !== yourBase);
   // Prefer ones she has not met, but fall back rather than run dry
@@ -2477,7 +2468,7 @@ function rebuildOpposition(rng, league, tier, division, bandSuffix) {
       club.avail[p.id] = newAvailability();
       club.dev[p.id] = newDevelopment(p);
       club.morale[p.id] = newMorale();
-      // Ages across the band the competition is played at
+      // Adult ages, 18 to 30
       setAge(rng, p, bandAgeFor(p, tier));
     }
     fresh.push(club);
@@ -4522,6 +4513,14 @@ const EXP_PARTLY = 0.25;
 const TRIAL_QUARTERS = 8;
 const SURPRISE_GAP = 4;                  // weeks between unexpected kindnesses
 
+/* An experienced player, 26 or older: she has been dropped before, waits
+   longer before judging, and would rather be told straight. Everyone is an
+   adult now, so experience is what separates them. */
+const VETERAN_AGE = 26;
+function isVeteran(p) {
+  return ((p && p.age) ?? 18) >= VETERAN_AGE;
+}
+
 /* How many league weeks she waits before judging. */
 function patienceOf(p) {
   const h = p.hidden || {};
@@ -4532,7 +4531,7 @@ function patienceOf(p) {
   if (competitivenessOf(p) === 'fierce') w--;
   if (h.temperament === 'steady') w += 2;
   if (o.drive === 'social') w += 2;
-  if ((p.age ?? 12) >= 18) w++;
+  if (isVeteran(p)) w++;
   return clamp(w, 2, 8);
 }
 
@@ -4619,7 +4618,7 @@ function expectationDelta(club, p, e, result) {
   /* Her own form can excuse it: dropping a girl who is struggling is fair. */
   const poorForm = mor.form !== undefined && mor.form < 0.4;
   if (poorForm && (r === 'missed' || r === 'broken') && ['PLACE', 'MINUTES', 'CHANCE'].includes(e.kind)) {
-    if ((p.age ?? 12) >= 18 || insightOf(p) >= 1.25) return { delta: 0, result: 'excused' };
+    if (isVeteran(p) || insightOf(p) >= 1.25) return { delta: 0, result: 'excused' };
     if (r === 'broken') r = 'missed';
     else scale = 0.5;
   }
@@ -5854,32 +5853,6 @@ function settleTaster(league) {
   }
 }
 
-/* ---- COMING UP FROM THE YOUNGER TEAM ------------------------------------
-
-   When the squad moves up an age band, the club's younger team does too, and
-   a few of its girls come up with it. They are the club's own: they have
-   played for years, know the coaches, and arrive at the pre-season taster
-   session as the first names on the list. */
-function makeComingUp(rng, club, seasonNo, label, n, tier = null) {
-  // The youngest year of the band the squad is moving into.
-  const band = tier ? bandForTier(tier) : bandForSeason(seasonNo);
-  const taken = new Set([...club.team.players, ...developmentOf(club)].map((p) => p.name));
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const strength = Math.max(4, club.strength - 0.9 - rng() * 1.2);
-    const pos = POS_ORDER[Math.floor(rng() * POS_ORDER.length)];
-    let p = makePlayer(rng, pos, strength, 800 + seasonNo * 10 + i);
-    let guard = 0;
-    while (taken.has(p.name) && guard < 40) { p = makePlayer(rng, pos, strength, 800 + seasonNo * 10 + i); guard++; }
-    taken.add(p.name);
-    p.age = 12;
-    setAge(rng, p, band.startAge);
-    outlookOf(p);
-    out.push({ player: p, from: label });
-  }
-  return out;
-}
-
 /* ---- PLAYING UP -------------------------------------------------------
 
    When knocks and holidays leave the first team short, a development girl can
@@ -6656,28 +6629,6 @@ function shiftWorkEthic(player, dev, mor) {
 }
 
 
-/* A rival club's girls who have aged out of the band leave, and new girls
-   of the band's youngest year join in the same bibs, made at the club's own
-   strength so the opposition does not weaken year by year. Returns how many. */
-function ageOutClub(rng, club, band) {
-  let n = 0;
-  const taken = new Set(club.team.players.map((p) => p.name));
-  club.team.players = club.team.players.map((p, i) => {
-    if ((p.age ?? 12) <= band.maxAge) return p;
-    let np = makePlayer(rng, p.pos, club.strength, 950 + i);
-    let guard = 0;
-    while (taken.has(np.name) && guard < 40) { np = makePlayer(rng, p.pos, club.strength, 950 + i); guard++; }
-    taken.add(np.name);
-    setAge(rng, np, band.startAge);
-    if (club.avail) { delete club.avail[p.id]; club.avail[np.id] = newAvailability(); }
-    if (club.dev) { delete club.dev[p.id]; club.dev[np.id] = newDevelopment(np); }
-    if (club.morale) { delete club.morale[p.id]; club.morale[np.id] = newMorale(); }
-    n++;
-    return np;
-  });
-  if (club.development) club.development = club.development.filter((p) => (p.age ?? 12) <= band.maxAge);
-  return n;
-}
 
 
 /* Roll the whole competition on a season: movement between divisions,
@@ -6698,7 +6649,8 @@ function advanceSeason(league) {
   const birthday = (p) => {
     if (birthTermOf(p) !== term) return;
     const change = agePlayer(rng, p, 1);
-    if (ownSquad.has(p.id)) {
+    // Adults have stopped growing; the report only mentions anyone who has not.
+    if (ownSquad.has(p.id) && change.grew > 0) {
       report.growth.push({
         name: p.name, pos: p.pos, age: p.age,
         from: change.heightBefore, to: change.heightAfter,
@@ -6710,13 +6662,13 @@ function advanceSeason(league) {
   for (const r of league.pendingRivals || []) if (r.player) birthday(r.player);
   report.growth.sort((a, b) => b.grew - a.grew);
 
-  const graduating = graduationDue(league, true);
-  report.graduated = graduating;
+  // There are no age groups to move up through any more.
+  report.graduated = false;
 
-  /* 0. Over the summer: girls at rival clubs who have had a miserable season
-     decide not to re-register. Decided now, before the new season's fresh
-     start softens how they feel. Those heading here wait for the pre-season
-     taster session, grown up a band if the squads are moving up. */
+  /* 0. Over the summer: players at rival clubs who have had a miserable
+     season decide not to re-register. Decided now, before the new season's
+     fresh start softens how they feel. Those heading here wait for the
+     pre-season open trials. */
   if (league.squads) {
     const you0 = playerClub(league);
     const coming = rivalMoves(rng, league, you0, true);
@@ -6724,20 +6676,11 @@ function advanceSeason(league) {
   }
 
   // 1. Where does every club go?
+  const tierBefore = league.tier;
   for (let i = 0; i < table.length; i++) {
     const club = table[i];
     const position = i + 1;
-    let move;
-    if (graduating) {
-      const placed = applyGraduation(league.tier, league.division, position);
-      move = { action: 'GRADUATE', tier: placed.tier, div: placed.div };
-    } else if (league.tier === 4) {
-      const r = applySeniorMovement(league.division, position);
-      move = { action: r.action, tier: 4, div: r.div };
-    } else {
-      const r = applyStandardMovement(league.division, position);
-      move = { action: r.action, tier: league.tier, div: r.div };
-    }
+    const move = applyMovement(league.tier, league.division, position);
     club.lastPosition = position;
     club.pendingMove = move;
     if (club.isPlayer) {
@@ -6751,42 +6694,23 @@ function advanceSeason(league) {
   const dest = you.pendingMove;
   league.tier = dest.tier;
   league.division = dest.div;
+  const levelChange = dest.tier !== tierBefore;
+  report.levelChange = levelChange;
+  if (levelChange) report.level = levelForTier(dest.tier);
 
-  // 3. Graduation: age the cohort, rebrand the club, and find new opposition
-  if (graduating) {
-    const band = bandForTier(dest.tier);
-    report.band = band;
-
-    // The managed club travels with the manager and keeps its identity
-    const you2 = playerClub(league);
-    const yourBase = you2.baseName || you2.name.replace(/ (Juniors|U15s|U17s|Seniors)$/, '');
-    you2.name = `${yourBase} ${band.suffix}`;
-    you2.team.name = you2.name;
-    /* Everyone has already aged on her own birthday (above). A few girls come
-       up from the club's younger team, to the pre-season taster session. */
-    if (league.squads) {
-      const younger = bandForTier(dest.tier - 1).label;
-      you2.comingUp = makeComingUp(rng, you2, league.seasonNo + 1, younger, 2 + (rng() < 0.5 ? 1 : 0), dest.tier);
-    }
-
-    // Everyone else is replaced by clubs from the appropriate area. A U13
-    // side from Cheadle does not follow you into the national league.
-    // Senior sides are already senior clubs; they do not take a suffix.
-    const suffix = band.key === 'SENIOR' ? '' : band.suffix;
-    const rebuild = rebuildOpposition(rng, league, dest.tier, dest.div, suffix);
-    report.newOpposition = rebuild;
+  // 3. A new level: the club keeps its name and its players, and meets a
+  //    whole new league from that level's area.
+  if (levelChange) {
+    report.newOpposition = rebuildOpposition(rng, league, dest.tier, dest.div, '');
   }
 
-  // 3b. Moving between divisions inside the same age band: she does not meet
+  // 3b. Moving between divisions inside the same level: she does not meet
   //     a whole new league, but the sides at the top and bottom change over.
-  if (!graduating && dest.action !== 'RETAIN') {
+  if (!levelChange && dest.action !== 'RETAIN') {
     const poolKey = poolForTier(dest.tier);
     const pool = CLUB_POOLS[poolKey];
     league.seenClubs = league.seenClubs || [];
-    const band = bandForTier(dest.tier);
-    const suffix = (band && band.key !== 'SENIOR') ? band.suffix : '';
-    const strip = (n) => n.replace(/ (Juniors|U15s|U17s|Seniors)$/, '');
-    const present = new Set(league.clubs.map((c) => strip(c.name)));
+    const present = new Set(league.clubs.map((c) => c.name));
     const fresh = pool.clubs.filter((n) => !present.has(n));
 
     // Swap out the three furthest from the managed club in the table:
@@ -6803,7 +6727,7 @@ function advanceSeason(league) {
       present.add(name);
       if (!league.seenClubs.includes(name)) league.seenClubs.push(name);
       const strength = clamp(centre + (rng() - 0.35) * 2.2, 4, 19);
-      outgoing.name = suffix ? `${name} ${suffix}` : name;
+      outgoing.name = name;
       outgoing.strength = strength;
       outgoing.team = makeTeam(Math.floor(rng() * 1e9), outgoing.name, strength, outgoing.colour);
       outgoing.avail = {}; outgoing.dev = {}; outgoing.morale = {};
@@ -6823,21 +6747,11 @@ function advanceSeason(league) {
     if (swapped.length) report.newOpposition = { poolLabel: CLUB_POOLS[poolKey].label, newClubs: swapped };
   }
 
-  // 3c. At a year's end, the other clubs' girls who are now too old for the
-  //     band move on, and girls of the band's youngest year take their places
-  //     at the club's own standard. (At a graduation the opposition is new.)
-  if (!graduating && isYearEnd(league.seasonNo) && league.tier < 4) {
-    const band = bandForTier(league.tier);
-    for (const c of league.clubs) {
-      if (c.isPlayer) continue;
-      report.agedOut += ageOutClub(rng, c, band);
-    }
-  }
-  // 3d. Retirements, at a year's end in the senior game. Rival clubs replace
-  //     theirs with young seniors; the manager's go in the report, never
-  //     more than two a year or below ten in the first team.
+  // 3d. Retirements, at a year's end. Rival clubs replace theirs with young
+  //     players; the manager's go in the report, never more than two a year
+  //     or below ten in the first team.
   report.retired = [];
-  if (isYearEnd(league.seasonNo) && league.tier >= 4) {
+  if (isYearEnd(league.seasonNo)) {
     for (const c of league.clubs) {
       if (c.isPlayer) {
         const going = c.team.players
@@ -6862,7 +6776,7 @@ function advanceSeason(league) {
     }
   }
 
-  league.bandSeason = graduating ? 1 : (league.bandSeason || 1) + 1;
+  league.bandSeason = levelChange ? 1 : (league.bandSeason || 1) + 1;
 
   // 4. Everyone's development counter ticks on, and the season's improvement
   //    tally is closed. seasonAwards() has already run by this point — it must,
@@ -7074,7 +6988,7 @@ function heightVelocity(age) {
 const HEIGHT_TYPICAL_AT_12 = 161;
 function typicalHeight(age) {
   let h = HEIGHT_TYPICAL_AT_12;
-  for (let a = 12; a < age; a++) h += heightVelocity(a) + (a >= 15 ? 0.45 : 0);
+  for (let a = 12; a < age; a++) h += heightVelocity(a) + (a >= 15 && a < 20 ? 0.45 : 0);
   for (let a = 11; a >= age; a--) h -= heightVelocity(a);
   return h;
 }
@@ -7120,8 +7034,9 @@ function agePlayer(rng, player, years) {
   for (let y = 0; y < years; y++) {
     const age = player.age ?? 12;
     let vel = heightVelocity(age) * g.rate;
-    // Late developers get a little extra once the others have stopped
-    if (age >= 15) vel += g.tail * 0.35;
+    // Late developers get a little extra once the others have stopped, until
+    // about 20; nobody keeps growing through her twenties.
+    if (age >= 15 && age < 20) vel += g.tail * 0.35;
     player.heightCm = Math.round(player.heightCm + vel + (rng() - 0.5) * 1.2);
     player.age = age + 1;
   }
@@ -7226,56 +7141,71 @@ function retireChance(age) {
 
 
 /* ============================================================
-   AGE BANDS, TIERS AND DIVISIONS
+   LEVELS AND DIVISIONS
 
-   Three seasons make a year at each age band. After the third the
-   cohort graduates: U13 -> U15 -> U17 -> Seniors, and the club is
-   rebranded with them. The manager travels with the cohort, so
-   Trafford Juniors eventually become Trafford Seniors.
+   Adult netball, semi-professional: five steps from the local leagues to
+   the Premiership. Every player is an adult, 18 and over. There are no
+   age bands to move through: a club climbs by winning its league, and the
+   top two of a level's upper division step up to the next level, where
+   the opposition comes from further afield.
+
+     Level 1  Local League       Division 2, Division 1   (South Manchester)
+     Level 2  County League      Division 2, Division 1   (Greater Manchester)
+     Level 3  Regional League    Championship, Premier    (North West)
+     Level 4  National League    National 2, National 1, Premiership
    ============================================================ */
 
-/* Each band is open to two years of age: U13 to girls of 11 and 12, and so
-   on. Ages run on real time (SEASONS_PER_YEAR seasons a year), and each girl
-   has her own birthday, so a squad holds girls up to two years apart.
-   `startAge` is the youngest age in the band, `maxAge` the oldest. */
-const AGE_BANDS = [
-  { tier: 1, key: 'U13', label: 'U13', suffix: 'Juniors', startAge: 11, maxAge: 12,
-    note: 'Junior league, for girls of 11 and 12.' },
-  { tier: 2, key: 'U15', label: 'U15', suffix: 'U15s', startAge: 13, maxAge: 14,
-    note: 'Faster and stronger, and the gap between good and weak teams grows.' },
-  { tier: 3, key: 'U17', label: 'U17', suffix: 'U17s', startAge: 15, maxAge: 16,
-    note: 'The National Performance League. Serious netball.' },
-  { tier: 4, key: 'SENIOR', label: 'Senior', suffix: 'Seniors', startAge: 17, maxAge: 99,
-    note: 'Adult netball, in many leagues, one above another. The Super League is the top.' },
+/* One band for everyone now: adults. `tier` is kept on each entry for the
+   callers that still look a band up by level. */
+const ADULT_BAND = { key: 'SENIOR', label: 'Senior', suffix: '', startAge: 18, maxAge: 99,
+  note: 'Adult netball, semi-professional, in leagues one above another. The Premiership is the top.' };
+const AGE_BANDS = [1, 2, 3, 4].map((tier) => ({ ...ADULT_BAND, tier }));
+
+/* What each level is called, for the new-game screen and the reviews. */
+const LEVELS = [
+  { tier: 1, key: 'LOCAL', label: 'Local League', short: 'Local',
+    note: 'Club netball across South Manchester. Training twice a week after work.' },
+  { tier: 2, key: 'COUNTY', label: 'County League', short: 'County',
+    note: 'The best of Greater Manchester. Quicker, and the gap between good and weak sides grows.' },
+  { tier: 3, key: 'REGIONAL', label: 'Regional League', short: 'Regional',
+    note: 'The north west. Serious semi-professional netball.' },
+  { tier: 4, key: 'NATIONAL', label: 'National League', short: 'National',
+    note: 'The whole country, with the Premiership at the top.' },
+];
+function levelForTier(tier) {
+  return LEVELS.find((l) => l.tier === tier) || LEVELS[0];
+}
+
+/* Where a new career can start: the difficulty setting. Lower down is a
+   longer climb from a gentler start; higher up the opposition is better
+   from week one and there is less of a ladder left. */
+const START_LEVELS = [
+  { key: 'grassroots', tier: 1, div: 'D2', label: 'Grassroots',
+    blurb: 'Local League Division 2. The longest climb, from the gentlest start.' },
+  { key: 'county', tier: 2, div: 'D2', label: 'County',
+    blurb: 'County League Division 2. Better players, and better opposition.' },
+  { key: 'regional', tier: 3, div: 'D2', label: 'Regional',
+    blurb: 'Regional Championship. Good sides everywhere; no easy weeks.' },
+  { key: 'national', tier: 4, div: 'D2', label: 'National',
+    blurb: 'National League 2. Two promotions from the Premiership, and the hardest start.' },
 ];
 
 
-/* TIME. A season is a tournament, and there are three a year. Girls get a
-   year older on their own birthday, at the end of one of the year's three
-   seasons (birthTermOf). The squad moves up a band when enough of the first
-   team will be too old for it next year (graduationDue), which with two
-   school years in a squad is every two years from U15 on. It used to be a
-   fixed three seasons a band with two years of ageing at once, stopping at
-   18. SEASONS_PER_BAND and YEARS_PER_GRADUATION remain for old saves and
-   the season-review wording: the first band still lasts three seasons. */
+/* TIME. A season is a tournament, and there are three a year. Players get
+   a year older on their own birthday, at the end of one of the year's three
+   seasons (birthTermOf). SEASONS_PER_BAND and YEARS_PER_GRADUATION remain
+   for code that still counts seasons that way. */
 const SEASONS_PER_YEAR = 3;
 const SEASONS_PER_BAND = 3;
 const YEARS_PER_GRADUATION = 2;
-
-/* The squad moves up when at least this share of the first team would be
-   over age next year: the older school year ageing out. */
-const GRADUATE_SHARE = 1 / 3;
 
 function bandForTier(tier) {
   return AGE_BANDS.find((b) => b.tier === tier) || AGE_BANDS[0];
 }
 
-/* The band a league is playing in. Kept for callers that only know the
-   season: it reads the league's tier when it is given one. */
+/* Kept for callers that only know the season. Everyone is an adult. */
 function bandForSeason(seasonNo, league = null) {
-  if (league && league.tier) return bandForTier(league.tier);
-  const idx = Math.min(AGE_BANDS.length - 1, Math.floor((seasonNo - 1) / SEASONS_PER_BAND));
-  return AGE_BANDS[idx];
+  return bandForTier(league && league.tier ? league.tier : 1);
 }
 
 /* 0, 1 or 2: which of the year's three seasons this is. */
@@ -7296,8 +7226,8 @@ function birthTermOf(player) {
   return player.birthTerm;
 }
 
-/* Set a newly made girl (made at 12) to an age. Younger means shorter, by
-   the growth she has not had yet; older runs agePlayer. */
+/* Set a newly made player (made at 12, then grown up) to an age. Younger
+   means shorter, by the growth she has not had yet; older runs agePlayer. */
 function setAge(rng, player, age) {
   const now = player.age ?? 12;
   if (age > now) { agePlayer(rng, player, age - now); return; }
@@ -7308,13 +7238,11 @@ function setAge(rng, player, age) {
   }
 }
 
-/* An age for a girl joining a side in this band. Juniors: either of the
-   band's two years, from her id (no random draw). Seniors: 17 to 30. */
-function bandAgeFor(player, tier) {
-  const b = bandForTier(tier);
+/* An age for a player joining a side: 18 to 30, from her id (no random
+   draw), weighted a little towards the younger end. */
+function bandAgeFor(player) {
   const h = traitHash(player.id, 'band-age');
-  if (b.key === 'SENIOR') return 17 + Math.floor(h * 14);
-  return h < 0.5 ? b.startAge : b.maxAge;
+  return 18 + Math.floor(Math.pow(h, 1.25) * 13);
 }
 
 /* An age like the squad's: a team-mate's, so a replacement fits in. */
@@ -7324,33 +7252,17 @@ function ageLikeSquad(player, players, tier) {
   return mate.age ?? bandAgeFor(player, tier);
 }
 
-function overAgeShare(players, band, extraYear = () => 0) {
-  if (!players.length || band.key === 'SENIOR') return 0;
-  const over = players.filter((p) => (p.age ?? 12) + extraYear(p) > band.maxAge).length;
-  return over / players.length;
+/* There are no age groups to move up through: never due. Kept so callers
+   that ask still get an answer. */
+function graduationDue() {
+  return false;
+}
+function isGraduationSeason() {
+  return false;
 }
 
-/* Will the squad move up at the end of this season? Only at a year's end,
-   below seniors, when enough of the first team will be over age. `afterBirthdays`
-   says whether this season's birthdays have already happened. */
-function graduationDue(league, afterBirthdays = false) {
-  if (!isYearEnd(league.seasonNo) || league.tier >= 4) return false;
-  const you = playerClub(league);
-  if (!you) return false;
-  const term = seasonOfYear(league.seasonNo);
-  const extra = afterBirthdays ? () => 0 : (p) => (birthTermOf(p) === term ? 1 : 0);
-  return overAgeShare(you.team.players, bandForTier(league.tier), extra) >= GRADUATE_SHARE;
-}
-
-/* The old signature, for anything that only knows the season number. */
-function isGraduationSeason(seasonNo, league = null) {
-  if (league) return graduationDue(league);
-  return seasonNo % SEASONS_PER_BAND === 0
-      && Math.floor(seasonNo / SEASONS_PER_BAND) < AGE_BANDS.length;
-}
-
-/* Every girl a club holds, wherever she is: first team, development group,
-   a year out, or coming up from the younger team. */
+/* Every player a club holds, wherever she is: first team, reserves, or a
+   season out. */
 function everyGirlOf(club) {
   return [
     ...club.team.players,
@@ -7361,52 +7273,58 @@ function everyGirlOf(club) {
 }
 
 
-/* Division names change with the tier, following the uploaded structure. */
+/* Division names at each level. */
 function divisionName(tier, div) {
-  const band = AGE_BANDS.find((b) => b.tier === tier) || AGE_BANDS[0];
-  if (tier === 3) return div === 'D1' ? 'NPL Premier' : 'NPL Championship';
-  if (tier === 4) {
-    if (div === 'NSL') return 'Super League';
-    return div === 'D1' ? 'Regional Division 1' : 'Regional Division 2';
-  }
-  return `${band.label} Division ${div === 'D1' ? '1' : '2'}`;
+  if (tier === 1) return `Local League Division ${div === 'D1' ? '1' : '2'}`;
+  if (tier === 2) return `County League Division ${div === 'D1' ? '1' : '2'}`;
+  if (tier === 3) return div === 'D1' ? 'Regional Premier' : 'Regional Championship';
+  if (div === 'NSL') return 'Premiership';
+  return div === 'D1' ? 'National League 1' : 'National League 2';
 }
 
 
-/* Promotion and relegation within an age band (the uploaded
-   standard_season_rules).                                          */
+/* Promotion and relegation. Eight clubs in every division.
+   - The top two of a lower division go up to the upper one; the bottom two
+     of an upper division go down.
+   - The top two of a level's top division step up a level, into the next
+     level's lower division; the bottom two of a lower division (above
+     level 1) drop a level, into the upper division below.
+   - At level 4 there are three divisions: National 2, National 1 and the
+     Premiership. Only the champions of National 1 go up; the bottom of the
+     Premiership comes down.                                              */
+function applyMovement(tier, div, position) {
+  if (tier >= 4) {
+    if (div === 'NSL') return position >= 8 ? { action: 'RELEGATE', tier: 4, div: 'D1' } : { action: 'RETAIN', tier: 4, div };
+    if (div === 'D1') {
+      if (position === 1) return { action: 'PROMOTE', tier: 4, div: 'NSL' };
+      if (position >= 7) return { action: 'RELEGATE', tier: 4, div: 'D2' };
+      return { action: 'RETAIN', tier: 4, div };
+    }
+    if (position <= 2) return { action: 'PROMOTE', tier: 4, div: 'D1' };
+    if (position >= 7) return { action: 'RELEGATE', tier: 3, div: 'D1' };
+    return { action: 'RETAIN', tier: 4, div };
+  }
+  if (div === 'D1') {
+    if (position <= 2) return { action: 'PROMOTE', tier: tier + 1, div: 'D2' };
+    if (position >= 7) return { action: 'RELEGATE', tier, div: 'D2' };
+    return { action: 'RETAIN', tier, div };
+  }
+  if (position <= 2) return { action: 'PROMOTE', tier, div: 'D1' };
+  if (position >= 7 && tier > 1) return { action: 'RELEGATE', tier: tier - 1, div: 'D1' };
+  return { action: 'RETAIN', tier, div };
+}
+
+/* The older two-step rules, for anything that still calls them. */
 function applyStandardMovement(div, position) {
-  if (div === 'D2' && position <= 2) return { action: 'PROMOTE', div: 'D1' };
-  if (div === 'D1' && position >= 7) return { action: 'RELEGATE', div: 'D2' };
-  return { action: 'RETAIN', div };
+  const r = applyMovement(1, div, position);
+  return { action: r.action, div: r.div };
 }
-
-
-/* Where a club lands when the cohort graduates (placement_matrix). */
-function applyGraduation(tier, div, position) {
-  if (tier === 1) {
-    if (div === 'D1') return { tier: 2, div: position <= 2 ? 'D1' : 'D2' };
-    return { tier: 2, div: 'D2' };
-  }
-  if (tier === 2) {
-    if (div === 'D1') return { tier: 3, div: position <= 2 ? 'D1' : 'D2' };
-    return { tier: 3, div: 'D2' };
-  }
-  if (tier === 3) {
-    if (div === 'D1') return { tier: 4, div: position <= 2 ? 'D1' : 'D2' };
-    return { tier: 4, div: 'D2' };
-  }
+function applyGraduation(tier, div) {
   return { tier, div };
 }
-
-
-/* The senior pyramid, which runs on for as long as she wants to play. */
 function applySeniorMovement(div, position) {
-  if (div === 'D2' && position === 1) return { action: 'PROMOTE', div: 'D1' };
-  if (div === 'D1' && position === 1) return { action: 'PROMOTE', div: 'NSL' };
-  if (div === 'D1' && position >= 9) return { action: 'RELEGATE', div: 'D2' };
-  if (div === 'NSL' && position >= 8) return { action: 'RELEGATE', div: 'D1' };
-  return { action: 'RETAIN', div };
+  const r = applyMovement(4, div, position);
+  return { action: r.action, div: r.tier === 4 ? r.div : 'D2' };
 }
 
 
@@ -7417,22 +7335,31 @@ function applySeniorMovement(div, position) {
    Opposition coaches develop their players too, a little slower.
    ============================================================ */
 
-const CLUB_NAMES = [
-  'Trafford Juniors', 'Marple Meadows', 'Hazelford Hawks', 'Didsbury Darts',
-  'Alderley Arrows', 'Bramhall Blues', 'Cheadle Comets', 'Poynton Pumas',
-];
+/* The eight clubs on offer at a starting level: Trafford, the manager's
+   home club, and seven from that level's area. */
+function startingClubNames(startLevel = 0) {
+  const lvl = START_LEVELS[startLevel] || START_LEVELS[0];
+  const pool = CLUB_POOLS[poolForTier(lvl.tier)].clubs;
+  return [HOME_CLUB, ...pool.slice(0, 7)];
+}
+const CLUB_NAMES = startingClubNames(0);
 
 const CLUB_COLOURS = ['#E2483D', '#2F6FA8', '#4E9B6A', '#C08A3E',
                       '#7B5EA7', '#C4566F', '#3E8FC4', '#8A9B3E'];
 
 
 /* Club strength is fixed per club rather than random, so the choice of
-   who to manage is a real difficulty setting. Trafford Juniors sit at
-   the bottom: the hardest job and the most room to improve.           */
-/* The starting ladder. Compressed deliberately: picking the bottom club
-   should be the hardest job in the division, not an unwinnable one. A
-   well-run Trafford can climb; a badly-run Poynton can fall. */
+   who to manage is a real difficulty setting. The first club sits at the
+   bottom: the hardest job and the most room to improve. Compressed
+   deliberately: picking the bottom club should be the hardest job in the
+   division, not an unwinnable one. These are for Local League Division 2;
+   a higher starting level lifts them all by the difference in level. */
 const CLUB_STRENGTH = [9.0, 9.5, 10.0, 10.4, 10.8, 11.2, 11.6, 12.1];
+function startingStrengths(startLevel = 0) {
+  const lvl = START_LEVELS[startLevel] || START_LEVELS[0];
+  const lift = tierStrengthBand(lvl.tier, lvl.div) - tierStrengthBand(1, 'D2');
+  return CLUB_STRENGTH.map((x) => Math.round((x + lift) * 10) / 10);
+}
 
 
 const CLUB_BLURB = [
@@ -7447,14 +7374,17 @@ const CLUB_BLURB = [
 ];
 
 
-function makeLeague(seed, playerClubIndex = 0) {
+function makeLeague(seed, playerClubIndex = 0, startLevel = 0) {
   const rng = mulberry32(seed);
-  const clubs = CLUB_NAMES.map((name, i) => ({
+  const lvl = START_LEVELS[startLevel] || START_LEVELS[0];
+  const names = startingClubNames(startLevel);
+  const strengths = startingStrengths(startLevel);
+  const clubs = names.map((name, i) => ({
     id: `club-${i}`,
     name,
     colour: CLUB_COLOURS[i],
     isPlayer: i === playerClubIndex,
-    strength: CLUB_STRENGTH[i],
+    strength: strengths[i],
     team: null,
     avail: {},
     dev: {},
@@ -7465,7 +7395,7 @@ function makeLeague(seed, playerClubIndex = 0) {
     c.team = makeTeam(Math.floor(rng() * 1e9), c.name, c.strength, c.colour);
     c.morale = {};
     for (const p of c.team.players) {
-      setAge(rng, p, bandAgeFor(p, 1));   // 11 or 12; draws nothing
+      setAge(rng, p, bandAgeFor(p, lvl.tier));   // 18 to 30; draws nothing of its own
       c.avail[p.id] = newAvailability();
       c.dev[p.id] = newDevelopment(p);
       c.morale[p.id] = newMorale();
@@ -7477,9 +7407,12 @@ function makeLeague(seed, playerClubIndex = 0) {
     fixtures: buildFixtures(clubs.map((c) => c.id)),
     week: 1,
     seasonNo: 1,
-    bandSeason: 1,       // seasons played in the current age band
-    tier: 1,
-    division: 'D2',      // everyone starts in the lower junior division
+    bandSeason: 1,       // seasons played at the current level
+    tier: lvl.tier,
+    division: lvl.div,
+    startLevel: lvl.key,
+    seenClubs: names.slice(),
+    poolKey: poolForTier(lvl.tier),
     results: [],
     awards: null,
     history: [],
@@ -8436,10 +8369,14 @@ export {
   CLUB_NAMES,
   CLUB_POOLS,
   CLUB_STRENGTH,
+  HOME_CLUB,
+  LEVELS,
+  START_LEVELS,
   DEFENCE_STYLES,
   DEPARTURE_EXCUSES,
   FIRST_NAMES,
   HAND_LABEL,
+  VETERAN_AGE,
   INSTRUCTION_KEYS,
   KNOCKS,
   LAPSES,
@@ -8484,6 +8421,11 @@ export {
   matchLessonValue,
   matchLesson,
   applySeniorMovement,
+  applyMovement,
+  isVeteran,
+  levelForTier,
+  startingClubNames,
+  startingStrengths,
   applyStandardMovement,
   assignClubTactics,
   atCeiling,
@@ -8494,7 +8436,6 @@ export {
   isYearEnd,
   birthTermOf,
   setAge,
-  ageOutClub,
   everyGirlOf,
   SEASONS_PER_YEAR,
   moodUptake,

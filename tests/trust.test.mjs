@@ -213,11 +213,11 @@ test('the story log is sealed in a save, like the trust record', () => {
 /* ---- phase 2: "Be straight with her" ------------------------------------ */
 
 test('being straight: respected, accepted or stung by who she is; unrated the third time running', () => {
-  const plain = { band: 'settled', temperament: 'steady', drive: 'steady', compete: 'ordinary', ethic: 'ordinary', age: 13 };
+  const plain = { band: 'settled', temperament: 'steady', drive: 'steady', compete: 'ordinary', ethic: 'ordinary', age: 20 };
   assert.ok(REPLIES.some((r) => r.id === 'straight' && r.label === 'Be straight with her'));
   assert.equal(replyFit(plain, 'mood:settled', 'straight').flavour, 'accepted');
   assert.equal(replyFit({ ...plain, temperament: 'battler' }, 'mood:settled', 'straight').flavour, 'respected');
-  assert.equal(replyFit({ ...plain, age: 24 }, 'reason:benched', 'straight').flavour, 'respected');
+  assert.equal(replyFit({ ...plain, age: 29 }, 'reason:benched', 'straight').flavour, 'respected');
   assert.equal(replyFit({ ...plain, temperament: 'nervy' }, 'mood:happy', 'straight').flavour, 'stung');
   assert.equal(replyFit(plain, 'reason:benched', 'straight').flavour, 'stung');
   assert.equal(replyFit({ ...plain, straightRun: 1 }, 'mood:settled', 'straight').flavour, 'accepted');

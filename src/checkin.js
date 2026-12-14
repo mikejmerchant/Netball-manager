@@ -58,7 +58,7 @@
 import {
   outlookOf, attitudeToBibs, isAllRounder, preferredPos, competitivenessOf, varietyOf, sessionAppetite,
   hiddenGemOf, bibQuartersOf, mateStatus, insightOf, epiphanyOf,
-  birthTermOf, seasonOfYear, clamp,
+  birthTermOf, seasonOfYear, clamp, VETERAN_AGE,
   rivalStatus, captainOf, captainFit, mentorOf, menteeOf, mentoringFeel, isJoker, squadMix,
   arcProgress, recentArcChange, nudgeArc, replyTrust,
   createExpectation, withdrawExpectations, noticeFromReply, cushionHardMoment,
@@ -349,7 +349,7 @@ function statesFor(s) {
 function sayable(tag, age) {
   return linesOf(CHECKIN_DB[tag])
     .map((l, i) => ({ ...l, i }))
-    .filter((l) => !l.age || (l.age === 'kid' ? age < 18 : age >= 18));
+    .filter((l) => !l.age || (l.age === 'kid' ? age < VETERAN_AGE : age >= VETERAN_AGE));
 }
 
 /* The club's ledger of lines said this season. */
@@ -626,7 +626,7 @@ export function replyFit(s, tag, reply) {
   } else if (reply === 'straight') {
     /* Who wants it straight, and who wanted comfort. */
     const wantsIt = t === 'battler' || t === 'leader' || s.compete === 'fierce'
-      || s.drive === 'ambitious' || s.ethic === 'dedicated' || (s.age ?? 12) >= 18;
+      || s.drive === 'ambitious' || s.ethic === 'dedicated' || (s.age ?? 18) >= VETERAN_AGE;
     if (t === 'nervy' || (hurting && !wantsIt)) { score = -1; flavour = 'stung'; }
     else if (wantsIt) { score = 1; flavour = 'respected'; }
     else { score = 0; flavour = 'accepted'; }

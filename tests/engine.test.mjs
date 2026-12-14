@@ -460,9 +460,25 @@ test('a brief teaches less at each tier, and less when she goes in tired', () =>
 });
 
 /* Phase 4: real time. Three seasons a year, a birthday each, bands by age. */
-test('a new U13 squad holds girls of 11 and 12', () => {
-  const ages = new Set(E.makeLeague(31).clubs.flatMap((c) => c.team.players.map((p) => p.age)));
-  assert.deepEqual([...ages].sort(), [11, 12]);
+test('a new squad is all adults, 18 to 30', () => {
+  const ages = E.makeLeague(31).clubs.flatMap((c) => c.team.players.map((p) => p.age));
+  assert.ok(ages.every((a) => a >= 18 && a <= 30), `ages ${Math.min(...ages)}-${Math.max(...ages)}`);
+  assert.ok(new Set(ages).size >= 8, 'a spread of ages');
+  const heights = E.makeLeague(31).clubs.flatMap((c) => c.team.players.map((p) => p.heightCm));
+  assert.ok(Math.min(...heights) >= 155 && Math.max(...heights) <= 200, `heights ${Math.min(...heights)}-${Math.max(...heights)}`);
+});
+
+test('every start level offers Trafford, at that level\'s strength', () => {
+  E.START_LEVELS.forEach((lvl, i) => {
+    const L = E.makeLeague(7, 0, i);
+    assert.equal(L.tier, lvl.tier);
+    assert.equal(L.division, lvl.div);
+    assert.equal(E.playerClub(L).name, E.HOME_CLUB);
+    assert.ok(E.HOME_CLUB.startsWith('Trafford'));
+    assert.deepEqual(L.clubs.map((c) => c.name), E.startingClubNames(i));
+  });
+  const low = E.startingStrengths(0), high = E.startingStrengths(3);
+  assert.ok(high[0] > low[7], 'the weakest national side is stronger than the best local one');
 });
 
 test('every girl has one birthday in three seasons, wherever she is', () => {
@@ -479,35 +495,33 @@ test('every girl has one birthday in three seasons, wherever she is', () => {
   }
 });
 
-test('the squad moves up when its older girls age out: seniors from season 16', () => {
+test('no age groups: a club climbs the levels by winning its league', () => {
+  assert.deepEqual(E.applyMovement(1, 'D2', 1), { action: 'PROMOTE', tier: 1, div: 'D1' });
+  assert.deepEqual(E.applyMovement(1, 'D2', 8), { action: 'RETAIN', tier: 1, div: 'D2' });
+  assert.deepEqual(E.applyMovement(1, 'D1', 2), { action: 'PROMOTE', tier: 2, div: 'D2' });
+  assert.deepEqual(E.applyMovement(2, 'D2', 7), { action: 'RELEGATE', tier: 1, div: 'D1' });
+  assert.deepEqual(E.applyMovement(3, 'D1', 1), { action: 'PROMOTE', tier: 4, div: 'D2' });
+  assert.deepEqual(E.applyMovement(4, 'D2', 8), { action: 'RELEGATE', tier: 3, div: 'D1' });
+  assert.deepEqual(E.applyMovement(4, 'D1', 1), { action: 'PROMOTE', tier: 4, div: 'NSL' });
+  assert.deepEqual(E.applyMovement(4, 'NSL', 8), { action: 'RELEGATE', tier: 4, div: 'D1' });
+  assert.equal(E.divisionName(4, 'NSL'), 'Premiership');
+
   const L = E.makeLeague(4242);
-  const moves = [];
-  for (let s = 1; s <= 16; s++) if (E.advanceSeason(L).graduated) moves.push(s);
-  assert.deepEqual(moves, [3, 9, 15]);
-  assert.equal(L.tier, 4);
-  assert.equal(L.bandSeason, 2);
+  for (let s = 1; s <= 9; s++) assert.equal(E.advanceSeason(L).graduated, false);
 });
 
-test('rival girls who age out are replaced at the club\'s strength', () => {
-  const L = E.makeLeague(33);
-  for (let s = 1; s <= 6; s++) E.advanceSeason(L);   // into U15, through a year end
-  const band = E.bandForTier(L.tier);
-  for (const c of L.clubs.filter((x) => !x.isPlayer)) {
-    assert.equal(c.team.players.length, 12);
-    for (const p of c.team.players) assert.ok(p.age <= band.maxAge, `${c.name}: ${p.name} is ${p.age}`);
-  }
-});
-
-test('a v11 save in the middle of U15 keeps its band, ages and season', () => {
-  const L = E.makeLeague(34);
-  L.tier = 2; L.seasonNo = 5;
-  for (const c of L.clubs) for (const p of c.team.players) p.age = 14;
-  const raw = JSON.parse(json(E.makeSave('old', L, { name: 'Coach' })));
-  raw.version = 11; delete raw.league.bandSeason;
-  const m = E.migrateSave(raw);
-  assert.equal(m.league.tier, 2);
-  assert.equal(m.league.bandSeason, 2);
-  assert.ok(m.league.clubs.every((c) => c.team.players.every((p) => p.age === 14)));
+test('stepping up a level brings a new league from further afield', () => {
+  const L = E.makeLeague(4243);
+  L.division = 'D1';
+  const you = E.playerClub(L);
+  you.record.pts = 99;                       // top of the table
+  const r = E.advanceSeason(L);
+  assert.equal(L.tier, 2);
+  assert.equal(L.division, 'D2');
+  assert.ok(r.levelChange);
+  assert.equal(E.playerClub(L).name, E.HOME_CLUB);
+  const county = E.CLUB_POOLS.county.clubs;
+  for (const c of L.clubs.filter((x) => !x.isPlayer)) assert.ok(county.includes(c.name), c.name);
 });
 
 test('seniors peak, then decline; vision keeps opening longer', () => {
@@ -881,16 +895,15 @@ test('attitude to bibs: experience, drills and morale follow it', () => {
 test('tired arrivals: age-appropriate reasons, condition cost, rarity', () => {
   const rng = E.mulberry32(5);
   const mk = (age) => ({ id: `x${age}`, age });
-  const seen = { young: 0, teen: 0, adult: 0, ill: 0, general: 0 };
-  for (let i = 0; i < 600; i++) for (const age of [12, 16, 22]) {
+  const seen = { work: 0, adult: 0, ill: 0, general: 0 };
+  for (let i = 0; i < 600; i++) for (const age of [18, 24, 31]) {
     const t = E.tiredArrival(rng, mk(age));
     seen[t.cat]++;
     assert.ok(t.drop >= 10 && t.drop <= 32);
-    if (t.cat === 'young') assert.ok(age <= 14, 'sleepovers are for the young');
-    if (t.cat === 'teen') assert.ok(age >= 15 && age <= 17);
-    if (t.cat === 'adult') assert.ok(age >= 18, 'office reports are for grown-ups');
     assert.ok(E.ARRIVAL_REASONS[t.cat].includes(t.text));
+    assert.ok(E.ARRIVAL_LABEL[t.cat], `${t.cat} has a label`);
   }
+  assert.deepEqual(Object.keys(E.ARRIVAL_REASONS).sort(), Object.keys(seen).sort(), 'no sleepovers or revision');
   for (const k of Object.keys(seen)) assert.ok(seen[k] > 100, `${k} reasons turn up`);
 
   /* Over a season: occasional, never the whole squad, and it costs condition. */
