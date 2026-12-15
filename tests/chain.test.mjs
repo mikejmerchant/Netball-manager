@@ -326,25 +326,48 @@ test('team intent moves the WA and GA: high when attacking, deep when defending,
   }
 });
 
-test('the duel in the circle: out behind a goal-side keeper, sealed behind one in front for the lob', async () => {
+test('the duel: the stance picks the contest, skill decides it, and a lead back costs ground', async () => {
   const { duelOf, K } = await import('../src/chain.js');
   const h = squad(11, 11, 'H'), a = squad(12, 11, 'A');
-  const S = { attack: h.onCourt, defence: a.onCourt, ball: 3, situation: null, clock: 1 };
-  /* No noise (rng null): the keeper stands behind, so the shooter leads out,
-     wins her step, and catches it further from the post with the keeper behind the catch. */
-  const out = duelOf(null, S, 'GS', 4);
-  assert.equal(out.stance, 'behind');
-  assert.equal(out.lead, 'out');
-  assert.equal(out.path, 'behind');
-  assert.equal(out.range, -K.C_RANGE);
-  assert.ok(out.z > 0 && !out.lob);
-  /* Fronted: she stays behind her keeper, close to the post, and only a lob gets there. */
-  const fr = duelOf(null, { ...S, moment: 'fronted' }, 'GS', 4);
-  assert.equal(fr.stance, 'front');
-  assert.ok(fr.lead === 'roll' || fr.lead === 'hold');
-  assert.ok(fr.lob && fr.range >= 0 && fr.z > 0);
-  /* Keepers dropped deep never front, even in a fronted moment. */
-  assert.equal(duelOf(null, { ...S, moment: 'fronted', defEmphasis: 'defence' }, 'GS', 4).stance, 'behind');
-  /* Just after a turnover, nobody has a stance yet. */
-  assert.equal(duelOf(null, { ...S, counter: true, clock: 0 }, 'GS', 4).stance, 'none');
+  const S = { attack: h.onCourt, defence: a.onCourt, ball: 2, situation: null, clock: 1 };
+  const rng = mulberry32(5);
+  const seen = new Set();
+  for (let i = 0; i < 300; i++) {
+    /* The WA in the attacking third: a lead back is caught in the centre third. */
+    const wa = duelOf(rng, S, 'WA', 3);
+    assert.equal(wa.band, wa.lead === 'back' ? 2 : 3);
+    /* Goal-side, a lead into her is the body battle, any other she sees. */
+    if (wa.stance === 'goal') assert.equal(wa.contest, wa.lead === 'forward' ? 'body' : 'sighted');
+    /* Fronting with the ball behind: the run behind her is blind. */
+    if (wa.stance === 'front' && wa.lead === 'forward') assert.equal(wa.contest, 'blind');
+    seen.add(wa.lead);
+    /* The GS may not leave the attacking third: no ground to give. */
+    assert.equal(duelOf(rng, { ...S, ball: 3 }, 'GS', 3).band, 3);
+  }
+  assert.equal(seen.size, 3);
+  /* In the circle: out behind a goal-side keeper is caught further out with
+     her behind the catch; sealed or rolling behind one in front only a lob gets there. */
+  for (let i = 0; i < 200; i++) {
+    const c = duelOf(rng, { ...S, ball: 3 }, 'GS', 4);
+    if (c.stance === 'goal' && c.lead === 'out') { assert.equal(c.path, 'behind'); assert.equal(c.range, -K.C_RANGE); assert.equal(c.contest, 'sighted'); }
+    const f = duelOf(rng, { ...S, ball: 3, moment: 'fronted' }, 'GS', 4);
+    assert.equal(f.stance, 'front');
+    assert.equal(f.lob, f.lead !== 'out');
+    if (f.lob) assert.equal(f.contest, 'blind');
+  }
+  /* Keepers dropped deep never front; just after a turnover nobody has a stance. */
+  assert.equal(duelOf(null, { ...S, ball: 3, moment: 'fronted', defEmphasis: 'defence' }, 'GS', 4).stance, 'goal');
+  const c0 = duelOf(null, { ...S, counter: true, clock: 0 }, 'WA', 3);
+  assert.equal(c0.stance, 'none');
+  assert.equal(c0.contest, 'speed');
+});
+
+test('attention: a nervy girl watches worse late in a tight match, and worse again tired; a leader better', async () => {
+  const { attentionOf } = await import('../src/chain.js');
+  const girl = (temperament, fatigue = 0) => ({ player: { hidden: { temperament }, attr: {} }, fatigue });
+  const tight = { margin: 1, gap: 0, quarter: 4 };
+  assert.equal(attentionOf(girl('steady'), tight), 1);
+  assert.ok(attentionOf(girl('nervy'), tight) < 0.8);
+  assert.ok(attentionOf(girl('nervy', 0.6), tight) < attentionOf(girl('nervy'), tight));
+  assert.ok(attentionOf(girl('leader'), tight) > 1);
 });

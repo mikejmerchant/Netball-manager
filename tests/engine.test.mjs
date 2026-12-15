@@ -242,12 +242,16 @@ const FINGERPRINT = {
    Updated 15 Dec 2026: the duel in the circle (keeper behind or in front,
    shooter out, holding or rolling), and every duel counted against par
    (DUEL_PAR) so that it adds no separation on average. Keepers dropped deep
-   play behind their shooters. Goals per AI match 43.8 -> 45.5. */
+   play behind their shooters. Goals per AI match 43.8 -> 45.5.
+   Updated 15 Dec 2026: the duel gives nobody a step. The stance picks the
+   contest (sighted, blind, body, speed) and skill and attention decide it;
+   attention comes from temperament and tiredness; a lead back is caught a
+   band nearer her own end. INTENT_SHOW removed. Goals per AI match 45.5 -> 44.9. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 20, away: 24 },
-  bc7: { home: 23, away: 22 },
-  managed7: { home: 21, away: 19 },
-  wary10: { home: 17, away: 22 },
+  ab42: { home: 23, away: 16 },
+  bc7: { home: 16, away: 25 },
+  managed7: { home: 15, away: 24 },
+  wary10: { home: 14, away: 20 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
