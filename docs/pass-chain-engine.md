@@ -572,6 +572,7 @@ The GA shoots slightly further out on average.
 
 ## 7. Deliberately left out of the prototype
 
+- **A forward run that gains ground (15 Dec 2026).** A lead back is caught a band nearer her own end; the mirror, a run behind a fronting marker carrying the catch a band further up, is not modelled. At the designer's request the forward run's advantage stays as separation (the blind contest) for now.
 - **Team intent: what is still missing (14 Dec 2026).** (1) *(Done 15 Dec: `screenSet`.)* (2) *(Done 15 Dec: `caughtHigh`.)* (3) Who plays matters too little: the screen should read the GA's and C's defending, hanging high the GA's shooting and speed. (4) The GA's extra running is only in-match fatigue, cleared by a substitution; it could carry into the week's condition.
 
 - *(Done, 12 Dec 2026: see "Handedness" under Live.)* **Handedness.** `match.js` had a full model (`HAND_PASS`, `HAND_REACH`).
