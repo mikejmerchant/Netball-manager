@@ -458,7 +458,7 @@ function resolveRest(m) {
     /* A side the computer runs picks its own priority from the score and the
        clock, possession by possession (chain-live.js's aiIntent). */
     homeEmphasis: m.engine !== 'emulate' && m.homeIsAI ? 'auto' : emphasisOf(m.tactics),
-    awayEmphasis: m.engine === 'emulate' ? null : 'auto',
+    awayEmphasis: m.engine === 'emulate' ? null : m.awayPriority ? emphasisOf({ emphasis: m.awayPriority }) : 'auto',
     /* Each girl's brief. Only the chain plays them out pass by pass. */
     homeInstructions: m.instructions || {}, awayInstructions: m.awayInstructions || {},
     /* The chain starts the re-roll from the real score; emulate ignores it. */
@@ -772,6 +772,7 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     cue: null, segSecs: 0, segDt: 0, blendFrom: null,
     headless: !!o.headless,
     homeIsAI: !!o.homeIsAI,
+    awayPriority: o.awayPriority || null,
     /* What each side wears, decided before the whistle with any clash
        resolved: { home: {primary, secondary}, away: {...} }, where `home` is
        the manager's side as everywhere in this object. Display only. */
@@ -918,7 +919,8 @@ export function clubPlaybook(club) {
 
 /* `opts.homePriority` plays the home side as a manager would: a fixed
    priority ('balanced', 'attack' or 'defence') all match, not the computer's
-   reading of the score. For measuring what a priority is worth. */
+   reading of the score; `opts.awayPriority` the same for the away side. For
+   measuring what a priority is worth against each other one. */
 export function playAIMatch(homeClub, awayClub, seed, opts = {}) {
   const plan = (c) => (c === homeClub && opts.homePriority
     ? { ...(c.tactics || DEFAULT_TACTICS), emphasis: opts.homePriority }
@@ -932,6 +934,7 @@ export function playAIMatch(homeClub, awayClub, seed, opts = {}) {
     awayClub.avail, {
       headless: true,
       homeIsAI: !opts.homePriority,
+      awayPriority: opts.awayPriority,
       managedVenue: 'home',
       managedAvail: homeClub.avail,
       managedFamiliarity: homeClub.familiarity,

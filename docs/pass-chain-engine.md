@@ -198,6 +198,22 @@ Measured 14 Dec 2026, after all three: 400 fixtures over many pairings, the home
 
 Attack is now the best choice everywhere, by about two goals; defence is about level with balanced. The positional mechanisms that cost attack something (the open midfield) are not yet costing it much. See §7 for what is still missing.
 
+**15 Dec 2026: the screen forms, the high side is caught out, and the long feed.**
+
+- *The screen takes time to form* (`screenSet`): from nothing when the ball has just been lost, from `SCREEN_CENTRE` (half) at the other side's centre pass, full after `SCREEN_SET_SECS` of their possession. That is in the chain's seconds, which are ×2.5 on the match clock (`CLOCK.LIVE`), so about 3 s. `SCREEN_SEP` and the screen's lane help scale with it.
+- *Caught high* (`caughtHigh`): when a side hanging high loses the ball, the other side's receivers in the attacking third and circle are freer by up to `UNSET_SEP`, fading over `UNSET_SECS` (about 4 s on the match clock).
+- *Any ball into the circle is a feed* (`passKind`). Only a pass from the circle edge used to count, so a ball from the centre third into the circle skipped the circle defenders: it was caught 79–81% of the time, against 83% from the edge. A feed from the centre third is read `LONG_FEED` better by the circle defenders (1 = twice), and the keeper closes `LONG_CLOSE` of the gap while it is in the air (the shot after it is from the smaller separation too). It is now caught 70–73%. Goals per AI match fell 40.1 → 37.6.
+
+Home priority against away priority, 400 fixtures each (home advantage is in every cell; balanced against balanced is +0.7):
+
+| Home \ away | Balanced | Attack | Defence |
+|---|---|---|---|
+| Balanced | +0.7 | −0.9 | +1.4 |
+| Attack | +1.8 | +0.2 | +2.4 |
+| Defence | −1.1 | −2.2 | +0.4 |
+
+Attack is still the best reply to every priority, and defence the worst. Why defence gains nothing: the screen does fire (on average 77% formed when they receive in the centre third), but even at four times its strength their goals per possession barely move (36.7% → 34.7%). A congested midfield moves the ball sideways or back, and goals are decided at the feed and the shot, which a GA in the centre third does not touch. Her absence from the circle (the free GD) costs the defending side 2.6 points of goals per possession.
+
 
 ### Player instructions (lineup screen)
 
@@ -487,7 +503,7 @@ The GA shoots slightly further out on average.
 
 ## 7. Deliberately left out of the prototype
 
-- **Team intent: what is still missing (14 Dec 2026).** (1) The screen is fully set from the first pass; it should take a few passes to form, so a fast break or a quick centre pass beats it. (2) Hanging high should cost attack more: a side that breaks the first press reaches the circle before the defence is set. (3) Who plays matters too little: the screen should read the GA's and C's defending, hanging high the GA's shooting and speed. (4) The GA's extra running is only in-match fatigue, cleared by a substitution; it could carry into the week's condition.
+- **Team intent: what is still missing (14 Dec 2026).** (1) *(Done 15 Dec: `screenSet`.)* (2) *(Done 15 Dec: `caughtHigh`.)* (3) Who plays matters too little: the screen should read the GA's and C's defending, hanging high the GA's shooting and speed. (4) The GA's extra running is only in-match fatigue, cleared by a substitution; it could carry into the week's condition.
 
 - *(Done, 12 Dec 2026: see "Handedness" under Live.)* **Handedness.** `match.js` had a full model (`HAND_PASS`, `HAND_REACH`).
 - *(Done in the live engine, 13 Dec 2026: see "The match clock" under Live. The prototype's `playChainMatch` still plays 14 possessions per quarter per side, for comparison with the emulation.)* **A clock-driven match.**

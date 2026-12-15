@@ -109,6 +109,23 @@ export function gdFree(S) {
   return !!S.defence.GD && !!S.bands && S.bands.GA !== 4 && S.carrier !== 'GA';
 }
 
+/* A defensive screen takes time to form: from nothing when the ball has just
+   been lost, from half when the other side restarts with a centre pass
+   (everyone starts at the lines), full after SCREEN_SET_SECS of their
+   possession (the chain's seconds: CLOCK.LIVE, 2.5, of the match clock's
+   each, so about 3 s). A quick break or a quick centre pass beats it before
+   it sets. */
+export function screenSet(S) {
+  return clamp((S.counter ? 0 : K.SCREEN_CENTRE) + (S.clock || 0) / K.SCREEN_SET_SECS, 0, 1);
+}
+
+/* A side hanging high has its WA and GA up the court when it loses the ball.
+   For the first UNSET_SECS of the other side's break, its defence is not set:
+   beat the first press and the circle is short of numbers. */
+export function caughtHigh(S) {
+  return S.defEmphasis === 'attack' && S.counter ? clamp(1 - (S.clock || 0) / K.UNSET_SECS, 0, 1) : 0;
+}
+
 /* ---- TUNABLE CONSTANTS -------------------------------------------------- */
 
 /* One object, so the visualiser can show and adjust them live. Every number
@@ -157,11 +174,12 @@ export const K = {
   /* Team intent: where the WA and GA stand, how far she throws it. */
   INTENT_SHORT: 0.03, INTENT_SUPPORT: 0.5, INTENT_CARE: 0.4, INTENT_LONG: 0.015, INTENT_GA_RANGE: 0.75,
   /* Defensive intent: the GA's screen, the outlet, the double-lead back. */
-  SCREEN_SEP: 0.25, SCREEN_LANE: 0.8, SCREEN_GD_FREE: 0.4, INTENT_OUTLET: 0.5,
+  SCREEN_SEP: 0.25, SCREEN_LANE: 0.8, SCREEN_GD_FREE: 0.4, INTENT_OUTLET: 0.5, SCREEN_SET_SECS: 1.2, SCREEN_CENTRE: 0.5,
   /* Attacking intent: hanging high on their ball, the break on ours. */
   /* The free GD: drops off a GA who is no threat to double the GS. */
+  LONG_FEED: 1.0, LONG_CLOSE: 0.3,
   GD_SAG_SEP: 0.35, GD_SAG_LANE: 0.6, GD_SAG_PRESS: 0.35,
-  HIGH_GAP: 0.2, HIGH_WD_FREE: 0.3, HIGH_PIN: 0.3, HIGH_PICK: 0.6, HIGH_CUT: 0.5, HIGH_LEAD: 0.5,
+  HIGH_GAP: 0.2, HIGH_WD_FREE: 0.3, HIGH_PIN: 0.3, HIGH_PICK: 0.6, HIGH_CUT: 0.5, HIGH_LEAD: 0.5, UNSET_SEP: 0.6, UNSET_SECS: 1.6,
   DLEAD_BIAS: -2.2, DLEAD_SLOPE: 3, DLEAD_CHAIN: 0.35, DLEAD_COUNTER: 1.5,
   /* Player instructions (lineup screen), by rung and how she manages it. */
   INS_W1: 0.23, INS_W2: 0.33, INS_W3: 0.43, INS_STRETCHED: 0.5, INS_FLOUNDER: -0.6,
@@ -281,9 +299,15 @@ export const K_INFO = {
   SCREEN_LANE: info('...and she reads the lanes through the centre third as an extra help defender, at this share of a full one.', PASS_ODDS),
   SCREEN_GD_FREE: info('...the price: the GD she should be marking is free in her own defensive third by this (logit).', SCANS),
   INTENT_OUTLET: info('Intent "defence", ball just won: the GA, already deep, is the outlet for the clear: freer by this (logit) for the first two passes.', SCANS),
+  LONG_FEED: info('A feed from the centre third is in the air longer: the circle defenders read it this share better (1 = twice as well) than one from the edge.', FEED_ODDS),
+  LONG_CLOSE: info('...and her keeper closes this share of the gap while it is in the air: the receiver arrives less free.', FEED_ODDS),
   GD_SAG_SEP: info('The GA out of the circle and off the ball: her GD drops in to double the GS. The GS tighter by this (logit).', ['A_SCAN', 'CIRCLE']),
   GD_SAG_LANE: info('...the GD reads the feed lane this share better, sitting in it...', FEED_ODDS),
   GD_SAG_PRESS: info('...and adds this share of the keeper\'s pressure to the GS\'s shot, from the GD\'s marking, intercepting and height.', SHOT),
+  SCREEN_SET_SECS: info('Intent "defence": the screen forms over this many seconds of their possession (the chain\'s seconds: ×2.5 on the match clock, so about 3 s): a quick break beats it...', [...SCANS, ...PASS_ODDS]),
+  SCREEN_CENTRE: info('...from this share already formed at their centre pass (everyone starts at the lines), from nothing when the ball has just been lost.', [...SCANS, ...PASS_ODDS]),
+  UNSET_SECS: info('Intent "attack", their ball just won: for this many seconds (the chain\'s: about 4 s on the match clock) the side hanging high is not set...', SCANS),
+  UNSET_SEP: info('...and their receivers in the attacking third and circle are freer by up to this (logit), fading over those seconds: beat the first press and the circle is short of numbers.', SCANS),
   HIGH_GAP: info('Intent "attack", their ball: the WA and GA hang high, so there is no screen. Their receivers in the centre third freer by this (logit).', SCANS),
   HIGH_WD_FREE: info('...the WA leaves the first-phase pressure to the C: their WD freer by this (logit)...', SCANS),
   HIGH_PIN: info('...but the GA pins their GD deep (she may not step into the centre third) and marks her tight: by this (logit)...', SCANS),
@@ -695,7 +719,7 @@ export const EDGES = [
   ['C_SCAN', 'C_CHOOSE'], ['C_CHOOSE', 'C_HOLD'], ['C_HOLD', 'C_SCAN'], ['C_HOLD', 'HELD_BALL'],
   ['C_CHOOSE', 'RELEASE'],
   ['A_SCAN', 'A_CHOOSE'], ['A_CHOOSE', 'A_HOLD'], ['A_HOLD', 'A_SCAN'], ['A_HOLD', 'HELD_BALL'],
-  ['A_CHOOSE', 'FEED'], ['A_CHOOSE', 'RELEASE'],
+  ['A_CHOOSE', 'FEED'], ['A_CHOOSE', 'RELEASE'], ['C_CHOOSE', 'FEED'],
   ['FEED', 'FEED_LOST'], ['FEED', 'PENALTY'], ['FEED', 'CIRCLE'],
   ['CIRCLE', 'CIRCLE_HOLD'], ['CIRCLE_HOLD', 'CIRCLE'], ['CIRCLE_HOLD', 'HELD_BALL'],
   ['CIRCLE', 'SHOOT'], ['CIRCLE', 'RELEASE'],
@@ -790,10 +814,13 @@ export function separation(rng, S, bib, band, opts = {}) {
     if (band === 2) terms.push(['their WA and GA hanging high: no screen', K.HIGH_GAP]);
     if (bib === 'WD') terms.push(['their WA not containing', K.HIGH_WD_FREE]);
     if (bib === 'GD') terms.push(['pinned by their high GA', -K.HIGH_PIN]);
+    const caught = caughtHigh(S);
+    if (band >= 3 && caught) terms.push(['their WA and GA caught high: defence not set', K.UNSET_SEP * caught]);
   }
   /* Their defensive intent: the GA screens the centre third, leaving the GD. */
   if (S.defEmphasis === 'defence' && S.defence.GA) {
-    if (band === 2) terms.push(['their midfield screen', -K.SCREEN_SEP]);
+    const set = screenSet(S);
+    if (band === 2 && set) terms.push([`their midfield screen (${Math.round(100 * set)}% set)`, -K.SCREEN_SEP * set]);
     if (bib === 'GD' && band <= 1) terms.push(['their GA screening, not marking', K.SCREEN_GD_FREE]);
   }
   /* The play: its receiver is freed if it suits the picture; if it does not,
@@ -917,7 +944,9 @@ function laneRead(S, h, to) {
    circle, or an ordinary pass. */
 export function passKind(from, to) {
   if (from <= 1 && to >= 2) return 'clear';
-  if (from === 3 && to === 4) return 'feed';
+  /* Any ball into the circle is a feed, from the edge or (longer, LONG_FEED)
+     from the centre third. */
+  if (to === 4 && from < 4) return 'feed';
   return 'pass';
 }
 
@@ -931,6 +960,9 @@ export function passOdds(S, bib, sep, opts = {}) {
   const dist = Math.abs(to - from);
   const kind = passKind(from, to);
   const pMarkBib = OPPOSITE[S.carrier], rMarkBib = OPPOSITE[bib];
+  /* A feed from the centre third is in the air longer: her keeper closes some
+     of the gap before it arrives. */
+  sep = kind === 'feed' && from < 3 ? sep * (1 - K.LONG_CLOSE) : sep;
   const pMark = defence[pMarkBib];
   const rMark = defence[rMarkBib];
   /* The feed's type. */
@@ -970,12 +1002,12 @@ export function passOdds(S, bib, sep, opts = {}) {
     for (const h of ['GK', 'GD']) {
       if (h === rMarkBib || !defence[h]) continue;
       const read = laneRead(S, h, 4) * (h === 'GD' && gdFree(S) ? 1 + K.GD_SAG_LANE : 1);
-      const p = clamp(K.FEED_INT * read * (1.5 - sep) * (lob ? 0.7 : 1) * (feedType === 'bounce' ? K.BOUNCE_LANE : 1) * (1 - 0.3 * early) * choreo * reach(h), 0, 0.5);
+      const p = clamp(K.FEED_INT * read * (1 + K.LONG_FEED * (3 - from)) * (1.5 - sep) * (lob ? 0.7 : 1) * (feedType === 'bounce' ? K.BOUNCE_LANE : 1) * (1 - 0.3 * early) * choreo * reach(h), 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
   } else {
     for (const h of laneDefenders(S, from, to, bib)) {
-      const screen = h === 'GA' && S.defEmphasis === 'defence' && !(S.bands.GD >= Math.min(from, to) && S.bands.GD <= Math.max(from, to)) ? K.SCREEN_LANE
+      const screen = h === 'GA' && S.defEmphasis === 'defence' && !(S.bands.GD >= Math.min(from, to) && S.bands.GD <= Math.max(from, to)) ? K.SCREEN_LANE * screenSet(S)
         : h === 'WA' && S.defEmphasis === 'attack' && kind === 'clear' && !(S.bands.WD >= Math.min(from, to) && S.bands.WD <= Math.max(from, to)) ? K.HIGH_PICK : 1;
       const p = clamp(screen * [K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, dist)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
         * (kind === 'clear' ? K.CLEAR_LANE : 1) * (1 - 0.3 * early) * choreo * reach(h), 0, 0.5);
@@ -1009,7 +1041,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   const caught = arrive * (1 - pContest) * (1 - pDrop) * (1 - pFootFeed);
   const perceivedCaught = opts.blindLane ? caught / Math.max(1e-6, 1 - pLane) : caught;
   return {
-    kind, feedType, to, dist, lob, helpers: lane, handTip,
+    kind, feedType, to, dist, lob, helpers: lane, handTip, sepArrive: sep,
     pTip, pWild, pLane, pContest, pContestWin, pDrop, pFootFeed,
     tipped, wayward, laneInt, contested, dropped, stepped, caught, perceivedCaught,
   };
@@ -1271,8 +1303,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         if (atkEmphasis === 'attack') fwd += K.INTENT_LONG * long;
         if (atkEmphasis === 'defence') fwd -= K.INTENT_SHORT * long;
         const loss = lossW * value(4 - c.band);
-        const ev = oTrue.caught * worth(sepTrue) - (1 - oTrue.caught) * value(4 - c.band);
-        const pev = oSeen.perceivedCaught * (worth(sepSeen) + fwd) - (1 - oSeen.perceivedCaught) * loss;
+        const ev = oTrue.caught * worth(oTrue.sepArrive) - (1 - oTrue.caught) * value(4 - c.band);
+        const pev = oSeen.perceivedCaught * (worth(oSeen.sepArrive) + fwd) - (1 - oSeen.perceivedCaught) * loss;
         let pull = 0;
         if (!Sx.noDrill && Sx.sel.tactic && PLAY_SCRIPTS[Sx.sel.tactic]?.[Sx.playStep]?.bib === c.bib) pull = K.PLAY_PULL * familiarity;
         if (!noises.has(c.bib)) noises.set(c.bib, frozen ? 0 : gauss(rng) * K.PERCEIVE_NOISE * (1 - 0.75 * clamp(vis, 0, 1)) * (1 - K.COH_READ * coh(Sx)));
@@ -1466,7 +1498,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     S.lastPasser = passer;
     /* Going round the edge instead of in: the attacking third goes stale. */
     if (S.ball === 3 && best.band <= 3) S.stale *= 1 - K.STALE;
-    S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.sep;
+    S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.odds.sepArrive ?? best.sep;
     S.held = 0; S.penaltyOff = null; centreFirst = false;
     S.transitionEdge *= 0.4;
     if (S.sel.tactic && PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === best.bib) S.playStep++;

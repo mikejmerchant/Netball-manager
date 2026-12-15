@@ -215,12 +215,16 @@ const FINGERPRINT = {
    Updated 14 Dec 2026: team intent. A GA who is no threat in the circle lets
    her GD double the GS; the old blanket emphasis bonuses are gone; and a
    computer side picks its own priority from the score and the clock. Goals
-   per AI match 40.8 -> 40.1; mean winning margin 6.2 -> 5.1. */
+   per AI match 40.8 -> 40.1; mean winning margin 6.2 -> 5.1.
+   Updated 15 Dec 2026: any ball into the circle is a feed, and one from the
+   centre third is read better and arrives less free (LONG_FEED, LONG_CLOSE);
+   the screen takes time to form, and a side hanging high is caught out on
+   the break. Goals per AI match 40.1 -> 37.6; mean winning margin 5.1 -> 4.7. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 23, away: 13 },
-  bc7: { home: 24, away: 20 },
-  managed7: { home: 14, away: 19 },
-  wary10: { home: 21, away: 19 },
+  ab42: { home: 18, away: 11 },
+  bc7: { home: 21, away: 15 },
+  managed7: { home: 13, away: 21 },
+  wary10: { home: 15, away: 19 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

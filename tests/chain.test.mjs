@@ -65,7 +65,7 @@ test('the rules: legal bands, no pass over a whole third, centre pass caught in 
       const lane = STATES[t.to].lane;
       if (/_(SCAN|CHOOSE|HOLD)$/.test(t.to) || t.to === 'CIRCLE') assert.equal(ZONE_OF_BAND[t.ball], lane, `${t.to} with the ball in ${t.ball}`);
       if (t.to === 'CLEAR') { assert.ok(t.ball <= 1 && t.band >= 2); }
-      if (t.to === 'FEED') { assert.equal(t.ball, 3); assert.equal(t.band, 4); }
+      if (t.to === 'FEED') { assert.ok(t.ball === 2 || t.ball === 3); assert.equal(t.band, 4); }
     }
   }
 });
