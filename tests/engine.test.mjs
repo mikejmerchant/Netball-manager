@@ -222,10 +222,12 @@ const FINGERPRINT = {
    the break. Goals per AI match 40.1 -> 37.6; mean winning margin 5.1 -> 4.7.
    Updated 15 Dec 2026: a defending side's keepers drop deep and its screen
    is a wall at the attacking transverse line (computer sides defending a
-   late lead). */
+   late lead). Then the attacking GA holds her place in the circle only by
+   beating her GD, and team intent tires the bibs that do the running.
+   Goals per AI match 37.6 -> 37.3. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 18, away: 14 },
-  bc7: { home: 21, away: 15 },
+  ab42: { home: 18, away: 16 },
+  bc7: { home: 21, away: 13 },
   managed7: { home: 14, away: 20 },
   wary10: { home: 15, away: 18 },
 };

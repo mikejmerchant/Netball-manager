@@ -310,6 +310,8 @@ test('team intent moves the WA and GA: high when attacking, deep when defending,
   assert.equal(at('attack', 'GA', 0), 3);
   assert.equal(at('attack', 'GA', 1), 3);
   assert.equal(at('attack', 'GA', 2), 4);
+  /* ...unless her GD has beaten her this phase. */
+  assert.equal(placeOf({ atkEmphasis: 'attack', ball: 2, gaHold: false }, 'GA'), 3);
   assert.equal(at('attack', 'WA', 1), 2);
   /* Their attacking intent pins this side's GD in her defensive third. */
   assert.equal(placeOf({ defEmphasis: 'attack', ball: 3 }, 'GD'), 1);

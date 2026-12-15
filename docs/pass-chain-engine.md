@@ -229,6 +229,19 @@ Against a balanced side, defence cuts their goals per possession 36.7% → 34.3%
 
 Defence is now level with balanced against an attacking side and about 0.7 behind against the others; attack is still the best reply to everything, by about a goal.
 
+**15 Dec 2026: the attacking GA earns her place, and intent is running.**
+
+- *The attacking GA holds her place in the circle* only by beating her GD, rolled at every phase once the ball is out of defence: logit `HOLD_BIAS` + `HOLD_SLOPE` × (her speed, driving and holding − the GD's speed, marking and stamina), plus `HOLD_COUNTER` in the first three passes of a break. Beaten, she is on the circle edge. She catches in the circle 57% of the time she receives, against 18% balanced and 3% defending.
+- *Intent is running* (`quarterCost` in emulate-match.js): prioritising attack, the WA and GA tire ×1.3 (`HIGH_WORK`); prioritising defence, the GA ×1.3 (`SCREEN_WORK`). Weighted by the share of the quarter's possessions the side played with each priority, so a computer side pays for the time it spent chasing or protecting, and either side is charged, not only the managed one. End-of-match fatigue, managed side: balanced GA 0.22, WA 0.21; attack GA 0.33, WA 0.32; defence GA 0.32.
+
+| Home \ away | Balanced | Attack | Defence |
+|---|---|---|---|
+| Balanced | +0.7 | +0.1 | +0.8 |
+| Attack | −0.2 | +0.8 | +0.6 |
+| Defence | +0.0 | +0.1 | −0.2 |
+
+No priority dominates. Balanced is the best reply to balanced and to defence; attack the best reply to attack; defence is level with balanced against attack and never clearly best. Most cells are within noise of each other (about ±0.4). Taken apart against a balanced side, holding her place costs attack about 1.5 goals of margin and the fatigue about 0.5.
+
 
 ### Player instructions (lineup screen)
 

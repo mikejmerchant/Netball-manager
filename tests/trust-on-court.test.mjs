@@ -80,7 +80,7 @@ test('trust reaches the girls on court, and AI sides carry none', () => {
     assert.deepEqual(E.playAIMatch(L2.clubs[0], L2.clubs[1], 42).score, { home: 20, away: 15 });   // engine.test.mjs FINGERPRINT.ab42
   } finally { E.setMatchEngine(was); }
   const L3 = E.makeLeague(123);
-  assert.deepEqual(E.playAIMatch(L3.clubs[0], L3.clubs[1], 42).score, { home: 18, away: 14 });   // CHAIN_FINGERPRINT.ab42
+  assert.deepEqual(E.playAIMatch(L3.clubs[0], L3.clubs[1], 42).score, { home: 18, away: 16 });   // CHAIN_FINGERPRINT.ab42
 });
 
 test('the quarter-break note about trust tells what she does, never a number', () => {

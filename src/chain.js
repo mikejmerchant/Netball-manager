@@ -95,7 +95,7 @@ export function placeOf(S, bib) {
      the ball is in the defensive third, in the circle once it is out. The WA
      hovers at the top of the centre third, a pass away, and cuts on (her
      usual shape, plus HIGH_CUT on the break). */
-  if (intent === 'attack' && bib === 'GA') return S.ball <= 1 ? 3 : 4;
+  if (intent === 'attack' && bib === 'GA') return S.ball <= 1 || S.gaHold === false ? 3 : 4;
   /* Their attacking intent: their GA hangs high and pins this side's GD in
      her own defensive third, so she cannot step up to help clear. */
   if (S.defEmphasis === 'attack' && bib === 'GD') return Math.min(b, 1);
@@ -181,6 +181,7 @@ export const K = {
   LONG_FEED: 1.0, LONG_CLOSE: 0.3,
   GD_SAG_SEP: 0.35, GD_SAG_LANE: 0.6, GD_SAG_PRESS: 0.35,
   HIGH_GAP: 0.2, HIGH_WD_FREE: 0.3, HIGH_PIN: 0.3, HIGH_PICK: 0.6, HIGH_CUT: 0.5, HIGH_LEAD: 0.5, UNSET_SEP: 0.6, UNSET_SECS: 1.6,
+  HOLD_BIAS: 1.0, HOLD_SLOPE: 4, HOLD_COUNTER: 0.5,
   DLEAD_BIAS: -2.2, DLEAD_SLOPE: 3, DLEAD_CHAIN: 0.35, DLEAD_COUNTER: 1.5,
   /* Player instructions (lineup screen), by rung and how she manages it. */
   INS_W1: 0.23, INS_W2: 0.33, INS_W3: 0.43, INS_STRETCHED: 0.5, INS_FLOUNDER: -0.6,
@@ -320,6 +321,9 @@ export const K_INFO = {
   HIGH_PICK: info('...and the WA, hovering high, reads their clear out of defence as an extra help defender, at this share of a full one.', PASS_ODDS),
   HIGH_CUT: info('Intent "attack", ball just won: the WA\'s explosive diagonal cut to the pocket. In the attacking third, freer by this (logit) for the first three passes.', SCANS),
   HIGH_LEAD: info('...and the GA, already high, needs one sharp move: in the circle, freer by this (logit) for the first three passes.', SCANS),
+  HOLD_BIAS: info('Intent "attack": the GA holds her place in the circle at each phase with this logit (about 73% at level legs)...', SCANS),
+  HOLD_SLOPE: info('...plus this times her speed, driving and holding less her GD\'s speed, marking and stamina (all fading with fatigue); beaten, she is on the edge...', SCANS),
+  HOLD_COUNTER: info('...plus this in the first three passes of a break: one sharp move.', SCANS),
   DLEAD_BIAS: info('Intent "defence": the GA\'s double-lead into the circle, logit at each catch once the ball is in the centre third or beyond...', SCANS),
   DLEAD_SLOPE: info('...plus this times her speed, driving and leading (average, less 0.5)...', SCANS),
   DLEAD_CHAIN: info('...plus this for each pass the possession has made: a long chain gives her time to get there...', SCANS),
@@ -1222,7 +1226,17 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     const p = sig(K.DLEAD_BIAS + K.DLEAD_SLOPE * (work - 0.5) + K.DLEAD_CHAIN * S.passes - (S.counter ? K.DLEAD_COUNTER : 0));
     if (rng() < p) { S.gaIn = true; S.gaLeadAt = S.passes; }
   };
-  const placeAttack = () => { doubleLead(); for (const b of ATTACK_BIBS) S.bands[b] = placeOf(S, b); S.bands[S.carrier] = S.ball; };
+  /* Attacking intent: the GA holds her place in the circle only by beating
+     her GD, at every phase: her speed, driving and holding against the GD's
+     speed, marking and stamina. One sharp move on the break. */
+  const holdPlace = () => {
+    if (atkEmphasis !== 'attack' || !attack.GA || S.carrier === 'GA' || S.ball < 2) return;
+    const g = attack.GA, d = defence.GD;
+    const mine = avg(['speed', 'driving', 'holding'].map((k) => eff(g, k, 'GA', situation)));
+    const hers = d ? avg(['speed', 'marking', 'stamina'].map((k) => eff(d, k, 'GD', mirror(situation)))) : 0.3;
+    S.gaHold = rng() < sig(K.HOLD_BIAS + K.HOLD_SLOPE * (mine - hers) + (S.counter && S.passes < 3 ? K.HOLD_COUNTER : 0));
+  };
+  const placeAttack = () => { doubleLead(); holdPlace(); for (const b of ATTACK_BIBS) S.bands[b] = placeOf(S, b); S.bands[S.carrier] = S.ball; };
   placeAttack();
   /* A centre pass must be caught in the centre third, so the four who may
      take it (GA, WA, WD, GD) break into it from the line. */

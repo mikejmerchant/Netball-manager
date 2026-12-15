@@ -249,14 +249,36 @@ const RECOVERY_PER_QUARTER = 0.22;
    multiply, so stamina counts for most in the centre. */
 function quarterCost(a, quarter, m) {
   let base = FATIGUE_PER_QUARTER * workloadOf(a.pos) * (1.45 - 0.045 * (a.player.attr.stamina || 11));
-  /* Prioritising defence, the GA screens the centre third and works the
-     double-lead back into the circle: more running. */
-  if (m && a.isHome && a.pos === 'GA' && m.engine !== 'emulate' && emphasisOf(m.tactics) === 'defence') base *= SCREEN_WORK;
+  /* Team intent is running. Prioritising defence, the GA screens the centre
+     third and works the double-lead back; prioritising attack, the WA makes
+     explosive cuts and the GA leads constantly to hold her place in the
+     circle. Weighted by the share of this quarter's possessions her side
+     played with each priority (a computer side changes its mind). */
+  if (m && m.engine !== 'emulate') {
+    const sh = intentShare(m, a.isHome ? 'home' : 'away', quarter);
+    if (a.pos === 'GA') base *= 1 + sh.defence * (SCREEN_WORK - 1);
+    if (a.pos === 'GA' || a.pos === 'WA') base *= 1 + sh.attack * (HIGH_WORK - 1);
+  }
   /* The bad habit of fading late: the last quarter costs her more. */
   return quarter === 4 && (a.player.lapses || []).includes('fades_late') ? base * FADES_LATE : base;
 }
 const FADES_LATE = 1.5;
 const SCREEN_WORK = 1.3;
+const HIGH_WORK = 1.3;
+
+/* The share of quarter `quarter`'s possessions (either side's ball) that
+   `side` played with each priority. */
+function intentShare(m, side, quarter) {
+  let n = 0, attack = 0, defence = 0;
+  for (const p of m.possessions) {
+    if (p.quarter !== quarter) continue;
+    n++;
+    const e = p.intent && (p.side === side ? p.intent.atk : p.intent.def);
+    if (e === 'attack') attack++;
+    else if (e === 'defence') defence++;
+  }
+  return n ? { attack: attack / n, defence: defence / n } : { attack: 0, defence: 0 };
+}
 
 /* CONDITION, carried in from the week. A girl who arrives tired starts the
    match with some fatigue already in her legs, and a quarter on the bench
