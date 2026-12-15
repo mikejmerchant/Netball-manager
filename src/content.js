@@ -399,7 +399,7 @@ const INSTRUCTIONS = {
   show_for_it: {
     label: 'Show for the ball',
     needs: 'leadTiming', tier: 1,
-    blurb: 'Lead when the passer is looking at you.',
+    blurb: 'Make the simple, obvious lead, early. No tricks: good for a girl who misjudges her leads, wasted on one who fools her marker.',
     forPos: ['GA', 'WA', 'C', 'GS'],
   },
   time_your_lead: {

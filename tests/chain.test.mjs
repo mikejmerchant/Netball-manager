@@ -392,9 +392,17 @@ test('duel briefs override the team and change the move, not the separation', as
   assert.equal(m.stance, 'muddled');
   assert.equal(m.contest, 'blind');
   const att = (bib, need) => sure(h.onCourt, bib, need);
+  /* Show for the ball: the plain lead, no guesswork, no disguise. Against a
+     given stance she makes the same lead every time; left to herself, a girl
+     who cannot time a lead varies it. */
+  const leads = (ins, attack) => {
+    const seen = {};
+    for (let i = 0; i < 200; i++) { const d = duelOf(rng, { ...S, attack, ins }, 'WA', 3); (seen[d.stance] ||= new Set()).add(d.lead); }
+    return seen;
+  };
+  for (const set of Object.values(leads({ WA: 'show_for_it' }, att('WA', 'leadTiming')))) assert.equal(set.size, 1);
+  assert.ok(Object.values(leads({}, lost(h.onCourt, 'WA', 'leadTiming'))).some((set) => set.size > 1));
   for (let i = 0; i < 200; i++) {
-    /* Show for the ball: never the run away from it. */
-    assert.notEqual(duelOf(rng, { ...S, attack: att('WA', 'leadTiming'), ins: { WA: 'show_for_it' } }, 'WA', 3).lead, 'forward');
     /* Double-lead: two moves, the ball on the second. */
     assert.ok(duelOf(rng, { ...S, attack: att('WA', 'leadTiming'), ins: { WA: 'double_lead' } }, 'WA', 3).relead);
     /* Hold the front: she always seals. Work the circle: never the body battle. */

@@ -293,7 +293,7 @@ A brief belongs to a bib. Its pull is its rung's weight (`INS_W1/2/3`) times how
 | Stay goal-side | Plays goal-side | Concedes the ball in front | An interceptor |
 | Get in front of her | Fronts | The run behind her is blind and leaves her behind the catch (a lob) | A marker who denies and keeps watching; never an interceptor |
 | Front her and force her wide | Fronts; in the circle takes the roll away and pushes a lead out further out | Sealed inside her, the shooter is closer (+½ `C_RANGE`) | Against a shooter who rolls and leads, not one who holds |
-| Show for the ball | Never runs away from the ball; shows early (`INS_COMMIT`), always in the passer's eyeline | No run behind her marker | A side whose passer misses her |
+| Show for the ball | The plain lead: the best one for the contest she is in, with none of her guesswork (`LEAD_NOISE` gone); shows early (`INS_COMMIT`), always in the passer's eyeline | No disguise: her marker reads where she is going | A girl who cannot time a lead, or has lost her head; not a clever leader |
 | Time your lead | Timing decides more of the duel than legs (`INS_TIMING_W`) | Her legs count for less | A girl slower than her marker who reads the game |
 | Double-lead | Two moves, the ball on the second; a marker who bit is wrong-footed, one who read it is waiting (`INS_DECOY`) | Half a second; worse against a reader | Against a marker who does not read the game, or has lost her head |
 | Hold the front | Always seals, early (`INS_COMMIT`) | No lead out, no roll | A strong, tall shooter against a quick keeper |
@@ -310,11 +310,13 @@ Measured in designed matchups (`insprof`, 16 squad pairs × 6,000 possessions a 
 | Hold the front | +1.0 | −0.6 |
 | Stay goal-side | +0.6 | +0.4 |
 | Time your lead | +0.5 | −0.3 |
+| Show for the ball (WA; GA +0.75 / −0.2) | +0.9 | −0.2 |
 | Double-lead | −0.1 | −0.4 |
 | Get in front of her | −0.1 | −0.5 |
-| Show for the ball | −0.3 | −0.3 |
 
-Still weak: Show for the ball (the passer's eyeline rarely matters for a forward player, as passers look forward first), Get in front of her and Double-lead (the right way round, but small).
+Still weak: Get in front of her and Double-lead (the right way round, but small).
+
+Show for the ball was rethought. As a lead toward the passer, always in her eyeline, it helped nobody in particular: passers look forward first, so the eyeline seldom mattered, and the arm and the interceptors in the way made no difference at adult error rates. Never running away from the ball only cost the forward run. What the brief really does is take the guesswork away: she makes the lead that suits the contest she is in, every time, where a girl with no feel for timing (low `leadTiming`) or a nervous or tired one (low attention) picks a poor one often (`LEAD_NOISE`). The price is her disguise: her marker knows where she is going. Measured for a WA and a GA with lead timing 1 (target) and a clever leader with lead timing 3 and leading 16 (opposite). It does nothing for a C, whose leads matter less.
 
 ### What having the ball is worth to this side
 

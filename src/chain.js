@@ -235,10 +235,11 @@ function stanceOf(rng, S, bib, d, inCircle) {
 }
 
 /* The receiver's briefs, outside the circle:
-   - "Show for the ball": she never runs away from the ball; she shows for
-     it early (INS_COMMIT), in the passer's eyeline, so a passer who sees
-     little always sees her. She gives up the run behind her marker. For a
-     side whose passer misses her, not for a girl whose runs are worth more.
+   - "Show for the ball": the plain lead. She makes the lead that suits the
+     contest she is in, every time, early (INS_COMMIT) and in the passer's
+     eyeline, with none of the guesswork (LEAD_NOISE) of a girl who cannot
+     time a lead or has lost her head. The price is her disguise: her marker
+     knows where she is going. For a poor or nervy leader, not a clever one.
    - "Time your lead": one sharp lead on the passer's cue, so timing decides
      it more than legs (INS_TIMING_W). For a girl slower than her marker who
      reads the game better than she runs.
@@ -275,8 +276,9 @@ export function duelOf(rng, S, bib, band) {
     return 'side';
   };
   const style = S.atkPlan?.attackStyle;
-  const noise = K.LEAD_NOISE * (1 - grasp(a, 'leadTiming') * Math.min(1, attA));
-  const disguise = ab?.mistimed ? 0 : grasp(a, 'leadTiming');
+  const shows = ab?.key === 'show_for_it' && !ab.mistimed;
+  const noise = shows ? 0 : K.LEAD_NOISE * (1 - grasp(a, 'leadTiming') * Math.min(1, attA));
+  const disguise = ab?.mistimed || shows ? 0 : grasp(a, 'leadTiming');
   const mod = { timing: ab?.key === 'time_your_lead', commit: ab?.key === 'show_for_it' && !ab.mistimed ? K.INS_COMMIT : 0 };
   const pick = (m, free) => {
     let best = null;
@@ -294,7 +296,7 @@ export function duelOf(rng, S, bib, band) {
     }
     return best;
   };
-  let best = pick(mod, ab?.key !== 'show_for_it');
+  let best = pick(mod, true);
   let relead = false;
   if (ab?.key === 'double_lead') {
     /* She makes both moves; the ball comes on the second. */
@@ -560,7 +562,7 @@ export const K_INFO = {
   PATH_FEAR: info('In the duel: what a receiver gives up (logit) to keep her keeper out of the ball\'s way, or takes to have her behind the catch, when she chooses her lead.', SCANS),
   FRONT_BIAS: info('Logit of a marker fronting (ball-side) rather than goal-side, at average denyFront understanding...', SCANS),
   FRONT_SLOPE: info('...plus this times her denyFront understanding less 0.5. A zone is always goal-side.', SCANS),
-  LEAD_NOISE: info('How badly a receiver misjudges the contests when choosing her lead, at no leadTiming (circleWork in the circle) understanding; none at full understanding and full attention.', SCANS),
+  LEAD_NOISE: info('How badly a receiver misjudges the contests when choosing her lead, at no leadTiming (circleWork in the circle) understanding; none at full understanding and full attention, or under "Show for the ball".', SCANS),
   C_RANGE: info('In the circle: leading out toward the feeder she catches it this much further from the post (range, logit); rolling toward the post this much closer (circleDuel).', ['A_SCAN', 'CIRCLE', 'FEED']),
   C_RANGE_PULL: info('In the circle: what a shooter will give up in separation (logit) to catch it closer to the post when she chooses her move.', ['A_SCAN', 'CIRCLE']),
   STANCE_SET: info('Just after a turnover markers have no stance for this long (the chain\'s seconds, ×2.5 on the clock): the duel is legs against legs.', SCANS),
@@ -829,7 +831,7 @@ export const INS_EFFECT = {
   take_the_safe_ball: 'Choose: losing the ball weighs more (INS_SAFE), she looks at the safest options first, and she takes the one that is on instead of holding (INS_SAFE_GO).',
   wait_for_the_better_ball: 'Choose: her threshold rises (INS_WAIT), so she holds for a better option.',
   throw_it_early: 'Choose: she passes into space before it opens (INS_EARLY). Floundering, she throws where the receiver is not.',
-  show_for_it: 'The duel: she always leads toward the ball, into the passer\'s eyeline, so a passer with little vision always sees her; the pass is shorter, but a lead back gives up ground. For a side whose passer misses her.',
+  show_for_it: 'The duel: she makes the plain lead that suits the contest, every time, early and in the passer\'s eyeline, with none of the guesswork of a girl who cannot time a lead or has lost her head; but no disguise, so her marker reads it. For a poor or nervy leader, not a clever one.',
   time_your_lead: 'The duel: timing decides more of it than legs (INS_TIMING_W). For a girl slower than her marker who reads the game better than she runs.',
   double_lead: 'The duel: a decoy lead and a second the other way; the passer waits half a second. A marker who bit is wrong-footed, one who read it is waiting (INS_DECOY). Against a marker who does not read the game, or has lost her head.',
   hold_the_front: 'The circle duel: she always seals: the body battle or the blind seal, never a lead. For a strong, tall shooter against a quick keeper.',
