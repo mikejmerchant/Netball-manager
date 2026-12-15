@@ -188,7 +188,7 @@ export const K = {
   SCREEN_SEP: 0.25, SCREEN_LANE: 0.8, SCREEN_GD_FREE: 0.4, INTENT_OUTLET: 0.5, SCREEN_SET_SECS: 1.2, SCREEN_CENTRE: 0.5,
   /* Attacking intent: hanging high on their ball, the break on ours. */
   /* The free GD: drops off a GA who is no threat to double the GS. */
-  LONG_FEED: 1.0, LONG_CLOSE: 0.3,
+  LONG_FEED: 1.0, CLOSE_RATE: 0.5, CLOSE_SPEED: 1.0,
   GD_SAG_SEP: 0.35, GD_SAG_LANE: 0.6, GD_SAG_PRESS: 0.35,
   HIGH_GAP: 0.2, HIGH_WD_FREE: 0.3, HIGH_PIN: 0.3, HIGH_PICK: 0.6, HIGH_CUT: 0.5, HIGH_LEAD: 0.5, UNSET_SEP: 0.6, UNSET_SECS: 1.6,
   MANAGE_GAP: 3, MANAGE_PER_MIN: 0.35, MANAGE_KEEP: 0.06, MANAGE_WAIT: 0.04,
@@ -313,7 +313,8 @@ export const K_INFO = {
   SCREEN_GD_FREE: info('...the price: the GD she should be marking is free in her own defensive third by this (logit).', SCANS),
   INTENT_OUTLET: info('Intent "defence", ball just won: the GA, already deep, is the outlet for the clear: freer by this (logit) for the first two passes.', SCANS),
   LONG_FEED: info('A feed from the centre third is in the air longer: the circle defenders read it this share better (1 = twice as well) than one from the edge.', FEED_ODDS),
-  LONG_CLOSE: info('...and her keeper closes this share of the gap while it is in the air: the receiver arrives less free.', FEED_ODDS),
+  CLOSE_RATE: info('In flight her marker closes the gap: this much (logit of separation) per band the pass is longer than one; a short ball arrives with her freer, a long one less free.', [...PASS_ODDS, 'FEED']),
+  CLOSE_SPEED: info('...scaled by 1 + this times the marker\'s speed less the receiver\'s.', [...PASS_ODDS, 'FEED']),
   GD_SAG_SEP: info('The GA out of the circle and off the ball: her GD drops in to double the GS. The GS tighter by this (logit).', ['A_SCAN', 'CIRCLE']),
   GD_SAG_LANE: info('...the GD reads the feed lane this share better, sitting in it...', FEED_ODDS),
   GD_SAG_PRESS: info('...and adds this share of the keeper\'s pressure to the GS\'s shot, from the GD\'s marking, intercepting and height.', SHOT),
@@ -998,11 +999,16 @@ export function passOdds(S, bib, sep, opts = {}) {
   const dist = Math.abs(to - from);
   const kind = passKind(from, to);
   const pMarkBib = OPPOSITE[S.carrier], rMarkBib = OPPOSITE[bib];
-  /* A feed from the centre third is in the air longer: her keeper closes some
-     of the gap before it arrives. */
-  sep = kind === 'feed' && from < 3 ? sep * (1 - K.LONG_CLOSE) : sep;
   const pMark = defence[pMarkBib];
   const rMark = defence[rMarkBib];
+  /* While the ball is in the air her marker closes the gap: more for a long
+     ball, less for a short one, against a pass across one band (where the
+     separation was measured). Quicker than the receiver, the marker closes
+     more. `sep` stays what the passer saw at release (lanes, the tip, the
+     feed's type); `sepA` is what the receiver has when it arrives (the
+     contest, the footwork, the shot after it). */
+  const legs = (rMark ? eff(rMark, 'speed', rMarkBib, mirror(situation)) : 0.5) - eff(recv, 'speed', bib, situation);
+  const sepA = sig(logit(clamp(sep, 1e-3, 1 - 1e-3)) - K.CLOSE_RATE * (dist - 1) * Math.max(0, 1 + K.CLOSE_SPEED * legs));
   /* The feed's type. */
   let feedType = null;
   if (kind === 'feed') {
@@ -1065,10 +1071,10 @@ export function passOdds(S, bib, sep, opts = {}) {
   }
   /* Squared: a girl half free is contested a quarter of the time, one who
      is tightly marked nearly always. This is where separation earns its keep. */
-  const pContest = (1 - sep) ** 2 * pContestWin;
+  const pContest = (1 - sepA) ** 2 * pContestWin;
   const errs = 1 - K.COH_ERR * coh(S);
   const pDrop = clamp(K.DROP_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * errs, 0, 0.3);
-  const pFootFeed = kind === 'feed' ? K.FOOTWORK_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * (sep < 0.4 ? 1.5 : 1) * errs : 0;
+  const pFootFeed = kind === 'feed' ? K.FOOTWORK_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * (sepA < 0.4 ? 1.5 : 1) * errs : 0;
 
   const tipped = pTip;
   const wayward = (1 - pTip) * pWild;
@@ -1080,7 +1086,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   const caught = arrive * (1 - pContest) * (1 - pDrop) * (1 - pFootFeed);
   const perceivedCaught = opts.blindLane ? caught / Math.max(1e-6, 1 - pLane) : caught;
   return {
-    kind, feedType, to, dist, lob, helpers: lane, handTip, sepArrive: sep,
+    kind, feedType, to, dist, lob, helpers: lane, handTip, sepArrive: sepA,
     pTip, pWild, pLane, pContest, pContestWin, pDrop, pFootFeed,
     tipped, wayward, laneInt, contested, dropped, stepped, caught, perceivedCaught,
   };
@@ -1519,7 +1525,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped) lost = ['bad_pass', 'dropped', OPPOSITE[best.bib], 4];
       else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped + o.stepped) lost = ['footwork', 'stepped', OPPOSITE[best.bib], 4];
       if (lost) { turnover(lost[0], 'FEED_LOST', lost[3], lost[2], { how: lost[1] }); break; }
-      defContact = rng() < K.CIRCLE_CONTACT * (best.sep < 0.4 ? 1.6 : 0.6);
+      defContact = rng() < K.CIRCLE_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6);
     } else {
       /* A CLEAR out of defence, or an ordinary pass. */
       const relState = o.kind === 'clear' ? 'CLEAR' : 'RELEASE';
@@ -1542,7 +1548,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       go('ARRIVE', { sep: +best.sep.toFixed(3), ...(hand ? { hand: +hand.toFixed(3) } : {}) });
       if (rng() < o.pContest) { turnover('intercept', 'CONTESTED', best.band, OPPOSITE[best.bib]); break; }
       if (rng() < o.pDrop) { turnover('bad_pass', 'DROPPED', best.band, OPPOSITE[best.bib]); break; }
-      defContact = rng() < K.DEF_CONTACT * (best.sep < 0.4 ? 1.6 : 0.6);
+      defContact = rng() < K.DEF_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6);
     }
 
     /* CAUGHT (by way of a penalty, if the defender made contact). */
@@ -1566,7 +1572,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     go('CAUGHT', { by: best.bib, band: best.band, playStep: S.playStep });
     const holdQ = eff(attack[best.bib], 'holding', best.bib, situation);
     const errs = 1 - K.COH_ERR * coh(S);
-    const pFoot = K.FOOTWORK_BASE * (1.6 - holdQ) * (best.sep < 0.4 ? 1.5 : 1) * errs;
+    const pFoot = K.FOOTWORK_BASE * (1.6 - holdQ) * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.5 : 1) * errs;
     const pOff = K.OFFSIDE_BASE * errs, pCon = K.ATK_CONTACT * errs;
     if (rng() < pFoot + pOff + pCon) {
       const r = rng() * (pFoot + pOff + pCon);

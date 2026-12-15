@@ -226,12 +226,15 @@ const FINGERPRINT = {
    beating her GD, and team intent tires the bibs that do the running.
    Goals per AI match 37.6 -> 37.3.
    Updated 15 Dec 2026: a side protecting a lead with defence set runs the
-   clock (protecting, MANAGE_*). */
+   clock (protecting, MANAGE_*).
+   Updated 15 Dec 2026: in flight the receiver's marker closes the gap,
+   more for a long ball and less for a short one (CLOSE_RATE, CLOSE_SPEED,
+   replacing LONG_CLOSE for long feeds only). */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 17, away: 16 },
-  bc7: { home: 21, away: 13 },
-  managed7: { home: 12, away: 27 },
-  wary10: { home: 15, away: 18 },
+  ab42: { home: 18, away: 18 },
+  bc7: { home: 22, away: 20 },
+  managed7: { home: 14, away: 17 },
+  wary10: { home: 20, away: 16 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
