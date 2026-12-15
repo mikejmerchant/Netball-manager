@@ -253,7 +253,7 @@ No priority dominates. Balanced is the best reply to balanced and to defence; at
 
 **15 Dec 2026: the duel.** With stance against lead in place of the three shortcuts, over 400 computer matches: possessions lost 43.7% → 41.3%, scored 36% → 38.4%; 12.6% of passes lost (a level pass 7.6%, a forward pass 10.3%, a clear 17.0%, a feed from the edge 17.6%, from the centre third 24.5%); 2.97 passes a possession, so no sideways loops. Goals per AI match 37.3 → 41.6. The priority grid (home margin, 400 matches a cell, home advantage included; rows home, columns away): balanced v balanced +0.3, v attack +0.5, v defence +1.1; attack v balanced +0.4, v attack +0.1, v defence +1.3; defence v balanced −0.4, v defence +0.0. Goals: balanced 41.6, attack v attack 44.1, defence v defence 33.9. Defence now costs about half a goal a match more than before (a balanced side's attack gains more from the duel against it than a defence-set side's does), while still taking about eight goals out of the match: a tool for a side protecting a lead, not a default.
 
-**15 Dec 2026: turnovers for adult netball (target 30–35% of possessions).** No pass is forced by the count: three in four go at the first look, at about a 12% expected loss, so the passers chose well and the odds were too high. Two causes. *Lanes:* every help defender whose player stood anywhere in the bands the ball crossed counted at the chance for the whole length of the pass, so a long clear was charged twice for its length, and 12% of clears from the circle to the centre third were picked off. Now each helper reads the ball by how far it has flown when it reaches her (`LANE_D0`–`LANE_D2` by her own band): one beside the passer barely sees it go. *Maturity:* the error bases were fitted to under-13 netball. Adults make `MATURITY` (0.5) of its unforced errors: a pass astray, a fumble, a step, an offside, the attacker's contact. Duels (the tip, the lanes, the contest) are skill against skill and are not scaled. Skills are relative to the league's level, so this sets how cleanly every level plays. Possessions lost 41.3% → 33.8%, scored 38.4% → 43.8%; 10.0% of passes lost; 3.15 passes a possession; goals per AI match 41.6 → 43.8.
+**15 Dec 2026: turnovers for adult netball (target 30–35% of possessions).** No pass is forced by the count: three in four go at the first look, at about a 12% expected loss, so the passers chose well and the odds were too high. Two causes. *Lanes:* every help defender whose player stood anywhere in the bands the ball crossed counted at the chance for the whole length of the pass, so a long clear was charged twice for its length, and 12% of clears from the circle to the centre third were picked off. Now each helper reads the ball by how far it has flown when it reaches her (`LANE_D0`–`LANE_D2` by her own band): one beside the passer barely sees it go. *Maturity:* the error bases were fitted to under-13 netball. Adults make `MATURITY` (0.5; 0.35 since the duel briefs) of its unforced errors: a pass astray, a fumble, a step, an offside, the attacker's contact. Duels (the tip, the lanes, the contest) are skill against skill and are not scaled. Skills are relative to the league's level, so this sets how cleanly every level plays. Possessions lost 41.3% → 33.8%, scored 38.4% → 43.8%; 10.0% of passes lost; 3.15 passes a possession; goals per AI match 41.6 → 43.8.
 
 **15 Dec 2026: with the circle duel and par.** Over 300 computer matches: 33.1% of possessions lost, 43.7% scored, 23.1% missed (shooting 65%); 10.8% of passes lost (level 7.1%, forward 8.6%, feed from the edge 13.3%, clear 15.4%, feed from the centre third 19.2%); 2.89 passes a possession; goals per AI match 45.5. The priority grid (home margin, 300 matches a cell; rows home, columns away): balanced +0.6 / +0.3 / +0.2 against balanced / attack / defence; attack +0.1 / +0.8 / +0.6; defence −0.3 / +0.5 / +0.3. No priority dominates. Goals: balanced 45.5, attack v attack 47.2, either side defending about 42, both 36.7. Before the deep keepers were put behind their shooters, defence cost about 1.5 goals a match and took only 3 out of it. The players' player table (`BIB_DAY_CHAIN`) was measured again: every bib wins it 9–20% of the time.
 
@@ -279,14 +279,42 @@ A brief belongs to a bib. Its pull is its rung's weight (`INS_W1/2/3`) times how
 | Take the safe ball | Choose | Losing it weighs more (`INS_SAFE`); she looks at the freest options first; she takes the one that is on instead of holding (`INS_SAFE_GO`) |
 | Wait for the better ball | Choose | Higher threshold (`INS_WAIT`) |
 | Throw it early | Choose | Passes into space before it opens (`INS_EARLY`). Floundering, she believes the pass is better than it is. |
-| Show for it, Time your lead, Double-lead | Scan | Her separation (`INS_LEAD`) |
-| Hold the front, Work the circle, Read the feeder | Circle | Her separation in the circle (`INS_CIRCLE`); Read the feeder also lowers the contest on the feed |
-| Stay goalside, Front her, Force her wide | Defending | Her player's separation down (`INS_DENY`) |
+| Show for it, Time your lead, Double-lead; Hold the front, Work the circle, Read the feeder; Stay goalside, Front her, Force her wide | The duel | Her stance or her move; see below |
 | Watch the gap, Cover across, Organise the cover | Defending | Her lane reads (`INS_COVER`) |
 | Take the call, Switch call, Trade early | Defending | Takes a share off a play's bonus for her player (`INS_SWITCH`) |
 | Turn and find, Box out, Take it high | Defending a miss | Lower the attack's rebound chance (`INS_BOX`) |
 | Give her room, Hold the width, Clear early | Attacking | Team-mates freer, or thinner lanes (`INS_SPACE`) |
 | Go at once, Turn and go back, Look up first | Turnover | Adds to or takes from the turnover edge (`INS_TRANSITION`); Look up first adds vision to the first choice |
+
+**Briefs in the duel (15 Dec 2026).** The designer's rules: an individual brief overrides the team's intent and plans; briefs are there to cover a player's weakness or an opponent's strength; no brief is worth giving every time. So the nine duel briefs no longer add separation. Each changes a decision in the duel (`duelOf`, `circleDuel`), and the duel supplies its cost. How she manages it: executes, she does it every time; stretched, `INS_STRETCH_DO` of the time and otherwise plays her own game; flounders, she tries it and mistimes it (a marker caught half in front, `muddled`: every lead is blind to her; a receiver with no disguise).
+
+| Brief | What she does | Cost | For |
+|---|---|---|---|
+| Stay goal-side | Plays goal-side | Concedes the ball in front | An interceptor |
+| Get in front of her | Fronts | The run behind her is blind and leaves her behind the catch (a lob) | A marker who denies and keeps watching; never an interceptor |
+| Front her and force her wide | Fronts; in the circle takes the roll away and pushes a lead out further out | Sealed inside her, the shooter is closer (+½ `C_RANGE`) | Against a shooter who rolls and leads, not one who holds |
+| Show for the ball | Never runs away from the ball; shows early (`INS_COMMIT`), always in the passer's eyeline | No run behind her marker | A side whose passer misses her |
+| Time your lead | Timing decides more of the duel than legs (`INS_TIMING_W`) | Her legs count for less | A girl slower than her marker who reads the game |
+| Double-lead | Two moves, the ball on the second; a marker who bit is wrong-footed, one who read it is waiting (`INS_DECOY`) | Half a second; worse against a reader | Against a marker who does not read the game, or has lost her head |
+| Hold the front | Always seals, early (`INS_COMMIT`) | No lead out, no roll | A strong, tall shooter against a quick keeper |
+| Work the circle | Keeps moving (`INS_COMMIT`), never takes on the body battle | Behind her keeper she leads out, further from the post | A shooter out-muscled by her keeper |
+| Read the feeder | Moves on the feeder's cue: timing over legs (`INS_TIMING_W`) | Her legs count for less | A slow shooter who reads the game, against a quick keeper |
+
+Measured in designed matchups (`insprof`, 16 squad pairs × 6,000 possessions a side; goals per 100 possessions for the side giving the brief, with it minus without; noise about ±0.4), each brief in the matchup it is for and the opposite one:
+
+| Brief | For | Opposite |
+|---|---|---|
+| Read the feeder | +2.5 | −0.6 |
+| Force her wide | +1.3 | −1.6 |
+| Work the circle | +1.3 | −1.1 |
+| Hold the front | +1.0 | −0.6 |
+| Stay goal-side | +0.6 | +0.4 |
+| Time your lead | +0.5 | −0.3 |
+| Double-lead | −0.1 | −0.4 |
+| Get in front of her | −0.1 | −0.5 |
+| Show for the ball | −0.3 | −0.3 |
+
+Still weak: Show for the ball (the passer's eyeline rarely matters for a forward player, as passers look forward first), Get in front of her and Double-lead (the right way round, but small).
 
 ### What having the ball is worth to this side
 
@@ -492,7 +520,7 @@ Every term is returned, and the visualiser shows the sum under "why".
 - *Attention* (`attentionOf`): 1 + `ATTN_MOOD`·(mood − 1) − mental fade·fatigue. Temperament moves it further than it moves her skills: a nervy girl late in a tight match watches at about 0.70, 0.55 if tired as well; a leader at 1.10; a steady girl is unmoved. It matters most to a marker who cannot see, and to a receiver disguising her lead and reading the contests.
 - *Ground.* A lead back is caught a band nearer her own end, if her bib may go there (a WA in the attacking third comes back to the centre third; a GS cannot leave the attacking third). In the circle the ground is the range: out is caught further from the post (−`C_RANGE`), a roll closer (+`C_RANGE`).
 - *Choice.* She takes the lead worth most to her: what she thinks of its contest (through noise N(0, `LEAD_NOISE`·(1 − understanding·attention))), less `GROUND_PULL` for a lead back; a patient side favours the lead toward the ball (`PATIENT_LEAD`), a fast side the lead forward (`FAST_LEAD`). In the circle she weighs the range (`C_RANGE_PULL`) and whether her keeper will be in the ball's way (`PATH_FEAR`).
-- *The catch.* Where the marker ends up still decides the contest for the ball: between ball and receiver (`path`) she wins it more often (×(1 + `PATH_WIN`)); behind the receiver (`behind`) she must come round her (×(1 − `BEHIND_WIN`)).
+- *The catch.* Where the marker ends up still decides the contest for the ball. On the ball's side she is in its path (×(1 + `PATH_WIN`)) for any lead but the run away behind her, which leaves her behind the catch, blind (×(1 − `BEHIND_WIN`)), and needs a ball over her: a lob (`LOB_WILD`, height in the contest). On the far side (goal-side) she sees it all and comes round when she chooses: level with the catch, whatever the lead. That is the goal-side marker's weapon, the interception from behind. A receiver weighs it when she chooses her lead (`PATH_FEAR`).
 
 This replaced three shortcut terms: `PATIENT_SHOW`, `ZONE_GIVE` and `INTENT_SUPPORT`. `INTENT_SHOW` (defence intent's receivers showing for the ball) was tried and removed: with the ground cost it made a defending side's attack slower and more error-prone (3.64 passes a possession, 39% lost), and without it its attack scores as before.
 

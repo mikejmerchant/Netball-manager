@@ -345,11 +345,12 @@ test('the duel: the stance picks the contest, skill decides it, and a lead back 
     assert.equal(duelOf(rng, { ...S, ball: 3 }, 'GS', 3).band, 3);
   }
   assert.equal(seen.size, 3);
-  /* In the circle: out behind a goal-side keeper is caught further out with
-     her behind the catch; sealed or rolling behind one in front only a lob gets there. */
+  /* In the circle: out behind a goal-side keeper is caught further out, the
+     keeper coming round when she chooses; sealed or rolling behind one in
+     front only a lob gets there. */
   for (let i = 0; i < 200; i++) {
     const c = duelOf(rng, { ...S, ball: 3 }, 'GS', 4);
-    if (c.stance === 'goal' && c.lead === 'out') { assert.equal(c.path, 'behind'); assert.equal(c.range, -K.C_RANGE); assert.equal(c.contest, 'sighted'); }
+    if (c.stance === 'goal' && c.lead === 'out') { assert.equal(c.path, 'side'); assert.equal(c.range, -K.C_RANGE); assert.equal(c.contest, 'sighted'); }
     const f = duelOf(rng, { ...S, ball: 3, moment: 'fronted' }, 'GS', 4);
     assert.equal(f.stance, 'front');
     assert.equal(f.lob, f.lead !== 'out');
@@ -370,4 +371,35 @@ test('attention: a nervy girl watches worse late in a tight match, and worse aga
   assert.ok(attentionOf(girl('nervy'), tight) < 0.8);
   assert.ok(attentionOf(girl('nervy', 0.6), tight) < attentionOf(girl('nervy'), tight));
   assert.ok(attentionOf(girl('leader'), tight) > 1);
+});
+
+test('duel briefs override the team and change the move, not the separation', async () => {
+  const { duelOf } = await import('../src/chain.js');
+  const h = squad(11, 11, 'H'), a = squad(12, 11, 'A');
+  const sure = (side, bib, need) => ({ ...side, [bib]: { ...side[bib], player: { ...side[bib].player, understanding: { ...side[bib].player.understanding, [need]: 3 } } } });
+  const lost = (side, bib, need) => ({ ...side, [bib]: { ...side[bib], player: { ...side[bib].player, understanding: { ...side[bib].player.understanding, [need]: 0 } } } });
+  const S = { attack: h.onCourt, defence: sure(sure(a.onCourt, 'WD', 'denyFront'), 'GK', 'denyFront'), ball: 2, situation: null, clock: 1, ins: {}, defIns: {} };
+  const rng = mulberry32(9);
+  for (let i = 0; i < 200; i++) {
+    /* Her own brief beats the zone and the fronted moment. */
+    assert.equal(duelOf(rng, { ...S, defPlan: { defenceStyle: 'zone' }, defIns: { WD: 'front_her' } }, 'WA', 3).stance, 'front');
+    assert.equal(duelOf(rng, { ...S, ball: 3, moment: 'fronted', defIns: { GK: 'stay_goalside' } }, 'GS', 4).stance, 'goal');
+    /* Forced wide, the shooter has no roll. */
+    assert.notEqual(duelOf(rng, { ...S, ball: 3, defIns: { GK: 'force_her_wide' } }, 'GS', 4).lead, 'roll');
+  }
+  /* Two tiers short, she is caught half in front: every lead is out of her sight. */
+  const m = duelOf(rng, { ...S, defence: lost(S.defence, 'WD', 'denyFront'), defIns: { WD: 'front_her' } }, 'WA', 3);
+  assert.equal(m.stance, 'muddled');
+  assert.equal(m.contest, 'blind');
+  const att = (bib, need) => sure(h.onCourt, bib, need);
+  for (let i = 0; i < 200; i++) {
+    /* Show for the ball: never the run away from it. */
+    assert.notEqual(duelOf(rng, { ...S, attack: att('WA', 'leadTiming'), ins: { WA: 'show_for_it' } }, 'WA', 3).lead, 'forward');
+    /* Double-lead: two moves, the ball on the second. */
+    assert.ok(duelOf(rng, { ...S, attack: att('WA', 'leadTiming'), ins: { WA: 'double_lead' } }, 'WA', 3).relead);
+    /* Hold the front: she always seals. Work the circle: never the body battle. */
+    assert.equal(duelOf(rng, { ...S, ball: 3, attack: att('GS', 'circleWork'), ins: { GS: 'hold_the_front' } }, 'GS', 4).lead, 'hold');
+    const w = duelOf(rng, { ...S, ball: 3, attack: att('GS', 'circleWork'), ins: { GS: 'work_the_circle' } }, 'GS', 4);
+    if (w.stance === 'goal' || w.stance === 'front') assert.notEqual(w.contest, 'body');
+  }
 });

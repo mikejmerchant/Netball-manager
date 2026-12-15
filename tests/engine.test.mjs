@@ -246,12 +246,16 @@ const FINGERPRINT = {
    Updated 15 Dec 2026: the duel gives nobody a step. The stance picks the
    contest (sighted, blind, body, speed) and skill and attention decide it;
    attention comes from temperament and tiredness; a lead back is caught a
-   band nearer her own end. INTENT_SHOW removed. Goals per AI match 45.5 -> 44.9. */
+   band nearer her own end. INTENT_SHOW removed. Goals per AI match 45.5 -> 44.9.
+   Updated 15 Dec 2026: the fronting, leading and circle briefs act in the
+   duel (her stance, or her move) instead of adding separation; a goal-side
+   marker who sees the lead is level with the catch, not behind it; a ball
+   to the run behind a fronting marker is a lob; MATURITY 0.5 -> 0.35. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 23, away: 16 },
-  bc7: { home: 16, away: 25 },
-  managed7: { home: 15, away: 24 },
-  wary10: { home: 14, away: 20 },
+  ab42: { home: 20, away: 17 },
+  bc7: { home: 14, away: 26 },
+  managed7: { home: 18, away: 21 },
+  wary10: { home: 23, away: 17 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
