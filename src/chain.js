@@ -215,6 +215,8 @@ export const K = {
   LANE_D0: 0.006, LANE_D1: 0.016, LANE_D2: 0.035,
   CONTEST_SLOPE: 2.2, CONTEST_BIAS: -1.0, DROP_BASE: 0.014,
   FOOTWORK_BASE: 0.008, OFFSIDE_BASE: 0.004, ATK_CONTACT: 0.008, DEF_CONTACT: 0.035,
+  /* The bases above were fitted to under-13 netball. */
+  MATURITY: 0.5,
   /* Defensive third: the clear. */
   CLEAR_PRESS: 0.022, CLEAR_LANE: 1.25,
   /* Attacking third and circle: the feed. */
@@ -302,6 +304,7 @@ export const K_INFO = {
   DROP_BASE: info('Chance she fumbles a clean ball (scaled by holding).', [...PASS_ODDS, 'FEED']),
   FOOTWORK_BASE: info('Chance of stepping on the catch (more if she caught it under pressure).', ['CAUGHT', 'FEED']),
   OFFSIDE_BASE: info('Chance of an offside on the catch.', ['CAUGHT']),
+  MATURITY: info('Adult players make this share of the unforced errors the bases above were fitted to (under-13 netball): a pass astray, a fumble, a step, an offside, the attacker\'s contact. Duels (the tip, the lanes, the contest) are skill against skill and are not scaled.', [...PASS_ODDS, 'FEED', 'CAUGHT']),
   ATK_CONTACT: info('Chance the attacker makes contact on the catch: free pass to the defence.', ['CAUGHT']),
   DEF_CONTACT: info('Chance the defender makes contact on a catch: a penalty pass, and the attack keeps it.', ['ARRIVE', 'PENALTY']),
   CLEAR_PRESS: info('Defensive third: chance the clear out of defence is picked off by the opposition\'s pressing shooters, before skills.', ['D_CHOOSE', 'CLEAR', 'PRESSED']),
@@ -1098,7 +1101,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   const pTip = S.penaltyOff === pMarkBib ? 0 : deepOff * choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
 
   const acc = eff(passer, 'accuracy', S.carrier, situation);
-  const pWild = clamp(K.WILD_BASE * (1.6 - acc) * (1 + 0.5 * dist)
+  const pWild = clamp(K.MATURITY * K.WILD_BASE * (1.6 - acc) * (1 + 0.5 * dist)
     * (lob ? K.LOB_WILD : 1) * (feedType === 'bounce' ? K.BOUNCE_WILD : 1)
     * (S.atkPlan?.attackStyle === 'fast' ? 1 + K.FAST_WILD * S.atkPull : 1) * (1 - K.COH_ERR * coh(S))
     /* Defensive intent: the short ball to close support, thrown with care. */
@@ -1121,7 +1124,10 @@ export function passOdds(S, bib, sep, opts = {}) {
     for (const h of laneDefenders(S, from, to, bib)) {
       const screen = h === 'GA' && S.defEmphasis === 'defence' && !(S.bands.GD >= Math.min(from, to) && S.bands.GD <= Math.max(from, to)) ? K.SCREEN_LANE * screenSet(S)
         : h === 'WA' && S.defEmphasis === 'attack' && kind === 'clear' && !(S.bands.WD >= Math.min(from, to) && S.bands.WD <= Math.max(from, to)) ? K.HIGH_PICK : 1;
-      const p = clamp(screen * [K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, dist)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
+      /* Her time to read it: how far the ball has flown when it passes her. */
+      const hb = S.bands[OPPOSITE[h]] ?? 2;
+      const reachD = Math.min(dist, Math.abs(clamp(hb, Math.min(from, to), Math.max(from, to)) - from));
+      const p = clamp(screen * [K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, reachD)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
         * (kind === 'clear' ? K.CLEAR_LANE : 1) * (1 - 0.3 * early) * choreo * reach(h), 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
@@ -1144,8 +1150,8 @@ export function passOdds(S, bib, sep, opts = {}) {
      is tightly marked nearly always. This is where separation earns its keep. */
   const pContest = (1 - sepA) ** 2 * pContestWin;
   const errs = 1 - K.COH_ERR * coh(S);
-  const pDrop = clamp(K.DROP_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * errs, 0, 0.3);
-  const pFootFeed = kind === 'feed' ? K.FOOTWORK_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * (sepA < 0.4 ? 1.5 : 1) * errs : 0;
+  const pDrop = clamp(K.MATURITY * K.DROP_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * errs, 0, 0.3);
+  const pFootFeed = kind === 'feed' ? K.MATURITY * K.FOOTWORK_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * (sepA < 0.4 ? 1.5 : 1) * errs : 0;
 
   const tipped = pTip;
   const wayward = (1 - pTip) * pWild;
@@ -1645,8 +1651,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     go('CAUGHT', { by: best.bib, band: best.band, playStep: S.playStep });
     const holdQ = eff(attack[best.bib], 'holding', best.bib, situation);
     const errs = 1 - K.COH_ERR * coh(S);
-    const pFoot = K.FOOTWORK_BASE * (1.6 - holdQ) * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.5 : 1) * errs;
-    const pOff = K.OFFSIDE_BASE * errs, pCon = K.ATK_CONTACT * errs;
+    const pFoot = K.MATURITY * K.FOOTWORK_BASE * (1.6 - holdQ) * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.5 : 1) * errs;
+    const pOff = K.MATURITY * K.OFFSIDE_BASE * errs, pCon = K.MATURITY * K.ATK_CONTACT * errs;
     if (rng() < pFoot + pOff + pCon) {
       const r = rng() * (pFoot + pOff + pCon);
       const kind = r < pFoot ? 'footwork' : r < pFoot + pOff ? 'offside' : 'contact';

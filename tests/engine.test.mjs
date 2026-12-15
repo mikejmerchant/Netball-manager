@@ -234,12 +234,16 @@ const FINGERPRINT = {
    a duel (duelOf): the marker's stance, goal-side or fronting, against the
    receiver's lead, back, across or forward, sets her separation and whether
    the marker is in the ball's path. It replaces PATIENT_SHOW, ZONE_GIVE and
-   INTENT_SUPPORT. Goals per AI match 37.3 -> 41.6. */
+   INTENT_SUPPORT. Goals per AI match 37.3 -> 41.6.
+   Updated 15 Dec 2026: a help defender reads a pass by how far it has flown
+   when it reaches her, and adults make half the unforced errors of the
+   under-13s the bases were fitted to (MATURITY). Possessions lost 41% -> 34%;
+   goals per AI match 41.6 -> 43.8. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 17, away: 17 },
-  bc7: { home: 16, away: 20 },
-  managed7: { home: 16, away: 16 },
-  wary10: { home: 16, away: 21 },
+  ab42: { home: 21, away: 9 },
+  bc7: { home: 13, away: 21 },
+  managed7: { home: 21, away: 23 },
+  wary10: { home: 11, away: 15 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
