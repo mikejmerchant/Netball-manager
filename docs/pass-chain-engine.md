@@ -214,6 +214,21 @@ Home priority against away priority, 400 fixtures each (home advantage is in eve
 
 Attack is still the best reply to every priority, and defence the worst. Why defence gains nothing: the screen does fire (on average 77% formed when they receive in the centre third), but even at four times its strength their goals per possession barely move (36.7% → 34.7%). A congested midfield moves the ball sideways or back, and goals are decided at the feed and the shot, which a GA in the centre third does not touch. Her absence from the circle (the free GD) costs the defending side 2.6 points of goals per possession.
 
+**15 Dec 2026: the deep unit and the wall.** Prioritising defence, on their ball:
+
+- *The GK and GD drop deep and tight.* Their shooters in the circle are tighter (`DEEP_SEP`). The price: the GD sits off their GA on the circle edge, so she is freer there (`DEEP_EDGE`), and her feed is tipped less (`DEEP_FEEDER`); the GK and GD no longer help in lanes outside the circle.
+- *The screen is a wall across the attacking transverse line.* A receiver leading into the final third from behind it is tighter, by up to `SCREEN_EDGE` as the screen is set. How much depends on her legs (speed, stamina, driving, all fading with fatigue) against the wall's (the screening GA, C and WA): half of it at level legs, less by `EDGE_LEGS` per unit of the gap, none for a quick, fit driver. Nothing is forbidden: her separation, and so the chance she is found, drops, and the passer's own valuation then prefers the long ball or the edge.
+
+Against a balanced side, defence cuts their goals per possession 36.7% → 34.3%. They do not feed long more often (20.4% of feeds, from 22.1%), because the deep keepers make a long feed's receiver tighter too.
+
+| Home \ away | Balanced | Attack | Defence |
+|---|---|---|---|
+| Balanced | +0.7 | −0.9 | +0.7 |
+| Attack | +1.8 | +0.2 | +1.7 |
+| Defence | +0.0 | −0.8 | −0.1 |
+
+Defence is now level with balanced against an attacking side and about 0.7 behind against the others; attack is still the best reply to everything, by about a goal.
+
 
 ### Player instructions (lineup screen)
 

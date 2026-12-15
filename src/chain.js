@@ -174,6 +174,7 @@ export const K = {
   /* Team intent: where the WA and GA stand, how far she throws it. */
   INTENT_SHORT: 0.03, INTENT_SUPPORT: 0.5, INTENT_CARE: 0.4, INTENT_LONG: 0.015, INTENT_GA_RANGE: 0.75,
   /* Defensive intent: the GA's screen, the outlet, the double-lead back. */
+  SCREEN_EDGE: 0.5, EDGE_LEGS: 2.5, DEEP_SEP: 0.3, DEEP_EDGE: 0.3, DEEP_FEEDER: 0.4,
   SCREEN_SEP: 0.25, SCREEN_LANE: 0.8, SCREEN_GD_FREE: 0.4, INTENT_OUTLET: 0.5, SCREEN_SET_SECS: 1.2, SCREEN_CENTRE: 0.5,
   /* Attacking intent: hanging high on their ball, the break on ours. */
   /* The free GD: drops off a GA who is no threat to double the GS. */
@@ -304,6 +305,11 @@ export const K_INFO = {
   GD_SAG_SEP: info('The GA out of the circle and off the ball: her GD drops in to double the GS. The GS tighter by this (logit).', ['A_SCAN', 'CIRCLE']),
   GD_SAG_LANE: info('...the GD reads the feed lane this share better, sitting in it...', FEED_ODDS),
   GD_SAG_PRESS: info('...and adds this share of the keeper\'s pressure to the GS\'s shot, from the GD\'s marking, intercepting and height.', SHOT),
+  SCREEN_EDGE: info('Intent "defence", their ball: the screen is a wall across the attacking transverse line. A receiver leading into the final third from behind it is tighter by up to this (logit), as the screen is set...', SCANS),
+  EDGE_LEGS: info('...less as her legs (speed, stamina, driving) beat the wall\'s (the screening GA, C and WA): at level legs half of it, this much per unit of the gap. A quick, fit driver still gets free; the rest push the passer to the long ball.', SCANS),
+  DEEP_SEP: info('Intent "defence", their ball: the GK and GD drop deep and tight. Their shooters in the circle tighter by this (logit)...', SCANS),
+  DEEP_EDGE: info('...but the GD sits off their GA on the circle edge: she is freer there by this (logit)...', SCANS),
+  DEEP_FEEDER: info('...their GA feeding from the edge, unpressed by the deep GD, is tipped this share less often; and the GK and GD no longer help in lanes outside the circle.', FEED_ODDS),
   SCREEN_SET_SECS: info('Intent "defence": the screen forms over this many seconds of their possession (the chain\'s seconds: ×2.5 on the match clock, so about 3 s): a quick break beats it...', [...SCANS, ...PASS_ODDS]),
   SCREEN_CENTRE: info('...from this share already formed at their centre pass (everyone starts at the lines), from nothing when the ball has just been lost.', [...SCANS, ...PASS_ODDS]),
   UNSET_SECS: info('Intent "attack", their ball just won: for this many seconds (the chain\'s: about 4 s on the match clock) the side hanging high is not set...', SCANS),
@@ -821,6 +827,17 @@ export function separation(rng, S, bib, band, opts = {}) {
   if (S.defEmphasis === 'defence' && S.defence.GA) {
     const set = screenSet(S);
     if (band === 2 && set) terms.push([`their midfield screen (${Math.round(100 * set)}% set)`, -K.SCREEN_SEP * set]);
+    /* Leading across the wall into the final third: her legs against the
+       wall's. */
+    if (band === 3 && S.ball <= 2 && set) {
+      const legsOf = (x, b) => avg(['speed', 'stamina', 'driving'].map((k) => eff(x, k, b, situation)));
+      const wall = avg(['GA', 'C', 'WA'].filter((b) => S.defence[b]).map((b) => legsOf(S.defence[b], b)));
+      const f = clamp(0.5 - K.EDGE_LEGS * (legsOf(a, bib) - wall), 0, 1);
+      if (f) terms.push(['their screen: leading across the wall', -K.SCREEN_EDGE * set * f]);
+    }
+    /* Their keepers deep and tight: the circle closed, the edge given. */
+    if ((bib === 'GS' || bib === 'GA') && inCircle) terms.push(['their GK and GD deep and tight', -K.DEEP_SEP]);
+    if (bib === 'GA' && band === 3) terms.push(['their GD sitting off on the edge', K.DEEP_EDGE]);
     if (bib === 'GD' && band <= 1) terms.push(['their GA screening, not marking', K.SCREEN_GD_FREE]);
   }
   /* The play: its receiver is freed if it suits the picture; if it does not,
@@ -913,6 +930,8 @@ function laneDefenders(S, from, to, receiverBib) {
   }
   /* A defensive GA screens the centre third, wherever the GD is. */
   if (S.defEmphasis === 'defence' && S.defence.GA && lo <= 2 && hi >= 2 && receiverBib !== 'GD' && !out.includes('GA')) out.push('GA');
+  /* Deep keepers do not come out for the ball outside the circle. */
+  if (S.defEmphasis === 'defence') { const kept = out.filter((h) => h !== 'GK' && h !== 'GD'); out.length = 0; out.push(...kept); }
   /* An attacking WA and GA hang high: no help in midfield, but the WA sits
      in the lane of the clear, waiting for it. */
   if (S.defEmphasis === 'attack') {
@@ -983,7 +1002,8 @@ export function passOdds(S, bib, sep, opts = {}) {
   const choreo = onScript(S, bib) ? 1 - K.PLAY_LANE * (S.execution || 0) : 1;
   const throwSal = handSalience(passer, 'accuracy', S.carrier, situation);
   const handTip = K.HAND_TIP * handDuel(pMark, passer, (throwSal + handSalience(pMark, 'marking', pMarkBib, dSit)) / 2);
-  const pTip = S.penaltyOff === pMarkBib ? 0 : choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
+  const deepOff = kind === 'feed' && pMarkBib === 'GD' && S.defEmphasis === 'defence' ? 1 - K.DEEP_FEEDER : 1;
+  const pTip = S.penaltyOff === pMarkBib ? 0 : deepOff * choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
 
   const acc = eff(passer, 'accuracy', S.carrier, situation);
   const pWild = clamp(K.WILD_BASE * (1.6 - acc) * (1 + 0.5 * dist)
