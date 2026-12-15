@@ -325,3 +325,26 @@ test('team intent moves the WA and GA: high when attacking, deep when defending,
     assert.equal(at(e, b, ball), at(null, b, ball));
   }
 });
+
+test('the duel in the circle: out behind a goal-side keeper, sealed behind one in front for the lob', async () => {
+  const { duelOf, K } = await import('../src/chain.js');
+  const h = squad(11, 11, 'H'), a = squad(12, 11, 'A');
+  const S = { attack: h.onCourt, defence: a.onCourt, ball: 3, situation: null, clock: 1 };
+  /* No noise (rng null): the keeper stands behind, so the shooter leads out,
+     wins her step, and catches it further from the post with the keeper behind the catch. */
+  const out = duelOf(null, S, 'GS', 4);
+  assert.equal(out.stance, 'behind');
+  assert.equal(out.lead, 'out');
+  assert.equal(out.path, 'behind');
+  assert.equal(out.range, -K.C_RANGE);
+  assert.ok(out.z > 0 && !out.lob);
+  /* Fronted: she stays behind her keeper, close to the post, and only a lob gets there. */
+  const fr = duelOf(null, { ...S, moment: 'fronted' }, 'GS', 4);
+  assert.equal(fr.stance, 'front');
+  assert.ok(fr.lead === 'roll' || fr.lead === 'hold');
+  assert.ok(fr.lob && fr.range >= 0 && fr.z > 0);
+  /* Keepers dropped deep never front, even in a fronted moment. */
+  assert.equal(duelOf(null, { ...S, moment: 'fronted', defEmphasis: 'defence' }, 'GS', 4).stance, 'behind');
+  /* Just after a turnover, nobody has a stance yet. */
+  assert.equal(duelOf(null, { ...S, counter: true, clock: 0 }, 'GS', 4).stance, 'none');
+});

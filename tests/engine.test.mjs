@@ -238,12 +238,16 @@ const FINGERPRINT = {
    Updated 15 Dec 2026: a help defender reads a pass by how far it has flown
    when it reaches her, and adults make half the unforced errors of the
    under-13s the bases were fitted to (MATURITY). Possessions lost 41% -> 34%;
-   goals per AI match 41.6 -> 43.8. */
+   goals per AI match 41.6 -> 43.8.
+   Updated 15 Dec 2026: the duel in the circle (keeper behind or in front,
+   shooter out, holding or rolling), and every duel counted against par
+   (DUEL_PAR) so that it adds no separation on average. Keepers dropped deep
+   play behind their shooters. Goals per AI match 43.8 -> 45.5. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 21, away: 9 },
-  bc7: { home: 13, away: 21 },
-  managed7: { home: 21, away: 23 },
-  wary10: { home: 11, away: 15 },
+  ab42: { home: 20, away: 24 },
+  bc7: { home: 23, away: 22 },
+  managed7: { home: 21, away: 19 },
+  wary10: { home: 17, away: 22 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

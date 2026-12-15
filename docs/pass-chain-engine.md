@@ -255,6 +255,8 @@ No priority dominates. Balanced is the best reply to balanced and to defence; at
 
 **15 Dec 2026: turnovers for adult netball (target 30–35% of possessions).** No pass is forced by the count: three in four go at the first look, at about a 12% expected loss, so the passers chose well and the odds were too high. Two causes. *Lanes:* every help defender whose player stood anywhere in the bands the ball crossed counted at the chance for the whole length of the pass, so a long clear was charged twice for its length, and 12% of clears from the circle to the centre third were picked off. Now each helper reads the ball by how far it has flown when it reaches her (`LANE_D0`–`LANE_D2` by her own band): one beside the passer barely sees it go. *Maturity:* the error bases were fitted to under-13 netball. Adults make `MATURITY` (0.5) of its unforced errors: a pass astray, a fumble, a step, an offside, the attacker's contact. Duels (the tip, the lanes, the contest) are skill against skill and are not scaled. Skills are relative to the league's level, so this sets how cleanly every level plays. Possessions lost 41.3% → 33.8%, scored 38.4% → 43.8%; 10.0% of passes lost; 3.15 passes a possession; goals per AI match 41.6 → 43.8.
 
+**15 Dec 2026: with the circle duel and par.** Over 300 computer matches: 33.1% of possessions lost, 43.7% scored, 23.1% missed (shooting 65%); 10.8% of passes lost (level 7.1%, forward 8.6%, feed from the edge 13.3%, clear 15.4%, feed from the centre third 19.2%); 2.89 passes a possession; goals per AI match 45.5. The priority grid (home margin, 300 matches a cell; rows home, columns away): balanced +0.6 / +0.3 / +0.2 against balanced / attack / defence; attack +0.1 / +0.8 / +0.6; defence −0.3 / +0.5 / +0.3. No priority dominates. Goals: balanced 45.5, attack v attack 47.2, either side defending about 42, both 36.7. Before the deep keepers were put behind their shooters, defence cost about 1.5 goals a match and took only 3 out of it. The players' player table (`BIB_DAY_CHAIN`) was measured again: every bib wins it 9–20% of the time.
+
 
 ### Player instructions (lineup screen)
 
@@ -476,7 +478,18 @@ Every term is returned, and the visualiser shows the sum under "why".
 - *Separation.* `STEP`·step·max(0, 1 + `STEP_SKILL`·(avg(leading, driving, speed) − marker's speed)), plus `SIGHT` for a run behind a marker who is fronting with the ball behind them: she has lost sight of her.
 - *Contest.* Where the marker ends up relative to the ball decides the catch. Between ball and receiver (`path`) she wins the contest more often (×(1 + `PATH_WIN`)); behind the receiver (`behind`), which is where a goal-side marker is when the ball comes from behind, she must come round her (×(1 − `BEHIND_WIN`)). A goal-side marker is in the path of a ball recycled from up the court. Feeds are left to the circle's own contest.
 
-This mechanism replaces three shortcut terms: `PATIENT_SHOW` (patient players showing were freer), `ZONE_GIVE` (a zone gave the short ball) and `INTENT_SUPPORT` (defence intent's close support was freer). In the circle stance and lead are not yet modelled, and a lead back does not yet move the receiver down a band.
+This mechanism replaces three shortcut terms: `PATIENT_SHOW` (patient players showing were freer), `ZONE_GIVE` (a zone gave the short ball) and `INTENT_SUPPORT` (defence intent's close support was freer). A lead back does not yet move the receiver down a band.
+
+**The duel in the circle (`circleDuel`, 15 Dec 2026).** The keeper stands *behind* her shooter (goal-side, between her and the post) or *fronts* her (between her and the feeder), from her `denyFront` as outside. A "fronted" moment puts the GS's keeper in front. Keepers dropped deep (intent "defence") always play behind. The shooter leads *out* toward the feeder, *holds* (seals her keeper where she is), or *rolls* toward the post, read through her `circleWork`.
+
+| Keeper \ shooter | Out | Hold | Roll |
+|---|---|---|---|
+| Behind | a step; caught further out (−`C_RANGE`); keeper behind the catch | level; keeper at her shoulder | into her: a step lost; closer |
+| In front | into her: a step lost; keeper in the ball's path | a step; lob only | a step; lob only; closer (+`C_RANGE`) |
+
+Her step is worth more with holding and height against the keeper's marking and height when she seals or rolls, and with leading, driving and speed against the keeper's speed when she leads out. She weighs a step against where she will catch it (`C_RANGE_PULL`). The range shifts `rangeOf`, so the shot that follows. A lob is now required by this duel, not by the "fronted" moment (a held shooter and a height mismatch still bring one). So a goal-side keeper concedes the catch but keeps the shooter away from the post; one in front denies the flat ball but, beaten, gives a lob to the post.
+
+**Par.** A reading attacker nearly always has a move that wins her a step, so the duel added about 0.45 logit of separation on average in every band, on top of a base that already held an ordinary lead. Every duel is now counted against `DUEL_PAR` (0.45): it moves separation by the read, the stance and the legs, and adds nothing on average.
 
 ### CHOOSE (answers critique points 6–8)
 

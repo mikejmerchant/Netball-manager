@@ -1651,11 +1651,13 @@ const BIB_DAY = {
 };
 /* The same, for the pass-chain engine (chain-live.js), which credits every
    real pass, catch and steal: the C and WD are in it all match, and the GS
-   shoots more and passes less. Measured over 1,440 matches, 12 Dec 2026. */
+   shoots more and passes less. Measured over 1,440 matches, 12 Dec 2026;
+   measured again 15 Dec 2026 (the duel, adult error rates), from girls who
+   played three quarters or more in the one bib. */
 const BIB_DAY_CHAIN = {
-  GS: { mean: 9.70, sd: 3.13 }, GA: { mean: 11.71, sd: 5.85 }, WA: { mean: 11.50, sd: 6.04 },
-  C: { mean: 9.08, sd: 5.87 }, WD: { mean: 8.13, sd: 5.34 }, GD: { mean: 11.25, sd: 6.04 },
-  GK: { mean: 14.33, sd: 5.56 },
+  GS: { mean: 11.44, sd: 3.00 }, GA: { mean: 16.05, sd: 6.38 }, WA: { mean: 10.04, sd: 4.63 },
+  C: { mean: 6.32, sd: 4.32 }, WD: { mean: 7.09, sd: 4.92 }, GD: { mean: 12.06, sd: 5.80 },
+  GK: { mean: 12.41, sd: 5.12 },
 };
 const BIB_DAY_ALL = Object.values(BIB_DAY).reduce((t, b) => t + b.mean, 0) / 7;
 const PPOM_RAW_SHARE = 0.3;

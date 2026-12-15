@@ -157,11 +157,12 @@ export function protecting(S) {
    receiver ('path') she contests it easily; behind the receiver ('behind')
    she must come round her; level ('side'), neither. A goal-side marker is
    behind a receiver fed from behind, but in the path of a ball recycled to
-   her from up the court. Returns null in the circle, or with no marker. */
+   her from up the court. Returns null with no marker. In the circle the
+   duel is the keeper's against the shooter's (circleDuel). */
 export function duelOf(rng, S, bib, band) {
-  if (band >= 4) return null;
   const a = S.attack[bib], dBib = OPPOSITE[bib], d = S.defence[dBib];
   if (!a || !d) return null;
+  if (band >= 4) return circleDuel(rng, S, bib, a, d, dBib);
   const sideP = Math.sign(S.ball - band);
   let stance;
   if (S.counter && (S.clock || 0) < K.STANCE_SET) stance = 'none';
@@ -191,6 +192,54 @@ export function duelOf(rng, S, bib, band) {
   if (stance === 'front' && sideP < 0 && best.dir === 1) z += K.SIGHT;
   const path = stance === 'none' ? 'side' : sideP === 0 ? (stance === 'front' ? 'path' : 'side') : sideD === sideP ? 'path' : 'behind';
   return { stance, lead: best.lead, path, z };
+}
+
+/* The duel in the circle. The keeper stands behind the shooter (goal-side,
+   between her and the post) or fronts her (between her and the feeder); a
+   "fronted" moment puts the GS's keeper in front, and keepers dropped deep
+   (intent "defence") always play behind. The shooter leads out
+   toward the feeder, holds (seals her keeper where she is), or rolls toward
+   the post, as well as her `circleWork` reads it.
+
+   Behind her keeper she leads out for a step on her, but catches it further
+   from the post; rolling, she runs into her. Against a keeper in front she
+   seals behind her: a step on her and close to the post, but only a lob
+   gets to her; leading out, she runs into her and her path. A goal-side
+   keeper whose shooter leads out is behind the catch ('behind'); one at the
+   shoulder of a shooter who holds can still reach round ('side'); one
+   fronting a shooter who leads out is in its path. Her step is worth more with holding
+   and height against the keeper when she seals, with leading, driving and
+   speed against the keeper's speed when she leads out. */
+function circleDuel(rng, S, bib, a, d, dBib) {
+  let stance;
+  if (S.counter && (S.clock || 0) < K.STANCE_SET) stance = 'none';
+  else if (S.defEmphasis === 'defence') stance = 'behind';
+  else if (S.moment === 'fronted' && bib === 'GS') stance = 'front';
+  else {
+    const pFront = sig(K.FRONT_BIAS + K.FRONT_SLOPE * (grasp(d, 'denyFront') - 0.5));
+    stance = (rng ? rng() : 0.5) < pFront ? 'front' : 'behind';
+  }
+  /* +1 a step on her, -1 a step lost; and where she will catch it. */
+  const MOVES = {
+    out: { behind: 1, front: -1, none: 0.5, range: -K.C_RANGE },
+    hold: { behind: 0, front: 1, none: 0, range: 0 },
+    roll: { behind: -1, front: 1, none: 0.5, range: K.C_RANGE },
+  };
+  const read = grasp(a, 'circleWork');
+  let best = null;
+  for (const [move, m] of Object.entries(MOVES)) {
+    let score = K.STEP * m[stance] + K.C_RANGE_PULL * Math.sign(m.range);
+    if (rng) score += gauss(rng) * K.LEAD_NOISE * (1 - read);
+    if (!best || score > best.score) best = { move, m, score };
+  }
+  const { move, m } = best;
+  const dSit = mirror(S.situation);
+  const legs = move === 'out'
+    ? avg(['leading', 'driving', 'speed'].map((k) => eff(a, k, bib, S.situation))) - eff(d, 'speed', dBib, dSit)
+    : avg([eff(a, 'holding', bib, S.situation), heightOf(a)]) - avg([eff(d, 'marking', dBib, dSit), heightOf(d)]);
+  const z = K.STEP * m[stance] * Math.max(0, 1 + K.STEP_SKILL * legs);
+  const path = stance === 'front' && move === 'out' ? 'path' : stance === 'behind' && move === 'out' ? 'behind' : 'side';
+  return { stance, lead: move, path, z, range: m.range, lob: stance === 'front' && move !== 'out' };
 }
 
 /* ---- TUNABLE CONSTANTS -------------------------------------------------- */
@@ -249,7 +298,7 @@ export const K = {
   /* The free GD: drops off a GA who is no threat to double the GS. */
   LONG_FEED: 1.0, CLOSE_RATE: 0.5, CLOSE_SPEED: 1.0,
   /* The duel outside the circle. */
-  STEP: 0.6, STEP_SKILL: 1.5, SIGHT: 0.3, FRONT_BIAS: -1.2, FRONT_SLOPE: 3, LEAD_NOISE: 0.8, STANCE_SET: 0.8,
+  STEP: 0.6, STEP_SKILL: 1.5, SIGHT: 0.3, FRONT_BIAS: -1.2, FRONT_SLOPE: 3, LEAD_NOISE: 0.8, STANCE_SET: 0.8, C_RANGE: 0.9, C_RANGE_PULL: 0.3, DUEL_PAR: 0.45,
   PATH_WIN: 0.5, BEHIND_WIN: 0.6,
   GD_SAG_SEP: 0.35, GD_SAG_LANE: 0.6, GD_SAG_PRESS: 0.35,
   HIGH_GAP: 0.2, HIGH_WD_FREE: 0.3, HIGH_PIN: 0.3, HIGH_PICK: 0.6, HIGH_CUT: 0.5, HIGH_LEAD: 0.5, UNSET_SEP: 0.6, UNSET_SECS: 1.6,
@@ -380,6 +429,9 @@ export const K_INFO = {
   FRONT_BIAS: info('Logit of a marker fronting (ball-side) rather than goal-side, at average denyFront understanding...', SCANS),
   FRONT_SLOPE: info('...plus this times her denyFront understanding less 0.5. A zone is always goal-side.', SCANS),
   LEAD_NOISE: info('How badly a receiver misreads her marker\'s stance when choosing her lead, at no leadTiming understanding (none at full).', SCANS),
+  DUEL_PAR: info('What an ordinary lead is worth (logit), already in the base separation: the duel\'s step is counted against it, so the duel moves separation by the read, the stance and the legs and adds nothing on average.', SCANS),
+  C_RANGE: info('In the circle: leading out toward the feeder she catches it this much further from the post (range, logit); rolling toward the post this much closer (circleDuel).', ['A_SCAN', 'CIRCLE', 'FEED']),
+  C_RANGE_PULL: info('In the circle: what a shooter will give up in separation (logit) to catch it closer to the post when she chooses her move.', ['A_SCAN', 'CIRCLE']),
   STANCE_SET: info('Just after a turnover markers have no stance for this long (the chain\'s seconds, ×2.5 on the clock): every lead but the one across has half a step.', SCANS),
   PATH_WIN: info('A marker between the ball and the receiver wins a contest this share more often...', PASS_ODDS),
   BEHIND_WIN: info('...and one behind the receiver this share less often: she has to come round her.', PASS_ODDS),
@@ -896,7 +948,8 @@ export function separation(rng, S, bib, band, opts = {}) {
   if (S.atkEmphasis === 'defence' && S.counter && bib === 'GA' && band === 2 && S.passes < 2) terms.push(['intent: defence, GA the outlet', K.INTENT_OUTLET]);
   /* The duel outside the circle: her marker's stance, her lead. */
   const du = S.duel?.[bib];
-  if (du && du.z) terms.push([`marker ${du.stance === 'front' ? 'fronting' : du.stance === 'goal' ? 'goal-side' : 'no stance yet'}, she leads ${du.lead}`, du.z]);
+  /* Against par: the base already holds an ordinary lead. */
+  if (du) terms.push([`${inCircle ? 'keeper' : 'marker'} ${du.stance === 'front' ? 'fronting' : du.stance === 'goal' || du.stance === 'behind' ? 'goal-side' : 'no stance yet'}, she ${du.lead === 'hold' ? 'holds' : du.lead === 'roll' ? 'rolls' : du.lead === 'out' ? 'leads out' : 'leads ' + du.lead}`, du.z - K.DUEL_PAR]);
   /* A GA who is no threat lets her GD double the GS. */
   if (bib === 'GS' && inCircle && gdFree(S)) terms.push(['their GD doubling: GA no threat', -K.GD_SAG_SEP]);
   /* Attacking intent on the break: the WA cuts to the pocket, the GA is
@@ -1082,7 +1135,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   /* The feed's type. */
   let feedType = null;
   if (kind === 'feed') {
-    if (S.moment === 'fronted' || S.moment === 'held_shooter' || heightOf(recv) - heightOf(rMark) > 0.25) feedType = 'lob';
+    if (S.duel?.[bib]?.lob || S.moment === 'held_shooter' || heightOf(recv) - heightOf(rMark) > 0.25) feedType = 'lob';
     else if (sep < 0.35) feedType = 'bounce';
     else feedType = 'flat';
   }
@@ -1139,7 +1192,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   const contestD = (1 - hRecv) * avg([eff(rMark, 'marking', rMarkBib, dSit), eff(rMark, 'intercepting', rMarkBib, dSit)]) + hRecv * heightOf(rMark);
   let pContestWin = sig(K.CONTEST_BIAS + K.CONTEST_SLOPE * (contestD - contestA));
   /* Where her marker is: in the ball's path, or behind her. */
-  const path = kind !== 'feed' ? S.duel?.[bib]?.path : null;
+  const path = S.duel?.[bib]?.path;
   if (path === 'path') pContestWin = clamp(pContestWin * (1 + K.PATH_WIN), 0, 1);
   else if (path === 'behind') pContestWin *= 1 - K.BEHIND_WIN;
   if (kind === 'feed') {
@@ -1172,7 +1225,8 @@ export function passOdds(S, bib, sep, opts = {}) {
 /* Where in the circle she has it: close (under the post), mid, or long. */
 function rangeOf(S, bib, sep) {
   const a = S.attack[bib];
-  const z = K.CLOSE_BIAS + 3 * (sep - 0.5) + 1.5 * (eff(a, 'holding', bib, S.situation) - 0.5) + (bib === 'GS' ? 0.5 : -0.5)
+  const du = bib === S.carrier ? S.catchDuel : S.duel?.[bib];
+  const z = (du?.range || 0) + K.CLOSE_BIAS + 3 * (sep - 0.5) + 1.5 * (eff(a, 'holding', bib, S.situation) - 0.5) + (bib === 'GS' ? 0.5 : -0.5)
     + (bib === 'GA' && S.atkEmphasis === 'attack' ? K.INTENT_GA_RANGE : 0);
   return z > 0.8 ? 'close' : z < -0.6 ? 'long' : 'mid';
 }
@@ -1547,7 +1601,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       if (rng() < pBack) {
         putback = true;
         go('PUTBACK', {});
-        S.sepAtCatch = 0.3; S.held = 0;
+        S.sepAtCatch = 0.3; S.held = 0; S.catchDuel = null;
         if (rng() < 0.6) S.carrier = 'GS'; else S.carrier = attack.GA ? 'GA' : 'GS';
         continue;   /* back to CIRCLE */
       }
@@ -1636,6 +1690,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     S.lastPasser = passer;
     /* Going round the edge instead of in: the attacking third goes stale. */
     if (S.ball === 3 && best.band <= 3) S.stale *= 1 - K.STALE * (1 - protecting(S));
+    S.catchDuel = S.duel?.[best.bib] || null;
     S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.odds.sepArrive ?? best.sep;
     S.held = 0; S.penaltyOff = null; centreFirst = false;
     S.transitionEdge *= 0.4;
