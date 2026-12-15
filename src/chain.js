@@ -126,6 +126,16 @@ export function caughtHigh(S) {
   return S.defEmphasis === 'attack' && S.counter ? clamp(1 - (S.clock || 0) / K.UNSET_SECS, 0, 1) : 0;
 }
 
+/* Protecting a lead, prioritising defence: how much she wants to run the
+   clock, 0..1. Full once the lead is what the computer would protect
+   (max(MANAGE_GAP, MANAGE_PER_MIN x minutes left), as aiIntent); a fraction
+   of that for a smaller lead; nothing when level or behind. */
+export function protecting(S) {
+  const sit = S.situation;
+  if (S.atkEmphasis !== 'defence' || !sit || sit.left == null || !(sit.margin > 0)) return 0;
+  return clamp(sit.margin / Math.max(K.MANAGE_GAP, K.MANAGE_PER_MIN * sit.left / 60), 0, 1);
+}
+
 /* ---- TUNABLE CONSTANTS -------------------------------------------------- */
 
 /* One object, so the visualiser can show and adjust them live. Every number
@@ -181,6 +191,7 @@ export const K = {
   LONG_FEED: 1.0, LONG_CLOSE: 0.3,
   GD_SAG_SEP: 0.35, GD_SAG_LANE: 0.6, GD_SAG_PRESS: 0.35,
   HIGH_GAP: 0.2, HIGH_WD_FREE: 0.3, HIGH_PIN: 0.3, HIGH_PICK: 0.6, HIGH_CUT: 0.5, HIGH_LEAD: 0.5, UNSET_SEP: 0.6, UNSET_SECS: 1.6,
+  MANAGE_GAP: 3, MANAGE_PER_MIN: 0.35, MANAGE_KEEP: 0.06, MANAGE_WAIT: 0.04,
   HOLD_BIAS: 1.0, HOLD_SLOPE: 4, HOLD_COUNTER: 0.5,
   DLEAD_BIAS: -2.2, DLEAD_SLOPE: 3, DLEAD_CHAIN: 0.35, DLEAD_COUNTER: 1.5,
   /* Player instructions (lineup screen), by rung and how she manages it. */
@@ -321,6 +332,10 @@ export const K_INFO = {
   HIGH_PICK: info('...and the WA, hovering high, reads their clear out of defence as an extra help defender, at this share of a full one.', PASS_ODDS),
   HIGH_CUT: info('Intent "attack", ball just won: the WA\'s explosive diagonal cut to the pocket. In the attacking third, freer by this (logit) for the first three passes.', SCANS),
   HIGH_LEAD: info('...and the GA, already high, needs one sharp move: in the circle, freer by this (logit) for the first three passes.', SCANS),
+  MANAGE_GAP: info('Intent "defence" with a lead: she runs the clock in full once the lead is this many goals...', CHOOSES),
+  MANAGE_PER_MIN: info('...or this many per minute left, whichever is more (a smaller lead, in proportion)...', CHOOSES),
+  MANAGE_KEEP: info('...then a pass that keeps the ball outside the circle is worth this much more to her: she recycles rather than force the feed...', CHOOSES),
+  MANAGE_WAIT: info('...and she holds for a better ball (added to her threshold). Passes and holds are live time: the clock runs.', CHOOSES),
   HOLD_BIAS: info('Intent "attack": the GA holds her place in the circle at each phase with this logit (about 73% at level legs)...', SCANS),
   HOLD_SLOPE: info('...plus this times her speed, driving and holding less her GD\'s speed, marking and stamina (all fading with fatigue); beaten, she is on the edge...', SCANS),
   HOLD_COUNTER: info('...plus this in the first three passes of a break: one sharp move.', SCANS),
@@ -1304,6 +1319,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     lossW = Math.max(0.3, lossW);
     let threshold = K.ACCEPT_START + [K.PATIENCE_T0, K.PATIENCE_T1, K.PATIENCE_T2, K.PATIENCE_T3][tier] - K.ACCEPT_DROP * (S.held / K.HALF);
     if (aStyle === 'patient') threshold += K.PATIENT_WAIT * S.atkPull;
+    /* Protecting a lead: run the clock. */
+    const protect = protecting(S);
+    if (protect) threshold += K.MANAGE_WAIT * protect;
     if (aStyle === 'fast') threshold -= K.FAST_HURRY * S.atkPull;
     if (choice.key === 'wait_for_the_better_ball') threshold += K.INS_WAIT * choice.f;
     /* The safe ball is the simple one that is on now: she does not hold out. */
@@ -1342,7 +1360,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         let pull = 0;
         if (!Sx.noDrill && Sx.sel.tactic && PLAY_SCRIPTS[Sx.sel.tactic]?.[Sx.playStep]?.bib === c.bib) pull = K.PLAY_PULL * familiarity;
         if (!noises.has(c.bib)) noises.set(c.bib, frozen ? 0 : gauss(rng) * K.PERCEIVE_NOISE * (1 - 0.75 * clamp(vis, 0, 1)) * (1 - K.COH_READ * coh(Sx)));
-        options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + noises.get(c.bib) });
+        const keep = protect && c.band < 4 ? K.MANAGE_KEEP * protect : 0;
+        options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + keep + noises.get(c.bib) });
       }
       let rng0 = null;
       if (inCircle) {
@@ -1531,7 +1550,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (S.clogged) L.shown = true;
     S.lastPasser = passer;
     /* Going round the edge instead of in: the attacking third goes stale. */
-    if (S.ball === 3 && best.band <= 3) S.stale *= 1 - K.STALE;
+    if (S.ball === 3 && best.band <= 3) S.stale *= 1 - K.STALE * (1 - protecting(S));
     S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.odds.sepArrive ?? best.sep;
     S.held = 0; S.penaltyOff = null; centreFirst = false;
     S.transitionEdge *= 0.4;

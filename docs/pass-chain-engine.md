@@ -242,6 +242,13 @@ Defence is now level with balanced against an attacking side and about 0.7 behin
 
 No priority dominates. Balanced is the best reply to balanced and to defence; attack the best reply to attack; defence is level with balanced against attack and never clearly best. Most cells are within noise of each other (about ±0.4). Taken apart against a balanced side, holding her place costs attack about 1.5 goals of margin and the fatigue about 0.5.
 
+**15 Dec 2026: running the clock, and how often leads hold.**
+
+- *Defence shuts the game down at both ends.* Over a match against a balanced side it takes about 4 goals out (40.4 → 36.6: 2.0 of its own, 1.8 of theirs), with 3% fewer possessions.
+- *Running the clock* (`protecting`): prioritising defence with a lead, she wants to run the clock in proportion to the lead, in full once it is max(`MANAGE_GAP`, `MANAGE_PER_MIN` × minutes left), as `aiIntent` protects. A pass that keeps the ball outside the circle is worth `MANAGE_KEEP` more to her, she holds for a better ball (`MANAGE_WAIT`), and the attacking third does not go stale while she recycles. The situation now carries `left`, the match seconds remaining. Protecting possessions last 17.2 live seconds and 4.0 passes, against 15.0 and 3.3 without it and 12.7 and 2.7 balanced, but are lost 46.5% of the time against 41.2%: every pass in this engine carries real risk, so each extra second costs about two points of turnovers.
+- *How often leads hold* (AI against AI, 1,500 matches; 9.9 goals a quarter, quarter margin SD 3.5): after Q3 a 1–2 goal lead holds 62%, 3–4 holds 83%, 5–7 holds 98%; after Q1, 61%, 76% and 88%. No netball reference was found; basketball's leaders after three quarters win about 83% overall and about 64% with a small lead, which is the same shape.
+- *Does protecting help?* Home side leading after Q3 against a balanced side, 3,000 matches: leading by 3–4 it won 83.8% staying balanced, 85.1% switching to defence with clock management, 84.7% without it; by 1–2, 59.5%, 59.7%, 60.5%. Within noise (about ±2.5 points). The last quarter has about a goal fewer in it, but the trailing side's lost chances are matched by the leader's own extra turnovers.
+
 
 ### Player instructions (lineup screen)
 

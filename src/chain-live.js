@@ -208,7 +208,7 @@ export function playChainLive(cfg) {
         instructions: of(att, homeInstructions, awayInstructions) || {},
         defInstructions: of(att, awayInstructions, homeInstructions) || {},
         atkMuddle: muddle(att, g), defMuddle: muddle(other, g),
-        situation: { margin: score[att] - score[other], gap: att === 'home' ? homeGap : -homeGap, quarter: q },
+        situation: { margin: score[att] - score[other], gap: att === 'home' ? homeGap : -homeGap, quarter: q, left: (QUARTERS - q + 1) * QUARTER_SECONDS - clock },
         atVenue: !!venue && att === venue, lean: true,
       }, start);
       digest(p);

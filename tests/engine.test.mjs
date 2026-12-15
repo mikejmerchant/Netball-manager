@@ -224,11 +224,13 @@ const FINGERPRINT = {
    is a wall at the attacking transverse line (computer sides defending a
    late lead). Then the attacking GA holds her place in the circle only by
    beating her GD, and team intent tires the bibs that do the running.
-   Goals per AI match 37.6 -> 37.3. */
+   Goals per AI match 37.6 -> 37.3.
+   Updated 15 Dec 2026: a side protecting a lead with defence set runs the
+   clock (protecting, MANAGE_*). */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 18, away: 16 },
+  ab42: { home: 17, away: 16 },
   bc7: { home: 21, away: 13 },
-  managed7: { home: 14, away: 20 },
+  managed7: { home: 12, away: 27 },
   wary10: { home: 15, away: 18 },
 };
 
