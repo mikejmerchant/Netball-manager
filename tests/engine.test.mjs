@@ -229,12 +229,17 @@ const FINGERPRINT = {
    clock (protecting, MANAGE_*).
    Updated 15 Dec 2026: in flight the receiver's marker closes the gap,
    more for a long ball and less for a short one (CLOSE_RATE, CLOSE_SPEED,
-   replacing LONG_CLOSE for long feeds only). */
+   replacing LONG_CLOSE for long feeds only).
+   Updated 15 Dec 2026: outside the circle each receiver and her marker play
+   a duel (duelOf): the marker's stance, goal-side or fronting, against the
+   receiver's lead, back, across or forward, sets her separation and whether
+   the marker is in the ball's path. It replaces PATIENT_SHOW, ZONE_GIVE and
+   INTENT_SUPPORT. Goals per AI match 37.3 -> 41.6. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 18, away: 18 },
-  bc7: { home: 22, away: 20 },
-  managed7: { home: 14, away: 17 },
-  wary10: { home: 20, away: 16 },
+  ab42: { home: 17, away: 17 },
+  bc7: { home: 16, away: 20 },
+  managed7: { home: 16, away: 16 },
+  wary10: { home: 16, away: 21 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

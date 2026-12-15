@@ -146,10 +146,10 @@ A plan's effects are scaled by how well drilled the side is in it, `pull = 0.3 +
 
 | Plan | Effect in the chain | Constants |
 |---|---|---|
-| Attack: **patient** | Losing the ball weighs more; she waits for a better option (higher threshold); players level with or behind the ball show for it (separation) | `PATIENT_SAFE`, `PATIENT_WAIT`, `PATIENT_SHOW` |
-| Attack: **fast** | Forward options get a bonus; she releases sooner; runners ahead of the ball are freer; the turnover edge is bigger; passes are wilder | `FAST_FORWARD`, `FAST_HURRY`, `FAST_RUN`, `FAST_TRANSITION`, `FAST_WILD` |
+| Attack: **patient** | Losing the ball weighs more; she waits for a better option (higher threshold); receivers are taught to show for the ball: their lead toward it is favoured in the duel | `PATIENT_SAFE`, `PATIENT_WAIT`, `PATIENT_LEAD` |
+| Attack: **fast** | Forward options get a bonus; she releases sooner; runners ahead of the ball are freer, and her receivers favour the forward lead in the duel (`FAST_LEAD`); the turnover edge is bigger; passes are wilder | `FAST_FORWARD`, `FAST_HURRY`, `FAST_RUN`, `FAST_TRANSITION`, `FAST_WILD` |
 | Defence: **one-on-one** | Every marker denies a little more | `ONE_ON_ONE_DENY` |
-| Defence: **zone** | Guards space, not players: it sits deep (receivers ahead of the ball are tighter) but gives the short ball. It reads the lanes better. Both wear off with each pass, so a patient side unpicks it. | `ZONE_DEEP`, `ZONE_GIVE`, `ZONE_LANE`, `ZONE_DECAY` |
+| Defence: **zone** | Guards space, not players: it sits deep (receivers ahead of the ball are tighter), and every marker plays goal-side, so a receiver leading back toward the ball has a step on her (the duel). It reads the lanes better. Both wear off with each pass, so a patient side unpicks it. | `ZONE_DEEP`, `ZONE_LANE`, `ZONE_DECAY` |
 | Defence: **pressure the feed** | The feed is tipped more, and more for every half-second the feeder holds; the shooters get a little more space behind the press | `PRESS_FEED`, `PRESS_SPACE` |
 
 The style matrix, from goals per possession at 0.9 familiarity, 12 squad pairs × 700 mixed starts, with loss per pass in brackets:
@@ -178,7 +178,7 @@ The priority acts only through positions and choices, below. The blanket bonuses
 - *Attack, own ball:* the GA hangs high: across the attacking transverse line (band 3) while the ball is in the defensive third, in the circle as soon as it is out. The WA keeps her shape at the top of the centre third, a pass away for the clear. A pass gaining two bands is valued higher (`INTENT_LONG`). The GA plays closer to the GS role: her close-shot logit gains `INTENT_GA_RANGE`.
 - *Attack, ball just won (the break):* for the first three passes of a counter the WA's diagonal cut into the pocket makes her freer in the attacking third (`HIGH_CUT`), and the GA, one sharp move from the circle, is freer in it (`HIGH_LEAD`).
 - *Attack, their ball (hanging high):* no screen. Their receivers in the centre third are freer (`HIGH_GAP`); the WA leaves first-phase pressure to the C, so their WD is freer (`HIGH_WD_FREE`); the WA and GA are no help in any lane past the clear. But the GA pins their GD in her defensive third (`placeOf`: she may not step into the centre third) and marks her tight (`HIGH_PIN`), and the WA, hovering, reads their clear as an extra help defender at `HIGH_PICK` of a full one.
-- *Defence, own ball:* the WA stays level with the ball. A pass gaining two bands is valued lower (`INTENT_SHORT`). Receivers level with the ball, or one band ahead outside the circle, are close support: freer (`INTENT_SUPPORT`). A short pass goes astray less often (`INTENT_CARE`).
+- *Defence, own ball:* the WA stays level with the ball. A pass gaining two bands is valued lower (`INTENT_SHORT`). Receivers are taught to show for the ball: their lead toward it is favoured in the duel (`INTENT_SHOW`). A short pass goes astray less often (`INTENT_CARE`).
 - *Defence, the GA's double-lead:* the GA has dropped deep, so she stays on the circle edge, feeding, until she works a double-lead into the circle. It is rolled at each catch once the ball is in the centre third or beyond. The logit is `DLEAD_BIAS` + `DLEAD_SLOPE` × (her speed, driving and leading − 0.5) + `DLEAD_CHAIN` per pass made, less `DLEAD_COUNTER` on a counter-attack (ball won in play), when she starts deep. Once in, she stays in for the possession; the record carries `gaLeadAt`.
 - *Defence, ball just won:* the GA is already deep, so she is the outlet for the clear: in the centre third she is freer by `INTENT_OUTLET` for the first two passes of a counter.
 - *Defence, their ball (the screen):* the GA drops into the centre third with the C and WA, a midfield wall. Their receivers in the centre third are tighter (`SCREEN_SEP`). She joins every lane through the centre third as an extra help defender, at `SCREEN_LANE` of a full one. The price: their GD, whom she should be marking, is freer in her own defensive third (`SCREEN_GD_FREE`), and the GA's quarter costs her ×1.3 fatigue (`SCREEN_WORK` in emulate-match.js, chain engine only).
@@ -250,6 +250,8 @@ No priority dominates. Balanced is the best reply to balanced and to defence; at
 - *Does protecting help?* Home side leading after Q3 against a balanced side, 3,000 matches: leading by 3–4 it won 83.8% staying balanced, 85.1% switching to defence with clock management, 84.7% without it; by 1–2, 59.5%, 59.7%, 60.5%. Within noise (about ±2.5 points). The last quarter has about a goal fewer in it, but the trailing side's lost chances are matched by the leader's own extra turnovers.
 
 **15 Dec 2026: where possessions are lost, and closing in flight.** Computer against computer, 400 matches: 44% of possessions end in a turnover, 36% in a goal, 19% in a miss; 14% of passes are lost (a level pass 8.3%, a clear 19.3%, a feed from the edge 17.4%, from the centre third 27.1%). Super Netball, for comparison, loses about a quarter of its possessions in general play and scores from 52–73% (Netball Scoop's season reviews). Lane risk already grew with distance (`LANE_D0`–`LANE_D2`, and more helpers in a longer lane); the contest at the catch did not. Now, while the ball is in the air, the receiver's marker closes the gap: her separation on arrival is logit(sep) − `CLOSE_RATE` × (bands − 1) × (1 + `CLOSE_SPEED` × (marker's speed − receiver's)), so a pass within a band arrives freer than the passer saw it and a two-band ball less free. The passer's view at release still sets the lanes, the tip and the feed's type; the arrival sets the contest, the footwork, contact and the shot after it. It replaces `LONG_CLOSE`, which did this for long feeds only. A level pass is now lost 7.3% (contested 2.1, astray 1.6, tipped 1.5, dropped 1.4, picked off 0.6); possessions lost 44.4% → 43.7%.
+
+**15 Dec 2026: the duel.** With stance against lead in place of the three shortcuts, over 400 computer matches: possessions lost 43.7% → 41.3%, scored 36% → 38.4%; 12.6% of passes lost (a level pass 7.6%, a forward pass 10.3%, a clear 17.0%, a feed from the edge 17.6%, from the centre third 24.5%); 2.97 passes a possession, so no sideways loops. Goals per AI match 37.3 → 41.6. The priority grid (home margin, 400 matches a cell, home advantage included; rows home, columns away): balanced v balanced +0.3, v attack +0.5, v defence +1.1; attack v balanced +0.4, v attack +0.1, v defence +1.3; defence v balanced −0.4, v defence +0.0. Goals: balanced 41.6, attack v attack 44.1, defence v defence 33.9. Defence now costs about half a goal a match more than before (a balanced side's attack gains more from the duel against it than a defence-set side's does), while still taking about eight goals out of the match: a tool for a side protecting a lead, not a default.
 
 
 ### Player instructions (lineup screen)
@@ -457,12 +459,22 @@ logit = SEP_SLOPE·(free − deny) + SEP_BIAS
       − PLAY_UNSUITED·(0.4 + 0.6·execution)                    everyone else, if the play is wrong
       + habit (the_hold, front_cut, roll_off in their pictures) + give-and-go (her last pass)
       + team tactic (channelling outside the circle, circle rotation in it)
+      + the duel, outside the circle (below)
       + drives: SEP_DRIVE·(driving − marker's marking)·(half-seconds held)/2
       ± lapse + transition edge + N(0, SEP_NOISE)
 separation = σ(logit)
 ```
 
 Every term is returned, and the visualiser shows the sum under "why".
+
+**The duel: marker's stance against the receiver's lead (`duelOf`, 15 Dec 2026).** Outside the circle each receiver and her marker play a small duel before her separation is set. Along the court + is toward the goal the attack shoots at.
+
+- *Stance.* A marker normally plays goal-side: her back to her own goal, the attacker in front where she can watch her. Or she fronts: ball-side, between the attacker and the passer, to deny the ball (lateral when the ball is level). She fronts with probability σ(`FRONT_BIAS` + `FRONT_SLOPE`·(denyFront − 0.5)). A zone always plays goal-side. For the first `STANCE_SET` chain seconds after a turnover nobody has a stance yet.
+- *Lead.* The receiver leads back, across or forward. Leading away from her marker she has a step on her (+1); leading into her she loses one (−1); across a marker who is in line neither. Against a goal-side marker the step is the lead back, against one fronting the run behind her. With no stance any lead is half a step. She picks the lead worth most to her, read through noise N(0, `LEAD_NOISE`·(1 − leadTiming)); a patient side or one with defence set favours the lead toward the ball (`PATIENT_LEAD`, `INTENT_SHOW`), a fast side the lead forward (`FAST_LEAD`).
+- *Separation.* `STEP`·step·max(0, 1 + `STEP_SKILL`·(avg(leading, driving, speed) − marker's speed)), plus `SIGHT` for a run behind a marker who is fronting with the ball behind them: she has lost sight of her.
+- *Contest.* Where the marker ends up relative to the ball decides the catch. Between ball and receiver (`path`) she wins the contest more often (×(1 + `PATH_WIN`)); behind the receiver (`behind`), which is where a goal-side marker is when the ball comes from behind, she must come round her (×(1 − `BEHIND_WIN`)). A goal-side marker is in the path of a ball recycled from up the court. Feeds are left to the circle's own contest.
+
+This mechanism replaces three shortcut terms: `PATIENT_SHOW` (patient players showing were freer), `ZONE_GIVE` (a zone gave the short ball) and `INTENT_SUPPORT` (defence intent's close support was freer). In the circle stance and lead are not yet modelled, and a lead back does not yet move the receiver down a band.
 
 ### CHOOSE (answers critique points 6–8)
 
