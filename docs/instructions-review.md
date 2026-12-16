@@ -67,3 +67,21 @@ decision-speed attribute; perhaps they should, read in or before the scan.
 court before choosing. The cost is the moment: the turnover edge is the
 defence still turning round, and it fades while she looks. Like "Wait for the
 better ball", but at the one moment where time costs most.
+
+### Decision speed: a new attribute (agreed)
+
+Players now have **Decisions** (1 to 20, in the Passing group): how quickly she
+sizes up her options once she has the ball. Vision is how much she sees;
+decisions is how fast she makes sense of it. A slow decider's first look is
+unsure, and every half-second she holds sharpens the picture while the defence
+closes. It gives instructions 2, 3 and 5 their real trade-off:
+
+- **Wait for the better ball:** she always takes the full picture: cheap for a
+  quick decider, dear for a slow one.
+- **Throw it early:** she goes on her first look: dear for a slow decider.
+- **Look up first:** "wait for the better ball" at the turnover, where every
+  half-second gives the defence its shape back.
+
+Decisions is a craft skill: it keeps improving into her early thirties, and the
+"Passing and decisions" session trains it. Older saves give every player one,
+close to her passing.

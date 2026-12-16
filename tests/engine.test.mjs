@@ -31,8 +31,8 @@ function playManaged(home, away, seed, trust = null) {
   return { m, breaks };
 }
 
-test('save version is 12', () => {
-  assert.equal(E.SAVE_VERSION, 13);
+test('save version is 14', () => {
+  assert.equal(E.SAVE_VERSION, 14);
 });
 
 test('league generation is deterministic', () => {
@@ -250,12 +250,16 @@ const FINGERPRINT = {
    Updated 15 Dec 2026: the fronting, leading and circle briefs act in the
    duel (her stance, or her move) instead of adding separation; a goal-side
    marker who sees the lead is level with the catch, not behind it; a ball
-   to the run behind a fronting marker is a lob; MATURITY 0.5 -> 0.35. */
+   to the run behind a fronting marker is a lob; MATURITY 0.5 -> 0.35.
+   Updated 16 Dec 2026: decision speed, a new attribute. A passer's
+   misjudgement on her first look grows or shrinks with her decisions
+   (DECIDE_W) and fades with every half-second she holds (DECIDE_LOOK).
+   "Show for the ball" is the plain lead. Possessions lost 34.2% -> 34.1%. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 20, away: 17 },
-  bc7: { home: 14, away: 26 },
-  managed7: { home: 18, away: 21 },
-  wary10: { home: 23, away: 17 },
+  ab42: { home: 19, away: 22 },
+  bc7: { home: 11, away: 26 },
+  managed7: { home: 16, away: 19 },
+  wary10: { home: 21, away: 18 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

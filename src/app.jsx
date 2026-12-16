@@ -1205,7 +1205,7 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
     ] },
     { id: 'scoring', set: 'Other views', label: 'Scoring', cols: ['shooting', 'rebounding'].map(skill) },
     { id: 'attacking', set: 'Other views', label: 'Attacking', cols: ['holding', 'leading', 'driving', 'feed'].map(skill) },
-    { id: 'passing', set: 'Other views', label: 'Passing', cols: ['vision', 'accuracy'].map(skill) },
+    { id: 'passing', set: 'Other views', label: 'Passing', cols: ['vision', 'decisions', 'accuracy'].map(skill) },
     { id: 'defending', set: 'Other views', label: 'Defending', cols: ['marking', 'intercepting', 'rebounding'].map(skill) },
     { id: 'physical', set: 'Other views', label: 'Physical', cols: ['speed', 'stamina'].map(skill) },
   ];
@@ -1520,9 +1520,9 @@ const LINEUP_LAYOUTS = [
 
 // Every skill, grouped as in a player's details: scoring, attacking,
 // passing, defending, physical.
-const BOARD_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'feed',
+const BOARD_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'decisions', 'feed',
                       'marking', 'intercepting', 'rebounding', 'speed', 'stamina'];
-const BOARD_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac', vision: 'Vi', feed: 'Fd',
+const BOARD_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac', vision: 'Vi', decisions: 'De', feed: 'Fd',
                      marking: 'Mk', intercepting: 'In', rebounding: 'Rb', speed: 'Sp', stamina: 'St', shooting: 'Sh' };
 const BOARD_GROUP_START = new Set(['shooting', 'leading', 'accuracy', 'marking', 'speed']);
 const BOARD_SEASON = [
@@ -1821,9 +1821,9 @@ function markedCell(pos, st = {}) {
 }
 const MARKED_TIP = 'How the girl she marked got on. For a GK or GD: the goals and shots of the shooter she marked. For a WD: how many times her Wing Attack passed into the circle.';
 
-const FOCUS_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision',
+const FOCUS_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'decisions',
                       'feed', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'];
-const FOCUS_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac', vision: 'Vi', feed: 'Fd',
+const FOCUS_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac', vision: 'Vi', decisions: 'De', feed: 'Fd',
                      marking: 'Mk', intercepting: 'In', rebounding: 'Rb', speed: 'Sp', stamina: 'St', shooting: 'Sh' };
 
 /* THE INDIVIDUAL FOCUS PAGE: a sub-tab of Training. One row per first-team
@@ -5493,9 +5493,9 @@ export default function NetballManager() {
                         <span style={S.q}>?</span>
                       </Info>
                     </th>
-                    {['shooting', 'leading', 'feed', 'vision', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => {
+                    {['shooting', 'leading', 'feed', 'vision', 'decisions', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => {
                       const info = SKILL_INFO[k];
-                      const abbr = { shooting: 'Sh', leading: 'Ld', feed: 'Fd', vision: 'Vi', accuracy: 'Ac',
+                      const abbr = { shooting: 'Sh', leading: 'Ld', feed: 'Fd', vision: 'Vi', decisions: 'De', accuracy: 'Ac',
                                      marking: 'Mk', intercepting: 'In', rebounding: 'Rb', speed: 'Sp', stamina: 'St' }[k];
                       return (
                         <th key={k} style={S.th(sortKey === k)} onClick={() => toggleSort(k)}>
@@ -5555,7 +5555,7 @@ export default function NetballManager() {
                           color: handOf(p) === 'L' ? fg('#C9A34E') : fg('#6B5B42'),
                           fontWeight: handOf(p) === 'L' ? 700 : 400,
                         }}>{handOf(p)}</td>
-                        {['shooting', 'leading', 'feed', 'vision', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => (
+                        {['shooting', 'leading', 'feed', 'vision', 'decisions', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => (
                           <td key={k} style={{ padding: '6px 4px', textAlign: 'right', color: ac(attrColour(p.attr[k])), fontWeight: 600 }}>
                             {p.attr[k]}
                           </td>

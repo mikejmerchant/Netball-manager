@@ -85,6 +85,13 @@ const SKILL_INFO = {
     matters: 'A player with vision passes to where a team-mate is going, not where she was.',
     key: ['C', 'WA'],
   },
+  decisions: {
+    label: 'Decisions',
+    short: 'Making up her mind quickly',
+    text: 'How fast she sizes up her options once she has the ball. A quick decider knows where the ball is going as she lands. A slow one needs another look, and the defence does not wait.',
+    matters: 'The three-second count is short. A quick decision gives the pass before the defence has closed the space.',
+    key: ['C', 'WA', 'WD'],
+  },
   feed: {
     label: 'Feeding',
     short: 'Passing into the circle',
@@ -162,7 +169,7 @@ const POSITION_INFO = {
 const SKILL_GROUPS = [
   { label: 'Scoring', keys: ['shooting'] },
   { label: 'Attacking', keys: ['leading', 'holding', 'driving'] },
-  { label: 'Passing', keys: ['accuracy', 'vision', 'feed'] },
+  { label: 'Passing', keys: ['accuracy', 'vision', 'decisions', 'feed'] },
   { label: 'Defending', keys: ['marking', 'intercepting', 'rebounding'] },
   { label: 'Physical', keys: ['speed', 'stamina'] },
 ];
@@ -388,6 +395,21 @@ function rollTemperament(rng) {
    The point is independence: keyRoll(s, 'spacing') must not change when
    'transition' is added to the table, and neither may the position of the main
    rng stream. Cheap string hash, then a single mulberry32 step. */
+/* Decision speed for a player, from her own stream (`seed`), around `base`,
+   with a ceiling shaped like the rest of hers. Used when she is made and when
+   an older save meets the attribute for the first time. */
+function rollDecisions(attr, potential, seed, base) {
+  const v = clamp(Math.round(base + (keyRoll(seed, 'attr:decisions') - 0.5) * 6), 1, 20);
+  const shape = potential?.shape || 'normal';
+  const late = shape === 'late' ? Math.round(1 + keyRoll(seed, 'late:decisions') * 3) : 0;
+  attr.decisions = Math.max(1, v - late);
+  if (potential?.byAttr) {
+    const h = keyRoll(seed, 'pot:decisions');
+    const head = shape === 'late' ? 6 + h * 9 : shape === 'early' ? 0.5 + h * 2.5 : shape === 'steep' ? 4 + h * 7 : 2 + h * 5;
+    potential.byAttr.decisions = clamp(Math.round(v + head), attr.decisions, 20);
+  }
+}
+
 function keyRoll(seed, key) {
   let h = Math.imul(Math.floor(seed * 0xffffffff) >>> 0, 0x9e3779b1) >>> 0;
   for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;
@@ -467,6 +489,9 @@ function makePlayer(rng, pos, strength, idx) {
       attr[k] = Math.max(1, attr[k] - Math.round(1 + rng() * 3));
     }
   }
+  /* Decisions came later than the rest, so it draws from its own stream, like
+     understanding: adding it changed nobody's name, height or other skills. */
+  rollDecisions(attr, potential, uSeed, base);
 
   const learning = rollLearning(rng, potential.shape);
   const application = rollApplication(rng);
@@ -894,7 +919,7 @@ const TRAINING = {
   passing_drill: {
     label: 'Passing and decisions', group: 'Players', area: 'player',
     blurb: 'Small games against the three-second count: which pass to make, and when to wait.',
-    skills: { accuracy: 0.8, vision: 0.6, feed: 0.4 },
+    skills: { accuracy: 0.8, vision: 0.6, decisions: 0.4, feed: 0.4 },
     understanding: 'ballChoice', understandingWeight: 0.6,
     fixes: ['ball_lead', 'flat_pass'], fixWeight: 0.6,
     about: 'In netball nobody may run with the ball or hold it for more than three seconds. So every attack is a chain of passes. This session works on the pass itself: putting the ball where a team-mate can reach it, and passing into the circle. It also works on the choice. Who is really free? When should she wait? When should she pass back and start again, instead of throwing to the first player she sees?',
@@ -1141,7 +1166,7 @@ function atCeiling(player, attrKey) {
    same way a real coach does. */
 const REPORT_SKILL_WORD = {
   leading: 'leading', holding: 'holding her space', driving: 'driving onto the ball',
-  accuracy: 'passing accuracy', vision: 'vision', feed: 'feeding the circle',
+  accuracy: 'passing accuracy', vision: 'vision', decisions: 'decision-making', feed: 'feeding the circle',
   marking: 'marking', intercepting: 'intercepting', rebounding: 'rebounding',
   speed: 'speed', stamina: 'stamina', shooting: 'shooting',
 };
@@ -1481,7 +1506,7 @@ function trainPlayer(rng, player, dev, avail, teamSession, individual, track = n
    what the match itself was worth: how many of her quarters counted, how
    involved she was and how hard the opposition (applyMatchExperienceByBib). */
 const MATCH_SECONDARY_SHARE = 0.15;
-const ATTR_KEYS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'feed',
+const ATTR_KEYS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'decisions', 'feed',
   'marking', 'intercepting', 'rebounding', 'speed', 'stamina'];
 
 function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1, pref = preferredPos(player)) {
@@ -2854,7 +2879,7 @@ function processMatchEnd(rng, match, club) {
    player means two extra rng draws during generation, so every squad in every
    existing career regenerates. There is no migration that avoids this: the
    alternative is players who can never learn either concept. */
-const SAVE_VERSION = 13;  // v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
+const SAVE_VERSION = 14;  // v14: decision speed. v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
 
 const SAVE_PREFIX = 'netball-manager:save:';
 
@@ -3091,6 +3116,24 @@ function migrateSave(raw) {
   /* v13: expectations (trust plan, phase 3). Nobody is holding the manager
      to anything yet: every girl starts with none, which is what a missing
      list already means. Nothing to change. */
+  /* v14: decision speed. Every player in the save (clubs, development group,
+     festival squads, archives) gets one, around her passing, from a stream
+     of her own id, so the same save always migrates the same way. */
+  if (from < 14) {
+    const seen = new Set();
+    const walk = (x) => {
+      if (!x || typeof x !== 'object' || seen.has(x)) return;
+      seen.add(x);
+      if (x.attr && typeof x.attr === 'object' && x.attr.vision !== undefined && x.attr.decisions === undefined) {
+        const base = ((x.attr.vision || 10) + (x.attr.accuracy || 10)) / 2;
+        let h = 0;
+        for (const ch of String(x.id || x.name || '')) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+        rollDecisions(x.attr, x.hidden?.potential, (h % 1000003) / 1000003, base);
+      }
+      for (const v of Array.isArray(x) ? x : Object.values(x)) walk(v);
+    };
+    walk(raw.league);
+  }
   raw.version = SAVE_VERSION;
   // Was written after `version` was overwritten, so it recorded the new one.
   raw.migratedFrom = raw.migratedFrom || from;
@@ -7228,7 +7271,7 @@ function headroomForYear(age, craft) {
 const PEAK_END = 27;      // physical and most skill ceilings stop opening
 const CRAFT_END = 32;     // vision and feed keep opening until here
 const DECLINE_FROM = 29;  // physical decline starts on her 29th birthday
-const CRAFT_ATTRS = ['vision', 'feed'];
+const CRAFT_ATTRS = ['vision', 'decisions', 'feed'];
 const PHYSICAL_ATTRS = ['speed', 'stamina', 'driving', 'rebounding'];
 
 /* Retirement: from 30, a senior's chance of calling it a day at the end of a

@@ -405,7 +405,7 @@ export const K = {
   BOUNCE_WILD: 1.3, CIRCLE_CONTACT: 0.05,
   /* The choice. */
   V_D_CIRCLE: 0.24, V_D_THIRD: 0.32, V_CENTRE: 0.40, V_A_THIRD: 0.50, V_CIRCLE: 0.56,
-  PERCEIVE_NOISE: 0.12, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
+  PERCEIVE_NOISE: 0.12, DECIDE_W: 0.6, DECIDE_LOOK: 0.6, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
   PATIENCE_T0: -0.08, PATIENCE_T1: 0.0, PATIENCE_T2: 0.03, PATIENCE_T3: 0.05,
   VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9,
   /* The shot. */
@@ -503,6 +503,8 @@ export const K_INFO = {
   V_A_THIRD: info('Value of the ball in your attacking third. Losing it at band b hands the other side the value of band 4 − b.', [...CHOOSES]),
   V_CIRCLE: info('Value of the ball in the circle, used when no shooter is named (feeds and circle passes are valued by the shot instead).', [...CHOOSES]),
   PERCEIVE_NOISE: info('How wrong a passer with no vision is about a pass\'s value (sd); vision removes up to three quarters of it.', CHOOSES),
+  DECIDE_W: info('Decision speed: on her first look, a passer\'s misjudgement is this much larger (or smaller) for every step her decisions are below (or above) average: a quick decider has the picture at once, a slow one has not.', CHOOSES),
+  DECIDE_LOOK: info('Each half-second she holds, what is left of her misjudgement is multiplied by this: the picture sharpens while she looks, and the defence closes while she does.', CHOOSES),
   ACCEPT_START: info('She lets go once the best option beats keeping the ball by this much.', CHOOSES),
   ACCEPT_DROP: info('...and asks for this much less with every half-second held: desperation.', [...CHOOSES, ...HOLDS]),
   PATIENCE_T0: info('ballChoice tier 0 ("throws the first thing she sees"): added to her threshold.', CHOOSES),
@@ -721,7 +723,7 @@ function fitOf(a, pos) {
 export function eff(a, k, pos, situation) {
   if (!a) return 0.5;
   const raw = (a.player.attr?.[k] ?? 10) / 20;
-  const fade = PHYSICAL.has(k) ? 0.35 : k === 'vision' ? MENTAL_FADE[a.player.hidden?.temperament || 'steady'] ?? 0.05 : 0.15;
+  const fade = PHYSICAL.has(k) ? 0.35 : k === 'vision' || k === 'decisions' ? MENTAL_FADE[a.player.hidden?.temperament || 'steady'] ?? 0.05 : 0.15;
   return clamp(raw * (1 - fade * (a.fatigue || 0)) * fitOf(a, pos) * moodOf(a.player, situation) * trustConfidence(a), 0, 1.2);
 }
 
@@ -1593,6 +1595,10 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (firstChoice && startType === 'turnover' && brief(S, 'atk', S.carrier, ['go_at_once']).f) threshold -= 0.03;
     if (lapseNow === 'panics') threshold = -9;
 
+    /* Decision speed: how much of her misjudgement is still there. A quick
+       decider has the picture on her first look; a slow one needs more
+       half-seconds, and the count and the defence do not wait. */
+    const readOf = (Sx) => Math.max(0, 1 + K.DECIDE_W * (1 - 2 * eff(attack[Sx.carrier], 'decisions', Sx.carrier, Sx.situation))) * K.DECIDE_LOOK ** ((Sx.held || 0) / K.HALF);
     /* Her assessment, as a function of the state she reads (Sx), the
        receivers' separation (cs) and her vision, so that with `explain` the
        same choice can be re-run with temperament switched off, on the same
@@ -1624,7 +1630,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         const pev = oSeen.perceivedCaught * (worth(oSeen.sepArrive) + fwd) - (1 - oSeen.perceivedCaught) * loss;
         let pull = 0;
         if (!Sx.noDrill && Sx.sel.tactic && PLAY_SCRIPTS[Sx.sel.tactic]?.[Sx.playStep]?.bib === c.bib) pull = K.PLAY_PULL * familiarity;
-        if (!noises.has(c.bib)) noises.set(c.bib, frozen ? 0 : gauss(rng) * K.PERCEIVE_NOISE * (1 - 0.75 * clamp(vis, 0, 1)) * (1 - K.COH_READ * coh(Sx)));
+        if (!noises.has(c.bib)) noises.set(c.bib, frozen ? 0 : gauss(rng) * K.PERCEIVE_NOISE * (1 - 0.75 * clamp(vis, 0, 1)) * (1 - K.COH_READ * coh(Sx)) * readOf(Sx));
         const keep = protect && c.band < 4 ? K.MANAGE_KEEP * protect : 0;
         options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + keep + noises.get(c.bib) });
       }
@@ -1647,6 +1653,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     };
     const noises = new Map();
     const A = assess(S, cands, vision, noises);
+    const decide = +readOf(S).toFixed(2);
     const { sees, options, best, holdValue, willGo } = A;
     const range = A.range;
     /* Without temperament: the same girl, the same moment, the same
@@ -1682,7 +1689,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     }));
     if (lapseNow) L.shown = true;
     const chooseView = {
-      vision: +vision.toFixed(2), tier, sees, options: optView, threshold: +threshold.toFixed(3),
+      vision: +vision.toFixed(2), decide, tier, sees, options: optView, threshold: +threshold.toFixed(3),
       holdValue: +holdValue.toFixed(3), vScale: +S.vScale.toFixed(2), stale: +S.stale.toFixed(2), lossWeight: +lossW.toFixed(2), brief: choice.key ? `${choice.key} (${choice.grade})` : null,
       lapse: lapseNow, mood: +moodOf(P.player, situation).toFixed(3), noTemper, noDrill,
       script: S.sel.suited && PLAY_SCRIPTS[S.sel.tactic] ? { tactic: S.sel.tactic, step: S.playStep, of: PLAY_SCRIPTS[S.sel.tactic].length, next: PLAY_SCRIPTS[S.sel.tactic][S.playStep]?.bib || null } : null,
