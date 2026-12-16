@@ -18,3 +18,15 @@ a short option instead of throwing the risky one. The cost: the long ball is
 gone when it was on, and the defence gets time to close the short options. It
 should help a passer with poor accuracy and feed, whose long balls go astray or
 are picked off, and cost a good passer who can hit the long ball.
+
+## 2. Wait for the better ball (ballChoice, tier 2): keep
+
+**Meaning:** for a player who passes to the first team-mate she sees instead
+of the best option. The trade-off: her passing is slower.
+
+**Engine:** she scans every option before choosing, instead of the few her
+vision gives her, so she finds the best one. Scanning takes time: she releases
+later, and while she holds, the defence closes the lanes and the options she
+saw first may go. It should help a passer with poor vision who settles for the
+first option, and cost a passer with good vision, who sees the best option
+anyway and only loses the time.
