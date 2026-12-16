@@ -46,3 +46,12 @@ on (a high release threshold, e.g. a cautious or nervy one) against a
 defence that closes quickly, and cost a passer who already moves it quickly,
 or an inaccurate one. In the career it is also a training aid: given over
 time, it speeds up her release.
+
+## 4. Turn and go back (transition, tier 1): remove
+
+**Meaning:** what every player should do by default when the ball is lost,
+unless she is lazy or inattentive. A coach gains nothing by asking for it.
+
+**Engine:** removed. The lazy or inattentive player is already modelled: the
+bad habits `slow_recover` and `stops_watching` show at a turnover, and
+attention falls with nerves and fatigue.
