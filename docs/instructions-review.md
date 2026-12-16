@@ -55,3 +55,15 @@ unless she is lazy or inattentive. A coach gains nothing by asking for it.
 **Engine:** removed. The lazy or inattentive player is already modelled: the
 bad habits `slow_recover` and `stops_watching` show at a turnover, and
 attention falls with nerves and fatigue.
+
+## 5. Look up first (transition, tier 2): keep (pending: decision speed)
+
+**Meaning:** she uses her vision to pick the best pass after the ball is
+won. The natural trade-off is decision speed: a quick decision that may not
+be the best one, against the best decision that takes longer. Players have no
+decision-speed attribute; perhaps they should, read in or before the scan.
+
+**Engine (proposed):** on her first pass after a turnover she reads the whole
+court before choosing. The cost is the moment: the turnover edge is the
+defence still turning round, and it fades while she looks. Like "Wait for the
+better ball", but at the one moment where time costs most.
