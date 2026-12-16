@@ -30,3 +30,19 @@ later, and while she holds, the defence closes the lanes and the options she
 saw first may go. It should help a passer with poor vision who settles for the
 first option, and cost a passer with good vision, who sees the best option
 anyway and only loses the time.
+
+## 3. Throw it early (ballChoice, tier 3): keep, as a different instruction
+
+**Meaning:** for a player who holds on to the ball too long. She releases
+sooner, which trains faster passing reactions. The temporary cost: fast,
+less accurate passing.
+
+**Engine:** no longer "pass into the space ahead". She lets go at the first
+option good enough to take, instead of holding for more, so the ball moves
+before the defence has closed the lanes and her receivers' separation is
+fresh. The cost is the hurried throw: less accurate (more wild or off-target
+passes), and sometimes not the best option. It should help a passer who holds
+on (a high release threshold, e.g. a cautious or nervy one) against a
+defence that closes quickly, and cost a passer who already moves it quickly,
+or an inaccurate one. In the career it is also a training aid: given over
+time, it speeds up her release.
