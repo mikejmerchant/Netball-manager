@@ -85,3 +85,23 @@ closes. It gives instructions 2, 3 and 5 their real trade-off:
 Decisions is a craft skill: it keeps improving into her early thirties, and the
 "Passing and decisions" session trains it. Older saves give every player one,
 close to her passing.
+
+## 6. Go the moment we win it (transition, tier 3): keep, for WA and GA only
+
+**Meaning:** for a WA or GA. She does her share in defence, but the moment
+her side wins the ball she clears quickly up the court. She is there for the
+long pass towards the circle on a rapid counter-attack, and she draws her
+marker (their WD or GD) back into their own third, which takes the danger out
+of a press in the centre court.
+
+**Engine (proposed):** like the team's "attack" intent (hang high) but for one
+player, and only once the ball is won: she defends in her usual place, so her
+side is not caught high. On a turnover she breaks a band up the court at
+once, a target for the long ball while the defence is unset, and her marker
+goes with her, so the opposition's screen or press in the centre third is a
+player short. The costs: she is no longer a short outlet for the girl who won
+the ball; a marker quicker than her stays goal-side, and the long ball to her
+is then a risky one; and the sprint tires her. It should help a quick WA or GA
+with a long, accurate passer behind her, against a side that presses in the
+centre court, and cost a slow one against a quick marker, or a side whose
+ball-winner needs a short option.
