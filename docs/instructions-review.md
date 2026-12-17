@@ -121,3 +121,19 @@ The cost is in attack: she is one fewer option going forward, and a pass to
 her gives up ground. It should help a side that gives the ball away often,
 against opponents who are quick on the break, and cost a side that keeps the
 ball well, against a slow one, where she is only one attacker short.
+
+## 8. Cover across (helpCover, tier 2): keep, as a double-team
+
+**Meaning:** when one player is regularly beaten by her opponent, this lets
+another player double up on the marking. The cost: it leaves another
+opposition player more open.
+
+**Engine (proposed):** she leaves part of her own opponent to double up on a
+team-mate's, in an area of court they share: the opponent who is beating her
+marker most (the biggest marking mismatch she can reach). That receiver has
+two defenders, so her separation falls and the pass to her is read twice; the
+player she was marking is freer by about as much. It should help when a
+team-mate is badly beaten and her own opponent is the weaker attacker, and
+cost when her own opponent is the danger, or when nobody near her is beaten.
+(Open: the coach might name which team-mate she helps, instead of the engine
+finding the mismatch.)
