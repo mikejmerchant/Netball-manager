@@ -105,3 +105,19 @@ is then a risky one; and the sprint tires her. It should help a quick WA or GA
 with a long, accurate passer behind her, against a side that presses in the
 centre court, and cost a slow one against a quick marker, or a side whose
 ball-winner needs a short option.
+
+## 7. Watch for trouble (helpCover, tier 1): keep, as a different instruction, for C and WD
+
+**Meaning:** a C or WD is told to be more defensively minded, so she does not
+get too far forward in attack. While her side has the ball she keeps an eye on
+the opponent she will mark, just in case the ball is lost, so she can step in
+and intercept quickly.
+
+**Engine (proposed):** an instruction for when her own side has the ball. She
+stays a band further back than usual and close to her opponent. When the ball
+is lost she is already marking: her opponent is not free on the break, and the
+first pass of the counter-attack near her is read as if her defence were set.
+The cost is in attack: she is one fewer option going forward, and a pass to
+her gives up ground. It should help a side that gives the ball away often,
+against opponents who are quick on the break, and cost a side that keeps the
+ball well, against a slow one, where she is only one attacker short.
