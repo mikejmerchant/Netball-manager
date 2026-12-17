@@ -143,3 +143,9 @@ finding the mismatch.)
 **Meaning:** not needed. Cover across already does the doubling up.
 
 **Engine:** removed.
+
+## 10. Turn and find the ball (reboundBox, tier 1): remove
+
+**Meaning:** not needed: every player turns to the ring when the shot goes up.
+
+**Engine:** removed.
