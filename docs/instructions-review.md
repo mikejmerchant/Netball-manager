@@ -190,3 +190,20 @@ automatically, they do it as well as the team understands it, so the
 defending side's `switching` understanding takes over what the instructions
 did (a share off the bonus a set play gives its receiver), the way
 `reboundBox` already works for rebounds.
+
+## 16. Give her room (spacing, tier 1): keep, as a different instruction
+
+**Meaning:** a player is told to trust a team-mate to make the long pass, so
+she does not come short for the ball. That lets the team stretch the court,
+for width or to attack.
+
+**Engine (proposed):** she stays up the court instead of coming back towards
+the ball: no lead back, and her place is a band ahead of where she would come
+short. Her marker goes with her, so the court is stretched: the space in front
+of the passer is clearer, her team-mates find it easier to get free, and the
+long ball to her is on, with fewer helpers in its lane. The cost: the passer
+has one fewer short option. It should help when the passer behind her has a
+long, accurate pass (accuracy and feeding), and cost when she does not: then
+the long ball goes astray, or the passer holds on with nobody short to pass
+to. It is the other side of "Take the safe ball": that one is for a weak
+passer, this one is for the players in front of a strong one.
