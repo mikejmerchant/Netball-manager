@@ -137,3 +137,9 @@ team-mate is badly beaten and her own opponent is the weaker attacker, and
 cost when her own opponent is the danger, or when nobody near her is beaten.
 (Open: the coach might name which team-mate she helps, instead of the engine
 finding the mismatch.)
+
+## 9. Organise the cover (helpCover, tier 3): remove
+
+**Meaning:** not needed. Cover across already does the doubling up.
+
+**Engine:** removed.
