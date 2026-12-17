@@ -207,3 +207,18 @@ long, accurate pass (accuracy and feeding), and cost when she does not: then
 the long ball goes astray, or the passer holds on with nobody short to pass
 to. It is the other side of "Take the safe ball": that one is for a weak
 passer, this one is for the players in front of a strong one.
+
+## 17. Hold the width (spacing, tier 2): keep
+
+**Meaning:** she stays wide and spreads the defence out. Passes are longer,
+but the gaps are easier to find.
+
+**Engine (proposed):** she plays on the side-line. The pass to her flies
+further, so it is longer and riskier, but the defence has to spread to cover
+her: the helpers who would read the passes through the middle are further
+from them, so her team-mates' lanes are clearer, and her marker has no help
+out wide. Where "Give her room" stretches the court in depth, this stretches
+it across. It should help against a defence that packs the middle with
+helpers and interceptors (a zone, or strong interceptors), and cost against a
+one-on-one defence, where there is no help to pull away, or with a passer
+whose long ball is poor.
