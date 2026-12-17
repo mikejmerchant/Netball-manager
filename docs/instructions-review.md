@@ -155,3 +155,12 @@ finding the mismatch.)
 **Meaning:** not needed as an instruction.
 
 **Engine:** removed.
+
+## 12. Take it at the top (reboundBox, tier 3): remove
+
+**Meaning:** not needed as an instruction.
+
+**Engine:** removed. With it, every rebounding instruction is gone. Boxing out
+stays in the game through the team's understanding of it (`reboundBox`, trained
+in "Rebounding and boxing out"), which already lowers the attack's chance of
+its own rebound, and the players' rebounding skill.
