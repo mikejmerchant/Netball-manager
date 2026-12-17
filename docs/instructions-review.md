@@ -222,3 +222,43 @@ it across. It should help against a defence that packs the middle with
 helpers and interceptors (a zone, or strong interceptors), and cost against a
 one-on-one defence, where there is no help to pull away, or with a passer
 whose long ball is poor.
+
+## 18. Clear early (spacing, tier 3): remove
+
+**Meaning:** not needed as an instruction.
+
+**Engine:** removed. A player who stands still after passing is already the
+bad habit `no_clear`.
+
+## Summary
+
+| # | Instruction | Decision |
+|---|---|---|
+| 1 | Take the safe ball | Keep: no long pass, hold for a closer option |
+| 2 | Wait for the better ball | Keep: read every option, at the cost of time |
+| 3 | Throw it early | Keep, redefined: release on the first look, less accurate |
+| 4 | Turn and go back | Remove |
+| 5 | Look up first | Keep: read the court after winning it, at the cost of the turnover edge |
+| 6 | Go the moment we win it | Keep, WA and GA only: break on the turnover, pull her marker back |
+| 7 | Watch for trouble | Keep, redefined, C and WD: stay back in attack, ready for a turnover |
+| 8 | Cover across | Keep, as a double-team |
+| 9 | Organise the cover | Remove |
+| 10 | Turn and find the ball | Remove |
+| 11 | Box out at the ring | Remove |
+| 12 | Take it at the top | Remove |
+| 13 | Take the call | Remove |
+| 14 | Call the switch | Remove |
+| 15 | Trade early and clean | Remove |
+| 16 | Give her room | Keep, redefined: stay up, trust the long pass |
+| 17 | Hold the width | Keep: stretch the court across |
+| 18 | Clear early | Remove |
+
+Nine kept, nine removed, and a new attribute (Decisions). What the removals
+leave behind:
+
+- **Rebounding and switching** have no instructions left. Their understanding
+  still counts: boxing out already does; switching needs to (see 15).
+- **Gaps in the ladders:** each understanding unlocks an instruction at
+  tiers 1, 2 and 3. Transition loses tier 1, cover tier 3 and spacing tier 3.
+  Reaching those tiers will still improve play through the understanding
+  itself, but unlocks nothing new.
