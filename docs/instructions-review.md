@@ -172,3 +172,9 @@ swap, she takes the player.
 
 **Engine:** removed. Switching stays as the team's understanding of it
 (`switching`).
+
+## 14. Call the switch (switching, tier 2): remove
+
+**Meaning:** not needed as an instruction.
+
+**Engine:** removed.
