@@ -178,3 +178,15 @@ swap, she takes the player.
 **Meaning:** not needed as an instruction.
 
 **Engine:** removed.
+
+## 15. Trade early and clean (switching, tier 3): remove
+
+**Meaning:** not needed as an instruction.
+
+**Engine:** removed. With it, every switching instruction is gone. Note: the
+team's understanding of switching (`switching`) does nothing in the chain
+today; only these instructions did. Proposed: since players switch
+automatically, they do it as well as the team understands it, so the
+defending side's `switching` understanding takes over what the instructions
+did (a share off the bonus a set play gives its receiver), the way
+`reboundBox` already works for rebounds.
