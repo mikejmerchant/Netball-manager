@@ -164,3 +164,11 @@ finding the mismatch.)
 stays in the game through the team's understanding of it (`reboundBox`, trained
 in "Rebounding and boxing out"), which already lowers the attack's chance of
 its own rebound, and the players' rebounding skill.
+
+## 13. Take the call (switching, tier 1): remove
+
+**Meaning:** players should do this automatically: when a partner calls the
+swap, she takes the player.
+
+**Engine:** removed. Switching stays as the team's understanding of it
+(`switching`).
