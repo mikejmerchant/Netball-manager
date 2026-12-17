@@ -149,3 +149,9 @@ finding the mismatch.)
 **Meaning:** not needed: every player turns to the ring when the shot goes up.
 
 **Engine:** removed.
+
+## 11. Box out at the ring (reboundBox, tier 2): remove
+
+**Meaning:** not needed as an instruction.
+
+**Engine:** removed.
