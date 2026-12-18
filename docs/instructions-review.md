@@ -296,6 +296,6 @@ inexperienced marker in a matchup where fronting suits her, and costs an
 experienced one, who loses the moments when she would rightly have stayed
 goal-side.
 
-**Its tier:** an instruction for the inexperienced should be the easiest rung,
-so a player who understands little can carry it out. Proposed: swap it with
-Stay goal-side (Get in front of her tier 1, Stay goal-side tier 2).
+**Its tier (agreed):** an instruction for the inexperienced should be the
+easiest rung, so a player who understands little can carry it out. It swaps
+with Stay goal-side: Get in front of her becomes tier 1, Stay goal-side tier 2.
