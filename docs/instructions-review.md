@@ -376,3 +376,11 @@ better ball anyway, and a receiver whose forward runs are worth more.
 This replaces the version built on 15 December (the plain lead for a poor or
 nervy leader), which helped the receiver's own leading; the new reading helps
 the passer, which Decisions now makes possible.
+
+## 23. Time your lead (leadTiming, tier 2): remove
+
+**Meaning:** unnecessary: every player times her lead as well as her ability
+allows, always.
+
+**Engine:** removed. Her timing already counts in every duel: her `leadTiming`
+understanding sets her disguise and how well she picks her lead.
