@@ -355,3 +355,24 @@ that side and the benefits of forcing wide are lost there. It should help
 against a skilled, strongly one-sided attacker, and cost against a less
 skilled one, for whom her hand hardly matters and the middle is all she gains.
 Only a side that already forces wide gets this far up the ladder.
+
+## 22. Show for the ball (leadTiming, tier 1): keep, re-aimed at the passer
+
+**Meaning:** when a team-mate is slow at passing or making decisions, or the
+opposition marks exceptionally well so there is no clear, obvious pass, the
+coach shouts this at a player near her, to give the slow passer an easy option.
+
+**Engine (proposed):** the brief is about the passer, not the receiver's own
+leading. She comes towards the ball, early, into the passer's eyeline, and
+makes herself the obvious option: the passer sees her clearly on her first
+look, with none of the misjudgement a slow decider has (`decisions`), so she
+can let go at once instead of holding while the defence closes. The costs: she
+gives up her run away from the ball, a lead towards the ball gives up ground,
+and her marker knows where she is going (no disguise). It should help a side
+whose passer is a slow decider, or whose receivers are tightly marked, and
+cost a side with a quick, clear-sighted passer, who would have found the
+better ball anyway, and a receiver whose forward runs are worth more.
+
+This replaces the version built on 15 December (the plain lead for a poor or
+nervy leader), which helped the receiver's own leading; the new reading helps
+the passer, which Decisions now makes possible.
