@@ -339,3 +339,19 @@ not channel at all; above it, they force wide as tightly as they understand
 denying the front (`denyFront`), with the benefits and the costs above (the
 inside roll, the pocket feed, the give-and-go, penalties). What becomes of the
 instruction itself: pending.
+
+**Decision (agreed): the third rung becomes "Force her onto her weak side".**
+It replaces "Front her and force her wide", whose job the default habit now
+does. She shows the attacker her non-dominant hand, even if that means showing
+her the middle on one side of the court.
+
+**Engine (proposed):** the engine already knows each player's hand and how
+much it matters to her (`handSalience`: it grows with her skill, so a good
+player leans on her strong side more), and an attacker's lead to her strong
+side already gains separation (`handLead`). Forced onto her weak side, that
+gain is gone and her catch and pass are on her weaker hand. The cost: she is
+channelled away from the sideline on one side, so the middle corridor opens on
+that side and the benefits of forcing wide are lost there. It should help
+against a skilled, strongly one-sided attacker, and cost against a less
+skilled one, for whom her hand hardly matters and the middle is all she gains.
+Only a side that already forces wide gets this far up the ladder.
