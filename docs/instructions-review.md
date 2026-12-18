@@ -404,3 +404,12 @@ familiarity deciding when it is called and sharpness how well it is run.
 
 **Engine:** removed. A shooter still chooses to hold (seal her keeper) when it
 suits her, as well as her `circleWork` understanding lets her read it.
+
+## 26. Work the circle (circleWork, tier 2): keep as it is
+
+**Meaning:** exactly as built. For a shooter out-muscled by her keeper: she
+keeps moving, early, and never takes on the body battle. The cost: with her
+keeper behind her she leads out, and catches further from the post.
+
+**Engine:** unchanged (measured +1.3 for a small, quick shooter against a
+strong, tall keeper; −1.1 the other way round).
