@@ -397,3 +397,10 @@ with her; GA runs back into the space; for when they mark one each, very
 closely, near your goal), drilled through the playbook like every play, with
 familiarity deciding when it is called and sharpness how well it is run.
 **Split line** is its centre-pass cousin. Nothing new needed.
+
+## 25. Hold the front (circleWork, tier 1): remove
+
+**Meaning:** not needed as an instruction.
+
+**Engine:** removed. A shooter still chooses to hold (seal her keeper) when it
+suits her, as well as her `circleWork` understanding lets her read it.
