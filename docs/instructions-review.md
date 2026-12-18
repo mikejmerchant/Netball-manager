@@ -262,3 +262,20 @@ leave behind:
   tiers 1, 2 and 3. Transition loses tier 1, cover tier 3 and spacing tier 3.
   Reaching those tiers will still improve play through the understanding
   itself, but unlocks nothing new.
+
+# The duel instructions
+
+## 19. Stay goal-side (denyFront, tier 1): keep, re-aimed at the slow defender
+
+**Meaning:** for a slow defender who gets too far forward and is then beaten
+for speed by a quicker attacker. She makes sure she starts ready to defend:
+between her player and the goal.
+
+**Engine (proposed):** she plays goal-side, as now, and also at the moments
+when she would otherwise be caught out of position: on the other side's
+counter-attack, where today nobody has a stance yet and the duel is a pure
+race (speed against speed), she is already goal-side. A forward run past her
+is then a body contest, not a race, and she sees every lead. The cost stays:
+her player can take the ball in front of her. It should help a slow marker
+against a quick attacker, and cost a quick marker, who would win the race and
+could deny the ball in front instead.
