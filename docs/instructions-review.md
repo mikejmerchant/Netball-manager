@@ -332,3 +332,10 @@ onto her weak side", even if that shows her the middle.
 
 In short: channelling wide is the habit GD and WD build by default. The
 instruction is about how tightly to dictate the angle, and when to stop.
+
+**Decision (agreed):** forcing wide becomes the default defending habit, but
+only once a team is skilled enough to carry it out. Below that, defenders do
+not channel at all; above it, they force wide as tightly as they understand
+denying the front (`denyFront`), with the benefits and the costs above (the
+inside roll, the pocket feed, the give-and-go, penalties). What becomes of the
+instruction itself: pending.
