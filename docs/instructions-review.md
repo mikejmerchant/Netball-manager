@@ -384,3 +384,16 @@ allows, always.
 
 **Engine:** removed. Her timing already counts in every duel: her `leadTiming`
 understanding sets her disguise and how well she picks her lead.
+
+## 24. Double-lead (leadTiming, tier 3): remove; it is a team tactic
+
+**Meaning:** not a player instruction. It calls for a coordinated attack by two
+players: a strategy a team chooses at the right moment, if it has the tactical
+sense and the communication.
+
+**Engine:** removed from player instructions. It is already a team play,
+**Overload / double drive** (WA runs hard to one side and takes the defenders
+with her; GA runs back into the space; for when they mark one each, very
+closely, near your goal), drilled through the playbook like every play, with
+familiarity deciding when it is called and sharpness how well it is run.
+**Split line** is its centre-pass cousin. Nothing new needed.
