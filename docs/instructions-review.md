@@ -299,3 +299,36 @@ goal-side.
 **Its tier (agreed):** an instruction for the inexperienced should be the
 easiest rung, so a player who understands little can carry it out. It swaps
 with Stay goal-side: Get in front of her becomes tier 1, Stay goal-side tier 2.
+
+## 21. Front her and force her wide (denyFront, tier 3): pending
+
+**Meaning (designer's notes, summarised):** forcing the WA or GA wide is a
+foundational defensive principle, the default most of the time. The middle
+corridor, straight down to the circle edge and the post, is the most dangerous
+part of the court: from it a feeder has two options, a straighter line to the
+post and an easier angle into the circle. Pinned near the sideline, the line is
+an extra defender: her passing angles halve, she cannot drive round the
+outside, and a GA's shot from near the baseline is much harder.
+
+Forced blindly every time, a smart attack exploits it:
+- **The split, or inside roll:** a quick GA or WA feints outside and spins
+  inside, leaving the over-committed defender behind her with a free lane to
+  the post.
+- **The pocket feed:** from the pocket (by the sideline at the top of the
+  circle) an experienced WA or GA feeds high or bounces it behind the GK to a
+  holding GS. If the GK is not ready for that angle, forcing wide creates the
+  feed.
+- **The give-and-go:** a WD forcing the WA wide is pulled out of the middle;
+  if the C does not shift across, the ball goes to the WA on the line and the C
+  runs straight through the empty middle.
+- **Penalties:** channelling a fast player towards the line leads to drifting
+  into her path or contact as she turns back inside.
+
+When a coach would say not to force wide: against a pocket feeder with a
+strong holding GS (push her high instead, or block the vision into the
+circle); when defending without cover (GK pinned to the GS, a tired C slow to
+rotate); and against a one-handed player, where the coach may say "force her
+onto her weak side", even if that shows her the middle.
+
+In short: channelling wide is the habit GD and WD build by default. The
+instruction is about how tightly to dictate the angle, and when to stop.
