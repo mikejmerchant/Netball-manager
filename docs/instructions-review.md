@@ -279,3 +279,23 @@ is then a body contest, not a race, and she sees every lead. The cost stays:
 her player can take the ball in front of her. It should help a slow marker
 against a quick attacker, and cost a quick marker, who would win the race and
 could deny the ball in front instead.
+
+## 20. Get in front of her (denyFront, tier 2): keep, for the inexperienced
+
+**Meaning:** a standard instruction for inexperienced players, often shouted
+from the sideline: get in front, block the pass, and be better placed to
+intercept. Experienced players should do it automatically.
+
+**Engine (proposed):** today a marker's stance is drawn at random, fronting
+more often the better she understands denying the front. Instead, she should
+choose it: an experienced marker reads each duel and fronts when fronting
+suits her against this attacker, goal-side when it does not; an inexperienced
+one guesses, often wrongly (noise that shrinks with her `denyFront`). The
+instruction takes the guess away: she always fronts. That helps an
+inexperienced marker in a matchup where fronting suits her, and costs an
+experienced one, who loses the moments when she would rightly have stayed
+goal-side.
+
+**Its tier:** an instruction for the inexperienced should be the easiest rung,
+so a player who understands little can carry it out. Proposed: swap it with
+Stay goal-side (Get in front of her tier 1, Stay goal-side tier 2).
