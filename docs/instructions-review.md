@@ -10,8 +10,9 @@ instructions (19 Dec 2026, see below: their effect is still within noise).
 ### Stage 2, the on-ball instructions: built, effect still to settle
 
 Built as agreed: Take the safe ball (no pass longer than one band), Wait for
-the better ball and Look up first (read every option, never let go on the
-first look, hold until the picture is clear), Throw it early (a sooner, wilder
+the better ball (weigh what she sees, and hold while two options look close;
+since the judgement change) and Look up first (the same, reading every
+option), Throw it early (a sooner, wilder
 release). Two mechanisms were needed for time to cost anything: the defence
 settles while the ball is held (`HOLD_CLOSE`, every receiver), and the
 turnover edge fades while it is held (`TRANSITION_FADE`).
@@ -27,8 +28,52 @@ fraction of that.
 
 AI coaches pick instructions by the teaching ladder (the next rung), not by
 whether they suit the player. Now that these instructions cost something
-where they do not suit, that raised possessions lost from 34.2% to 35.7%. Each entry gives the
-designer's reading, then how the engine should do it. An instruction with no
+where they do not suit, that raised possessions lost from 34.2% to 35.7%.
+
+### Judgement counts for more (built)
+
+A passer's misjudgement now grows with the square of how far her vision is
+short of perfect (`JUDGE_TOP` 1.0, `JUDGE_POW` 2), and her decisions weigh more
+(`DECIDE_W` 1.0). An average side plays as before. A whole side's vision and
+decisions at 16 against 4 is now worth 14 goals per 100 possessions (it was
+6), and one C alone about 1.6 (it was 0.35).
+
+Two mechanisms changed with it, because the first re-measure showed Wait for
+the better ball doing harm (−0.8 where it suits):
+
+- **A second look corrects the first.** Her misjudgement of each option is
+  drawn once per catch and shrinks as she holds. Before, it was drawn afresh
+  every half-second, so each look was another roll of the dice and holding
+  for a better read made a bad ball more likely, not less.
+- **Wait for the better ball weighs what she sees.** Reading every option
+  hurt a poor judge: her first looks (forward, freest first) are usually the
+  best balls, and the extra sideways and backward ones only gave her more to
+  overrate. Holding on every catch cost time even when the pass was obvious.
+  Now she keeps her normal scan, throws a clear best ball at once, and holds
+  only while her two best options look closer than her misjudgement
+  (`WAIT_CLOSE`). Look up first does the same but still reads every option,
+  as the review asked.
+
+Re-measured (20 pairs × 6,000; plain / suits / doesn't suit; noise ±0.4):
+
+| Instruction | Plain | Suits | Doesn't suit |
+|---|---|---|---|
+| Take the safe ball (C) | −0.08 | −0.54 | +0.06 |
+| Take the safe ball (GK) | −0.39 | −0.29 | −0.09 |
+| Wait for the better ball (C) | +0.08 | −0.17 | +0.17 |
+| Throw it early (C) | −0.36 | −0.31 | −0.57 |
+| Look up first (GD) | +0.04 | +0.23 | +0.07 |
+| Look up first (WA) | −0.49 | +0.03 | +0.20 |
+
+None does harm beyond noise any longer, but none yet shows the benefit it is
+meant to bring where it suits. The ceiling is small: one passer's whole
+judgement, 4 to 16, is worth 1.6, and an instruction can recover only part of
+that. Settling them needs larger runs or more extreme profiles. Possessions
+lost in the live game: 35.8% (the AI coaches' misuse is still in it).
+
+## The review
+
+Each entry gives the designer's reading, then how the engine should do it. An instruction with no
 value in a match is removed from the game.
 
 Measured before the review (`insall`: goals per 100 possessions for the side
@@ -262,7 +307,7 @@ bad habit `no_clear`.
 | # | Instruction | Decision |
 |---|---|---|
 | 1 | Take the safe ball | Keep: no long pass, hold for a closer option |
-| 2 | Wait for the better ball | Keep: read every option, at the cost of time |
+| 2 | Wait for the better ball | Keep: weigh the options, hold on a close call, at the cost of time |
 | 3 | Throw it early | Keep, redefined: release on the first look, less accurate |
 | 4 | Turn and go back | Remove |
 | 5 | Look up first | Keep: read the court after winning it, at the cost of the turnover edge |

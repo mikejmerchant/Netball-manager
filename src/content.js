@@ -282,13 +282,13 @@ const INSTRUCTIONS = {
   wait_for_the_better_ball: {
     label: 'Wait for the better ball',
     needs: 'ballChoice', tier: 2,
-    blurb: 'Hold it a moment longer, instead of throwing into trouble.',
+    blurb: 'Don\'t throw the first pass you see: when two look alike, take a moment to pick the better one. For a girl who takes the first option; it costs time on a close call.',
     forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
   },
   throw_it_early: {
     label: 'Throw it early',
     needs: 'ballChoice', tier: 3,
-    blurb: 'Put it where she is going to be, not where she is.',
+    blurb: 'Let it go sooner. For a girl who holds it too long: quicker, but wilder.',
     forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
   },
 

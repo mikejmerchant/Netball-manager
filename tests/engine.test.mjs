@@ -264,12 +264,21 @@ const FINGERPRINT = {
    the picture is clear; throw it early: a hurried release), the defence
    settles while the ball is held (HOLD_CLOSE) and the turnover edge fades
    while it is held (TRANSITION_FADE). Possessions lost 34.2% -> 35.7%, all
-   of it from AI coaches giving these briefs where they do not suit. */
+   of it from AI coaches giving these briefs where they do not suit.
+   Updated 19 Dec 2026: a passer's judgement counts for more. Her
+   misjudgement grows with the square of how far her vision is short of
+   perfect (JUDGE_TOP 1.0, JUDGE_POW 2) and her decisions weigh more
+   (DECIDE_W 0.6 -> 1.0). An average side plays as before (possessions lost
+   35.7% -> 35.9%); a side with vision and decisions 16 against one with 4
+   now scores 14 more goals per 100 possessions, not 6. Her misjudgement of
+   each option is drawn once per catch and shrinks as she holds (a second
+   look corrects the first), and "wait for the better ball" holds only on a
+   close call (WAIT_CLOSE). Possessions lost 35.8%. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 18, away: 19 },
-  bc7: { home: 23, away: 16 },
-  managed7: { home: 18, away: 17 },
-  wary10: { home: 19, away: 23 },
+  ab42: { home: 17, away: 22 },
+  bc7: { home: 17, away: 28 },
+  managed7: { home: 20, away: 21 },
+  wary10: { home: 26, away: 9 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

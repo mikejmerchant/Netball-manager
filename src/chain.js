@@ -387,7 +387,7 @@ export const K = {
   BOUNCE_WILD: 1.3, CIRCLE_CONTACT: 0.05,
   /* The choice. */
   V_D_CIRCLE: 0.24, V_D_THIRD: 0.32, V_CENTRE: 0.40, V_A_THIRD: 0.50, V_CIRCLE: 0.56,
-  PERCEIVE_NOISE: 0.12, DECIDE_W: 0.6, DECIDE_LOOK: 0.6, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
+  PERCEIVE_NOISE: 0.075, JUDGE_TOP: 1.0, JUDGE_POW: 2, DECIDE_W: 1.0, DECIDE_LOOK: 0.6, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
   PATIENCE_T0: -0.08, PATIENCE_T1: 0.0, PATIENCE_T2: 0.03, PATIENCE_T3: 0.05,
   VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9,
   /* The shot. */
@@ -421,7 +421,7 @@ export const K = {
   DLEAD_BIAS: -2.2, DLEAD_SLOPE: 3, DLEAD_CHAIN: 0.35, DLEAD_COUNTER: 1.5,
   /* Player instructions (lineup screen), by rung and how she manages it. */
   INS_W1: 0.23, INS_W2: 0.33, INS_W3: 0.43, INS_STRETCHED: 0.5, INS_FLOUNDER: -0.6,
-  WAIT_READ: 0.5, EARLY_GO: 0.1, HURRY_WILD: 0.5, HURRY_Q: 0.05, TRANSITION_FADE: 0.6, INS_STRETCH_DO: 0.5, INS_COMMIT: 0.1, TIMING_W: 0.3,
+  WAIT_CLOSE: 1, EARLY_GO: 0.1, HURRY_WILD: 0.5, HURRY_Q: 0.05, TRANSITION_FADE: 0.6, INS_STRETCH_DO: 0.5, INS_COMMIT: 0.1, TIMING_W: 0.3,
   INS_COVER: 1.0, SWITCH_READ: 0.6, INS_SPACE: 0.8,
   INS_TRANSITION: 0.9,
   /* Handedness: each lever is its swing at full salience (an elite senior);
@@ -485,7 +485,9 @@ export const K_INFO = {
   V_CENTRE: info('Value of the ball in the centre third.', [...CHOOSES]),
   V_A_THIRD: info('Value of the ball in your attacking third. Losing it at band b hands the other side the value of band 4 − b.', [...CHOOSES]),
   V_CIRCLE: info('Value of the ball in the circle, used when no shooter is named (feeds and circle passes are valued by the shot instead).', [...CHOOSES]),
-  PERCEIVE_NOISE: info('How wrong a passer with no vision is about a pass\'s value (sd); vision removes up to three quarters of it.', CHOOSES),
+  PERCEIVE_NOISE: info('How wrong an average passer (vision 0.5) is about a pass\'s value (sd). It scales with ((JUDGE_TOP − vision) / (JUDGE_TOP − 0.5))^JUDGE_POW, so good judges are much sharper and poor ones much worse; and with her decision speed (DECIDE_W).', CHOOSES),
+  JUDGE_TOP: info('Vision at which a passer misjudges nothing.', CHOOSES),
+  JUDGE_POW: info('How steeply misjudgement grows as vision falls: 1 is a straight line, 2 makes a poor judge much worse and a good one much sharper. Chosen (19 Dec 2026) so the average side plays as before and a side\'s judgement counts for more.', CHOOSES),
   DECIDE_W: info('Decision speed: on her first look, a passer\'s misjudgement is this much larger (or smaller) for every step her decisions are below (or above) average: a quick decider has the picture at once, a slow one has not.', CHOOSES),
   DECIDE_LOOK: info('Each half-second she holds, what is left of her misjudgement is multiplied by this: the picture sharpens while she looks, and the defence closes while she does.', CHOOSES),
   ACCEPT_START: info('She lets go once the best option beats keeping the ball by this much.', CHOOSES),
@@ -595,7 +597,7 @@ export const K_INFO = {
   INS_W3: info('How hard a rung-3 instruction pulls.', ['READ']),
   INS_STRETCHED: info('An instruction one tier beyond her: this share of the effect.', ['READ']),
   INS_FLOUNDER: info('An instruction two or more tiers beyond her: this share of the effect (negative: worse than no instruction).', ['READ']),
-  WAIT_READ: info('"Wait for the better ball" and "Look up first": she reads every option and holds until her misjudgement (decision speed, DECIDE_W, DECIDE_LOOK) is down to this share of a first look, and never lets go on her first look. A quick decider gets there at once; a slow one holds while the defence closes.', CHOOSES),
+  WAIT_CLOSE: info('"Wait for the better ball" and "Look up first": she will not let go while her two best options look closer than this many of her misjudgements (combined sd) apart. A clear best option she throws at once; a close call she holds, and each look sharpens it (DECIDE_LOOK) while the defence closes. A sharp judge is rarely unsure, a poor one often.', CHOOSES),
   EARLY_GO: info('"Throw it early": taken off her threshold, so she lets go at the first option good enough to take.', CHOOSES),
   HURRY_WILD: info('"Throw it early": a hurried throw goes astray this much more often (pWild × 1 + this).', PASS_ODDS),
   HURRY_Q: info('"Throw it early": a hurried throw is this much easier to tip (off her throwing quality).', PASS_ODDS),
@@ -811,7 +813,7 @@ const CHOICE_INS = ['take_the_safe_ball', 'wait_for_the_better_ball', 'throw_it_
 /* What each instruction does in the chain, for the visualiser. */
 export const INS_EFFECT = {
   take_the_safe_ball: 'Choose: she never tries a pass longer than one band; she holds for a closer option instead. For a weak passer whose long ball goes astray; it costs a good one the long ball. Floundering, she takes any short pass, even a marked one.',
-  wait_for_the_better_ball: 'Choose: she reads every option, never lets go on her first look, and holds until her picture is clear (WAIT_READ). For a passer who takes the first option she sees; it costs time, most for a slow decider. Floundering, she holds until the count runs out.',
+  wait_for_the_better_ball: 'Choose: she weighs the options she sees and will not throw while two of them look close (WAIT_CLOSE); a clear best ball she throws at once. For a passer who takes the first option she sees; a close call costs time, most for a slow decider. Floundering, she holds until the count runs out.',
   throw_it_early: 'Choose: she lets go sooner (EARLY_GO), and the hurried throw is wilder and easier to tip (HURRY_WILD, HURRY_Q). For a passer who holds on too long; it costs an inaccurate one. Floundering, she throws to the first girl she sees.',
   show_for_it: 'The duel: she makes the plain lead that suits the contest, every time, early and in the passer\'s eyeline, with none of the guesswork of a girl who cannot time a lead or has lost her head; but no disguise, so her marker reads it. For a poor or nervy leader, not a clever one.',
   work_the_circle: 'The circle duel: she keeps moving and never takes on the body battle; behind her keeper she leads out, further from the post. For a shooter out-muscled by her keeper.',
@@ -820,7 +822,7 @@ export const INS_EFFECT = {
   force_her_wide: 'The duel: she fronts, and in the circle takes the roll away and pushes a lead out further from the post; but a shooter who seals inside her is closer. Against a shooter who rolls and leads, not one who holds.',
   watch_the_gap: 'Defending: her lane reads (INS_COVER).', cover_across: 'Defending: her lane reads (INS_COVER).',
   give_her_room: 'Attacking: team-mates freer (INS_SPACE, half).', hold_width: 'Attacking: lanes thinner for everyone (INS_SPACE).',
-  look_up_first: 'After winning it: on the first pass she reads every option and holds until her picture is clear (WAIT_READ), while the turnover edge fades (TRANSITION_FADE). For a girl who wins it and throws to the nearest team-mate; it costs a quick, clear-sighted one the moment.',
+  look_up_first: 'After winning it: on the first pass she reads every option and will not throw while two look close (WAIT_CLOSE), while the turnover edge fades (TRANSITION_FADE). For a girl who wins it and throws to the nearest team-mate; it costs a quick, clear-sighted one the moment.',
   go_at_once: 'After winning it: adds to the turnover edge (INS_TRANSITION), and she releases sooner.',
 };
 
@@ -1551,7 +1553,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     const hurry = cb?.key === 'throw_it_early';
     /* "Look up first" is for the first pass after winning the ball. */
     const lookUp = cb?.key === 'look_up_first' && startType === 'turnover' && S.passes === 0;
-    const scansAll = cb?.key === 'wait_for_the_better_ball' || lookUp;
+    const weighs = cb?.key === 'wait_for_the_better_ball' || lookUp;
+    const scansAll = lookUp;
     const aStyle = atkPlan?.attackStyle;
     /* How much losing it weighs in her choice. */
     let lossW = 1;
@@ -1578,6 +1581,11 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
        receivers' separation (cs) and her vision, so that with `explain` the
        same choice can be re-run with temperament switched off, on the same
        misjudgements (`noises`), to show whether it changed what she did. */
+    /* Her first impression of each option, drawn once per catch. A later look
+       corrects it (readOf shrinks as she holds) rather than replacing it, so
+       holding the ball is not another roll of the dice. */
+    if (S.held === 0 || !S.looks) S.looks = new Map();
+    const firstLook = (bib) => { if (!S.looks.has(bib)) S.looks.set(bib, gauss(rng)); return S.looks.get(bib); };
     const assess = (Sx, cs, vis, noises, frozen = false) => {
       /* What she looks at first: forward. Told to take the safe ball, she
          does not look at a pass longer than one band at all. */
@@ -1605,9 +1613,10 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         const pev = oSeen.perceivedCaught * (worth(oSeen.sepArrive) + fwd) - (1 - oSeen.perceivedCaught) * loss;
         let pull = 0;
         if (!Sx.noDrill && Sx.sel.tactic && PLAY_SCRIPTS[Sx.sel.tactic]?.[Sx.playStep]?.bib === c.bib) pull = K.PLAY_PULL * familiarity;
-        if (!noises.has(c.bib)) noises.set(c.bib, frozen ? 0 : gauss(rng) * K.PERCEIVE_NOISE * (1 - 0.75 * clamp(vis, 0, 1)) * (1 - K.COH_READ * coh(Sx)) * readOf(Sx));
+        const unsure = frozen ? 0 : K.PERCEIVE_NOISE * (Math.max(0, K.JUDGE_TOP - clamp(vis, 0, 1.2)) / (K.JUDGE_TOP - 0.5)) ** K.JUDGE_POW * (1 - K.COH_READ * coh(Sx)) * readOf(Sx);
+        if (!noises.has(c.bib)) noises.set(c.bib, frozen ? 0 : firstLook(c.bib) * unsure);
         const keep = protect && c.band < 4 ? K.MANAGE_KEEP * protect : 0;
-        options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + keep + noises.get(c.bib) });
+        options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + keep + noises.get(c.bib), unsure });
       }
       let rng0 = null;
       if (inCircle) {
@@ -1626,7 +1635,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
          look, nor until her picture is clear; mistiming it, she holds until
          the count is about to run out. */
       const lastCall = S.held + K.HALF >= K.MAX_HELD;
-      const waiting = scansAll && (cb.mistimed ? !lastCall : S.held < K.HALF || readOf(Sx) > K.WAIT_READ);
+      const second = options[1];
+      const close = best && second && best.kind !== 'shoot' && best.seenEv - second.seenEv < K.WAIT_CLOSE * Math.hypot(best.unsure ?? 0, second.unsure ?? 0);
+      const waiting = weighs && (cb.mistimed ? !lastCall : close);
       const willGo = best && (best.kind === 'shoot' || lastCall || (!waiting && best.seenEv - holdValue >= threshold));
       const decision = !best || !willGo ? 'hold' : best.kind === 'shoot' ? 'shoot' : `${best.kind} to ${best.bib}`;
       return { sees, options, best, holdValue, willGo, range: rng0, decision };
