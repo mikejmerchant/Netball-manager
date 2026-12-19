@@ -258,12 +258,18 @@ const FINGERPRINT = {
    Updated 19 Dec 2026: thirteen instructions removed after the review with
    the designer (docs/instructions-review.md); a marker's own switching
    understanding now takes a share off a set play's bonus (SWITCH_READ), as
-   the switching briefs did. Possessions lost 34.1% -> 34.2%. */
+   the switching briefs did. Possessions lost 34.1% -> 34.2%.
+   Updated 19 Dec 2026: the on-ball briefs rebuilt to the review (safe ball:
+   no long pass; wait and look up first: read every option and hold until
+   the picture is clear; throw it early: a hurried release), the defence
+   settles while the ball is held (HOLD_CLOSE) and the turnover edge fades
+   while it is held (TRANSITION_FADE). Possessions lost 34.2% -> 35.7%, all
+   of it from AI coaches giving these briefs where they do not suit. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 20, away: 22 },
-  bc7: { home: 16, away: 26 },
-  managed7: { home: 23, away: 19 },
-  wary10: { home: 19, away: 18 },
+  ab42: { home: 18, away: 19 },
+  bc7: { home: 23, away: 16 },
+  managed7: { home: 18, away: 17 },
+  wary10: { home: 19, away: 23 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

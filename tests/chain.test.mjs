@@ -165,24 +165,23 @@ test('pressure on the feed loses more feeds; a zone picks off more early balls',
   assert.ok(laneInt('zone') > laneInt('oneOnOne'));
 });
 
-test('"take the safe ball", executed, picks the safer first pass', () => {
-  /* The GD's understanding of ballChoice decides how she manages it. What
-     the brief controls is her choice, so that is what is measured: the
-     chance her chosen pass is caught. (Losses themselves move by less than
-     the noise in a few thousand possessions: it is a first-rung brief.) */
-  const gd = { ...H.onCourt.GD, player: { ...H.onCourt.GD.player, understanding: { ...H.onCourt.GD.player.understanding, ballChoice: 3 } } };
-  const attack = { ...H.onCourt, GD: gd };
-  const caught = (ins) => {
+test('"take the safe ball": never the long pass', () => {
+  /* Executed, she does not try a pass longer than one band: from her own
+     circle, no clear straight into the centre third. Left alone she does. */
+  const gk = { ...H.onCourt.GK, player: { ...H.onCourt.GK.player, understanding: { ...H.onCourt.GK.player.understanding, ballChoice: 3 } } };
+  const attack = { ...H.onCourt, GK: gk };
+  const longest = (ins) => {
     const rng = mulberry32(41);
-    let sum = 0, n = 0;
-    for (let i = 0; i < 3000; i++) {
-      const p = resolveChain(rng, { ...ctx(), attack, instructions: ins }, { type: 'turnover', band: 1, carrier: 'GD' });
+    let far = 0;
+    for (let i = 0; i < 1500; i++) {
+      const p = resolveChain(rng, { ...ctx(), attack, instructions: ins }, { type: 'rebound', band: 0, carrier: 'GK' });
       const c = p.chain.find((t) => t.to === 'D_CHOOSE' && t.chosen);
-      if (c) { sum += c.options.find((o) => o.bib === c.chosen).pArrive; n++; }
+      if (c) far = Math.max(far, c.options.find((o) => o.bib === c.chosen).band);
     }
-    return sum / n;
+    return far;
   };
-  assert.ok(caught({ GD: 'take_the_safe_ball' }) > caught({}) + 0.002, 'her chosen pass is safer');
+  assert.ok(longest({ GK: 'take_the_safe_ball' }) <= 1, 'one band at most');
+  assert.ok(longest({}) >= 2, 'left alone she sometimes throws it long');
 });
 
 test('temperament: the chain uses the live engine\'s factor, for attackers and (mirrored) defenders', async () => {

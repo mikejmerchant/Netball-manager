@@ -4,7 +4,30 @@ Agreed one by one with the designer, December 2026.
 
 **Built so far:** the Decisions attribute (16 Dec 2026); the thirteen removals,
 with switching handed to the defence's own understanding and a new team
-session, Switching marks, to teach it (19 Dec 2026). Each entry gives the
+session, Switching marks, to teach it (19 Dec 2026); the four on-ball
+instructions (19 Dec 2026, see below: their effect is still within noise).
+
+### Stage 2, the on-ball instructions: built, effect still to settle
+
+Built as agreed: Take the safe ball (no pass longer than one band), Wait for
+the better ball and Look up first (read every option, never let go on the
+first look, hold until the picture is clear), Throw it early (a sooner, wilder
+release). Two mechanisms were needed for time to cost anything: the defence
+settles while the ball is held (`HOLD_CLOSE`, every receiver), and the
+turnover edge fades while it is held (`TRANSITION_FADE`).
+
+Measured (20 squad pairs × 6,000 possessions; goals per 100 possessions,
+plain / suits / doesn't suit; noise about ±0.4): every effect is between −0.7
+and +0.3, within noise, and Wait for the better ball is still backwards. The
+reason is structural: one passer's judgement carries little weight in the
+engine. A whole side's vision and decisions at 2 against 18 is worth 5.1 goals
+per 100 possessions; perfect judgement, no misjudgement at all, is worth 2.6
+over today. An instruction that changes one passer's judgement can only move a
+fraction of that.
+
+AI coaches pick instructions by the teaching ladder (the next rung), not by
+whether they suit the player. Now that these instructions cost something
+where they do not suit, that raised possessions lost from 34.2% to 35.7%. Each entry gives the
 designer's reading, then how the engine should do it. An instruction with no
 value in a match is removed from the game.
 
