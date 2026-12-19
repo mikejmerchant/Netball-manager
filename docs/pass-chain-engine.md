@@ -272,17 +272,22 @@ A brief belongs to a bib. Its pull is its rung's weight (`INS_W1/2/3`) times how
 | Stretched | One tier below | `INS_STRETCHED` (half) |
 | Flounders | Further below | `INS_FLOUNDER` (negative: she does it wrong and is worse off than if left alone) |
 
-`READ` grades every brief and the visualiser lists them. The briefs were reviewed one by one with the designer in December 2026 (`docs/instructions-review.md`): fourteen kept, one new, thirteen removed. The removals are built (19 Dec 2026); the kept briefs are still the versions below until they are rebuilt to the review. What each brief does now (`INS_EFFECT` in `chain.js`):
+`READ` grades every brief and the visualiser lists them. The briefs were reviewed one by one with the designer in December 2026 (`docs/instructions-review.md`): fourteen kept, one new, thirteen removed. The removals, the on-ball briefs and the briefs without the ball are built to the review (19 Dec 2026); the duel briefs are still the versions below. What each brief does now (`INS_EFFECT` in `chain.js`):
 
 | Briefs | Where | Effect |
 |---|---|---|
-| Take the safe ball | Choose | Losing it weighs more (`INS_SAFE`); she looks at the freest options first; she takes the one that is on instead of holding (`INS_SAFE_GO`) |
-| Wait for the better ball | Choose | Higher threshold (`INS_WAIT`) |
-| Throw it early | Choose | Passes into space before it opens (`INS_EARLY`). Floundering, she believes the pass is better than it is. |
+| Take the safe ball | Choose | No pass longer than one band; she holds for a closer option |
+| Wait for the better ball | Choose | She will not throw while her two best options look close (`WAIT_CLOSE`) |
+| Throw it early | Choose | A sooner release (`EARLY_GO`), wilder and easier to tip (`HURRY_WILD`, `HURRY_Q`) |
+| Look up first | Turnover | First pass: she reads every option and holds on a close call |
 | Show for it; Work the circle; Stay goalside, Front her, Force her wide | The duel | Her stance or her move; see below |
-| Watch the gap, Cover across | Defending | Her lane reads (`INS_COVER`) |
-| Give her room, Hold the width | Attacking | Team-mates freer, or thinner lanes (`INS_SPACE`) |
-| Go at once, Look up first | Turnover | Go at once adds to the turnover edge (`INS_TRANSITION`); Look up first adds vision to the first choice |
+| Go the moment we win it (WA, GA) | Turnover | A band up for the first `BREAK_PASSES` passes, freer (`BREAK_SEP`) unless her marker is quicker (`BREAK_LEGS`); her marker goes with her, so the centre third is a player short (`BREAK_DRAW`); the sprint tires her |
+| Watch for trouble (C, WD) | Both | With the ball: a band back, her marker dropping off into the lanes ahead (`GAP_SAG`). Ball lost: already on her player, so not caught upfield (`COUNTER_FREE`), and her lane reads set (`GAP_READ`) |
+| Cover across | Defending | Doubles the attacker who most beats her marker, where she can reach her (`DOUBLE_SEP`, and reads that pass); her own player freer meanwhile (`DOUBLE_LEAVE`) |
+| Give her room | Attacking | A band up, no lead back; the space in front of the passer clearer (`ROOM_SPACE`) and the long ball to her clearer (`ROOM_LANE`) |
+| Hold the width | Attacking | On the side-line: help defenders read every other lane worse and her marker has no help (`WIDE_PULL`); the pass to her longer and wilder (`WIDE_WILD`, `WIDE_CLOSE`) |
+
+A brief without the ball is rolled once a possession: carried out, mistimed (its cost without its point) or, stretched, sometimes not at all. **Caught upfield** is new for every side, briefed or not: on a turnover the side that lost it had its C and WD up the court, so the C and WA they mark are freer (`COUNTER_FREE` + `COUNTER_LEGS` × how much quicker she is) for the first `BREAK_PASSES` passes. It brought possessions lost from 35.1% to 34.5%, goals 44.3%.
 
 Removed (19 Dec 2026): Turn and go back, Organise the cover, Turn and find the ball, Box out at the ring, Take it at the top, Take the call, Call the switch, Trade early and clean, Clear early, Time your lead, Double-lead, Hold the front, Read the feeder. What they did is either done by every player as well as she understands it, or is a team play:
 

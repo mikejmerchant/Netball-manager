@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mulberry32 } from '../src/content.js';
 import {
   resolveChain, playChainMatch, STATES, EDGES, LEGAL, THIRD_OF_BAND, OPPOSITE, ZONE_OF_BAND, K, K_INFO,
-  insPull, shotOdds,
+  insPull, shotOdds, placeOf,
 } from '../src/chain.js';
 import { INSTRUCTIONS } from '../src/content.js';
 import { squad, cfgFor, drillOpts, PLAYS } from '../src/chain-fixtures.js';
@@ -419,4 +419,28 @@ test('removed instructions are gone, and switching is the defence\'s own underst
   for (const k of Object.keys(INSTRUCTIONS)) assert.ok(INS_EFFECT[k], `${k} says what it does`);
   for (const k of ['INS_BOX', 'INS_SWITCH', 'INS_DECOY', 'INS_TIMING_W']) assert.equal(K[k], undefined, k);
   assert.ok(K.SWITCH_READ > 0);
+});
+
+test('briefs without the ball move her: stay up, sit back, and go only on the break', () => {
+  const S = (offA, extra = {}) => ({ ball: 1, atkEmphasis: null, offA, counter: false, passes: 0, ...extra });
+  const plain = placeOf(S({}), 'WA');
+  assert.equal(placeOf(S({ WA: { key: 'give_her_room' } }), 'WA'), plain + 1);
+  assert.equal(placeOf(S({ C: { key: 'watch_the_gap' } }, { ball: 2 }), 'C'), placeOf(S({}, { ball: 2 }), 'C') - 1);
+  assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }), 'WA'), plain, 'defends in her usual place');
+  assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }, { counter: true }), 'WA'), plain + 1, 'gone on the break');
+  assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }, { counter: true, passes: K.BREAK_PASSES }), 'WA'), plain, 'the break is over');
+});
+
+test('a side that loses the ball has its C and WD caught upfield, unless told to watch for trouble', () => {
+  const base = { attack: H.onCourt, defence: A.onCourt, repertoire: PLAYS, familiarity: 0.55, understanding: {}, sharpness: {}, defUnderstanding: {}, explain: false };
+  const freeWA = (defIns) => {
+    const rng = mulberry32(5);
+    const r = resolveChain(rng, { ...base, instructions: {}, defInstructions: defIns }, { type: 'turnover', band: 1, carrier: 'GD' });
+    const scan = r.chain.find((t) => t.candidates);
+    return scan.candidates.find((c) => c.bib === 'WA').terms.some(([k]) => k.startsWith('their WD caught upfield'));
+  };
+  assert.equal(freeWA({}), true);
+  const wd = { ...A.onCourt.WD, player: { ...A.onCourt.WD.player, understanding: { ...A.onCourt.WD.player.understanding, helpCover: 3 } } };
+  base.defence = { ...A.onCourt, WD: wd };
+  assert.equal(freeWA({ WD: 'watch_the_gap' }), false);
 });

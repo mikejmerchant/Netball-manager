@@ -5,7 +5,8 @@ Agreed one by one with the designer, December 2026.
 **Built so far:** the Decisions attribute (16 Dec 2026); the thirteen removals,
 with switching handed to the defence's own understanding and a new team
 session, Switching marks, to teach it (19 Dec 2026); the four on-ball
-instructions (19 Dec 2026, see below: their effect is still within noise).
+instructions (19 Dec 2026, see below: their effect is still within noise);
+the five instructions without the ball (19 Dec 2026, stage 3 below).
 
 ### Stage 2, the on-ball instructions: built, effect still to settle
 
@@ -30,6 +31,43 @@ AI coaches pick instructions by the teaching ladder (the next rung), not by
 whether they suit the player. Now that these instructions cost something
 where they do not suit, that raised possessions lost from 34.2% to 35.7%.
 (Fixed since: see "AI coaches brief by suitability" below.)
+
+### Stage 3, the instructions without the ball: built
+
+Built as agreed, with four mechanisms the measurements asked for:
+
+- **Caught upfield** (every side): on a turnover, the side that lost the
+  ball had its C and WD up the court, so the C and WA they mark are freer for
+  the first two passes, more so if quicker than the marker running back.
+  This is what Watch for trouble protects against.
+- **Watch for trouble** costs her marker: sitting back, nobody is near her, so
+  her marker drops off into the lanes ahead. Without this, sitting a band back
+  cost nothing in attack.
+- **Cover across** leaves her own player only while she is doubling (her
+  target on ground she can reach). Before, her player was freed all the time
+  and the doubling rarely happened.
+- **Give her room** frees only the space in front of the passer, not every
+  team-mate: before, it helped every side (+1.9 even with a poor passer).
+
+Measured (24 squad pairs × 6,000 possessions; net goals per 100 possessions for
+the side giving it, scored minus conceded; plain / suits / doesn't suit; noise
+about ±0.4):
+
+| Instruction | Plain | Suits | Doesn't suit | Profile (suits / doesn't) |
+|---|---|---|---|---|
+| Go the moment we win it (GA) | +1.38 | +2.38 | +0.11 | quick GA, slow GD / the reverse |
+| Go the moment we win it (WA) | +0.17 | +0.30 | −0.02 | quick WA, slow WD / the reverse |
+| Watch for trouble (C) | +0.17 | +0.07 | +0.02 | quick opponent, she no attacker / the reverse |
+| Watch for trouble (WD) | +0.66 | −0.02 | +0.51 | the same |
+| Cover across (GD) | −1.41 | −0.19 | −2.29 | WD badly beaten, own GA weak / nobody beaten, own GA strong |
+| Cover across (C) | +0.42 | +0.33 | +0.13 | the same, for the C |
+| Give her room (WA) | +0.45 | +0.62 | +0.44 | accurate C and WD behind her / poor ones |
+| Hold the width (WA) | −0.32 | +0.04 | −0.48 | interceptors in their midfield / none, poor passers |
+
+Go the moment we win it works as meant. Cover across, Give her room and Hold
+the width point the right way but by little. Watch for trouble does not yet
+tell a dangerous opponent from a harmless one (the WD case is backwards, within
+noise). Possessions lost 34.5%, goals 44.3%.
 
 ### Judgement counts for more (built)
 

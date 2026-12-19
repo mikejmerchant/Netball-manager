@@ -259,12 +259,16 @@ function quarterCost(a, quarter, m) {
     if (a.pos === 'GA') base *= 1 + sh.defence * (SCREEN_WORK - 1);
     if (a.pos === 'GA' || a.pos === 'WA') base *= 1 + sh.attack * (HIGH_WORK - 1);
   }
+  /* Told to go the moment her side wins it: the sprint up the court. */
+  const briefs = m ? (a.isHome ? m.instructions : m.awayInstructions) : null;
+  if (briefs && briefs[a.pos] === 'go_at_once' && m.engine !== 'emulate') base *= BREAK_WORK;
   /* The bad habit of fading late: the last quarter costs her more. */
   return quarter === 4 && (a.player.lapses || []).includes('fades_late') ? base * FADES_LATE : base;
 }
 const FADES_LATE = 1.5;
 const SCREEN_WORK = 1.3;
 const HIGH_WORK = 1.3;
+const BREAK_WORK = 1.15;
 
 /* The share of quarter `quarter`'s possessions (either side's ball) that
    `side` played with each priority. */
@@ -361,6 +365,10 @@ export function aiBriefsFor(team, lineup, seed = 0, oppTeam = null, oppLineup = 
     if (!p) continue;
     const oppId = oppLineup?.[OPPOSITE[pos]];
     const opp = oppId && oppTeam ? oppTeam.players.find((x) => x.id === oppId) : null;
+    const ctx = {
+      mates: Object.fromEntries(POS_ORDER.map((b) => [b, team.players.find((x) => x.id === lineup[b])]).filter(([, x]) => x)),
+      opps: oppTeam && oppLineup ? Object.fromEntries(POS_ORDER.map((b) => [b, oppTeam.players.find((x) => x.id === oppLineup[b])]).filter(([, x]) => x)) : null,
+    };
     const reach = Object.keys(INSTRUCTIONS).filter((key) => {
       const ins = INSTRUCTIONS[key];
       return ins.forPos && ins.forPos.includes(pos) && ins.tier <= (p.understanding?.[ins.needs] ?? 0) + 1;
@@ -375,7 +383,7 @@ export function aiBriefsFor(team, lineup, seed = 0, oppTeam = null, oppLineup = 
     for (const key of reach) {
       const ins = INSTRUCTIONS[key];
       const have = p.understanding?.[ins.needs] ?? 0;
-      const suits = briefSuits(key, p, pos, opp);
+      const suits = briefSuits(key, p, pos, opp, ctx);
       if (suits < AI_SUIT_MIN) continue;
       const score = Math.min(suits, 1.5) * (ins.tier <= have ? 1 : 0.5) + (ins.tier === have + 1 ? 0.1 : 0);
       if (!best || score > best.score) best = { key, score };

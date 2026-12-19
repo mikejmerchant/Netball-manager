@@ -283,12 +283,16 @@ const FINGERPRINT = {
    Updated 19 Dec 2026: an AI coach sees the right brief only as often as
    her judgement allows (coachJudgement: grows with her seasons coaching,
    never above 80%); otherwise she gives one within reach, or none,
-   regardless of whether it suits. */
+   regardless of whether it suits.
+   Updated 19 Dec 2026: the briefs without the ball rebuilt to the review
+   (go the moment we win it, watch for trouble, cover across, give her room,
+   hold the width), and a side that loses the ball has its C and WD caught
+   upfield for the first passes of the break (COUNTER_FREE, COUNTER_LEGS). */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 24, away: 19 },
-  bc7: { home: 18, away: 29 },
-  managed7: { home: 17, away: 21 },
-  wary10: { home: 15, away: 20 },
+  ab42: { home: 27, away: 15 },
+  bc7: { home: 14, away: 27 },
+  managed7: { home: 17, away: 18 },
+  wary10: { home: 20, away: 19 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
