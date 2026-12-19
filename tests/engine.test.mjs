@@ -279,12 +279,16 @@ const FINGERPRINT = {
    the teaching ladder, and read who each girl is up against. A careful
    coach's briefs now gain the side about half a goal per 100 possessions at
    each end (they cost 0.4 before). Possessions lost 35.8%, the same as with
-   no briefs at all. */
+   no briefs at all.
+   Updated 19 Dec 2026: an AI coach sees the right brief only as often as
+   her judgement allows (coachJudgement: grows with her seasons coaching,
+   never above 80%); otherwise she gives one within reach, or none,
+   regardless of whether it suits. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 19, away: 22 },
-  bc7: { home: 11, away: 22 },
-  managed7: { home: 21, away: 17 },
-  wary10: { home: 15, away: 22 },
+  ab42: { home: 24, away: 19 },
+  bc7: { home: 18, away: 29 },
+  managed7: { home: 17, away: 21 },
+  wary10: { home: 15, away: 20 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
@@ -718,12 +722,12 @@ test('a match with substitutions finishes the week without error', () => {
 });
 
 /* G16: AI clubs develop by the manager's rules. */
-test('AI briefs suit the position, and a careful coach gives ones that suit the girl', () => {
+test('AI briefs suit the position, and an experienced coach gives ones that suit the girl more often', () => {
   const L = E.makeLeague(61);
   const club = L.clubs.find((c) => !c.isPlayer);
   const lineup = E.aiLineup(club.team, club.avail, null);
-  const suited = (quality) => {
-    club.team.coach = { name: club.team.name, quality };
+  const suited = (experience) => {
+    club.team.coach = { name: club.team.name, quality: 0.6, experience };
     let n = 0, given = 0;
     for (let seed = 1; seed <= 60; seed++) {
       for (const [pos, key] of Object.entries(aiBriefsFor(club.team, lineup, seed))) {
@@ -736,10 +740,10 @@ test('AI briefs suit the position, and a careful coach gives ones that suit the 
     }
     return [n / given, given / (60 * 7)];
   };
-  const [careful, givenCareful] = suited(0.85), [careless] = suited(0.30);
-  assert.ok(careful > careless + 0.25, `careful ${careful.toFixed(2)} vs careless ${careless.toFixed(2)}`);
-  assert.ok(careful < 0.99, 'nobody manages it every time');
-  assert.ok(givenCareful < 0.95, 'not every bib needs a brief');
+  const [old, givenOld] = suited(20), [rookie] = suited(0);
+  assert.ok(old > rookie + 0.2, `experienced ${old.toFixed(2)} vs new ${rookie.toFixed(2)}`);
+  assert.ok(old < 0.95, 'nobody manages it every time');
+  assert.ok(givenOld > 0.5, `most girls have something a brief answers (${givenOld.toFixed(2)})`);
 });
 
 test('AI girls train, more under a careful coach, and nobody is coached perfectly', () => {

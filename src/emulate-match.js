@@ -32,7 +32,7 @@
 import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
-  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf, briefSuits,
+  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf, briefSuits, coachJudgement,
   playersPlayerScore,
 } from './content.js';
 import { POSSESSIONS_PER_QUARTER } from './emulate.js';
@@ -337,41 +337,44 @@ function byIdOf(m, isHome) {
   return new Map(team.players.map((p) => [p.id, p]));
 }
 
-/* An AI coach's briefs (development plan G16). A careful coach gives a bib
-   a brief only where it suits the girl in it (briefSuits: it answers her
-   weakness, or her opponent's strength), and only one she can carry out or
-   be stretched by (tier at most one above her understanding). Of those she
-   picks the best answer, a stretch counting for less because it is only
-   half carried out, with a nudge towards the one that teaches. Nothing
-   suits, no brief: no instruction is good for everybody. Not every coach is
-   careful every week (coachQuality): sometimes a bib goes without a brief,
-   and sometimes it gets whatever comes to mind for the position. Like the
-   manager's, a brief belongs to the bib for the rest of the match. The
-   choice is hashed from the team and the match seed, so it draws no random
-   numbers. `oppTeam` and `oppLineup` let her read who each girl is up
-   against. */
+/* An AI coach's briefs (development plan G16). For each bib she weighs the
+   briefs the girl can carry out or be stretched by (tier at most one above
+   her understanding) by how well each suits her (briefSuits: it answers her
+   weakness, or her opponent's strength). A stretch counts for less because
+   it is only half carried out, with a nudge towards the one that teaches.
+
+   How often she sees the right answer is her judgement (coachJudgement),
+   which grows with her experience and never passes COACH_JUDGE_MAX. Seeing
+   it, she gives the best suited brief, or none if nothing suits (no
+   instruction is good for everybody). Missing it, she gives one of the
+   briefs within the girl's reach, or none, without regard to whether it
+   suits her: a plausible call, often the wrong one. Like the manager's, a
+   brief belongs to the bib for the rest of the match. The choice is hashed
+   from the team and the match seed, so it draws no random numbers.
+   `oppTeam` and `oppLineup` let her read who each girl is up against. */
 export const AI_SUIT_MIN = 0.2;
 export function aiBriefsFor(team, lineup, seed = 0, oppTeam = null, oppLineup = null) {
-  const q = coachQuality(team);
+  const judge = coachJudgement(team);
   const out = {};
   for (const pos of POS_ORDER) {
     const p = team.players.find((x) => x.id === lineup[pos]);
     if (!p) continue;
-    const roll = traitHash(`${team.name}:${seed}:${pos}`, 'brief');
-    if (roll >= q) {
-      if (roll < q + (1 - q) * 0.5) continue;              // no brief for that bib
-      const any = Object.keys(INSTRUCTIONS).filter((k) => INSTRUCTIONS[k].forPos && INSTRUCTIONS[k].forPos.includes(pos));
-      if (any.length) out[pos] = any[Math.floor(traitHash(`${team.name}:${seed}:${pos}`, 'whim') * any.length)];
-      continue;
-    }
     const oppId = oppLineup?.[OPPOSITE[pos]];
     const opp = oppId && oppTeam ? oppTeam.players.find((x) => x.id === oppId) : null;
-    let best = null;
-    for (const key of Object.keys(INSTRUCTIONS)) {
+    const reach = Object.keys(INSTRUCTIONS).filter((key) => {
       const ins = INSTRUCTIONS[key];
-      if (!ins.forPos || !ins.forPos.includes(pos)) continue;
+      return ins.forPos && ins.forPos.includes(pos) && ins.tier <= (p.understanding?.[ins.needs] ?? 0) + 1;
+    });
+    if (traitHash(`${team.name}:${seed}:${pos}`, 'brief') >= judge) {
+      const pickFrom = [null, ...reach];
+      const k = pickFrom[Math.floor(traitHash(`${team.name}:${seed}:${pos}`, 'whim') * pickFrom.length)];
+      if (k) out[pos] = k;
+      continue;
+    }
+    let best = null;
+    for (const key of reach) {
+      const ins = INSTRUCTIONS[key];
       const have = p.understanding?.[ins.needs] ?? 0;
-      if (ins.tier > have + 1) continue;
       const suits = briefSuits(key, p, pos, opp);
       if (suits < AI_SUIT_MIN) continue;
       const score = Math.min(suits, 1.5) * (ins.tier <= have ? 1 : 0.5) + (ins.tier === have + 1 ? 0.1 : 0);

@@ -97,10 +97,27 @@ per 100 possessions for the side giving the briefs):
 | Teaching ladder (before) | −0.40 | −0.04 |
 | By suitability (now) | +0.48 | +0.57 |
 
-In the league about 31% of bibs carry no brief. Possessions lost 35.8%: the
-same with every brief deleted, so the AI coaches no longer add turnovers.
-The 0.8 points above the 35% target are the engine's own, from stage 2 and
-the judgement change.
+**Coaches are not perfect.** How often an AI coach sees the right brief is
+her judgement, which grows with her experience (seasons coaching: 0–20 when
+she is first needed, one more each season) and never passes 80%: about 30%
+for a new coach, 62% after eight seasons, 76% after twenty. When she misses
+it she gives one of the briefs within the girl's reach, or none, regardless
+of whether it suits: a plausible call, often the wrong one. Her standard
+(coachQuality) still governs training, separately.
+
+Measured with that (24 pairs × 5,000, goals per 100 possessions for the side):
+
+| Coach | Attacking | Defending |
+|---|---|---|
+| New (judgement 30%) | +0.49 | −0.10 |
+| Ten seasons (71%) | +0.44 | +0.25 |
+| Twenty seasons (76%) | +0.46 | +0.33 |
+
+(Noise about ±0.3: the defensive gain grows with experience; the attacking
+one does not show a trend at this size.)
+
+In the league about 10% of bibs carry no brief. Possessions lost 35.1% (35.8% with
+every brief deleted), so the AI coaches no longer add turnovers.
 
 ## The review
 

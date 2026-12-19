@@ -8,7 +8,7 @@ import {
   DEFAULT_TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, POS_ORDER, TACTICS,
   TACTIC_SHARP, UNDERSTANDING, UNDERSTANDING_KEYS, clamp, familiarityOf,
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
-  tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
+  tierFactor, traitHash, coachQuality, coachExperience, planFamiliarities, planHabit, planFit,
   suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf, bibEffort,
   workloadAcross, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf, attitudeToBibs, isAllRounder,
   playersPlayerScore,
@@ -2612,6 +2612,12 @@ function aiPlaybookWeek(rng, league, club) {
       pb.learning = next ? { id: next, progress: 0 } : null;
     }
   }
+}
+
+/* An AI coach has another season behind her (coachJudgement). */
+function aiCoachSeasonEnd(club) {
+  coachExperience(club.team);
+  if (club.team.coach) club.team.coach.experience += 1;
 }
 
 function aiPlaybookSeasonEnd(rng, league, club) {
@@ -6949,6 +6955,7 @@ function advanceSeason(league) {
     if (c.isPlayer) continue;
     aiPlanSeasonEnd(rng, league, c);
     aiPlaybookSeasonEnd(rng, league, c);
+    aiCoachSeasonEnd(c);
   }
   if (league.squads) {
     for (const c of league.clubs) {

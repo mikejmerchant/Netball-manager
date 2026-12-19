@@ -187,8 +187,8 @@ function traitHash(id, salt) {
 
 /* AN AI COACH'S STANDARD (0.30 - 0.85). How carefully the volunteer running
    an AI side plans her week: whether the squad session happens, whether each
-   girl gets looked at, whether her work is aimed at what she needs, whether
-   she is given a brief that stretches her. Nobody manages it every time; the
+   girl gets looked at, whether her work is aimed at what she needs. (Which
+   brief a girl needs on match day is her judgement, below.) Nobody manages it every time; the
    best are attentive most weeks, the worst often aren't. Hashed, like the
    traits above, so it costs no random draws: from the team's name and the
    girl first on its books when the coach is first needed (so each new
@@ -201,6 +201,26 @@ function coachQuality(team) {
     team.coach = { name: team.name, quality: 0.30 + traitHash(`${team.name}:${first}`, 'coach') * 0.55 };
   }
   return team.coach.quality;
+}
+
+/* AN AI COACH'S EXPERIENCE AND JUDGEMENT. Experience is seasons coaching
+   (0-20 when she is first needed, hashed like her standard; one more each
+   season, career.js `aiCoachSeasonEnd`). Judgement is how often she sees
+   which brief a girl needs: it grows with experience but nobody gets it
+   right more than COACH_JUDGE_MAX of the time. A new coach finds it about
+   three times in ten, a coach of ten seasons about two in three. */
+const COACH_JUDGE_MIN = 0.3, COACH_JUDGE_MAX = 0.8, COACH_JUDGE_SEASONS = 8;
+function coachExperience(team) {
+  coachQuality(team);
+  if (team && team.coach && team.coach.experience == null) {
+    const first = team.players && team.players[0] ? team.players[0].id : '';
+    team.coach.experience = Math.floor(traitHash(`${team.name}:${first}`, 'coachExp') * 21);
+  }
+  return team?.coach?.experience ?? 0;
+}
+function coachJudgement(team) {
+  const e = coachExperience(team);
+  return Math.min(COACH_JUDGE_MAX, COACH_JUDGE_MIN + (COACH_JUDGE_MAX - COACH_JUDGE_MIN) * (1 - Math.exp(-e / COACH_JUDGE_SEASONS)));
 }
 
 
@@ -1692,6 +1712,9 @@ export {
   HAND_LEFT_RATE,
   INSTRUCTIONS,
   briefSuits,
+  coachExperience,
+  coachJudgement,
+  COACH_JUDGE_MAX,
   POS_CLUSTER,
   POS_INDEX,
   POS_KEY_ATTRS,
