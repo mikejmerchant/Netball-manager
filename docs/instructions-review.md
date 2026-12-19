@@ -29,6 +29,7 @@ fraction of that.
 AI coaches pick instructions by the teaching ladder (the next rung), not by
 whether they suit the player. Now that these instructions cost something
 where they do not suit, that raised possessions lost from 34.2% to 35.7%.
+(Fixed since: see "AI coaches brief by suitability" below.)
 
 ### Judgement counts for more (built)
 
@@ -69,7 +70,37 @@ None does harm beyond noise any longer, but none yet shows the benefit it is
 meant to bring where it suits. The ceiling is small: one passer's whole
 judgement, 4 to 16, is worth 1.6, and an instruction can recover only part of
 that. Settling them needs larger runs or more extreme profiles. Possessions
-lost in the live game: 35.8% (the AI coaches' misuse is still in it).
+lost in the live game: 35.8%.
+
+### AI coaches brief by suitability (built)
+
+`briefSuits(key, player, pos, opp)` in content.js scores how well each
+instruction answers a girl's weakness, or her opponent's strength, from the
+skills a coach can see: above 0 it suits her, below 0 it costs her. An
+all-round average girl suits none of them. A careful AI coach gives a bib the
+brief that suits best (at least `AI_SUIT_MIN`, 0.2), within reach (tier at
+most one above her understanding; a stretch counts half, as it is only half
+carried out, with a small nudge towards the one that teaches). Nothing suits,
+no brief. She reads who each girl is up against. A careless coach still
+sometimes gives whatever comes to mind.
+
+The scores for the instructions without the ball (watch the gap, cover
+across, give her room, hold the width, go the moment we win it) follow the
+review's meaning of each; they should be revisited when stage 3 rebuilds
+those instructions.
+
+Measured (24 squad pairs × 5,000 possessions, an always-careful coach, goals
+per 100 possessions for the side giving the briefs):
+
+| | Attacking | Defending |
+|---|---|---|
+| Teaching ladder (before) | −0.40 | −0.04 |
+| By suitability (now) | +0.48 | +0.57 |
+
+In the league about 31% of bibs carry no brief. Possessions lost 35.8%: the
+same with every brief deleted, so the AI coaches no longer add turnovers.
+The 0.8 points above the 35% target are the engine's own, from stage 2 and
+the judgement change.
 
 ## The review
 

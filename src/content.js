@@ -351,6 +351,57 @@ const INSTRUCTIONS = {
   },
 };
 
+/* ---------- Does a brief suit her? ----------
+   How well an instruction answers this girl's weakness, or her opponent's
+   strength, in the bib she is in: above 0 it suits her, at 0 or below it
+   does not (and below 0 it costs her). Read from the skills a coach can see
+   (attr, 1-20, 10 average). `opp` is the girl she is matched against, if
+   known. No instruction suits everybody: each one answers a particular
+   weakness, and wastes or costs a girl without it.
+
+   The AI coach (aiBriefsFor) picks by this. The without-the-ball briefs
+   (watch the gap, cover across, give her room, hold the width, go the moment
+   we win it) are read from the review's meaning of each and will follow
+   their engine rework (docs/instructions-review.md, stage 3). */
+const DEF_BIBS = ['GK', 'GD', 'WD', 'C'];
+function briefSuits(key, player, pos, opp = null) {
+  const a = (k) => player?.attr?.[k] ?? 10;
+  const o = (k) => opp?.attr?.[k] ?? 10;
+  const s = (x) => x / 5;                  // five skill points is a full answer
+  switch (key) {
+    /* A weak passer: no long ball. */
+    case 'take_the_safe_ball': return s(10 - (a('accuracy') + a('feed')) / 2);
+    /* Poor at seeing the better ball, but not so slow a decider that the
+       wait costs her more than it gains. */
+    case 'wait_for_the_better_ball': return s(10 - a('vision')) - Math.max(0, s(10 - a('decisions'))) / 2;
+    /* Holds on too long, but accurate enough to throw it quicker. */
+    case 'throw_it_early': return Math.min(s(10 - a('decisions')), s(a('accuracy') - 9));
+    /* A defender who wins it and throws to the nearest girl. */
+    case 'look_up_first': return DEF_BIBS.includes(pos) ? s(10 - a('vision')) : -1;
+    /* A quick girl up the court, to break before they turn. */
+    case 'go_at_once': return ['WA', 'GA', 'C'].includes(pos) ? s(a('speed') - 12) : -1;
+    /* A poor leader, or one whose marker reads her anyway. */
+    case 'show_for_it': return s(10 - a('leading')) + Math.max(0, s(o('marking') - a('leading'))) / 2;
+    /* A shooter out-muscled by her keeper. */
+    case 'work_the_circle': return s(o('marking') - a('holding'));
+    /* An interceptor more than a denier. */
+    case 'stay_goalside': return s(a('intercepting') - a('marking')) / 0.8;
+    /* A denier more than an interceptor. */
+    case 'front_her': return s(a('marking') - a('intercepting')) / 0.8;
+    /* Against a shooter who rolls and leads rather than holds. */
+    case 'force_her_wide': return opp ? s(o('leading') - o('holding')) : 0;
+    /* A C or WD who gets too far forward: one who reads the lanes. */
+    case 'watch_the_gap': return ['C', 'WD'].includes(pos) ? s(a('intercepting') - 11) : -1;
+    /* A defender with legs to help a team-mate who is beaten. */
+    case 'cover_across': return s(a('speed') - 12) + s(a('intercepting') - 12) / 2;
+    /* Stay up and trust the long pass: a quick attacker. */
+    case 'give_her_room': return ['WA', 'GA'].includes(pos) ? s(a('speed') - 12) : -1;
+    /* Stretch them across: a mid-court girl with the legs for it. */
+    case 'hold_width': return ['WA', 'C', 'WD'].includes(pos) ? s(a('stamina') - 12) : -1;
+    default: return 0;
+  }
+}
+
 
 /* ---------- Positional fit ----------
    How much a player is hampered by being asked to play somewhere other
@@ -1640,6 +1691,7 @@ export {
   DEFAULT_TACTICS,
   HAND_LEFT_RATE,
   INSTRUCTIONS,
+  briefSuits,
   POS_CLUSTER,
   POS_INDEX,
   POS_KEY_ATTRS,

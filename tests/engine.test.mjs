@@ -6,7 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
 import { fitFactor, temperamentOnCourt } from '../src/emulate.js';
-import { aiBriefsFor } from '../src/emulate-match.js';
+import { aiBriefsFor, AI_SUIT_MIN } from '../src/emulate-match.js';
+import { briefSuits } from '../src/content.js';
 
 const json = (x) => JSON.stringify(x);
 
@@ -273,12 +274,17 @@ const FINGERPRINT = {
    now scores 14 more goals per 100 possessions, not 6. Her misjudgement of
    each option is drawn once per catch and shrinks as she holds (a second
    look corrects the first), and "wait for the better ball" holds only on a
-   close call (WAIT_CLOSE). Possessions lost 35.8%. */
+   close call (WAIT_CLOSE). Possessions lost 35.8%.
+   Updated 19 Dec 2026: AI coaches brief by suitability (briefSuits), not by
+   the teaching ladder, and read who each girl is up against. A careful
+   coach's briefs now gain the side about half a goal per 100 possessions at
+   each end (they cost 0.4 before). Possessions lost 35.8%, the same as with
+   no briefs at all. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 17, away: 22 },
-  bc7: { home: 17, away: 28 },
-  managed7: { home: 20, away: 21 },
-  wary10: { home: 26, away: 9 },
+  ab42: { home: 19, away: 22 },
+  bc7: { home: 11, away: 22 },
+  managed7: { home: 21, away: 17 },
+  wary10: { home: 15, away: 22 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
@@ -712,26 +718,28 @@ test('a match with substitutions finishes the week without error', () => {
 });
 
 /* G16: AI clubs develop by the manager's rules. */
-test('AI briefs suit the position, and a careful coach stretches the girl more often', () => {
+test('AI briefs suit the position, and a careful coach gives ones that suit the girl', () => {
   const L = E.makeLeague(61);
   const club = L.clubs.find((c) => !c.isPlayer);
   const lineup = E.aiLineup(club.team, club.avail, null);
-  const stretched = (quality) => {
+  const suited = (quality) => {
     club.team.coach = { name: club.team.name, quality };
-    let n = 0;
+    let n = 0, given = 0;
     for (let seed = 1; seed <= 60; seed++) {
       for (const [pos, key] of Object.entries(aiBriefsFor(club.team, lineup, seed))) {
         const ins = E.INSTRUCTIONS[key];
         assert.ok(ins.forPos.includes(pos), `${key} suits ${pos}`);
         const p = club.team.players.find((x) => x.id === lineup[pos]);
-        if (ins.tier === (p.understanding[ins.needs] ?? 0) + 1) n++;
+        given++;
+        if (briefSuits(key, p, pos) >= AI_SUIT_MIN && ins.tier <= (p.understanding[ins.needs] ?? 0) + 1) n++;
       }
     }
-    return n / (60 * 7);
+    return [n / given, given / (60 * 7)];
   };
-  const careful = stretched(0.85), careless = stretched(0.30);
+  const [careful, givenCareful] = suited(0.85), [careless] = suited(0.30);
   assert.ok(careful > careless + 0.25, `careful ${careful.toFixed(2)} vs careless ${careless.toFixed(2)}`);
-  assert.ok(careful < 0.95, 'nobody manages it every time');
+  assert.ok(careful < 0.99, 'nobody manages it every time');
+  assert.ok(givenCareful < 0.95, 'not every bib needs a brief');
 });
 
 test('AI girls train, more under a careful coach, and nobody is coached perfectly', () => {

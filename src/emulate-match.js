@@ -32,7 +32,7 @@
 import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
-  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf,
+  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf, briefSuits,
   playersPlayerScore,
 } from './content.js';
 import { POSSESSIONS_PER_QUARTER } from './emulate.js';
@@ -170,7 +170,7 @@ function availableIn(avail, id) {
   return typeof a === 'boolean' ? a : isAvailable(a);
 }
 
-function aiLineup(team, avail, quartersPlayed) {
+export function aiLineup(team, avail, quartersPlayed) {
   const fit = team.players.filter((p) => availableIn(avail, p.id)).length;
   if (fit < POS_ORDER.length) avail = null;
   const lu = emptyLineup();
@@ -337,16 +337,21 @@ function byIdOf(m, isHome) {
   return new Map(team.players.map((p) => [p.id, p]));
 }
 
-/* An AI coach's briefs (development plan G16). A careful coach gives each
-   bib a brief one tier above the girl in it, in the concept she is furthest
-   behind in, or one at her own tier if nothing stretches her. Not every coach
-   is careful every week (coachQuality): sometimes a bib goes without a brief,
-   and sometimes it gets whatever comes to mind for the position, too easy or
-   beyond her. Like the manager's, a brief belongs to the bib for the rest of
-   the match. The choice is hashed from the team and the match seed, so it
-   draws no random numbers, and briefs change only what she learns, never the
-   match itself. */
-export function aiBriefsFor(team, lineup, seed = 0) {
+/* An AI coach's briefs (development plan G16). A careful coach gives a bib
+   a brief only where it suits the girl in it (briefSuits: it answers her
+   weakness, or her opponent's strength), and only one she can carry out or
+   be stretched by (tier at most one above her understanding). Of those she
+   picks the best answer, a stretch counting for less because it is only
+   half carried out, with a nudge towards the one that teaches. Nothing
+   suits, no brief: no instruction is good for everybody. Not every coach is
+   careful every week (coachQuality): sometimes a bib goes without a brief,
+   and sometimes it gets whatever comes to mind for the position. Like the
+   manager's, a brief belongs to the bib for the rest of the match. The
+   choice is hashed from the team and the match seed, so it draws no random
+   numbers. `oppTeam` and `oppLineup` let her read who each girl is up
+   against. */
+export const AI_SUIT_MIN = 0.2;
+export function aiBriefsFor(team, lineup, seed = 0, oppTeam = null, oppLineup = null) {
   const q = coachQuality(team);
   const out = {};
   for (const pos of POS_ORDER) {
@@ -359,16 +364,20 @@ export function aiBriefsFor(team, lineup, seed = 0) {
       if (any.length) out[pos] = any[Math.floor(traitHash(`${team.name}:${seed}:${pos}`, 'whim') * any.length)];
       continue;
     }
-    let best = null, fallback = null;
+    const oppId = oppLineup?.[OPPOSITE[pos]];
+    const opp = oppId && oppTeam ? oppTeam.players.find((x) => x.id === oppId) : null;
+    let best = null;
     for (const key of Object.keys(INSTRUCTIONS)) {
       const ins = INSTRUCTIONS[key];
       if (!ins.forPos || !ins.forPos.includes(pos)) continue;
       const have = p.understanding?.[ins.needs] ?? 0;
-      if (ins.tier === have + 1 && (!best || have < best.have)) best = { key, have };
-      else if (ins.tier === have && !fallback) fallback = key;
+      if (ins.tier > have + 1) continue;
+      const suits = briefSuits(key, p, pos, opp);
+      if (suits < AI_SUIT_MIN) continue;
+      const score = Math.min(suits, 1.5) * (ins.tier <= have ? 1 : 0.5) + (ins.tier === have + 1 ? 0.1 : 0);
+      if (!best || score > best.score) best = { key, score };
     }
     if (best) out[pos] = best.key;
-    else if (fallback) out[pos] = fallback;
   }
   return out;
 }
@@ -709,7 +718,7 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     tactics: plan, awayTactics: o.opponentTactics || o.awayTactics || DEFAULT_TACTICS,
     instructions: instructions || {},
     /* The opponent's briefs, set by its coach (aiBriefsFor), for learning. */
-    awayInstructions: o.opponentInstructions || aiBriefsFor(opponentTeam, awayLu, seed >>> 0),
+    awayInstructions: o.opponentInstructions || aiBriefsFor(opponentTeam, awayLu, seed >>> 0, managedTeam, managedLineup),
     homeHabits: pb.player || {},
     /* Each managed girl's trust in the coach (career.js, trustOnCourt): a
        plain map of id to 0..1. Absent for AI clubs: they play at neutral. */
@@ -951,7 +960,7 @@ export function playAIMatch(homeClub, awayClub, seed, opts = {}) {
   const level = Math.round(fam * 100);
   const homePb = clubPlaybook(homeClub);
   const lineup = aiLineup(homeClub.team, homeClub.avail, null);
-  const briefs = aiBriefsFor(homeClub.team, lineup, seed >>> 0);
+  const briefs = aiBriefsFor(homeClub.team, lineup, seed >>> 0, awayClub.team, aiLineup(awayClub.team, awayClub.avail, null));
   const m = createMatch(homeClub.team, awayClub.team, plan(homeClub), seed, lineup, briefs,
     awayClub.avail, {
       headless: true,
