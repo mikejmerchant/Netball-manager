@@ -243,7 +243,9 @@ function handOf(player) {
    ============================================================ */
 
 const INSTRUCTIONS = {
-  /* Three rungs per understanding key. The rung is the tier it asks for, so a
+  /* Up to three rungs per understanding key (reviewed with the designer,
+     December 2026: an instruction is kept only where a coach would really
+     give it; see docs/instructions-review.md). The rung is the tier it asks for, so a
      player one tier below is stretched by it and learns fast, a player at or
      above it executes it and learns slowly, and a player two or more below
      flounders and is worse off than if you had left her alone. The wording of
@@ -291,12 +293,6 @@ const INSTRUCTIONS = {
   },
 
   // The turnover moment
-  turn_and_go_back: {
-    label: 'Turn and go back',
-    needs: 'transition', tier: 1,
-    blurb: 'The second it is lost, get back. Do not stand and watch it.',
-    forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
-  },
   look_up_first: {
     label: 'Look up first',
     needs: 'transition', tier: 2,
@@ -323,57 +319,6 @@ const INSTRUCTIONS = {
     blurb: 'Move across to help when a team-mate is beaten.',
     forPos: ['GK', 'GD', 'WD', 'C'],
   },
-  organise_the_cover: {
-    /* Was `call_the_switch`, and the blurb said "call the switch and pick up
-       whoever comes free". `helpCover`'s own top rung had drifted into the
-       switching lesson, which is the clearest evidence there was that one
-       concept was carrying two. Switching has its own key from step 12, so this
-       rung goes back to being about cover. */
-    label: 'Organise the cover',
-    needs: 'helpCover', tier: 3,
-    blurb: 'See who has been beaten, and fill the gap before the ball gets there.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-
-  // Boxing out
-  turn_and_find: {
-    label: 'Turn and find the ball',
-    needs: 'reboundBox', tier: 1,
-    blurb: 'When the shot goes up, turn to the ring instead of watching it.',
-    forPos: ['GK', 'GD'],
-  },
-  box_out: {
-    label: 'Box out at the ring',
-    needs: 'reboundBox', tier: 2,
-    blurb: 'Get your body between her and the post before the ball comes down.',
-    forPos: ['GK', 'GD'],
-  },
-
-  // Switching marks
-  take_the_call: {
-    label: 'Take the call',
-    needs: 'switching', tier: 1,
-    blurb: 'When your partner calls the swap, take her player and trust her.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-  switch_call: {
-    label: 'Call the switch',
-    needs: 'switching', tier: 2,
-    blurb: 'See the players about to cross, and call the swap before they do.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-  trade_early: {
-    label: 'Trade early and clean',
-    needs: 'switching', tier: 3,
-    blurb: 'Swap as they cross, so the crossing hurts them, not you.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-  take_it_high: {
-    label: 'Take it at the top',
-    needs: 'reboundBox', tier: 3,
-    blurb: 'Block her out, then catch the rebound as high as you can.',
-    forPos: ['GK', 'GD'],
-  },
 
   // Court spacing
   give_her_room: {
@@ -388,12 +333,6 @@ const INSTRUCTIONS = {
     blurb: 'Stay wide and spread their defence out.',
     forPos: ['WA', 'C', 'GA'],
   },
-  clear_early: {
-    label: 'Clear early',
-    needs: 'spacing', tier: 3,
-    blurb: 'Move out of the space before she needs it, then come back for the ball.',
-    forPos: ['WA', 'C', 'GA'],
-  },
 
   // Timing the lead
   show_for_it: {
@@ -402,36 +341,12 @@ const INSTRUCTIONS = {
     blurb: 'Make the simple, obvious lead, early. No tricks: good for a girl who misjudges her leads, wasted on one who fools her marker.',
     forPos: ['GA', 'WA', 'C', 'GS'],
   },
-  time_your_lead: {
-    label: 'Time your lead',
-    needs: 'leadTiming', tier: 2,
-    blurb: 'Start your run as the passer catches the ball, not after.',
-    forPos: ['GA', 'WA', 'C', 'GS'],
-  },
-  double_lead: {
-    label: 'Double-lead',
-    needs: 'leadTiming', tier: 3,
-    blurb: 'Fake one way, then run into the space the other way.',
-    forPos: ['GA', 'WA', 'C', 'GS'],
-  },
 
   // Working the circle
-  hold_the_front: {
-    label: 'Hold the front',
-    needs: 'circleWork', tier: 1,
-    blurb: 'Get in front of your defender and stay there.',
-    forPos: ['GS', 'GA'],
-  },
   work_the_circle: {
     label: 'Work the circle',
     needs: 'circleWork', tier: 2,
     blurb: 'Turn off your defender and get to the post.',
-    forPos: ['GS', 'GA'],
-  },
-  read_the_feeder: {
-    label: 'Read the feeder',
-    needs: 'circleWork', tier: 3,
-    blurb: 'Watch the passer, and time your run to the ball.',
     forPos: ['GS', 'GA'],
   },
 };

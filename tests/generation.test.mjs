@@ -53,3 +53,10 @@ test('an old save gains decisions, the same way every time', () => {
   assert.deepEqual(players.map((p) => p.attr.decisions), b.league.clubs.flatMap((c) => c.team.players).map((p) => p.attr.decisions));
   assert.ok(new Set(players.map((p) => p.attr.decisions)).size > 3, 'not all the same');
 });
+
+/* v15: a saved week naming a removed instruction drops it; the rest stay. */
+test('an old save drops the instructions the review removed', () => {
+  const league = JSON.parse(JSON.stringify(makeLeague(5)));
+  const raw = { version: 14, savedAt: 'x', league, week: { instructions: { GK: 'box_out', WA: 'show_for_it', GS: 'read_the_feeder', C: 'take_the_safe_ball' } } };
+  assert.deepEqual(migrateSave(raw).week.instructions, { WA: 'show_for_it', C: 'take_the_safe_ball' });
+});

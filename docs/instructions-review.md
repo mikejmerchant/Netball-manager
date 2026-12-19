@@ -1,6 +1,10 @@
 # Player instructions: what each one means
 
-Agreed one by one with the designer, December 2026. Each entry gives the
+Agreed one by one with the designer, December 2026.
+
+**Built so far:** the Decisions attribute (16 Dec 2026); the thirteen removals,
+with switching handed to the defence's own understanding and a new team
+session, Switching marks, to teach it (19 Dec 2026). Each entry gives the
 designer's reading, then how the engine should do it. An instruction with no
 value in a match is removed from the game.
 

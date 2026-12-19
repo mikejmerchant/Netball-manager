@@ -272,21 +272,26 @@ A brief belongs to a bib. Its pull is its rung's weight (`INS_W1/2/3`) times how
 | Stretched | One tier below | `INS_STRETCHED` (half) |
 | Flounders | Further below | `INS_FLOUNDER` (negative: she does it wrong and is worse off than if left alone) |
 
-`READ` grades every brief and the visualiser lists them. What each brief does (`INS_EFFECT` in `chain.js`):
+`READ` grades every brief and the visualiser lists them. The briefs were reviewed one by one with the designer in December 2026 (`docs/instructions-review.md`): fourteen kept, one new, thirteen removed. The removals are built (19 Dec 2026); the kept briefs are still the versions below until they are rebuilt to the review. What each brief does now (`INS_EFFECT` in `chain.js`):
 
 | Briefs | Where | Effect |
 |---|---|---|
 | Take the safe ball | Choose | Losing it weighs more (`INS_SAFE`); she looks at the freest options first; she takes the one that is on instead of holding (`INS_SAFE_GO`) |
 | Wait for the better ball | Choose | Higher threshold (`INS_WAIT`) |
 | Throw it early | Choose | Passes into space before it opens (`INS_EARLY`). Floundering, she believes the pass is better than it is. |
-| Show for it, Time your lead, Double-lead; Hold the front, Work the circle, Read the feeder; Stay goalside, Front her, Force her wide | The duel | Her stance or her move; see below |
-| Watch the gap, Cover across, Organise the cover | Defending | Her lane reads (`INS_COVER`) |
-| Take the call, Switch call, Trade early | Defending | Takes a share off a play's bonus for her player (`INS_SWITCH`) |
-| Turn and find, Box out, Take it high | Defending a miss | Lower the attack's rebound chance (`INS_BOX`) |
-| Give her room, Hold the width, Clear early | Attacking | Team-mates freer, or thinner lanes (`INS_SPACE`) |
-| Go at once, Turn and go back, Look up first | Turnover | Adds to or takes from the turnover edge (`INS_TRANSITION`); Look up first adds vision to the first choice |
+| Show for it; Work the circle; Stay goalside, Front her, Force her wide | The duel | Her stance or her move; see below |
+| Watch the gap, Cover across | Defending | Her lane reads (`INS_COVER`) |
+| Give her room, Hold the width | Attacking | Team-mates freer, or thinner lanes (`INS_SPACE`) |
+| Go at once, Look up first | Turnover | Go at once adds to the turnover edge (`INS_TRANSITION`); Look up first adds vision to the first choice |
 
-**Briefs in the duel (15 Dec 2026).** The designer's rules: an individual brief overrides the team's intent and plans; briefs are there to cover a player's weakness or an opponent's strength; no brief is worth giving every time. So the nine duel briefs no longer add separation. Each changes a decision in the duel (`duelOf`, `circleDuel`), and the duel supplies its cost. How she manages it: executes, she does it every time; stretched, `INS_STRETCH_DO` of the time and otherwise plays her own game; flounders, she tries it and mistimes it (a marker caught half in front, `muddled`: every lead is blind to her; a receiver with no disguise).
+Removed (19 Dec 2026): Turn and go back, Organise the cover, Turn and find the ball, Box out at the ring, Take it at the top, Take the call, Call the switch, Trade early and clean, Clear early, Time your lead, Double-lead, Hold the front, Read the feeder. What they did is either done by every player as well as she understands it, or is a team play:
+
+- **Switching** is the marker's own understanding now: a set play's bonus for its receiver is multiplied by `1 − SWITCH_READ·(switching − 0.5)` (her grasp, 0 to 1). A defence with full understanding instead of none saves about 1.4 goals per 100 possessions (1.55 against a well-drilled attack). A new team session, Switching marks, teaches it.
+- **Boxing out** is the defence's `reboundBox` understanding, as it already was (`PUTBACK_BOX`).
+- **Timing a lead and reading the feeder** are her `leadTiming` and `circleWork`: her disguise, with the share of a sighted or blind contest it decides now a fixed `TIMING_W` (0.3).
+- **The double-lead** is the team play Overload / double drive.
+
+**Briefs in the duel (15 Dec 2026).** The designer's rules: an individual brief overrides the team's intent and plans; briefs are there to cover a player's weakness or an opponent's strength; no brief is worth giving every time. So the duel briefs no longer add separation. Each changes a decision in the duel (`duelOf`, `circleDuel`), and the duel supplies its cost. How she manages it: executes, she does it every time; stretched, `INS_STRETCH_DO` of the time and otherwise plays her own game; flounders, she tries it and mistimes it (a marker caught half in front, `muddled`: every lead is blind to her; a receiver with no disguise).
 
 | Brief | What she does | Cost | For |
 |---|---|---|---|
@@ -294,13 +299,9 @@ A brief belongs to a bib. Its pull is its rung's weight (`INS_W1/2/3`) times how
 | Get in front of her | Fronts | The run behind her is blind and leaves her behind the catch (a lob) | A marker who denies and keeps watching; never an interceptor |
 | Front her and force her wide | Fronts; in the circle takes the roll away and pushes a lead out further out | Sealed inside her, the shooter is closer (+½ `C_RANGE`) | Against a shooter who rolls and leads, not one who holds |
 | Show for the ball | The plain lead: the best one for the contest she is in, with none of her guesswork (`LEAD_NOISE` gone); shows early (`INS_COMMIT`), always in the passer's eyeline | No disguise: her marker reads where she is going | A girl who cannot time a lead, or has lost her head; not a clever leader |
-| Time your lead | Timing decides more of the duel than legs (`INS_TIMING_W`) | Her legs count for less | A girl slower than her marker who reads the game |
-| Double-lead | Two moves, the ball on the second; a marker who bit is wrong-footed, one who read it is waiting (`INS_DECOY`) | Half a second; worse against a reader | Against a marker who does not read the game, or has lost her head |
-| Hold the front | Always seals, early (`INS_COMMIT`) | No lead out, no roll | A strong, tall shooter against a quick keeper |
 | Work the circle | Keeps moving (`INS_COMMIT`), never takes on the body battle | Behind her keeper she leads out, further from the post | A shooter out-muscled by her keeper |
-| Read the feeder | Moves on the feeder's cue: timing over legs (`INS_TIMING_W`) | Her legs count for less | A slow shooter who reads the game, against a quick keeper |
 
-Measured in designed matchups (`insprof`, 16 squad pairs × 6,000 possessions a side; goals per 100 possessions for the side giving the brief, with it minus without; noise about ±0.4), each brief in the matchup it is for and the opposite one:
+Measured in designed matchups (`insprof`, 16 squad pairs × 6,000 possessions a side; goals per 100 possessions for the side giving the brief, with it minus without; noise about ±0.4), each brief in the matchup it is for and the opposite one, before the removals (15 Dec 2026):
 
 | Brief | For | Opposite |
 |---|---|---|
@@ -314,7 +315,7 @@ Measured in designed matchups (`insprof`, 16 squad pairs × 6,000 possessions a 
 | Double-lead | −0.1 | −0.4 |
 | Get in front of her | −0.1 | −0.5 |
 
-Still weak: Get in front of her and Double-lead (the right way round, but small).
+Still weak: Get in front of her (the right way round, but small).
 
 Show for the ball was rethought. As a lead toward the passer, always in her eyeline, it helped nobody in particular: passers look forward first, so the eyeline seldom mattered, and the arm and the interceptors in the way made no difference at adult error rates. Never running away from the ball only cost the forward run. What the brief really does is take the guesswork away: she makes the lead that suits the contest she is in, every time, where a girl with no feel for timing (low `leadTiming`) or a nervous or tired one (low attention) picks a poor one often (`LEAD_NOISE`). The price is her disguise: her marker knows where she is going. Measured for a WA and a GA with lead timing 1 (target) and a clever leader with lead timing 3 and leading 16 (opposite). It does nothing for a C, whose leads matter less.
 

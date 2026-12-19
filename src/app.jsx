@@ -6526,7 +6526,7 @@ export default function NetballManager() {
                         <span style={{ fontSize: fs(10), color: ac(POSITIONS[pos].colour), fontWeight: 700, width: wd(24) }}>{pos}</span>
                         <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
                         <span style={{ fontSize: fs(10), color: cur ? fg('#E3C98A') : fg('#6B5B42') }}>
-                          {cur ? INSTRUCTIONS[cur].label : 'no instruction'}
+                          {cur && INSTRUCTIONS[cur] ? INSTRUCTIONS[cur].label : 'no instruction'}
                         </span>
                       </div>
 

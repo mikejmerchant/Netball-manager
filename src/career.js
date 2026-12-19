@@ -972,6 +972,12 @@ const TRAINING = {
     understanding: 'helpCover',
     about: 'No defender wins every time. Cover means seeing when a team-mate has been beaten, and moving across to close the gap. Everyone else then moves to fill the space she left. Good defending teams move together.',
   },
+  switching_work: {
+    label: 'Switching marks', group: 'Team', area: 'team',
+    blurb: 'Two defenders, two attackers crossing: call the swap, take her player, and trust your partner.',
+    understanding: 'switching',
+    about: 'When two attackers cross, their defenders can chase through the crowd or swap players. Swapping only works if one girl calls it and the other hears it and goes. Done early and cleanly, it takes the sting out of the set plays attacks love to run.',
+  },
   transition_work: {
     label: 'Work rate and the turnover moment', group: 'Team', area: 'team',
     blurb: 'Whistle games: react as soon as the other side gets the ball, then get back and make space.',
@@ -2879,7 +2885,7 @@ function processMatchEnd(rng, match, club) {
    player means two extra rng draws during generation, so every squad in every
    existing career regenerates. There is no migration that avoids this: the
    alternative is players who can never learn either concept. */
-const SAVE_VERSION = 14;  // v14: decision speed. v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
+const SAVE_VERSION = 15;  // v15: instructions reviewed (13 removed). v14: decision speed. v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
 
 const SAVE_PREFIX = 'netball-manager:save:';
 
@@ -3133,6 +3139,14 @@ function migrateSave(raw) {
       for (const v of Array.isArray(x) ? x : Object.values(x)) walk(v);
     };
     walk(raw.league);
+  }
+  /* v15: the instructions were reviewed with the designer and thirteen were
+     removed (docs/instructions-review.md). A saved week's match instructions
+     that name one are dropped: that player simply has no instruction. */
+  if (from < 15 && raw.week && raw.week.instructions) {
+    for (const [pos, key] of Object.entries(raw.week.instructions)) {
+      if (key && !INSTRUCTIONS[key]) delete raw.week.instructions[pos];
+    }
   }
   raw.version = SAVE_VERSION;
   // Was written after `version` was overwritten, so it recorded the new one.

@@ -184,18 +184,14 @@ function duelParts(S, a, bib, d, dBib) {
   const attA = attentionOf(a, aSit), attD = attentionOf(d, dSit);
   const A = (keys) => avg(keys.map((k) => eff(a, k, bib, aSit)));
   const D = (keys) => avg(keys.map((k) => eff(d, k, dBib, dSit))) * (1 - K.ATTN_W * (1 - attD));
-  /* `mod.decoy`: a double-lead's second move, against a marker who has seen
-     the first: one who bit is wrong-footed, one who read it is waiting
-     (INS_DECOY, by her read and attention). `mod.commit`: a set move made
-     early (INS_COMMIT), where she has her position before the marker has hers. `mod.timing`: the lead is decided more by its timing
-     (her disguise against the marker's read) and less by legs. */
-  const gap = (contest, leadKeys, disguise, mod = {}) => (mod.commit || 0)
-    + (mod.decoy ? K.INS_DECOY * (1 - 2 * grasp(d, 'denyFront') * Math.min(1, attD)) : 0) + gap0(contest, leadKeys, disguise, mod);
-  const gap0 = (contest, leadKeys, disguise, mod) => {
+  /* `mod.commit`: a set move made early (INS_COMMIT), where she has her
+     position before the marker has hers. */
+  const gap = (contest, leadKeys, disguise, mod = {}) => (mod.commit || 0) + gap0(contest, leadKeys, disguise);
+  const gap0 = (contest, leadKeys, disguise) => {
     const read = grasp(d, 'denyFront');
     if (contest === 'speed') return A(['speed']) - D(['speed']);
     if (contest === 'body') return avg([A(['holding', 'driving']), heightOf(a)]) - avg([D(['marking', 'intercepting']), heightOf(d)]);
-    const w = mod.timing ? K.INS_TIMING_W : 0.3;
+    const w = K.TIMING_W;
     const mine = (1 - w) * A(leadKeys) + w * disguise * attA;
     const hers = contest === 'sighted'
       ? (1 - w) * D(['speed', 'intercepting']) + w * read * (0.5 + 0.5 * attD)
@@ -240,14 +236,9 @@ function stanceOf(rng, S, bib, d, inCircle) {
      eyeline, with none of the guesswork (LEAD_NOISE) of a girl who cannot
      time a lead or has lost her head. The price is her disguise: her marker
      knows where she is going. For a poor or nervy leader, not a clever one.
-   - "Time your lead": one sharp lead on the passer's cue, so timing decides
-     it more than legs (INS_TIMING_W). For a girl slower than her marker who
-     reads the game better than she runs.
-   - "Double-lead": a first lead to take the marker, a second the other
-     way, and the passer waits half a second for it. A marker who bit on the
-     first is wrong-footed for the second; one who read it is waiting for it
-     (INS_DECOY). Against a marker who does not read the game, or has lost
-     her head; poor against one who reads. */
+   Timing her lead is not a brief: she does it as well as she understands it
+   (leadTiming), always. The double-lead is a team play (Overload / double
+   drive), not a brief. */
 export function duelOf(rng, S, bib, band) {
   const a = S.attack[bib], dBib = OPPOSITE[bib], d = S.defence[dBib];
   if (!a || !d) return null;
@@ -279,7 +270,7 @@ export function duelOf(rng, S, bib, band) {
   const shows = ab?.key === 'show_for_it' && !ab.mistimed;
   const noise = shows ? 0 : K.LEAD_NOISE * (1 - grasp(a, 'leadTiming') * Math.min(1, attA));
   const disguise = ab?.mistimed || shows ? 0 : grasp(a, 'leadTiming');
-  const mod = { timing: ab?.key === 'time_your_lead', commit: ab?.key === 'show_for_it' && !ab.mistimed ? K.INS_COMMIT : 0 };
+  const mod = { commit: shows ? K.INS_COMMIT : 0 };
   const pick = (m, free) => {
     let best = null;
     for (const [lead, dir] of [['back', -1], ['across', 0], ['forward', 1]]) {
@@ -296,16 +287,10 @@ export function duelOf(rng, S, bib, band) {
     }
     return best;
   };
-  let best = pick(mod, true);
-  let relead = false;
-  if (ab?.key === 'double_lead') {
-    /* She makes both moves; the ball comes on the second. */
-    best = pick({ ...mod, decoy: !ab.mistimed }, true);
-    relead = true;
-  }
+  const best = pick(mod, true);
   return {
     stance, lead: best.lead, contest: best.contest, path: best.path, z: best.z, band: best.band, range: 0, lob: best.lob,
-    relead, brief: ab ? `${ab.key} (${ab.grade})` : null, markerBrief: dBrief ? `${dBrief.key} (${dBrief.grade})` : null,
+    brief: ab ? `${ab.key} (${ab.grade})` : null, markerBrief: dBrief ? `${dBrief.key} (${dBrief.grade})` : null,
   };
 }
 
@@ -328,16 +313,13 @@ export function duelOf(rng, S, bib, band) {
    force her wide takes the roll away and pushes a lead out further out, but
    leaves the inside channel: sealed inside her, the shooter is closer.
 
-   The shooter's briefs:
-   - "Hold the front": she always seals, early (INS_COMMIT): the body battle
-     or the blind seal, never a lead. For a strong, tall shooter against a
-     quick keeper; a light shooter is pushed off it.
+   The shooter's brief:
    - "Work the circle": she keeps moving (INS_COMMIT) and never takes on the
      body battle: behind her keeper she leads out, further from the post.
      For a shooter out-muscled by her keeper.
-   - "Read the feeder": she moves on the feeder's cue, so timing decides it
-     more than legs (INS_TIMING_W). For a slow shooter who reads the game,
-     against a quick keeper; poor for a quick shooter. */
+   Holding her keeper off and reading the feeder are not briefs: she does
+   them when they suit her, as well as she understands the circle
+   (circleWork). */
 function circleDuel(rng, S, bib, band, a, d, dBib) {
   const { stance, brief: dBrief, wide } = stanceOf(rng, S, bib, d, true);
   const { attA, gap } = duelParts(S, a, bib, d, dBib);
@@ -347,11 +329,11 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
     hold: { goal: 'body', front: 'blind', path: { goal: 'side', front: 'side' }, range: 0, keys: ['holding', 'leading'] },
     roll: { goal: 'body', front: 'blind', path: { goal: 'path', front: 'side' }, range: K.C_RANGE, keys: ['speed', 'holding'] },
   };
-  const allowed = (move) => !(wide && move === 'roll') && !(ab?.key === 'hold_the_front' && move !== 'hold')
+  const allowed = (move) => !(wide && move === 'roll')
     && !(ab?.key === 'work_the_circle' && stance !== 'none' && stance !== 'muddled' && MOVES[move][stance] === 'body');
   const noise = K.LEAD_NOISE * (1 - grasp(a, 'circleWork') * Math.min(1, attA));
   const disguise = ab?.mistimed ? 0 : grasp(a, 'circleWork');
-  const mod = { timing: ab?.key === 'read_the_feeder', commit: (ab?.key === 'hold_the_front' || ab?.key === 'work_the_circle') && !ab.mistimed ? K.INS_COMMIT : 0 };
+  const mod = { commit: ab?.key === 'work_the_circle' && !ab.mistimed ? K.INS_COMMIT : 0 };
   const pathOf = (m) => (stance === 'none' || stance === 'muddled' ? 'side' : m.path[stance]);
   /* Shepherded outside, she catches a lead out further from the post; but
      sealed inside her keeper, the channel to the post is open. */
@@ -370,7 +352,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
   return {
     stance, lead: move, contest: best.contest, z: best.z, band,
     path: pathOf(m), range: catchRange(m), lob: stance === 'front' && move !== 'out',
-    relead: false, brief: ab ? `${ab.key} (${ab.grade})` : null, markerBrief: dBrief ? `${dBrief.key} (${dBrief.grade})` : null,
+    brief: ab ? `${ab.key} (${ab.grade})` : null, markerBrief: dBrief ? `${dBrief.key} (${dBrief.grade})` : null,
   };
 }
 
@@ -439,8 +421,8 @@ export const K = {
   DLEAD_BIAS: -2.2, DLEAD_SLOPE: 3, DLEAD_CHAIN: 0.35, DLEAD_COUNTER: 1.5,
   /* Player instructions (lineup screen), by rung and how she manages it. */
   INS_W1: 0.23, INS_W2: 0.33, INS_W3: 0.43, INS_STRETCHED: 0.5, INS_FLOUNDER: -0.6,
-  INS_SAFE: 4.0, INS_SAFE_GO: 0.25, INS_WAIT: 0.12, INS_EARLY: 1.6, INS_STRETCH_DO: 0.5, INS_DECOY: 0.15, INS_COMMIT: 0.1, INS_TIMING_W: 0.6,
-  INS_COVER: 1.0, INS_SWITCH: 1.2, INS_SPACE: 0.8, INS_BOX: 0.25,
+  INS_SAFE: 4.0, INS_SAFE_GO: 0.25, INS_WAIT: 0.12, INS_EARLY: 1.6, INS_STRETCH_DO: 0.5, INS_COMMIT: 0.1, TIMING_W: 0.3,
+  INS_COVER: 1.0, SWITCH_READ: 0.6, INS_SPACE: 0.8,
   INS_TRANSITION: 0.9,
   /* Handedness: each lever is its swing at full salience (an elite senior);
      a U13 side sees a few per cent of it. */
@@ -622,14 +604,12 @@ export const K_INFO = {
   INS_WAIT: info('"Wait for the better ball": added to her threshold.', CHOOSES),
   INS_EARLY: info('"Throw it early": she passes to where the receiver will be: separation used for the pass up by this (logit). Floundering, she throws to where the receiver is not.', CHOOSES),
   INS_STRETCH_DO: info('A brief that sets her stance or her lead in the duel: stretched by it, she carries it out this share of the time and otherwise plays her own game. Floundering, she always tries it and mistimes it.', SCANS),
-  INS_COMMIT: info('A set move ("Show for the ball", "Hold the front", "Work the circle"), executed: made early, before her marker has her position, it is worth this much more in its contest (skill units). Only worth it where the move suits her.', SCANS),
-  INS_DECOY: info('"Double-lead": her second move is worth up to this much (skill units) against a marker who bit on the first (no denyFront, or no attention), and as much less against one who read it.', SCANS),
-  INS_TIMING_W: info('"Time your lead": the share of the duel decided by timing (her disguise against the marker\'s read) instead of legs (0.3 otherwise).', SCANS),
+  INS_COMMIT: info('A set move ("Show for the ball", "Work the circle"), executed: made early, before her marker has her position, it is worth this much more in its contest (skill units). Only worth it where the move suits her.', SCANS),
+  TIMING_W: info('The share of a lead\'s contest (sighted or blind) decided by timing: her disguise (leadTiming, circleWork) against her marker\'s read (denyFront). The rest is legs and hands.', SCANS),
   INS_COVER: info('A defender\'s cover instruction: her reads in the lanes up by this share.', PASS_ODDS),
-  INS_SWITCH: info('A defender\'s switching instruction: takes this share off a play\'s bonus for her player.', SCANS),
-  INS_SPACE: info('Spacing instructions: "Give her room" and "Clear early" free team-mates (logit); "Hold the width" thins the lanes.', [...SCANS, ...PASS_ODDS]),
-  INS_BOX: info('A circle defender\'s boxing-out instruction: off the attack\'s rebound chance.', ['MISS']),
-  INS_TRANSITION: info('Turnover-moment instructions: "Go the moment we win it" adds to the attack\'s edge, "Turn and go back" takes it off.', ['READ']),
+  SWITCH_READ: info('Switching marks: players swap when their attackers cross as well as they understand it. A set play\'s bonus for its receiver changes by this × (her marker\'s switching − 0.5): a marker who switches well takes some of it off, one who chases through the crowd adds to it.', SCANS),
+  INS_SPACE: info('Spacing instructions: "Give her room" frees team-mates (logit); "Hold the width" thins the lanes.', [...SCANS, ...PASS_ODDS]),
+  INS_TRANSITION: info('Turnover-moment instruction: "Go the moment we win it" adds to the attack\'s edge.', ['READ']),
   HAND_FLOOR: info('Skill (0..20) below which a girl has no strong side yet: she catches with both hands and throws off whichever foot she lands on. Salience is ((skill − floor) / span)², about 0.03 at a U13 average, 0.13 at U17, near 1 for an elite senior.', [...SCANS, ...PASS_ODDS, 'FEED', 'SHOOT']),
   HAND_SPAN: info('Skill range over which a hand goes from no matter to all that it can (see HAND_FLOOR).', [...SCANS, ...PASS_ODDS, 'FEED', 'SHOOT']),
   HAND_LEAD: info('She leads to her strong side, and markers are used to right-handers: the rarer hand gains this much separation (logit, at full salience), centred so the league as a whole neither gains nor loses.', SCANS),
@@ -820,12 +800,10 @@ function brief(S, side, bib, keys) {
   const agent = (side === 'atk' ? S.attack : S.defence)[bib];
   return { ...insPull(agent, key), key };
 }
-const LEAD_INS = ['show_for_it', 'time_your_lead', 'double_lead'];
-const CIRCLE_INS = ['hold_the_front', 'work_the_circle', 'read_the_feeder'];
+const LEAD_INS = ['show_for_it'];
+const CIRCLE_INS = ['work_the_circle'];
 const DENY_INS = ['stay_goalside', 'front_her', 'force_her_wide'];
-const COVER_INS = ['watch_the_gap', 'cover_across', 'organise_the_cover'];
-const BOX_INS = ['turn_and_find', 'box_out', 'take_it_high'];
-const SWITCH_INS = ['take_the_call', 'switch_call', 'trade_early'];
+const COVER_INS = ['watch_the_gap', 'cover_across'];
 const CHOICE_INS = ['take_the_safe_ball', 'wait_for_the_better_ball', 'throw_it_early'];
 
 /* What each instruction does in the chain, for the visualiser. */
@@ -834,19 +812,12 @@ export const INS_EFFECT = {
   wait_for_the_better_ball: 'Choose: her threshold rises (INS_WAIT), so she holds for a better option.',
   throw_it_early: 'Choose: she passes into space before it opens (INS_EARLY). Floundering, she throws where the receiver is not.',
   show_for_it: 'The duel: she makes the plain lead that suits the contest, every time, early and in the passer\'s eyeline, with none of the guesswork of a girl who cannot time a lead or has lost her head; but no disguise, so her marker reads it. For a poor or nervy leader, not a clever one.',
-  time_your_lead: 'The duel: timing decides more of it than legs (INS_TIMING_W). For a girl slower than her marker who reads the game better than she runs.',
-  double_lead: 'The duel: a decoy lead and a second the other way; the passer waits half a second. A marker who bit is wrong-footed, one who read it is waiting (INS_DECOY). Against a marker who does not read the game, or has lost her head.',
-  hold_the_front: 'The circle duel: she always seals: the body battle or the blind seal, never a lead. For a strong, tall shooter against a quick keeper.',
   work_the_circle: 'The circle duel: she keeps moving and never takes on the body battle; behind her keeper she leads out, further from the post. For a shooter out-muscled by her keeper.',
-  read_the_feeder: 'The circle duel: she moves on the feeder\'s cue, so timing decides it more than legs (INS_TIMING_W). For a slow shooter who reads the game, against a quick keeper.',
   stay_goalside: 'The duel: she plays goal-side, whatever the team does: she sees every lead and comes round to intercept when she chooses, but concedes the ball in front. For an interceptor.',
   front_her: 'The duel: she fronts, whatever the team does: in the ball\'s path for any lead but the run behind her, which is blind and leaves her behind the catch. For a marker who denies and keeps watching, not an interceptor.',
   force_her_wide: 'The duel: she fronts, and in the circle takes the roll away and pushes a lead out further from the post; but a shooter who seals inside her is closer. Against a shooter who rolls and leads, not one who holds.',
-  watch_the_gap: 'Defending: her lane reads (INS_COVER).', cover_across: 'Defending: her lane reads (INS_COVER).', organise_the_cover: 'Defending: her lane reads (INS_COVER), and a little for every help defender.',
-  turn_and_find: 'Defending a miss: the attack\'s rebound chance (INS_BOX).', box_out: 'Defending a miss: (INS_BOX).', take_it_high: 'Defending a miss: (INS_BOX).',
-  take_the_call: 'Defending: takes a share off a play\'s bonus for her player (INS_SWITCH).', switch_call: 'As take_the_call (INS_SWITCH).', trade_early: 'As take_the_call (INS_SWITCH).',
-  give_her_room: 'Attacking: team-mates freer (INS_SPACE, half).', hold_width: 'Attacking: lanes thinner for everyone (INS_SPACE).', clear_early: 'Attacking: after her pass, everyone freer (INS_SPACE).',
-  turn_and_go_back: 'Defending a turnover: takes off the attack\'s turnover edge (INS_TRANSITION).',
+  watch_the_gap: 'Defending: her lane reads (INS_COVER).', cover_across: 'Defending: her lane reads (INS_COVER).',
+  give_her_room: 'Attacking: team-mates freer (INS_SPACE, half).', hold_width: 'Attacking: lanes thinner for everyone (INS_SPACE).',
   look_up_first: 'After winning it: her first choice sees more (vision).',
   go_at_once: 'After winning it: adds to the turnover edge (INS_TRANSITION), and she releases sooner.',
 };
@@ -947,15 +918,15 @@ function drawLapse(rng, attack, defence, startType) {
    the code does. `col` and `row` place it; `lane` is its zone. `reads` lists
    the inputs the state uses, by kind. The constants it uses are in K_INFO. */
 const R = (skills = [], understanding = [], team = [], instructions = [], other = []) => ({ skills, understanding, team, instructions, other });
-const SEP_READS = R(['speed', 'leading', 'driving', 'marker: marking, speed'], ['leadTiming', 'spacing', 'marker: denyFront'],
+const SEP_READS = R(['speed', 'leading', 'driving', 'marker: marking, speed'], ['leadTiming', 'spacing', 'marker: denyFront, switching'],
   ['called play + execution', 'habits', 'team tactics', 'plan style', 'emphasis (both sides)', 'defence: denyFront, helpCover'],
-  ['leading briefs', 'spacing briefs', 'marker\'s fronting & switching briefs'], ['moment', 'lapse', 'fatigue', 'bib fit', 'temperament', 'trust', 'held time']);
+  ['leading briefs', 'spacing briefs', 'marker\'s fronting briefs'], ['moment', 'lapse', 'fatigue', 'bib fit', 'temperament', 'trust', 'held time']);
 const CHOOSE_READS = R(['vision', 'accuracy, feed (pass odds)', 'markers\' marking, intercepting, height'], ['ballChoice (patience)'],
   ['plan style (patient / fast)', 'emphasis', 'familiarity (pull to the play)'], ['take_the_safe_ball', 'wait_for_the_better_ball', 'throw_it_early', 'look_up_first, go_at_once'],
   ['separation of each option', 'value of each band', 'lapse: flat_pass, panics', 'held time']);
 const HOLD_READS = R(['driving', 'marker: marking'], [], [], [], ['held time']);
 export const STATES = {
-  START_REBOUND: { label: 'Defensive rebound', lane: 'D', col: 0, row: 0, kind: 'start', what: 'A missed shot taken by the defending circle pair. GK or GD has it in the circle; the chain starts in the defensive third.', reads: R(['rebounding'], ['reboundBox'], [], ['boxing-out briefs']) },
+  START_REBOUND: { label: 'Defensive rebound', lane: 'D', col: 0, row: 0, kind: 'start', what: 'A missed shot taken by the defending circle pair. GK or GD has it in the circle; the chain starts in the defensive third.', reads: R(['rebounding'], ['reboundBox']) },
   START_TURNOVER: { label: 'Gained ball', lane: 'ANY', col: 0, row: 2, kind: 'start', what: 'Won it where it was lost: an interception, a loose ball, a free pass. The girl who won it carries it, in that band, and the chain starts in that zone.', reads: R([], ['transition (both sides)'], ['plan style: fast'], ['turnover briefs']) },
   START_CENTRE: { label: 'Centre pass', lane: 'ANY', col: 0, row: 3, kind: 'start', what: 'After a goal, and at each quarter. GA, WA, WD and GD break into the centre third; the first catch must be there.', reads: R() },
   READ: { label: 'Read the moment', lane: 'ANY', col: 1, row: 3.5, kind: 'step', what: 'The defence sets its picture (fronted, one-on-one, packed circle...). The attack calls a play, or does not. Drilling acts here first: familiarity decides WHICH play is called, sharpness how well it is run, and familiarity also sets each side\'s cohesion for the whole possession. A bad habit may be drawn, to show later. Instructions are graded against each girl\'s understanding (executes / stretched / flounders).', reads: R(['defence: marking, intercepting, speed'], ['ballChoice', 'transition', 'the play\'s concept'], ['repertoire', 'familiarity', 'sharpness', 'plan style', 'defence: denyFront'], ['every brief, graded'], ['lapses']) },
@@ -979,7 +950,7 @@ export const STATES = {
   CIRCLE: { label: 'Circle: shoot/pass', lane: 'CIRCLE', col: 3, row: 6, kind: 'step', what: 'The shooter has it. Where she caught it (close, mid, long) comes from her separation, her holding and her bib. Shoot, pass across to the other shooter for a closer shot, or recycle it to the edge. Shooters are told to shoot (SHOOT_BIAS).', reads: R(['shooting', 'accuracy', 'holding', 'keeper: marking, intercepting, height'], ['circleWork'], [], ['circle briefs'], ['separation at the catch', 'fatigue', 'temperament', 'trust', 'rush_shot']) },
   CIRCLE_HOLD: { label: 'Hold (circle)', lane: 'CIRCLE', col: 2, row: 7, kind: 'step', what: 'She looks for better; the other shooter works.', reads: HOLD_READS },
   SHOOT: { label: 'Shoot', lane: 'CIRCLE', col: 4, row: 6, kind: 'step', what: 'pGoal from her shooting and accuracy, the range, how free she caught it, the named keeper\'s pressure, fatigue, and rushing it.', reads: R(['shooting', 'accuracy', 'keeper: marking, intercepting, height'], [], [], [], ['range', 'rush_shot habit']) },
-  MISS: { label: 'Missed', lane: 'CIRCLE', col: 5, row: 6, kind: 'step', what: 'Off the ring. The attack wins its own rebound unless the defence boxes out.', reads: R(['GS rebounding'], ['defence: reboundBox'], [], ['boxing-out briefs']) },
+  MISS: { label: 'Missed', lane: 'CIRCLE', col: 5, row: 6, kind: 'step', what: 'Off the ring. The attack wins its own rebound unless the defence boxes out.', reads: R(['GS rebounding'], ['defence: reboundBox']) },
   PUTBACK: { label: 'Offensive rebound', lane: 'CIRCLE', col: 4, row: 7, kind: 'step', what: 'The attack has it back, in the circle, under pressure.', reads: R() },
   GOAL: { label: 'GOAL', lane: 'CIRCLE', col: 5, row: 7, kind: 'goal', what: 'Centre pass to the other side.', reads: R() },
   DEF_REBOUND: { label: 'Defence rebounds', lane: 'CIRCLE', col: 6, row: 6, kind: 'turnover', what: 'Possession ends; the other side starts in its defensive third.', reads: R() },
@@ -1086,7 +1057,7 @@ export function separation(rng, S, bib, band, opts = {}) {
   /* The duel outside the circle: her marker's stance, her lead. */
   const du = S.duel?.[bib];
   /* The duel, centred: an even contest adds nothing. */
-  if (du) terms.push([`${inCircle ? 'keeper' : 'marker'} ${du.stance === 'front' ? 'fronting' : du.stance === 'goal' ? 'goal-side' : du.stance === 'muddled' ? 'caught half in front' : 'no stance yet'}${du.markerBrief ? ` (brief: ${du.markerBrief})` : ''}, she ${du.lead === 'hold' ? 'holds' : du.lead === 'roll' ? 'rolls' : du.lead === 'out' ? 'leads out' : 'leads ' + du.lead}${du.relead ? ' after a double-lead' : ''}${du.brief ? ` (brief: ${du.brief})` : ''} (${du.contest})`, du.z]);
+  if (du) terms.push([`${inCircle ? 'keeper' : 'marker'} ${du.stance === 'front' ? 'fronting' : du.stance === 'goal' ? 'goal-side' : du.stance === 'muddled' ? 'caught half in front' : 'no stance yet'}${du.markerBrief ? ` (brief: ${du.markerBrief})` : ''}, she ${du.lead === 'hold' ? 'holds' : du.lead === 'roll' ? 'rolls' : du.lead === 'out' ? 'leads out' : 'leads ' + du.lead}${du.brief ? ` (brief: ${du.brief})` : ''} (${du.contest})`, du.z]);
   /* A GA who is no threat lets her GD double the GS. */
   if (bib === 'GS' && inCircle && gdFree(S)) terms.push(['their GD doubling: GA no threat', -K.GD_SAG_SEP]);
   /* Attacking intent on the break: the WA cuts to the pocket, the GA is
@@ -1126,14 +1097,14 @@ export function separation(rng, S, bib, band, opts = {}) {
   if (sel.tactic && PLAY_SCRIPTS[sel.tactic] && !S.noDrill) {
     const step = PLAY_SCRIPTS[sel.tactic][S.playStep];
     if (step && step.bib === bib) {
-      const sw = brief(S, 'def', dBib, SWITCH_INS);
-      const swCut = clamp(1 - K.INS_SWITCH * sw.f, 0, 1.5);
+      /* Her marker swaps with a team-mate as the play crosses them, as well
+         as she understands switching. */
+      const swCut = clamp(1 - K.SWITCH_READ * (grasp(d, 'switching') - 0.5), 0, 1.5);
       if (sel.suited) {
         terms.push([`drill: play ${sel.tactic}, step ${S.playStep + 1}`, K.PLAY_SUITED * execution * K.PLAY_FADE ** S.playStep
           * (1 - 0.38 * ((defU.helpCover ?? 0.55) - 0.55)) * (1 - K.DCOH_PLAY * Math.max(0, dcoh(S))) * swCut]);
       }
       else terms.push([`drill: wrong play ${sel.tactic}`, K.PLAY_SUITED * 0.2 * execution]);
-      if (sw.f) terms.push([`marker's brief: ${sw.key} (${sw.grade})`, 0]);
     } else if (!sel.suited && step) {
       terms.push(['drill: wrong play, wrong shape', -K.PLAY_UNSUITED * (0.4 + 0.6 * execution)]);
     }
@@ -1157,10 +1128,8 @@ export function separation(rng, S, bib, band, opts = {}) {
      duel (duelOf); the team's spacing briefs here. */
   for (const mate of ATTACK_BIBS) {
     if (mate === bib) continue;
-    const sp = brief(S, 'atk', mate, ['give_her_room', 'clear_early']);
-    if (!sp.f) continue;
-    if (sp.key === 'give_her_room') terms.push([`${mate}'s brief: give_her_room (${sp.grade})`, K.INS_SPACE * 0.5 * sp.f]);
-    if (sp.key === 'clear_early' && mate === S.lastPasser) terms.push([`${mate}'s brief: clear_early (${sp.grade})`, K.INS_SPACE * sp.f]);
+    const sp = brief(S, 'atk', mate, ['give_her_room']);
+    if (sp.f) terms.push([`${mate}'s brief: give_her_room (${sp.grade})`, K.INS_SPACE * 0.5 * sp.f]);
   }
   /* The defender who stood out of play for a penalty pass. */
   if (S.penaltyOff && S.penaltyOff === dBib) terms.push(['marker out of play', 2.0]);
@@ -1449,7 +1418,6 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
   if (startType === 'turnover') {
     let e = K.TRANSITION * ((understanding.transition || 0) - (defU.transition || 0));
     for (const b of ATTACK_BIBS) e += K.INS_TRANSITION * brief(S, 'atk', b, ['go_at_once']).f / 3;
-    for (const b of ATTACK_BIBS) e -= K.INS_TRANSITION * brief(S, 'def', b, ['turn_and_go_back']).f / 3;
     if (atkPlan?.attackStyle === 'fast') e *= K.FAST_TRANSITION ** S.atkPull;
     S.transitionEdge = e;
   }
@@ -1728,7 +1696,6 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const gs = eff(attack.GS, 'rebounding', 'GS', situation) * 20;
       const box = defU.reboundBox ?? 0.55;
       let pBack = K.PUTBACK_BASE - K.PUTBACK_BOX * (box - 0.55) + 0.012 * (gs - 10);
-      for (const b of ['GK', 'GD']) pBack -= K.INS_BOX * brief(S, 'def', b, BOX_INS).f;
       pBack = clamp(pBack, 0.03, 0.4);
       go('MISS', { pBack: +pBack.toFixed(3) });
       if (rng() < pBack) {
@@ -1824,7 +1791,6 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     /* Going round the edge instead of in: the attacking third goes stale. */
     if (S.ball === 3 && best.band <= 3) S.stale *= 1 - K.STALE * (1 - protecting(S));
     /* She waited for a double-lead's second move. */
-    if (S.duel?.[best.bib]?.relead) S.clock += K.HALF;
     S.catchDuel = S.duel?.[best.bib] || null;
     S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.odds.sepArrive ?? best.sep;
     S.held = 0; S.penaltyOff = null; centreFirst = false;

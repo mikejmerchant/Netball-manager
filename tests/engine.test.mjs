@@ -31,8 +31,8 @@ function playManaged(home, away, seed, trust = null) {
   return { m, breaks };
 }
 
-test('save version is 14', () => {
-  assert.equal(E.SAVE_VERSION, 14);
+test('save version is 15', () => {
+  assert.equal(E.SAVE_VERSION, 15);
 });
 
 test('league generation is deterministic', () => {
@@ -254,12 +254,16 @@ const FINGERPRINT = {
    Updated 16 Dec 2026: decision speed, a new attribute. A passer's
    misjudgement on her first look grows or shrinks with her decisions
    (DECIDE_W) and fades with every half-second she holds (DECIDE_LOOK).
-   "Show for the ball" is the plain lead. Possessions lost 34.2% -> 34.1%. */
+   "Show for the ball" is the plain lead. Possessions lost 34.2% -> 34.1%.
+   Updated 19 Dec 2026: thirteen instructions removed after the review with
+   the designer (docs/instructions-review.md); a marker's own switching
+   understanding now takes a share off a set play's bonus (SWITCH_READ), as
+   the switching briefs did. Possessions lost 34.1% -> 34.2%. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 19, away: 22 },
-  bc7: { home: 11, away: 26 },
-  managed7: { home: 16, away: 19 },
-  wary10: { home: 21, away: 18 },
+  ab42: { home: 20, away: 22 },
+  bc7: { home: 16, away: 26 },
+  managed7: { home: 23, away: 19 },
+  wary10: { home: 19, away: 18 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

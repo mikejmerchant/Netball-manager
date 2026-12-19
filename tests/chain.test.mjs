@@ -403,11 +403,21 @@ test('duel briefs override the team and change the move, not the separation', as
   for (const set of Object.values(leads({ WA: 'show_for_it' }, att('WA', 'leadTiming')))) assert.equal(set.size, 1);
   assert.ok(Object.values(leads({}, lost(h.onCourt, 'WA', 'leadTiming'))).some((set) => set.size > 1));
   for (let i = 0; i < 200; i++) {
-    /* Double-lead: two moves, the ball on the second. */
-    assert.ok(duelOf(rng, { ...S, attack: att('WA', 'leadTiming'), ins: { WA: 'double_lead' } }, 'WA', 3).relead);
-    /* Hold the front: she always seals. Work the circle: never the body battle. */
-    assert.equal(duelOf(rng, { ...S, ball: 3, attack: att('GS', 'circleWork'), ins: { GS: 'hold_the_front' } }, 'GS', 4).lead, 'hold');
+    /* Work the circle: never the body battle. */
     const w = duelOf(rng, { ...S, ball: 3, attack: att('GS', 'circleWork'), ins: { GS: 'work_the_circle' } }, 'GS', 4);
     if (w.stance === 'goal' || w.stance === 'front') assert.notEqual(w.contest, 'body');
   }
+});
+
+/* The review of December 2026 removed thirteen instructions. None may come
+   back by accident, and nothing in the chain may still ask for one. */
+test('removed instructions are gone, and switching is the defence\'s own understanding', async () => {
+  const { INSTRUCTIONS } = await import('../src/content.js');
+  const { INS_EFFECT, K } = await import('../src/chain.js');
+  const gone = ['turn_and_go_back', 'organise_the_cover', 'turn_and_find', 'box_out', 'take_it_high', 'take_the_call',
+    'switch_call', 'trade_early', 'clear_early', 'time_your_lead', 'double_lead', 'hold_the_front', 'read_the_feeder'];
+  for (const k of gone) { assert.equal(INSTRUCTIONS[k], undefined, k); assert.equal(INS_EFFECT[k], undefined, k); }
+  for (const k of Object.keys(INSTRUCTIONS)) assert.ok(INS_EFFECT[k], `${k} says what it does`);
+  for (const k of ['INS_BOX', 'INS_SWITCH', 'INS_DECOY', 'INS_TIMING_W']) assert.equal(K[k], undefined, k);
+  assert.ok(K.SWITCH_READ > 0);
 });
