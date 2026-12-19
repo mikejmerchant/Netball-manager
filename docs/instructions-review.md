@@ -413,3 +413,47 @@ keeper behind her she leads out, and catches further from the post.
 
 **Engine:** unchanged (measured +1.3 for a small, quick shooter against a
 strong, tall keeper; −1.1 the other way round).
+
+## 27. Read the feeder (circleWork, tier 3): remove
+
+**Meaning:** a skill, not an instruction.
+
+**Engine:** removed. Reading the feeder is already part of how well a shooter
+works the circle: her `circleWork` understanding sets her disguise and how
+well she picks her move.
+
+## Summary of the duel instructions
+
+| # | Instruction | Decision |
+|---|---|---|
+| 19 | Stay goal-side | Keep, re-aimed at a slow defender (goal-side even on the counter); moves to tier 2 |
+| 20 | Get in front of her | Keep, for inexperienced markers; moves to tier 1. Experienced markers choose their stance by reading the duel |
+| 21 | Front her and force her wide | Replaced by **Force her onto her weak side** (tier 3). Forcing wide becomes a default habit for sides skilled enough |
+| 22 | Show for the ball | Keep, re-aimed at a slow passer or tight marking |
+| 23 | Time your lead | Remove |
+| 24 | Double-lead | Remove; already the team play Overload / double drive |
+| 25 | Hold the front | Remove |
+| 26 | Work the circle | Keep as it is |
+| 27 | Read the feeder | Remove |
+
+## Overall
+
+Of 27 instructions: 14 kept (6 of them redefined or re-aimed), 1 new (Force
+her onto her weak side), 13 removed. Two new mechanisms beyond the
+instructions: the Decisions attribute (built) and forcing wide as a default
+defensive habit. The team's `switching` understanding should take over what
+the switching instructions did.
+
+What each understanding unlocks after the review:
+
+| Understanding | Tier 1 | Tier 2 | Tier 3 |
+|---|---|---|---|
+| ballChoice | Take the safe ball | Wait for the better ball | Throw it early |
+| transition | — | Look up first | Go the moment we win it |
+| helpCover | Watch for trouble | Cover across | — |
+| denyFront | Get in front of her | Stay goal-side | Force her onto her weak side |
+| spacing | Give her room | Hold the width | — |
+| leadTiming | Show for the ball | — | — |
+| circleWork | — | Work the circle | — |
+| reboundBox | — | — | — |
+| switching | — | — | — |
