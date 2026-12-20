@@ -892,3 +892,79 @@ These point to how the ball gets from the centre pass to a shot:
 - why the centre pass options other than the WA are not used.
 
 Next comes the measurement pass on that structure, not another constant.
+
+## The possession's structure
+
+From here on, calibration is to the pass-level evidence (agreed with the
+designer, 21 Dec 2026). Possession-level figures are tests of the structure.
+
+### First look (court on, strength 18)
+
+- **Feeds from the centre third: 77%.** The WA caught the centre pass and fed
+  the shooter at once (52% of all feeds, median 8.4 m).
+- **Receivers who lost the race were fed anyway.** Circle receivers seen from
+  the centre third had won their race in only 29% of looks. Yet a fed one was
+  caught 91% of the time, even at a median margin of −0.06 s, which means
+  her marker got there first.
+
+### Cause: the contest at the catch was still the old formula
+
+On the court, separation came from the race, but who won the ball at the
+catch still came from the pre-court formula: (1 − separation)² times a
+contest-win chance with a bias against the marker. So a marker who got there
+0.2 s before the ball took it 14% of the time, and a dead heat 5%. The
+marker's foresight and the old GEO_BIAS −0.9 had hidden it.
+
+On the court the race now decides it. The marker takes the ball with the
+odds that she gets her hand there first. Her margin has a **normal spread,
+GEO_SIGMA**, shifted by the contest of bodies, hands and height (CONTEST_SLOPE,
+in probit units, CONTEST_PROBIT). A help defender is in a lane with the odds
+that she gets there in time (the same normal), times GEO_PICK.
+
+A logistic was tried first. Its fat tail let a marker 1.5 m behind (a margin
+of +0.3 s) contest 3% of centre passes. The normal's thin tail is the
+physical claim: reactions and timing scatter by tens of milliseconds, not by
+seconds.
+
+**GEO_SIGMA 0.06 s** fits both pieces of pass-level evidence, and is a
+plausible spread for elite reaction and timing. A dead heat between equals is
+an even contest, with no bias term. GEO_SCALE and GEO_BIAS still set
+separation's other uses (the passer's view, footwork) and are unchanged.
+
+### Results
+
+| Strength | Centre pass kept | Lost per pass | Passes per possession | Turnovers per possession | Goals per possession | Centre pass to goal | Centre pass to WA |
+|---|---|---|---|---|---|---|---|
+| 18 | 97.9% | 5.4% | 3.2–3.5 | 19% | 75% | 75% | 82% |
+| 16 | 96.5% | 5.5% | 3.5 | 19% | | 73% | 75% |
+| 10 | 95.6% | 6.8% | 4.4 | 30% | 51% | 51% | 44% |
+| **Elite evidence** | **98.5%** | **about 5.6%** | **about 5** | **about 29%** | **about 68%** | **53% top, 39% weaker** | **47%** |
+
+The goals and turnovers figures for the evidence come from about 125 goals
+and 52 turnovers in about 180 possessions.
+
+### What the structure looks like now (pro)
+
+- **Openings.** The commonest centre-pass opening is now C > WA > GA > GS
+  (50%). Feeds from the centre third fell from 77% to 50%. The median feed is
+  6.3 m.
+- **The WA's share is the playbook, not the race.** 73% of pro centre passes
+  run a set play whose first receiver is the WA: three of the fixture's five
+  plays open to her. Without a play, the C rates the WA and GA almost equally
+  (expected value 0.49 against 0.47; both win their race about 98% of the
+  time). The GD and WD come from behind the transverse line, and a pass to
+  them arrives about 60% of the time. Real sides' 47% reflects their own set
+  plays. This is the coach's content, not a fault in the engine.
+
+### What is still open
+
+- **Possessions are still short.** 3.2–3.5 passes at pro against about 5.
+  Pro sides score from 75% of possessions against about 68%, and lose 19%
+  against about 29%. Per-pass risk is right, so the extra real passes are
+  passes the engine does not make. Most likely they are recycling: a feed that
+  is not on goes back out, and shooters pass between themselves. Half of all
+  pro feeds still come from the centre third, and a fed shooter is caught 96%
+  of the time.
+- **The passer's marker still tips by the old formula.** pTip is not from
+  the race, and it is now the main loss at the centre pass (1–2.5%).
+- **Shooting is 93% at pro.** It needs checking against pro shooting figures.

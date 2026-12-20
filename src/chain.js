@@ -488,7 +488,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_PICK: 0.15, GO_JUDGE: 0.3,
+  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.06, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -575,6 +575,8 @@ export const K_INFO = {
   SEP_FORWARD: info('Harder to get free the further up the court: more defenders goal-side. Logit per band beyond the centre.', SCANS),
   GEO: info('Mechanistic step 3, on trial: 1 puts the court grid in charge of space (court-grid.js raceFor). Her separation is her race to the catch, her lead and her marker\'s stance are chosen by it, the lanes are the help defenders\' races, and positions carry from one possession to the next. It replaces freeing − denial, the duel\'s z, up the court, in the circle, height v her keeper, the hold terms, the turnover moment, the marker closing in flight, her marker in the path and the band lanes. 0 records the race only.', ['A_SCAN', 'A_CHOOSE']),
   GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale: 6 treats a margin as good to about 0.3 s (the logistic\'s spread), the noise of real reactions and timing. Fitted with GEO_BIAS to pro passing: 98.5% of first centre passes kept (Pulling et al.), about 5.6% of passes lost (Super Netball).', ['A_SCAN']),
+  GEO_SIGMA: info('With GEO: the spread (seconds, a normal) of a race margin: the scatter of real reactions and timing. A contest at the catch goes to the marker with the odds that she gets her hand there first; a help defender is in the lane with the odds that she gets there in time. A global scale, fitted to pro passing (98.5% of first centre passes kept, about 5.6% of passes lost).', [...PASS_ODDS, 'FEED']),
+  CONTEST_PROBIT: info('With GEO: the contest at the catch (CONTEST_SLOPE, a logit) in the normal\'s units (about 1/1.7).', [...PASS_ODDS, 'FEED']),
   GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),
   GO_JUDGE: info('With GEO: how far off (seconds) a WA or GA told to go the moment they win it reads whether a team-mate gets to the ball before it arrives, at no transition understanding and full attention. She goes if she reads that one does.', [...PASS_ODDS, 'FEED']),
   GEO_BIAS: info('With GEO: added to the race term: a global base rate, fitted with GEO_SCALE on pro squads (strength 16-18) to the pass-level evidence: 98.5% of first centre passes kept and about 5.6% of passes lost (docs/mechanistic-audit.md, why passes were so risky). Turnovers per possession then follow from how many passes a possession takes.', ['A_SCAN']),
@@ -950,6 +952,14 @@ export function handLead(S, bib) {
 }
 const avg = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length;
 const sig = (x) => 1 / (1 + Math.exp(-x));
+/* The standard normal's distribution function (Abramowitz and Stegun 7.1.26,
+   good to 1e-7): the odds that a race margin with a normal spread falls
+   below zero. */
+const phi = (z) => {
+  const t = 1 / (1 + 0.3275911 * Math.abs(z) / Math.SQRT2);
+  const e = 1 - t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z / 2);
+  return z >= 0 ? (1 + e) / 2 : (1 - e) / 2;
+};
 const logit = (p) => Math.log(p / (1 - p));
 const value = (band) => [K.V_D_CIRCLE, K.V_D_THIRD, K.V_CENTRE, K.V_A_THIRD, K.V_CIRCLE][band];
 
@@ -1498,7 +1508,7 @@ export function passOdds(S, bib, sep, opts = {}) {
        time, by her race, and takes it cleanly in her hands. */
     for (const [h, m] of Object.entries(race.lanes)) {
       if (opts.gone?.includes(h)) continue;
-      const p = clamp(sig(-K.GEO_SCALE * m) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
+      const p = clamp(phi(-m / K.GEO_SIGMA) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
       if (p > 1e-4) { lane.push([h, p]); pLaneClear *= 1 - p; }
     }
   } else if (kind === 'feed') {
@@ -1532,7 +1542,13 @@ export function passOdds(S, bib, sep, opts = {}) {
   else if (path === 'behind') pContestWin *= 1 - K.BEHIND_WIN;
   /* Squared: a girl half free is contested a quarter of the time, one who
      is tightly marked nearly always. This is where separation earns its keep. */
-  const pContest = (1 - sepA) ** 2 * pContestWin;
+  /* On the court (GEO) the race decides it: the marker takes the ball with
+     the odds that she gets her hand there first, the margin having a normal
+     spread (GEO_SIGMA, the scatter of real reactions and timing), shifted by
+     the contest of bodies, hands and height when both get there. A dead
+     heat between equals is an even contest. */
+  const pContest = race ? phi(-race.sep / K.GEO_SIGMA + K.CONTEST_PROBIT * K.CONTEST_SLOPE * (contestD - contestA))
+    : (1 - sepA) ** 2 * pContestWin;
   const errs = 1 - K.COH_ERR * coh(S);
   const pDrop = clamp(K.MATURITY * K.DROP_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * errs, 0, 0.3);
   const pFootFeed = kind === 'feed' ? K.MATURITY * K.FOOTWORK_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * (sepA < 0.4 ? 1.5 : 1) * errs : 0;
