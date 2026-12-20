@@ -218,3 +218,87 @@ space, not from a list of reasons.
 Not yet: positions carried from one possession to the next (each starts
 fresh), help defenders, zones and screens as positions, leads as runs.
 
+
+## Step 3: the race to the catch (started, 20 Dec 2026)
+
+A lead is done as a run on the court grid (`raceFor` in court-grid.js):
+
+- **The receiver:** she cuts (0.1 to 0.4 s, quicker the better she leads),
+  then runs for the rest of a one-second burst at 70% of her top speed.
+  She runs the way the duel chose: forward, back, across (towards the
+  middle), or in the circle out to the feeder, rolling to the post, or
+  holding.
+- **The catch point:** where she gets to, kept inside her area and the band
+  the chain catches it in.
+- **Defenders racing the ball:** the ball flies at 12 m/s and arrives as
+  the burst ends. Every defender except the passer's marker races it to
+  the line it flies on:
+  - Her own marker starts when she reads the lead. Her reaction is 0.15 to
+    0.5 s, from her marking and how well she understands denying the front,
+    scaled by her attention, plus up to 0.2 s for the receiver's disguise.
+  - The others watch the ball, so they start when it is thrown. Their
+    reaction comes from intercepting and help-cover.
+  - A defender who has to turn her back on the ball to get there loses
+    0.3 s.
+  - Within 0.9 m of the line (an arm and a lunge) she can get a hand to it.
+- **The margin:** in seconds, how long after the ball the first defender
+  would arrive.
+
+Every number is a claim about bodies on a court, not a fit to results.
+
+**Against the chain's separation** (34,000 receivers, `race` recorded on
+each candidate in the trace):
+
+- **Overall:** they correlate weakly (r 0.18). Most of the race's spread
+  comes from where people happen to be standing, which the chain never
+  had.
+- **Within one kind of lead in one band:** the two agree in sign (r 0.1 to
+  0.77, mostly 0.3 to 0.4). The better mover and the slower reader come out
+  as the chain said, from speed and reaction, with no extra term.
+- **Up the court and in the circle:** tighter, because the circle and the
+  defenders bunched there cut the runs short and put help in reach. These
+  are now emergent, where the chain had them as two fitted terms
+  (SEP_FORWARD, SEP_CIRCLE). Median margin by band (0 to 4): −0.11, −0.19,
+  −0.18, 0.00, −0.38 s.
+- **A forward lead against a goal-side marker:** tight (she runs into her),
+  where the chain's duel scored it about even.
+
+**On trial: `K.GEO = 1`.** The race becomes her separation (2.5 logit a
+second, a global scale; bias 0). It takes the place of:
+
+- freeing − denial (SEP_SLOPE);
+- her duel's z in separation (the duel still chooses the lead);
+- up the court (SEP_FORWARD);
+- in the circle (SEP_CIRCLE);
+- the hold terms (SEP_DRIVE, HOLD_CLOSE).
+
+The default stays 0 until it is checked further. With it on, untouched
+otherwise:
+
+| | now | GEO |
+|---|---|---|
+| Turnovers | 34.8% | 31.4% |
+| Passes per possession | 2.93 | 2.94 |
+| 13 v 9 margin | 19.3 | 14.2 |
+| Longest possession (30k) | 16 | 15 |
+
+Without STALE, SETTLE and URGE as well, possessions over 20 passes come back
+(0.08%). So the long-possession fix stays until the defence settling, and
+positions carried over, are on the court.
+
+**Not yet mechanistic in GEO mode:**
+
+- The body contest: holding off a marker in her path is pure geometry,
+  with no holding against marking or height.
+- Show for it and work the circle: they act through the duel's z (a set
+  move made early, INS_COMMIT), so they lose that effect. They should
+  become a quicker cut and an earlier start.
+- The marker's stance is drawn afresh every scan: she should hold one and
+  move into it.
+- Positions start fresh every possession, so the turnover moment
+  (TRANSITION) still stands in for defenders out of position.
+- Lanes still come from bands (LANE_D*). The race already holds the help
+  defenders' interceptions and could replace them.
+
+**Next:** take those in turn, then switch GEO on, delete the terms it
+replaces, re-pin the fingerprints and re-measure.

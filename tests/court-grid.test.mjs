@@ -48,3 +48,36 @@ test('on the court: everyone stays in her own area, the girl with the ball stays
   assert.ok(frames > 5000);
   assert.ok(snaps / passes < 0.01, `chain and court disagree on ${(100 * snaps / passes).toFixed(1)}% of catches`);
 });
+
+/* Step 3: the race to the catch. */
+import { K } from '../src/chain.js';
+
+test('the race to the catch: every receiver raced, the circle tighter than the centre third', () => {
+  const by = {};
+  const rng = mulberry32(21);
+  for (let i = 0; i < 300; i++) {
+    const p = resolveChain(rng, { ...ctx(i % 4, true), lean: false }, STARTS[i % 4]);
+    for (const st of p.chain) for (const c of st.candidates || []) {
+      assert.ok(c.race, 'every candidate on the court is raced');
+      if (isFinite(c.race.first)) (by[c.band] ||= []).push(c.race.first);
+    }
+  }
+  const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+  assert.ok(med(by[4]) < med(by[2]), `circle ${med(by[4])} v centre third ${med(by[2])}`);
+});
+
+test('with GEO on, the race is her space and possessions still end sensibly', () => {
+  const was = K.GEO;
+  K.GEO = 1;
+  try {
+    let n = 0, lost = 0, long = 0;
+    const rng = mulberry32(5);
+    for (let i = 0; i < 800; i++) {
+      const p = resolveChain(rng, ctx(i % 4, false), STARTS[i % 4]);
+      n++; if (p.outcome === 'turnover') lost++; if (p.passes > 20) long++;
+      assert.ok(p.chain.some((st) => st.court), 'the court is on whenever GEO is');
+    }
+    assert.ok(lost / n > 0.15 && lost / n < 0.5, `turnovers ${lost / n}`);
+    assert.equal(long, 0);
+  } finally { K.GEO = was; }
+});

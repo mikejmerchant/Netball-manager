@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -402,6 +402,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
+  GEO: 0, GEO_SCALE: 2.5, GEO_BIAS: 0,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -485,6 +486,9 @@ export const K_INFO = {
   HOLD_CLOSE: info('What every half-second the ball is held costs every receiver (logit): the defence settles. Quick ball movement beats a defence; holding lets it set.', [...SCANS, ...HOLDS]),
   SEP_DRIVE: info('What every half-second of driving is worth while the ball is held, per unit of driving − marking.', [...SCANS, ...HOLDS]),
   SEP_FORWARD: info('Harder to get free the further up the court: more defenders goal-side. Logit per band beyond the centre.', SCANS),
+  GEO: info('Mechanistic step 3, on trial: 1 makes a receiver\'s space the race to the catch on the court grid (court-grid.js raceFor) in place of freeing − denial, her duel, up the court, in the circle and the hold terms. 0 records the race only.', ['A_SCAN']),
+  GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale.', ['A_SCAN']),
+  GEO_BIAS: info('With GEO: added to the race term. A global scale, left at 0.', ['A_SCAN']),
   SEP_CIRCLE: info('Extra difficulty of getting free inside the circle.', ['A_SCAN', 'CIRCLE']),
   CIRCLE_HEIGHT: info('In the circle, height against her keeper counts towards getting free (logit per unit of height difference).', ['A_SCAN', 'CIRCLE']),
   MOMENT_TIGHT: info('The defence\'s picture (fronted, held, one-on-one, packed) tightens the bibs it names by this much.', ['READ', ...SCANS]),
@@ -1086,14 +1090,16 @@ export function separation(rng, S, bib, band, opts = {}) {
   /* The defending side's plan changes what a marker is asked to do. */
   const dStyle = S.defPlan?.defenceStyle;
   if (dStyle === 'oneOnOne') deny += K.ONE_ON_ONE_DENY * S.defPull;
-  terms.push(['freeing − denial', K.SEP_SLOPE * (free - deny)]);
+  const geo = K.GEO && opts.race && isFinite(opts.race.first);
+  if (geo) terms.push([`the race to the catch (${opts.race.first.toFixed(2)} s)`, K.GEO_SCALE * opts.race.first + K.GEO_BIAS]);
+  else terms.push(['freeing − denial', K.SEP_SLOPE * (free - deny)]);
   /* Drilling: the attack knows each other's runs, the defence its switches. */
   if (coh(S)) terms.push(['drill: knows the runs', K.COH_SEP * coh(S)]);
   if (dcoh(S)) terms.push(['drill: their defence talks', -K.DCOH_SEP * dcoh(S)]);
   terms.push(['base', K.SEP_BIAS]);
-  if (band >= 3) terms.push(['up the court', -K.SEP_FORWARD * (band - 2)]);
+  if (band >= 3 && !geo) terms.push(['up the court', -K.SEP_FORWARD * (band - 2)]);
   if (inCircle) {
-    terms.push(['in the circle', -K.SEP_CIRCLE]);
+    if (!geo) terms.push(['in the circle', -K.SEP_CIRCLE]);
     terms.push(['height v her keeper', K.CIRCLE_HEIGHT * (heightOf(a) - heightOf(d))]);
     if (dStyle === 'pressureFeed') terms.push(['space behind the press', K.PRESS_SPACE * S.defPull]);
   }
@@ -1119,7 +1125,7 @@ export function separation(rng, S, bib, band, opts = {}) {
   /* The duel outside the circle: her marker's stance, her lead. */
   const du = S.duel?.[bib];
   /* The duel, centred: an even contest adds nothing. */
-  if (du) terms.push([`${inCircle ? 'keeper' : 'marker'} ${du.stance === 'front' ? 'fronting' : du.stance === 'goal' ? 'goal-side' : du.stance === 'muddled' ? 'caught half in front' : 'no stance yet'}${du.markerBrief ? ` (brief: ${du.markerBrief})` : ''}, she ${du.lead === 'hold' ? 'holds' : du.lead === 'roll' ? 'rolls' : du.lead === 'out' ? 'leads out' : 'leads ' + du.lead}${du.brief ? ` (brief: ${du.brief})` : ''} (${du.contest})`, du.z]);
+  if (du && !geo) terms.push([`${inCircle ? 'keeper' : 'marker'} ${du.stance === 'front' ? 'fronting' : du.stance === 'goal' ? 'goal-side' : du.stance === 'muddled' ? 'caught half in front' : 'no stance yet'}${du.markerBrief ? ` (brief: ${du.markerBrief})` : ''}, she ${du.lead === 'hold' ? 'holds' : du.lead === 'roll' ? 'rolls' : du.lead === 'out' ? 'leads out' : 'leads ' + du.lead}${du.brief ? ` (brief: ${du.brief})` : ''} (${du.contest})`, du.z]);
   /* A GA who is no threat lets her GD double the GS. */
   if (bib === 'GS' && inCircle && gdFree(S)) terms.push(['their GD doubling: GA no threat', -K.GD_SAG_SEP]);
   /* Attacking intent on the break: the WA cuts to the pocket, the GA is
@@ -1213,7 +1219,7 @@ export function separation(rng, S, bib, band, opts = {}) {
   /* Driving while the ball is held: the better driver gains with every
      half-second. And the defence settles: every half-second she holds it,
      the markers and the help have longer to close the space. */
-  if (S.held > 0) {
+  if (S.held > 0 && !geo) {
     const gap = eff(a, 'driving', bib, situation) - eff(d, 'marking', dBib, dSit);
     terms.push([`drives ${S.held.toFixed(1)}s`, K.SEP_DRIVE * gap * (S.held / K.HALF) * 0.5]);
     terms.push([`the defence settles (${S.held.toFixed(1)}s)`, -K.HOLD_CLOSE * (S.held / K.HALF)]);
@@ -1588,7 +1594,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
      take it (GA, WA, WD, GD) break into it from the line. */
   let centreFirst = start.type === 'centre';
   if (centreFirst) for (const b of ['GA', 'WA', 'WD', 'GD']) S.bands[b] = 2;
-  if (withCourt) grid = newCourt(S, start.type);
+  if (withCourt || K.GEO) grid = newCourt(S, start.type);
   let firstChoice = true;
 
   let result = null;
@@ -1616,8 +1622,12 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       /* Ground: a lead back is caught a band nearer her own end. A centre
          pass must still be caught in the centre third. */
       if (S.duel[bib]) { if (centreFirst) S.duel[bib].band = band; else band = S.duel[bib].band; }
-      const sp = separation(rng, S, bib, band);
+      /* The race to the catch on the court (step 3). With K.GEO it is her
+         separation's space; without, it is only recorded. */
+      const race = grid ? raceFor(grid, S, bib, band, S.duel[bib]) : null;
+      const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
+      if (race) cand.race = { marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead };
       /* What drilling added to her separation: every term it owns. */
       cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
       if (explain) {
@@ -1632,6 +1642,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       held: S.held, bands: { ...S.bands },
       candidates: cands.map((c) => ({
         bib: c.bib, band: c.band, sep: +c.sep.toFixed(3), terms: c.terms,
+        ...(c.race ? { race: c.race } : {}),
         ...(explain ? { sepD0: +sig(c.z - c.zDrill).toFixed(3), onScript: onScript(S, c.bib), sep0: +sig(c.z0).toFixed(3), mood: +moodOf(attack[c.bib]?.player, situation).toFixed(3), markerMood: +moodOf(defence[OPPOSITE[c.bib]]?.player, mirror(situation)).toFixed(3) } : {}),
       })),
     };
