@@ -1,0 +1,179 @@
+# Match engine: mechanistic audit
+
+Started 20 Dec 2026 on branch `claude/mechanistic-engine`, from the engine
+with coach instructions (commit d44b770; the branch
+`claude/jolly-fermi-kklqvp` stays at that version as the reference).
+
+**The designer's aim:** every situation in a match comes from mechanistic code
+inside the state machine. Nothing is coded to produce an outcome because the
+outcome is what we want to see.
+
+**Working definition (proposed):** an effect is mechanistic when it follows
+from a player's attributes, where players are, a rule of netball, or an
+event earlier in the chain. The only free numbers allowed are a few global
+scales (how often an average pass is tipped, how good an average shot is),
+set once and measured against real netball, never retuned to rescue a
+result. A result that comes out wrong means a mechanism is missing or wrong.
+
+## The structure today
+
+The state machine itself is mechanistic: a possession is a chain of real
+events (centre pass, read the picture, scan, choose, hold, release, flight,
+arrive, contest, catch, feed, shot, rebound), each with odds read from the
+players involved, and the three-second rule, the thirds and offside are
+rules in it. That part should stay.
+
+Two things under it are not:
+
+1. **Nobody has a position.** The court is five bands (own circle, own
+   third, centre, attacking third, circle). Where a player stands is a fixed
+   offset from the ball (`AHEAD`: GS two bands ahead of it, GK two behind),
+   not something she moved to. Nothing records whether a marker is in front,
+   beside or behind, which side of the court anyone is on, or who has run
+   where. So every effect that depends on space has to be asserted.
+2. **Freedom is a sum of reasons.** A receiver's separation is a logit made
+   of up to 50 terms (`terms.push` in `sepTerms`): her skills against her
+   marker's, plus "the zone sits deep: −0.3", "the screen: −0.25", "she went
+   on the break: +0.35", "forced wide: −0.6 × tight", "the ball went round:
+   ...". Each term is a claim about an outcome, with a size chosen to make
+   the outcome look right.
+
+Of the 196 constants in `K`, by the definition above:
+
+| Kind | Count (about) | What it is |
+|---|---|---|
+| Mechanism | 50 | A skill against a skill, a rule, a choice a player makes (how she judges, when she lets go), a fact of the ball (a lob is in the air longer), handedness |
+| Calibration | 30 | A global base rate or scale: an average tip, drop, shot, step |
+| Fit | 115 | An effect asserted directly as a separation or probability bonus for a situation, or a hand-set value |
+
+## The fits, by theme
+
+Each group lists the constants, what they stand in for, and what would
+produce the effect mechanistically. **Bold** marks the ones added during the
+instructions work (December 2026), which are the newest and least grounded.
+
+### 1. Space stood in for by numbers
+
+| Constants | Stands in for | Mechanistic source |
+|---|---|---|
+| `SEP_FORWARD`, `SEP_CIRCLE` | More defenders goal-side further up the court | Count the defenders actually between her and the goal |
+| `HOLD_CLOSE` | The defence settles while the ball is held | Defenders move toward their best positions each half-second; the longer the ball is held, the more of them get there |
+| **`STALE`, `SETTLE`, `URGE`, `STALE_KEEP`** | A possession going round gets nowhere | The same: when the ball goes sideways, the defence is not chasing, so it arrives; the passer's options shrink because markers are set, not because a counter goes up |
+| `TRANSITION`, **`TRANSITION_FADE`**, `STANCE_SET` | After a turnover the defence is out of shape, for a while | Positions at the moment of the turnover: attackers caught upfield have to run back, at their speed |
+| `CLEAR_PRESS`, `CLEAR_LANE`, `FEED_TIP`, `FEED_INT`, `LONG_FEED` | Where the defenders are in each third | Defenders in the lane, counted from positions; distance from the passer |
+| `LANE_D0..2`, `CLOSE_RATE`, `CLOSE_SPEED` | Longer passes give help defenders and the marker more time | Mechanistic already in spirit (flight time against speed); needs real distances |
+
+### 2. Team plans and intent as bonuses
+
+`PATIENT_*`, `FAST_*` (except the decision parts), `ONE_ON_ONE_DENY`,
+`ZONE_*`, `PRESS_*`, `SCREEN_*`, `EDGE_LEGS`, `DEEP_*`, `HIGH_*`, `UNSET_*`,
+`INTENT_OUTLET`, `GD_SAG_*`, `HOLD_*`, `DLEAD_*`.
+
+Each says "this formation makes these girls this much freer or tighter".
+In netball a plan is *where people stand and how they move*: a zone is
+defenders guarding cells instead of players; a screen is the GA standing in
+the centre third; hanging high is the WA and GA staying up when the ball is
+lost. With positions, a plan becomes a set of target positions and movement
+rules, and its strengths and weaknesses (the zone's open space behind, the
+screen's free GD) fall out of the geometry.
+
+### 3. Plays, habits, cohesion and moments
+
+`MOMENT_TIGHT`, `DEFENCE_FRONT`, `PLAY_SUITED`, `PLAY_UNSUITED`,
+`PLAY_LANE`, `PLAY_SHOT`, `PLAY_FADE`, `HABIT`, `TEAM_TACTIC`, `GIVE_GO`,
+`COH_*`, `DCOH_*`, `MUDDLE_COH`, `SWITCH_READ`, `PLAY_PULL`.
+
+A set play is a script of runs; the engine credits it with "+2 × execution"
+for its receiver. Mechanistically a play moves players (a decoy drags her
+marker, a screen blocks a path) and the receiver is free because of where
+everyone ended up. Cohesion is timing: a drilled side's runs arrive when the
+ball does; an undrilled side's are early or late. The give-and-go is the
+passer running on after the pass.
+
+### 4. The duel outside the circle
+
+Mostly mechanism already: the marker chooses a stance (in front, goal-side)
+by reading which lead the attacker would make against each; the attacker
+chooses her lead; skills decide it (`DUEL_SLOPE`, `TIMING_W`, `ATTN_*`,
+`STANCE_NOISE`, `STANCE_PATH`, `GROUND_PULL`, `PATH_FEAR`, `PATH_WIN`,
+`BEHIND_WIN`, `LEAD_NOISE`). Fits here: `FRONT_BIAS` and `FRONT_SLOPE` (the
+circle stance is drawn, not chosen), `C_RANGE`.
+
+### 5. Forcing wide, the break and the weak side
+
+**`CHAN_PIN`, `CHAN_ANGLE`, `CHAN_GIVE`, `CHAN_CONTACT`, `SPLIT_BIAS`,
+`SPLIT_SLOPE`, `SPLIT_SEP`, `POCKET`, `BREAK_SEP`, `BREAK_LEGS`,
+`BREAK_DRAW`, `WEAK_HAND`, `WEAK_MIDDLE`, `WEAK_THROW`.**
+
+The forcing-wide habit is the clearest case: "pinned to the line, her
+angles halve: +30% tips". With a sideline in the model (left, middle, right)
+the angles are halved because the court is, the inside roll is a race into
+the middle the marker left, and the give-and-go is the C running into it.
+The break is an attacker who starts a band up and a marker who has to run
+back, at their speeds.
+
+### 6. What the ball is worth
+
+`V_D_CIRCLE`, `V_D_THIRD`, `V_CENTRE`, `V_A_THIRD`, `V_CIRCLE`, `VALUE_REL`,
+`V_REF`, `SHOOT_BIAS`, `INTENT_SHORT`, `INTENT_LONG`, `MANAGE_KEEP`,
+`FAST_FORWARD`. The values a passer uses to choose are hand-set. They should
+be computed: the chance a possession from each band becomes a goal, read
+from the engine itself (value iteration, already noted as the fix in
+pass-chain-engine.md §9). Intent and plans then change what she values only
+through the score and the clock, which is a real reason.
+
+### 7. Instructions
+
+`INS_W1..3` (a rung's pull, by its tier), `INS_COMMIT`. The surviving briefs
+change a decision (stance, lead, choice, run), which is right; the pull
+weights by tier are not.
+
+### 8. Calibration, to keep as global scales
+
+`SEP_BIAS`, `SEP_SLOPE`, `SEP_NOISE`, `RELEASE_BASE`, `WILD_BASE`,
+`CONTEST_BIAS`, `DROP_BASE`, `FOOTWORK_BASE`, `OFFSIDE_BASE`, `ATK_CONTACT`,
+`DEF_CONTACT`, `CIRCLE_CONTACT`, `MATURITY`, `SHOT_BASE`, `SHOT_SLOPE`,
+`PUTBACK_BASE`, `VENUE_EDGE`, `LAPSE_RATE`, `HALF`, `FLIGHT`, `MAX_HELD`
+(a rule). `SEP_BIAS` was moved three times in December to hold turnovers in
+30-35%: that is a fit in calibration's clothes, and should stop.
+
+## What would make the fits unnecessary
+
+Almost every fit stands in for one missing thing: **where the fourteen
+players are**. The proposal is to give the state machine positions, at the
+coarsest grain that still says what netball needs:
+
+1. **A court grid.** The five bands by three channels (left, middle,
+   right): 15 cells. Each player has a cell and, against her opponent, a
+   relation: in front, beside, goal-side.
+2. **Movement every half-second.** Each player moves toward a target
+   (her plan's shape, her role, the ball, her opponent) at her speed, and
+   tires. A turnover leaves everyone where they were; the side that lost
+   the ball has to get back.
+3. **Freedom from geometry.** A receiver's separation is the duel with her
+   marker (as today: skills, stance, lead, timing) plus who else is near:
+   defenders in her cell and the next, not a list of named bonuses.
+4. **Passes from geometry.** Lanes are the cells the ball crosses;
+   interceptions come from defenders in them; the sideline halves the
+   angles because there is no cell beyond it; length comes from distance.
+5. **Plans, intent, plays and instructions as movement.** A zone, a screen,
+   hanging high, a set play, "stay goal-side" and "go the moment we win it"
+   all become where players aim to be and when they move.
+6. **Values computed, not set** (value iteration over the chain's own
+   results).
+
+The targets (turnovers 30-35% of possessions, goals about 44%, no
+possession over 20 passes, strong against weak, drilled against raw) become
+checks on the mechanisms, not dials to turn.
+
+## Suggested order
+
+1. Agree the definition and the grid (this document).
+2. Add positions and movement alongside today's bands, without using them,
+   and check the shapes look like netball (a visualiser view).
+3. Move separation and lanes onto the grid, one family at a time, deleting
+   the fits each one replaces: space first (group 1), then the break and
+   forcing wide (group 5), then plans and intent (group 2), then plays
+   (group 3).
+4. Replace the hand-set values (group 6).
+5. Re-measure everything, including the instructions, on the new engine.
