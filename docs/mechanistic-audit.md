@@ -464,3 +464,69 @@ That second one is not the matchup it was meant for. The targets were
 guesses at what each action answers. The next step is to read each action
 on the court: how often she takes it, and what it wins or costs her when
 she does. That will show which weakness each one really answers.
+
+### Tracing the instructions on the court (20 Dec 2026)
+
+`BRIEF_LOG` in chain.js is a trace for tools; when off it changes nothing.
+It records every decision a girl with a brief makes on the court:
+
+- whether she took its action;
+- what the race says it really won or cost her against her best other
+  choice, with no misjudgement (seconds of margin; expected value for the
+  safe ball);
+- whether that was a mistake;
+- how often she passed it up when it was better.
+
+The script is `trace.mjs`: 150 whole matches for each of the plain, target
+and anti matchups above. What the trace showed first, and what was put
+right:
+
+- **Go at once never went.** "More likely lost than not" is never true of
+  a single pass (they are lost about one time in nine). A girl goes when
+  she sees a team-mate get to the ball before it arrives. She now reads
+  that, from the race without her, through her guess (GO_JUDGE, 0.3 s at
+  no transition understanding).
+- **The double move almost never won.** A keeper who followed the dummy
+  stopped dead. Now she carries on the wrong way while she reacts to the
+  cut back, slowing to a stop.
+- **Force her weak side cost the marker her forcing-wide habit**, even
+  when she did not shade. Now the habit is lost only when she shades. The
+  weak hand is now in the race: a one-sided girl reaches up to 40% less
+  far on her weak hand (WEAK_REACH, by handSalience). So the marker weighs
+  it, and the separate weak-hand term is not used on the court.
+
+**After those** (plain squads unless named):
+
+| Brief | Took it | When taken | Mistaken | What its gain follows |
+|---|---|---|---|---|
+| Show for it | 28% (target 70%, anti 3%) | +0.024 s (target +0.042) | 2% | Her marker's denyFront understanding (r +0.60) and marking (+0.29) |
+| Stay goal-side | 35% | +0.10 s | 19% | Her own denyFront understanding (+0.89), her height (+0.24) |
+| Force her weak side | 14% | +0.05 s | 12% | Nothing clearly |
+| Take the safe ball | 54% | +0.002 ev | 14% | Her vision (+0.28) and decisions (+0.22) |
+| Work the circle | 29% | −0.06 s | 71% | Her circleWork understanding (+0.63), her keeper's denyFront (+0.43) |
+| Go at once | 20% of passes | the ball won 17% when she went, 10% when she stayed | — | — |
+
+What this says:
+
+- **Show for it answers what it should.** A marker who reads a lead
+  (denyFront) is held by no dummy, so the plain lead, which saves the
+  dummy's cost, wins. Against her it is taken 70% of the time; against a
+  marker who is fooled, 3%.
+- **Stay goal-side answers a marker's judgement, not her legs.** Dropping
+  off wins her a tenth of a second when she reads it right. How much it is
+  worth follows how well she understands denying the front, not how slow
+  she is.
+- **Work the circle answers a keeper who reads and follows**
+  (denyFront +0.43). But it is a move only a shooter who knows the circle
+  well can choose well: below that she takes it when it is worse, more
+  often than not. A brief her understanding cannot carry costs her.
+- **Take the safe ball is almost exactly a wash.** The slower pass gives
+  back what its accuracy saves. Passes go astray seldom (WILD_BASE), so
+  there is little to save.
+- **Force her weak side and go at once:** their worth is not in the race.
+  The weak hand is mostly in the catch. Go at once pays off in the next
+  possession, which only a whole-match comparison sees.
+- **Most gains are a few hundredths of a second.** Race margins spread
+  about 0.3 s, so briefs on the court are adjustments at the edge, not
+  levers. Whole-match comparisons cannot see them at 300 matches (±0.4
+  goals).

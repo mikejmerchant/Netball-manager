@@ -16,7 +16,8 @@
    Nothing here draws a random number, so the chain's results are exactly
    what they were without it. */
 
-import { LEGAL, OPPOSITE, ATTACK_BIBS, eff, grasp, attentionOf, heightOf } from './chain.js';
+import { LEGAL, OPPOSITE, ATTACK_BIBS, eff, grasp, attentionOf, heightOf, handSalience } from './chain.js';
+import { handOf } from './content.js';
 
 export const GRID = {
   L: 30.5, W: 15.25,
@@ -266,6 +267,8 @@ export const RACE = {
   /* The double move's first half; hesitation, as a brief she only half
      knows (stretched: half of it) or does not know (floundering). */
   DOUBLE: 0.4, MISTIME: 0.25,
+  /* How much less far a wholly one-sided girl reaches on her weak hand. */
+  WEAK_REACH: 0.4,
   CATCH_PART: 0.75, STEPS: 8,
   /* Margins past this (seconds) are all the same: nobody near. */
   CAP: 1.5,
@@ -346,6 +349,12 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     const moved = dist(A, From);
     const k = moved ? Math.min(1, follow / moved) : 0;
     M0 = keepLegal('def', OPPOSITE[bib], [M0[0] + (From[0] - A[0]) * k, M0[1] + (From[1] - A[1]) * k]);
+    /* Following the dummy, she carries on the wrong way while she reacts to
+       the cut back, slowing to a stop (half her speed over her reaction). */
+    if (follow > 0) {
+      const carry = runSpeed(dm0, OPPOSITE[bib], null) * RACE.BURST * (RACE.REACT_MIN + RACE.REACT_SPAN * (1 - r0)) / 2;
+      M0 = keepLegal('def', OPPOSITE[bib], [M0[0] - u[0] * carry, M0[1] - u[1] * carry]);
+    }
   }
   let C = keepLegal('atk', bib, [From[0] + u[0] * run, From[1] + u[1] * run]);
   C = keepLegal('atk', bib, [clamp(C[0], lo + 0.05, hi - 0.05), C[1]]);
@@ -353,7 +362,13 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   const M = M0;
   /* She takes it at arm's length on the side away from her marker. */
   const away = M ? unit(sub(C, M)) : unit(sub(ball, C));
-  const T = [C[0] + away[0] * armOf(a) * 0.7, C[1] + away[1] * armOf(a) * 0.7];
+  /* On her weak hand she reaches less far, the more one-sided she is
+     (her hand matters more the more skilled she is: handSalience). Facing
+     the post, her right is +y. */
+  const strong = handOf(a?.player) === 'L' ? -1 : 1;
+  const weakSide = away[1] * strong < 0 ? Math.abs(away[1]) : 0;
+  const arm = armOf(a) * (1 - RACE.WEAK_REACH * weakSide * handSalience(a, 'leading', bib, sit));
+  const T = [C[0] + away[0] * arm * 0.7, C[1] + away[1] * arm * 0.7];
   /* Holding her space, the seal is as wide as she wins the push: her
      holding and height against her marker's marking and height. */
   const dm = S.defence[dBib], dSit0 = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
