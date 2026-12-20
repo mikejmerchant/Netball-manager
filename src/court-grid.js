@@ -260,15 +260,23 @@ export const RACE = {
   TURN: 0.3, ARM_MIN: 0.6, ARM_SPAN: 0.4, LUNGE: 0.3,
   BODY: 0.3, SEAL_SPAN: 0.4,
   PASS_SPEED: 12, LOB_SPEED: 8, LOB_LOW: 0.2,
-  /* The safe ball (a brief: take the safe ball): thrown at this pace to
-     the hand she has free, so it goes astray less (as the square of its
-     pace) and gives the defence longer. */
+  /* The safe ball (a brief: take the safe ball): thrown at this pace, so
+     it is placed better (RACE.AIM_*) and gives the defence longer. */
   SAFE_SPEED: 9,
   /* The double move's first half; hesitation, as a brief she only half
      knows (stretched: half of it) or does not know (floundering). */
   DOUBLE: 0.4, MISTIME: 0.25,
   /* How much less far a wholly one-sided girl reaches on her weak hand. */
   WEAK_REACH: 0.4,
+  /* THE AIM. A throw leaves the hand a little off line: its error at the
+     catch is spread round the target with a standard deviation of
+     AIM_MIN + AIM_SPAN × (1 − accuracy) radians, times the distance, times
+     its pace against a flat 12 m/s pass (a slower ball is easier to place).
+     It is missed if it lands beyond her reach (Rayleigh: exp(−R²/2σ²)).
+     Set from the evidence (docs/mechanistic-audit.md): a pro (18-20)
+     misplaces about 0.5-1% of passes, a good semi-pro (13-15) about 2%, an
+     average club player (10) 3-5%, a weak one (5-6) 8-12%. */
+  AIM_MIN: 0.052, AIM_SPAN: 0.085, ADJUST: 1.0,
   CATCH_PART: 0.75, STEPS: 8,
   /* Margins past this (seconds) are all the same: nobody near. */
   CAP: 1.5,
@@ -421,5 +429,11 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   }
   sep = Math.min(sep, RACE.CAP);
   const first = Math.min(sep, ...Object.values(lanes));
-  return { catchAt: C, target: T, flight, lead, lob, marker, sep, first, lanes };
+  /* For the throw's aim (chain.js passOdds): how far, how fast, and how
+     far she can reach for it. */
+  return { catchAt: C, target: T, flight, lead, lob, marker, sep, first, lanes,
+    dist: dist(ball, T), pace: lob ? RACE.LOB_SPEED : opts.speed || RACE.PASS_SPEED,
+    /* Her reach for a ball off line: her arm, and as far as she can move to
+       it while it flies once she has read it, up to a step and a lean. */
+    reach: arm + Math.min(RACE.ADJUST, runSpeed(a, bib, sit) * RACE.BURST * Math.max(0, flight - RACE.REACT_MIN - RACE.REACT_SPAN * (1 - clamp(attentionOf(a, sit), 0, 1)))) };
 }

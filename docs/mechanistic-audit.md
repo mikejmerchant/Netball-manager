@@ -530,3 +530,91 @@ What this says:
   about 0.3 s, so briefs on the court are adjustments at the edge, not
   levers. Whole-match comparisons cannot see them at 300 matches (±0.4
   goals).
+
+### The aim, from evidence (20 Dec 2026)
+
+**The evidence** (sources at the end):
+
+- **Elite passing volume:** Super Netball 2018 logged about 52,000 passes
+  in 56 matches, about 460 per team a match.
+- **Elite turnovers:** the same year the league averaged 52 a match, about
+  26 per team. So about 5–6% of elite passes end in a turnover, from every
+  cause, and about 29% of possessions.
+- **UK Super League centre passes:** 98.8% of first passes and 93.7% of
+  second passes kept possession.
+- **Unforced errors** are a small part of turnovers.
+- **Amateur level:** no per-pass figures are published. Studies find only
+  that turnovers rise, and completion falls, below the top level.
+
+**The estimate built from it**, for passes misplaced (thrown beyond reach)
+only. The pro row comes from elite data; the rest is extrapolation.
+
+| Level (attribute) | Misplaced passes |
+|---|---|
+| Pro (18–20) | about 0.5–1% |
+| Good semi-pro (13–15) | about 2% |
+| Average club (10) | about 3–5% |
+| Weak (5–6) | about 8–12% |
+
+**The model (GEO).** A throw's error at the catch is spread round its
+target:
+
+- **The spread:** σ = distance × (AIM_MIN + AIM_SPAN × (1 − accuracy)) ×
+  (pace / 12 m/s). That is 3° for a perfect passer and 7.8° for none, and a
+  slower ball is easier to place.
+- **The miss:** the pass is missed if it lands beyond her reach:
+  exp(−R²/2σ²).
+- **Her reach:** her arm, from her height and shorter on her weak hand,
+  plus as far as she can move to a ball while it flies once she has read
+  it, up to a step and a lean (ADJUST, 1 m). Without that, every long ball
+  (clears, lobbed feeds) went astray three to ten times too often.
+- **A lob** is placed no better for flying slowly.
+- **What it replaces:** WILD_BASE, MATURITY, the distance factor,
+  LOB_WILD, FAST_WILD and INTENT_CARE on the court.
+
+AIM_MIN 0.052 and AIM_SPAN 0.085 were set to the table. Measured, per
+pass:
+
+| Squad strength | Measured | Table |
+|---|---|---|
+| 18 | 0.7–1.1% | 0.5–1% |
+| 13–15 | 1.5–1.9% | about 2% |
+| 10 | 3.3–4.5% | 3–5% |
+| 5–6 | 9–11% | 8–12% |
+
+**Calibration (designer's rule).** The 30–35% turnover target holds only
+where there is evidence, which is pro statistics. Other levels are not
+held to it. GEO_BIAS (now −0.9) is set on pro squads:
+
+| Squad strength | Turnovers | Goals | Passes per possession |
+|---|---|---|---|
+| 16 | 31% | 60% | 2.5 |
+| 18 | 32.5% | 61% | 2.3 |
+| 10 (the league's semi-pro clubs, 9–12) | about 40% | about 38% | 2.9 |
+| 6 | about 60% | about 18% | 3.3 |
+
+**The safe ball now does its job.** 150 matches each:
+
+| Passer | Taken | Gain when taken | A mistake | Catches v the hard pass |
+|---|---|---|---|---|
+| An inaccurate C | 55% | +0.010 | 7% | +1.3% |
+| An accurate C | 51% | 0 | 28% | +0.1% |
+| Plain squads | 52% | +0.003 | 19% | — |
+
+Gain is in expected value. Its worth follows the passer's accuracy
+(r −0.35): it answers a weak passer, and is of no use to a good one, who
+misjudges when to use it.
+
+**One evidence gap shows up:** an elite side passes about 7 to 8 times a
+possession (460 passes, about 90 possessions); the chain passes 2.3 to 3
+times. The chain's possessions are short because it ends them early (shots
+taken sooner, fewer recycling passes). That is for the plans and values
+steps.
+
+Sources:
+
+- [Passing networks in elite netball](https://www.tandfonline.com/doi/full/10.1080/02640414.2023.2281721)
+- [Super Netball 2018 stats](https://supernetball.com.au/news/stats-insider-how-does-2018-season-stack)
+- [Centre passes, UK Netball Super League](https://www.researchgate.net/publication/317889623_Centre_Passes_in_the_UK_Netball_Super_League)
+- [Skill expertise differences in netball](https://www.researchgate.net/publication/233607733_Notation_analysis_of_skill_expertise_differences_in_netball)
+- [Netball scoping review](https://pmc.ncbi.nlm.nih.gov/articles/PMC8310515/)

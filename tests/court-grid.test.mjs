@@ -115,3 +115,22 @@ test('the race: a receiver who holds her space is harder to get round, and a lob
   const lob = raceFor(court, S, 'GS', 4, 'out', { lob: true });
   assert.ok(Object.keys(lob.lanes).length <= Object.keys(flat.lanes).length);
 });
+
+test('the aim (GEO): a weak passer misplaces several times as many passes as a pro, a pro about one in a hundred', () => {
+  const was = K.GEO;
+  K.GEO = 1;
+  try {
+    const rate = (str) => {
+      const rng = mulberry32(3); let n = 0, w = 0;
+      for (let i = 0; i < 300; i++) {
+        const c = { attack: squad(40 + (i % 5), str, 'H').onCourt, defence: squad(60 + (i % 5), str, 'A').onCourt, repertoire: PLAYS, familiarity: 0.55, understanding: {}, sharpness: {}, defUnderstanding: {} };
+        const p = resolveChain(rng, c, STARTS[i % 4]);
+        for (const st of p.chain) if (st.to === 'RELEASE' && st.pWild != null) { n++; w += st.pWild; }
+      }
+      return w / n;
+    };
+    const pro = rate(18), weak = rate(6);
+    assert.ok(pro < 0.02, `pro ${pro}`);
+    assert.ok(weak > 3 * pro, `weak ${weak} v pro ${pro}`);
+  } finally { K.GEO = was; }
+});

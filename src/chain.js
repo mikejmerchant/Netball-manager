@@ -488,7 +488,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 0, GEO_SCALE: 2.5, GEO_BIAS: -1.1, GEO_PICK: 0.15, GO_JUDGE: 0.3,
+  GEO: 0, GEO_SCALE: 2.5, GEO_BIAS: -0.9, GEO_PICK: 0.15, GO_JUDGE: 0.3,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -576,7 +576,7 @@ export const K_INFO = {
   GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale.', ['A_SCAN']),
   GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),
   GO_JUDGE: info('With GEO: how far off (seconds) a WA or GA told to go the moment they win it reads whether a team-mate gets to the ball before it arrives, at no transition understanding and full attention. She goes if she reads that one does.', [...PASS_ODDS, 'FEED']),
-  GEO_BIAS: info('With GEO: added to the race term: a global base rate. She picks the lead that wins her the race, with full sight of the court, so the raw margins run generous.', ['A_SCAN']),
+  GEO_BIAS: info('With GEO: added to the race term: a global base rate, set so pro squads (strength 16-18) turn the ball over in 30-35% of possessions, where there is evidence (docs/mechanistic-audit.md). She picks the lead that wins her the race, with full sight of the court, so the raw margins run generous.', ['A_SCAN']),
   SEP_CIRCLE: info('Extra difficulty of getting free inside the circle.', ['A_SCAN', 'CIRCLE']),
   CIRCLE_HEIGHT: info('In the circle, height against her keeper counts towards getting free (logit per unit of height difference).', ['A_SCAN', 'CIRCLE']),
   MOMENT_TIGHT: info('The defence\'s picture (fronted, held, one-on-one, packed) tightens the bibs it names by this much.', ['READ', ...SCANS]),
@@ -1459,15 +1459,25 @@ export function passOdds(S, bib, sep, opts = {}) {
   const pTip = S.penaltyOff === pMarkBib ? 0 : pinned * settled * deepOff * choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
 
   const acc = eff(passer, 'accuracy', S.carrier, situation);
-  const pWild = clamp(K.MATURITY * K.WILD_BASE * (1.6 - acc) * (1 + 0.5 * dist)
+  /* On the court (GEO) the throw's aim (court-grid.js RACE.AIM_*): its
+     error at the catch against how far she can reach for it. The safe ball
+     is placed better because it is slower; floundering, she slows it and
+     places it no better. A lob is placed as a flat pass, however slowly it
+     flies. */
+  const aimWild = () => {
+    const pace = race.lob || opts.flounder ? 1 : race.pace / RACE.PASS_SPEED;
+    const sigma = race.dist * (RACE.AIM_MIN + RACE.AIM_SPAN * (1 - clamp(acc, 0, 1))) * pace;
+    return Math.exp(-(race.reach ** 2) / (2 * sigma * sigma + 1e-9));
+  };
+  const pWild = race ? clamp(aimWild()
+    * (feedType === 'bounce' ? K.BOUNCE_WILD : 1) * (1 - K.COH_ERR * coh(S))
+    * (S.catchDuel?.weak === 'on' ? 1 + K.WEAK_THROW * handSalience(passer, 'accuracy', S.carrier, situation) : 1), 0, 0.5) : clamp(K.MATURITY * K.WILD_BASE * (1.6 - acc) * (1 + 0.5 * dist)
     * (lob ? K.LOB_WILD : 1) * (feedType === 'bounce' ? K.BOUNCE_WILD : 1)
     * (S.atkPlan?.attackStyle === 'fast' ? 1 + K.FAST_WILD * S.atkPull : 1) * (1 - K.COH_ERR * coh(S))
     /* Defensive intent: the short ball to close support, thrown with care. */
     * (S.atkEmphasis === 'defence' && dist <= 1 ? 1 - K.INTENT_CARE : 1)
     /* Caught on her weak side, she passes off her weaker hand. */
-    * (S.catchDuel?.weak === 'on' ? 1 + K.WEAK_THROW * handSalience(passer, 'accuracy', S.carrier, situation) : 1)
-    /* The safe ball, slower, goes astray less: as the square of its pace. */
-    * (opts.wildF ?? 1), 0, 0.4);
+    * (S.catchDuel?.weak === 'on' ? 1 + K.WEAK_THROW * handSalience(passer, 'accuracy', S.carrier, situation) : 1), 0, 0.4);
 
   /* The lanes: help defenders on the way. A feed's lane is the circle
      defenders other than her own keeper. */
@@ -1852,12 +1862,12 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
           const du = c.duel;
           const rS = raceFor(Sx.grid, Sx, c.bib, c.band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: du?.late || 0, speed: RACE.SAFE_SPEED });
           const sepS = sig(logit(clamp(sepTrue, 1e-3, 1 - 1e-3)) + K.GEO_SCALE * (rS.sep - r0.sep));
-          const oS = passOdds(Sx, c.bib, sepS, { race: rS, wildF: cb.mistimed ? 1 : (RACE.SAFE_SPEED / RACE.PASS_SPEED) ** 2 });
+          const oS = passOdds(Sx, c.bib, sepS, { race: rS, flounder: !!cb.mistimed });
           const evS = oS.caught * worth(oS.sepArrive) - (1 - oS.caught) * value(4 - c.band);
           const pevS = oS.caught * (worth(oS.sepArrive) + fwd) - (1 - oS.caught) * loss;
           const kS = `${c.bib}:safe`;
           if (!noises.has(kS)) noises.set(kS, frozen ? 0 : gauss(rng) * unsure);
-          options.push({ kind: oS.kind, bib: c.bib, band: c.band, sep: sepS, odds: oS, ev: evS, seenEv: pevS + pull + keep + noises.get(kS), unsure, safe: true, oddsOpts: { race: rS, wildF: cb.mistimed ? 1 : (RACE.SAFE_SPEED / RACE.PASS_SPEED) ** 2 } });
+          options.push({ kind: oS.kind, bib: c.bib, band: c.band, sep: sepS, odds: oS, ev: evS, seenEv: pevS + pull + keep + noises.get(kS), unsure, safe: true, oddsOpts: { race: rS, flounder: !!cb.mistimed } });
         }
       }
       let rng0 = null;
