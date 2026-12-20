@@ -39,6 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
+import { newCourt, advanceCourt, courtFrame } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -1470,12 +1471,17 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     /* The live game reads only what the sideline could see from the trace,
        so it skips the per-candidate breakdowns the visualiser draws. */
     lean = false,
+    /* The court grid (court-grid.js), kept alongside and read by nothing
+       yet: with `court`, every step of the trace carries where everyone is. */
+    court: withCourt = false,
   } = ctx;
   const defU = defUnderstanding || {};
   const trace = [];
   let state = null;
+  let grid = null;
   const go = (to, detail = {}) => {
     if (state && !EDGE_SET.has(`${state}>${to}`)) throw new Error(`chain: no edge ${state} -> ${to}`);
+    if (grid) { advanceCourt(grid, S); detail = { ...detail, court: courtFrame(grid) }; }
     trace.push({ from: state, to, t: +S.clock.toFixed(2), ball: S.ball, carrier: S.carrier, ...detail });
     state = to;
   };
@@ -1582,6 +1588,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
      take it (GA, WA, WD, GD) break into it from the line. */
   let centreFirst = start.type === 'centre';
   if (centreFirst) for (const b of ['GA', 'WA', 'WD', 'GD']) S.bands[b] = 2;
+  if (withCourt) grid = newCourt(S, start.type);
   let firstChoice = true;
 
   let result = null;
@@ -1931,6 +1938,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
   return {
     outcome: result === 'goal' ? 'goal' : result === 'miss' ? 'miss' : 'turnover',
     turnoverKind, moment: S.moment, lapse: atkLapse || defLapse,
+    /* With `court`: how often, and how far (metres along the court), the
+       chain caught the ball in a band the court did not have her in. */
+    ...(grid ? { court: { snaps: grid.snaps, snapDist: +grid.snapDist.toFixed(1) } } : {}),
     tactic: S.sel.tactic, suited: S.sel.suited, execution: S.execution,
     breakAt: result === 'turnover' ? breakAt : 1,
     shooter, made, rushed, putback,

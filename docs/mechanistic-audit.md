@@ -177,3 +177,44 @@ checks on the mechanisms, not dials to turn.
    (group 3).
 4. Replace the hand-set values (group 6).
 5. Re-measure everything, including the instructions, on the new engine.
+
+## Step 2: the court grid (built, 20 Dec 2026)
+
+`src/court-grid.js`, kept alongside the chain and read by nothing in it yet.
+With `court: true` in its context, `resolveChain` records where all
+fourteen players and the ball are at every step of the trace; the
+visualiser (chain.html) draws it, with the five bands by three channels and
+each player's path through the possession.
+
+- **Frame:** the attacking side's, in metres on a real court (30.5 × 15.25):
+  x along the length toward the post it attacks, y across.
+- **Cells:** the chain's five bands (own circle, own third, centre third,
+  attacking third, attacking circle) by three channels (left, middle,
+  right).
+- **Areas:** each player is kept in the bands her bib may play in
+  (`LEGAL`, seen from the other end for the defence), and within a circle's
+  width inside one.
+- **The centre pass:** everyone starts behind her transverse line (the C in
+  the centre) and breaks in.
+- **Movement:** every chain step moves everyone on by the clock (2.5 real
+  seconds per chain second, as the match clock) at her speed: 3.5 to 7.5
+  m/s from her speed attribute. The girl with the ball does not move
+  (footwork).
+- **Where they aim:** an attacker for the band the chain has her in, on her
+  bib's usual line across the court; a marker 1 m from her player,
+  goal-side, or in front of her toward the ball when the chain has her
+  fronting; the passer's marker 0.9 m off her (the obstruction distance).
+- **Nothing random:** the chain's results are exactly the same with and
+  without it (tested).
+
+Checked over 10,000 possessions: nobody is ever out of her area, the girl
+with the ball never moves while she holds it, and the chain catches the ball
+in a band the court did not have her in on 0.1% of passes (4.8 m out on
+average). Markers are a median 0.9 m from their players: on this court
+everyone keeps up, because the attackers only go where the chain sends them.
+That is the point of step 3: separation has to come from the race to a
+space, not from a list of reasons.
+
+Not yet: positions carried from one possession to the next (each starts
+fresh), help defenders, zones and screens as positions, leads as runs.
+

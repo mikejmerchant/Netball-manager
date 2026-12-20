@@ -10,6 +10,7 @@ import {
   TEMPERAMENTS, moodOf, mirror, paperStrength, cohesionOf, PLAY_SCRIPTS,
 } from './chain.js';
 import { squad, PLAYS, HABITS, TEAM_TACTICS } from './chain-fixtures.js';
+import { GRID } from './court-grid.js';
 import { mulberry32, INSTRUCTIONS } from './content.js';
 import { MOMENTS } from './emulate.js';
 
@@ -118,7 +119,7 @@ function newPossession() {
   ui.possCount++;
   const rng = mulberry32((readCfg().seed * 7919 + ui.possCount * 104729) >>> 0);
   const spec = startSpec();
-  ui.poss = resolveChain(rng, homeCtx(), spec);
+  ui.poss = resolveChain(rng, { ...homeCtx(), court: true }, spec);
   ui.poss.startSpec = spec;
   ui.step = 0;
   renderAll();
@@ -129,7 +130,7 @@ function rerunSame() {
   const rng = mulberry32((readCfg().seed * 7919 + ui.possCount * 104729) >>> 0);
   const at = ui.step;
   const spec = ui.poss.startSpec || startSpec();
-  ui.poss = resolveChain(rng, homeCtx(), spec);
+  ui.poss = resolveChain(rng, { ...homeCtx(), court: true }, spec);
   ui.poss.startSpec = spec;
   ui.step = Math.min(at, ui.poss.chain.length - 1);
   renderAll();
@@ -385,7 +386,51 @@ function renderGraph() {
 const ROWS = { GS: 0, GA: 1, WA: 2, C: 3, WD: 4, GD: 5, GK: 6 };
 const PASS_STATES = new Set(['RELEASE', 'CLEAR', 'FEED']);
 const PASS_ENDS = new Set(['TIPPED', 'PRESSED', 'WAYWARD', 'LANE_INT', 'CONTESTED', 'DROPPED', 'FEED_LOST', 'CAUGHT', 'CIRCLE', 'PENALTY']);
+/* The court grid (court-grid.js, mechanistic engine step 2): where everyone
+   really is at this step, in metres, with the five bands by three channels
+   and each player's path so far. Read only: the chain does not use it yet. */
+function renderGrid(frames) {
+  const svg = $('courtSvg');
+  const x0 = 10, w = 600, top = 20, h = 260;
+  const X = (m) => x0 + (m / GRID.L) * w, Y = (m) => top + (m / GRID.W) * h;
+  const rx = (GRID.CIRCLE_R / GRID.L) * w, ry = (GRID.CIRCLE_R / GRID.W) * h;
+  let s = `<rect x="${x0}" y="${top}" width="${w}" height="${h}" fill="#e9f3e3" stroke="#6b8e5a"/>`;
+  s += `<path d="M${x0},${top + h / 2 - ry} A${rx},${ry} 0 0 1 ${x0},${top + h / 2 + ry}" fill="#dcebd3" stroke="#6b8e5a"/>`;
+  s += `<path d="M${x0 + w},${top + h / 2 - ry} A${rx},${ry} 0 0 0 ${x0 + w},${top + h / 2 + ry}" fill="#dcebd3" stroke="#6b8e5a"/>`;
+  GRID.EDGES.slice(1, -1).forEach((e, i) => {
+    const third = i === 1 || i === 2;
+    s += `<line x1="${X(e)}" y1="${top}" x2="${X(e)}" y2="${top + h}" stroke="#6b8e5a" stroke-dasharray="${third ? '' : '3 3'}" opacity="${third ? 1 : 0.6}"/>`;
+  });
+  for (let c = 1; c < GRID.CHANNELS; c++) s += `<line x1="${x0}" y1="${Y((c * GRID.W) / GRID.CHANNELS)}" x2="${x0 + w}" y2="${Y((c * GRID.W) / GRID.CHANNELS)}" stroke="#6b8e5a" stroke-dasharray="2 4" opacity="0.5"/>`;
+  BANDS.forEach((b, i) => { s += `<text x="${(X(GRID.EDGES[i]) + X(GRID.EDGES[i + 1])) / 2}" y="${top - 6}" font-size="10" fill="#6b7280" text-anchor="middle">${i} ${b}</text>`; });
+  const now = frames[frames.length - 1];
+  /* Paths so far. */
+  for (const [side, col] of [['atk', 'var(--home)'], ['def', 'var(--away)']]) {
+    for (const bib of Object.keys(now[side])) {
+      const pts = frames.map((f) => f[side][bib]).filter(Boolean).map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ');
+      s += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.2" opacity="0.35"/>`;
+    }
+  }
+  const carrier = ui.poss.chain[ui.step].carrier;
+  for (const bib of Object.keys(now.def)) {
+    const [x, y] = now.def[bib];
+    s += `<circle cx="${X(x)}" cy="${Y(y)}" r="9" fill="var(--away)" opacity=".9"><title>Orange ${bib}, ${x.toFixed(1)} m, ${y.toFixed(1)} m</title></circle>`;
+    s += `<text x="${X(x)}" y="${Y(y) + 3}" font-size="8" fill="#fff" text-anchor="middle">${bib}</text>`;
+  }
+  for (const bib of Object.keys(now.atk)) {
+    const [x, y] = now.atk[bib];
+    const hasBall = bib === carrier;
+    s += `<circle cx="${X(x)}" cy="${Y(y)}" r="11" fill="var(--home)" stroke="${hasBall ? '#facc15' : '#fff'}" stroke-width="${hasBall ? 4 : 1.5}"><title>Blue ${bib}, ${x.toFixed(1)} m, ${y.toFixed(1)} m</title></circle>`;
+    s += `<text x="${X(x)}" y="${Y(y) + 3.5}" font-size="9" fill="#fff" text-anchor="middle" font-weight="700">${bib}</text>`;
+  }
+  s += `<circle cx="${X(now.ball[0])}" cy="${Y(now.ball[1]) - 14}" r="4.5" fill="#facc15" stroke="#92400e"/>`;
+  s += `<text x="${x0 + w}" y="${top + h + 14}" font-size="10" fill="#6b7280" text-anchor="end">court grid: ${now.t}s of the chain's clock</text>`;
+  svg.innerHTML = s;
+}
+
 function renderCourt() {
+  const frames = ui.poss ? ui.poss.chain.slice(0, ui.step + 1).map((t) => t.court).filter(Boolean) : [];
+  if (frames.length) return renderGrid(frames);
   const svg = $('courtSvg');
   const x0 = 10, w = 600, top = 20, h = 260;
   const third = w / 3;
