@@ -299,12 +299,15 @@ const FINGERPRINT = {
    Updated 20 Dec 2026, stage 5: forcing wide is the default habit of a WD
    or GD who understands denying the front well enough (CHAN_MIN), with its
    counters: the inside roll, the pocket feed, the give-and-go and
-   penalties. Possessions lost 34.8%. */
+   penalties. Possessions lost 34.8%.
+   Updated 20 Dec 2026: "Cover across" judged a defender's ground in the
+   attacking side's bands, so a GD could double a GA only where the GA could
+   not go. Fixed (defGround). */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 21, away: 11 },
+  ab42: { home: 25, away: 15 },
   bc7: { home: 18, away: 22 },
   managed7: { home: 22, away: 12 },
-  wary10: { home: 15, away: 26 },
+  wary10: { home: 14, away: 24 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

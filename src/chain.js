@@ -62,6 +62,11 @@ export const LEGAL = {
 export const OPPOSITE = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
 export const ATTACK_BIBS = ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'];
 
+/* Where a defender may go, in the attacking side's bands: her own legal
+   bands seen from the other end (a GD's own third is the attack's circle
+   end). */
+export const defGround = (bib, band) => LEGAL[bib].includes(4 - band);
+
 /* The ball may not cross a whole third without being touched. */
 export const legalPass = (from, to) => Math.abs(THIRD_OF_BAND[from] - THIRD_OF_BAND[to]) <= 1;
 
@@ -1225,8 +1230,8 @@ export function separation(rng, S, bib, band, opts = {}) {
      someone else. */
   for (const [h, target] of Object.entries(S.cover || {})) {
     const cv = S.offD[h];
-    if (target === bib && !cv.mistimed && LEGAL[h].includes(band)) terms.push([`their ${h} doubling her (cover across)`, -K.DOUBLE_SEP]);
-    if (h === dBib && LEGAL[h].includes(S.bands[target])) terms.push([`her marker gone to double their ${target} (cover across)`, K.DOUBLE_LEAVE]);
+    if (target === bib && !cv.mistimed && defGround(h, band)) terms.push([`their ${h} doubling her (cover across)`, -K.DOUBLE_SEP]);
+    if (h === dBib && defGround(h, S.bands[target])) terms.push([`her marker gone to double their ${target} (cover across)`, K.DOUBLE_LEAVE]);
   }
   /* The defender who stood out of play for a penalty pass. */
   if (S.penaltyOff && S.penaltyOff === dBib) terms.push(['marker out of play', 2.0]);
@@ -1288,7 +1293,7 @@ function laneDefenders(S, from, to, receiverBib) {
   }
   /* Cover across: she reads the pass to the girl she doubles, too. */
   for (const [h, target] of Object.entries(S.cover || {})) {
-    if (target === receiverBib && !S.offD[h].mistimed && LEGAL[h].includes(to) && !out.includes(h)) out.push(h);
+    if (target === receiverBib && !S.offD[h].mistimed && defGround(h, to) && !out.includes(h)) out.push(h);
   }
   /* A defensive GA screens the centre third, wherever the GD is. */
   if (S.defEmphasis === 'defence' && S.defence.GA && lo <= 2 && hi >= 2 && receiverBib !== 'GD' && !out.includes('GA')) out.push('GA');
@@ -1602,7 +1607,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     let best = null;
     for (const t of ATTACK_BIBS) {
       const m = OPPOSITE[t];
-      if (t === OPPOSITE[h] || !attack[t] || !defence[m] || !LEGAL[t].some((band) => LEGAL[h].includes(band))) continue;
+      if (t === OPPOSITE[h] || !attack[t] || !defence[m] || !LEGAL[t].some((band) => defGround(h, band))) continue;
       const beat = avg(['speed', 'leading', 'driving'].map((k) => eff(attack[t], k, t, situation))) - avg(['marking', 'speed'].map((k) => eff(defence[m], k, m, mirror(situation))));
       if (!best || beat > best.beat) best = { t, beat };
     }

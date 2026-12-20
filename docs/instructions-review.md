@@ -10,6 +10,42 @@ the instructions without the ball (19 Dec 2026, stage 3 below; Watch for
 trouble dropped on 20 Dec 2026); the duel instructions (20 Dec 2026, stage 4
 below); forcing wide as the default habit (20 Dec 2026, stage 5 below).
 
+### The weak instructions: re-measured, removals proposed (20 Dec 2026)
+
+Every instruction that had not shown its benefit was measured again on the
+current engine (32 squad pairs × 6,000 possessions; net goals per 100
+possessions for the side giving it, at both ends; noise about ±0.3):
+
+| Instruction | Where it suits | Plain | Where it doesn't |
+|---|---|---|---|
+| Take the safe ball (C, 40 pairs) | +0.19 | −0.13 | |
+| Take the safe ball (GK) | −0.12 | −0.41 | −0.30 |
+| Wait for the better ball (C) | +0.05 | +0.25 | +0.27 |
+| Throw it early (C) | −0.35 | −0.19 | −0.60 |
+| Look up first (GD) | +0.17 | −0.09 | +0.08 |
+| Get in front of her (WD) | −0.21 | −0.54 | −1.03 |
+| Show for the ball (WA) | 0.00 | −0.42 | −0.26 |
+| Cover across (C) | +0.16 | +0.04 | +0.08 |
+| Cover across (GD) | −1.85 | −1.72 | −1.38 |
+| Hold the width (WA) | −0.08 | −0.37 | −0.52 |
+| Give her room (WA, stage 3) | +0.62 | +0.45 | +0.44 |
+
+Found and fixed: Cover across judged where a defender may go in the
+attacking side's bands, so a GD could only double a player where that
+player could not go (`defGround`). With the fix, a GD who leaves her GA
+to double the WA always costs her side about 1.5 to 2 goals per 100: a free
+shooter near the post is worth far more than a tighter WA. That is real
+netball, and it means the instruction has no use for a GD or GK.
+
+Tried and dropped, as neither moved the measurement beyond noise: a weak
+passer rating her own throw nearer an average one (so that taking the
+safe ball away from her would help), and a weak passer's ball being easier
+to pick off in the lanes the longer it flies (it also pushed the 13 v 9
+margin over its limit).
+
+Proposed to the designer: remove the instructions that never show their
+benefit, or that the engine cannot give a realistic reason to use.
+
 ### Stage 2, the on-ball instructions: built, effect still to settle
 
 Built as agreed: Take the safe ball (no pass longer than one band), Wait for
