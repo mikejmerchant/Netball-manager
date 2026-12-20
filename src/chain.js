@@ -89,9 +89,8 @@ export function bandOf(bib, ball, ahead = AHEAD[bib]) {
 const INTENT_AHEAD = { defence: { WA: 0 } };
 export function placeOf(S, bib) {
   const intent = S.atkEmphasis;
-  /* Her brief without the ball: stay up (give her room; go, on the break),
-     or stay back (watch for trouble). */
-  const shift = (offA(S, bib, 'give_her_room') ? 1 : 0) + (offA(S, bib, 'go_at_once') && onBreak(S) ? 1 : 0) - (offA(S, bib, 'watch_the_gap') ? 1 : 0);
+  /* Her brief without the ball: stay up (give her room; go, on the break). */
+  const shift = (offA(S, bib, 'give_her_room') ? 1 : 0) + (offA(S, bib, 'go_at_once') && onBreak(S) ? 1 : 0);
   const b = bandOf(bib, S.ball, (INTENT_AHEAD[intent]?.[bib] ?? AHEAD[bib]) + shift);
   if (intent === 'defence' && bib === 'GA' && !S.gaIn) return Math.min(b, 3);
   /* Attacking, the GA hangs high: across the attacking transverse line while
@@ -428,7 +427,7 @@ export const K = {
   WAIT_CLOSE: 1, EARLY_GO: 0.1, HURRY_WILD: 0.5, HURRY_Q: 0.05, TRANSITION_FADE: 0.6, INS_STRETCH_DO: 0.5, INS_COMMIT: 0.1, TIMING_W: 0.3,
   SWITCH_READ: 0.6,
   /* The briefs without the ball (stage 3 of the instructions review). */
-  BREAK_SEP: 0.35, BREAK_LEGS: 2.0, BREAK_DRAW: 0.15, BREAK_PASSES: 2, COUNTER_FREE: 0.3, COUNTER_LEGS: 0.75, GAP_READ: 0.5, GAP_SAG: 0.3,
+  BREAK_SEP: 0.35, BREAK_LEGS: 2.0, BREAK_DRAW: 0.15, BREAK_PASSES: 2, 
   DOUBLE_SEP: 0.5, DOUBLE_LEAVE: 0.5, ROOM_SPACE: 0.15, ROOM_LANE: 0.5, WIDE_PULL: 0.3, WIDE_WILD: 0.5, WIDE_CLOSE: 0.5,
   /* Handedness: each lever is its swing at full salience (an elite senior);
      a U13 side sees a few per cent of it. */
@@ -620,11 +619,7 @@ export const K_INFO = {
   BREAK_SEP: info('"Go the moment we win it": for the first BREAK_PASSES passes after her side wins it she breaks a band up the court and is this much freer (logit), a target while the defence is unset. Mistimed, she goes but gains nothing.', SCANS),
   BREAK_LEGS: info('...but a marker quicker than her goes with her and stays goal-side: this times how much quicker (speed, 0..1) comes off.', SCANS),
   BREAK_DRAW: info('...and her marker going back with her leaves their centre third a player short: team-mates there are this much freer.', SCANS),
-  BREAK_PASSES: info('How many passes the break lasts: "Go the moment we win it", "Watch for trouble" and a side caught upfield count only this early in a possession won from the other side.', SCANS),
-  COUNTER_FREE: info('On a turnover, the side that lost it had its C and WD up the court in attack: the C and WA they mark are this much freer (logit) for the first BREAK_PASSES passes, unless her marker was told to watch for trouble and stayed back.', SCANS),
-  COUNTER_LEGS: info('...plus this times how much quicker she is than the marker who has to run back (speed, 0..1); never below nothing.', SCANS),
-  GAP_READ: info('"Watch for trouble" on the break: already marking, her reads in the lanes are up by this share for the first BREAK_PASSES passes.', PASS_ODDS),
-  GAP_SAG: info('"Watch for trouble" while her side has the ball: she sits a band back and her marker drops off her, so she is this much freer (logit) for a pass back, and her marker reads the lanes of every pass beyond her.', [...SCANS, ...PASS_ODDS]),
+  BREAK_PASSES: info('How many passes the break lasts: "Go the moment we win it" counts only this early in a possession won from the other side.', SCANS),
   DOUBLE_SEP: info('"Cover across": she doubles up on the attacker who most beats her marker, among those whose ground she shares: that receiver is this much less free (logit), and the pass to her is read twice (she joins its lane).', SCANS),
   DOUBLE_LEAVE: info('...and, while her target is on ground she can reach, the attacker she leaves is this much freer. Mistimed, she leaves her own and arrives too late to help.', SCANS),
   ROOM_SPACE: info('"Give her room": she stays a band up instead of coming short (no lead back), and her marker goes with her: a team-mate in the space in front of the passer (from the ball up to her band) is this much freer (logit).', SCANS),
@@ -827,8 +822,8 @@ function brief(S, side, bib, keys) {
 const offA = (S, bib, key) => (S.offA?.[bib]?.key === key ? S.offA[bib] : null);
 const offD = (S, bib, key) => (S.offD?.[bib]?.key === key ? S.offD[bib] : null);
 const onBreak = (S) => !!S.counter && S.passes < K.BREAK_PASSES;
-const OFF_ATK = ['go_at_once', 'watch_the_gap', 'give_her_room', 'hold_width'];
-const OFF_DEF = ['watch_the_gap', 'cover_across'];
+const OFF_ATK = ['go_at_once', 'give_her_room', 'hold_width'];
+const OFF_DEF = ['cover_across'];
 const LEAD_INS = ['show_for_it'];
 const CIRCLE_INS = ['work_the_circle'];
 const DENY_INS = ['stay_goalside', 'front_her', 'force_her_wide'];
@@ -844,7 +839,6 @@ export const INS_EFFECT = {
   stay_goalside: 'The duel: she plays goal-side, whatever the team does: she sees every lead and comes round to intercept when she chooses, but concedes the ball in front. For an interceptor.',
   front_her: 'The duel: she fronts, whatever the team does: in the ball\'s path for any lead but the run behind her, which is blind and leaves her behind the catch. For a marker who denies and keeps watching, not an interceptor.',
   force_her_wide: 'The duel: she fronts, and in the circle takes the roll away and pushes a lead out further from the post; but a shooter who seals inside her is closer. Against a shooter who rolls and leads, not one who holds.',
-  watch_the_gap: 'Without the ball: while her side has it she stays a band back, near her opponent: one fewer option forward, and a pass to her gives up ground. When it is lost she is already marking: her opponent is not caught free on the break (COUNTER_FREE) and her lane reads are as if set (GAP_READ). For a side that loses the ball often, against a quick break.',
   cover_across: 'Defending: she doubles the attacker who most beats her marker, where she can reach her: that girl is tighter (DOUBLE_SEP) and the pass to her read twice; the girl she leaves is freer (DOUBLE_LEAVE). For a team-mate badly beaten when her own opponent is the lesser threat.',
   give_her_room: 'Attacking: she stays a band up, never comes short, and her marker goes with her: team-mates freer (ROOM_SPACE) and the long ball to her clearer (ROOM_LANE); the passer has one fewer short option. For the girls in front of a strong long passer.',
   hold_width: 'Attacking: she plays on the side-line: the help spreads to cover her, every other lane is clearer and her marker has no help (WIDE_PULL), but the pass to her is longer and wilder (WIDE_WILD, WIDE_CLOSE). Against a defence that packs the middle; wasted against one-on-one.',
@@ -1163,19 +1157,12 @@ export function separation(rng, S, bib, band, opts = {}) {
     const go = offA(S, mate, 'go_at_once');
     if (go && !go.mistimed && onBreak(S) && band === 2) terms.push([`${mate} gone (go the moment we win it): her marker back with her`, K.BREAK_DRAW]);
   }
-  /* Sitting back, she is easy to find: her marker has dropped off. */
-  if (offA(S, bib, 'watch_the_gap')) terms.push(['sitting back (watch for trouble): her marker drops off', K.GAP_SAG]);
   /* Her own brief on the break: gone up the court before they turn. */
   const go = offA(S, bib, 'go_at_once');
   if (go && onBreak(S)) {
     if (!go.mistimed) terms.push(['she went the moment they won it', K.BREAK_SEP]);
     const quicker = eff(d, 'speed', dBib, dSit) - eff(a, 'speed', bib, situation);
     if (quicker > 0) terms.push(['her marker quicker: went with her', -K.BREAK_LEGS * quicker]);
-  }
-  /* The side that lost it had its C and WD up the court in attack. */
-  if (onBreak(S) && (dBib === 'C' || dBib === 'WD')) {
-    const back = offD(S, dBib, 'watch_the_gap');
-    if (!back || back.mistimed) terms.push([`their ${dBib} caught upfield`, Math.max(0, K.COUNTER_FREE + K.COUNTER_LEGS * (eff(a, 'speed', bib, situation) - eff(d, 'speed', dBib, dSit)))]);
   }
   /* Cover across: a defender doubling her, or her marker gone to double
      someone else. */
@@ -1221,12 +1208,6 @@ function laneDefenders(S, from, to, receiverBib) {
     const b = S.bands[atkBib];
     if (b >= lo && b <= hi) out.push(dBib);
   }
-  /* Watch for trouble: a girl sitting back leaves her marker free to drop
-     off into the lanes ahead of her. */
-  for (const w of ATTACK_BIBS) {
-    const dm = OPPOSITE[w];
-    if (w !== receiverBib && w !== S.carrier && offA(S, w, 'watch_the_gap') && S.defence[dm] && to > (S.bands[w] ?? 4) && !out.includes(dm)) out.push(dm);
-  }
   /* Cover across: she reads the pass to the girl she doubles, too. */
   for (const [h, target] of Object.entries(S.cover || {})) {
     if (target === receiverBib && !S.offD[h].mistimed && LEGAL[h].includes(to) && !out.includes(h)) out.push(h);
@@ -1256,8 +1237,6 @@ function laneRead(S, h, to) {
      side's short passes pull it apart. */
   if (S.defPlan?.defenceStyle === 'zone') read *= 1 + K.ZONE_LANE * S.defPull * Math.max(0, 1 - K.ZONE_DECAY * S.passes) * (dist >= 1 ? 1 : 0.35);
   read *= 1 + K.DCOH_LANE * dcoh(S);
-  const gap = offD(S, h, 'watch_the_gap');
-  if (gap && !gap.mistimed && onBreak(S)) read *= 1 + K.GAP_READ;
   return read;
 }
 

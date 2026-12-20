@@ -327,12 +327,6 @@ const INSTRUCTIONS = {
   },
 
   // Team defensive shape
-  watch_the_gap: {
-    label: 'Watch for trouble',
-    needs: 'helpCover', tier: 1,
-    blurb: 'Don\'t get too far forward when we have it: stay near your opponent, ready to step in if we lose it. One fewer option going forward.',
-    forPos: ['C', 'WD'],
-  },
   cover_across: {
     label: 'Cover across',
     needs: 'helpCover', tier: 2,
@@ -410,9 +404,6 @@ function briefSuits(key, player, pos, opp = null, ctx = null) {
     case 'front_her': return s(a('marking') - a('intercepting')) / 0.8;
     /* Against a shooter who rolls and leads rather than holds. */
     case 'force_her_wide': return opp ? s(o('leading') - o('holding')) : 0;
-    /* A C or WD whose opponent is dangerous on the break; it costs most from
-       a girl who is a threat going forward herself. */
-    case 'watch_the_gap': return ['C', 'WD'].includes(pos) ? s(av(opp, ['speed', 'leading']) - 10.5) - Math.max(0, s(av(player, ['leading', 'driving']) - 10)) / 2 : -1;
     /* A team-mate badly beaten (needs the line-ups), when her own opponent is
        the lesser threat. */
     case 'cover_across': {

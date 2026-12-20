@@ -32,8 +32,8 @@ function playManaged(home, away, seed, trust = null) {
   return { m, breaks };
 }
 
-test('save version is 15', () => {
-  assert.equal(E.SAVE_VERSION, 15);
+test('save version is 16', () => {
+  assert.equal(E.SAVE_VERSION, 16);
 });
 
 test('league generation is deterministic', () => {
@@ -285,14 +285,15 @@ const FINGERPRINT = {
    never above 80%); otherwise she gives one within reach, or none,
    regardless of whether it suits.
    Updated 19 Dec 2026: the briefs without the ball rebuilt to the review
-   (go the moment we win it, watch for trouble, cover across, give her room,
-   hold the width), and a side that loses the ball has its C and WD caught
-   upfield for the first passes of the break (COUNTER_FREE, COUNTER_LEGS). */
+   (go the moment we win it, cover across, give her room, hold the width).
+   "Watch for trouble" was dropped, and with it the idea that a side losing
+   the ball has its C and WD caught upfield: the girls they mark were being
+   marked by them until the ball was lost. */
 const CHAIN_FINGERPRINT = {
   ab42: { home: 27, away: 15 },
-  bc7: { home: 14, away: 27 },
-  managed7: { home: 17, away: 18 },
-  wary10: { home: 20, away: 19 },
+  bc7: { home: 23, away: 20 },
+  managed7: { home: 16, away: 20 },
+  wary10: { home: 19, away: 18 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

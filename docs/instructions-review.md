@@ -6,7 +6,8 @@ Agreed one by one with the designer, December 2026.
 with switching handed to the defence's own understanding and a new team
 session, Switching marks, to teach it (19 Dec 2026); the four on-ball
 instructions (19 Dec 2026, see below: their effect is still within noise);
-the five instructions without the ball (19 Dec 2026, stage 3 below).
+the instructions without the ball (19 Dec 2026, stage 3 below; Watch for
+trouble dropped on 20 Dec 2026).
 
 ### Stage 2, the on-ball instructions: built, effect still to settle
 
@@ -34,15 +35,8 @@ where they do not suit, that raised possessions lost from 34.2% to 35.7%.
 
 ### Stage 3, the instructions without the ball: built
 
-Built as agreed, with four mechanisms the measurements asked for:
+Built as agreed, with two mechanisms the measurements asked for:
 
-- **Caught upfield** (every side): on a turnover, the side that lost the
-  ball had its C and WD up the court, so the C and WA they mark are freer for
-  the first two passes, more so if quicker than the marker running back.
-  This is what Watch for trouble protects against.
-- **Watch for trouble** costs her marker: sitting back, nobody is near her, so
-  her marker drops off into the lanes ahead. Without this, sitting a band back
-  cost nothing in attack.
 - **Cover across** leaves her own player only while she is doubling (her
   target on ground she can reach). Before, her player was freed all the time
   and the doubling rarely happened.
@@ -57,17 +51,22 @@ about ±0.4):
 |---|---|---|---|---|
 | Go the moment we win it (GA) | +1.38 | +2.38 | +0.11 | quick GA, slow GD / the reverse |
 | Go the moment we win it (WA) | +0.17 | +0.30 | −0.02 | quick WA, slow WD / the reverse |
-| Watch for trouble (C) | +0.17 | +0.07 | +0.02 | quick opponent, she no attacker / the reverse |
-| Watch for trouble (WD) | +0.66 | −0.02 | +0.51 | the same |
 | Cover across (GD) | −1.41 | −0.19 | −2.29 | WD badly beaten, own GA weak / nobody beaten, own GA strong |
 | Cover across (C) | +0.42 | +0.33 | +0.13 | the same, for the C |
 | Give her room (WA) | +0.45 | +0.62 | +0.44 | accurate C and WD behind her / poor ones |
 | Hold the width (WA) | −0.32 | +0.04 | −0.48 | interceptors in their midfield / none, poor passers |
 
 Go the moment we win it works as meant. Cover across, Give her room and Hold
-the width point the right way but by little. Watch for trouble does not yet
-tell a dangerous opponent from a harmless one (the WD case is backwards, within
-noise). Possessions lost 34.5%, goals 44.3%.
+the width point the right way but by little. Possessions lost 34.5%, goals
+44.4%.
+
+**Watch for trouble: dropped (20 Dec 2026).** To give it a point the engine
+needed a side that loses the ball to have its C and WD caught upfield, their
+opponents briefly free on the break. The designer's ruling: that is not
+netball. The girls they mark were being marked by them until the moment the
+ball was lost, so nobody is left free. With nothing to protect against, the
+instruction has no value, and both it and the "caught upfield" effect are
+gone. Saves from before (v16) drop it from the week's instructions.
 
 ### Judgement counts for more (built)
 
@@ -264,7 +263,7 @@ with a long, accurate passer behind her, against a side that presses in the
 centre court, and cost a slow one against a quick marker, or a side whose
 ball-winner needs a short option.
 
-## 7. Watch for trouble (helpCover, tier 1): keep, as a different instruction, for C and WD
+## 7. Watch for trouble (helpCover, tier 1): kept at first; dropped after stage 3 (see above)
 
 **Meaning:** a C or WD is told to be more defensively minded, so she does not
 get too far forward in attack. While her side has the ball she keeps an eye on
@@ -398,7 +397,7 @@ bad habit `no_clear`.
 | 4 | Turn and go back | Remove |
 | 5 | Look up first | Keep: read the court after winning it, at the cost of the turnover edge |
 | 6 | Go the moment we win it | Keep, WA and GA only: break on the turnover, pull her marker back |
-| 7 | Watch for trouble | Keep, redefined, C and WD: stay back in attack, ready for a turnover |
+| 7 | Watch for trouble | Kept at first; dropped after stage 3 |
 | 8 | Cover across | Keep, as a double-team |
 | 9 | Organise the cover | Remove |
 | 10 | Turn and find the ball | Remove |
@@ -608,7 +607,7 @@ What each understanding unlocks after the review:
 |---|---|---|---|
 | ballChoice | Take the safe ball | Wait for the better ball | Throw it early |
 | transition | — | Look up first | Go the moment we win it |
-| helpCover | Watch for trouble | Cover across | — |
+| helpCover | — | Cover across | — |
 | denyFront | Get in front of her | Stay goal-side | Force her onto her weak side |
 | spacing | Give her room | Hold the width | — |
 | leadTiming | Show for the ball | — | — |

@@ -414,33 +414,18 @@ test('removed instructions are gone, and switching is the defence\'s own underst
   const { INSTRUCTIONS } = await import('../src/content.js');
   const { INS_EFFECT, K } = await import('../src/chain.js');
   const gone = ['turn_and_go_back', 'organise_the_cover', 'turn_and_find', 'box_out', 'take_it_high', 'take_the_call',
-    'switch_call', 'trade_early', 'clear_early', 'time_your_lead', 'double_lead', 'hold_the_front', 'read_the_feeder'];
+    'switch_call', 'trade_early', 'clear_early', 'time_your_lead', 'double_lead', 'hold_the_front', 'read_the_feeder', 'watch_the_gap'];
   for (const k of gone) { assert.equal(INSTRUCTIONS[k], undefined, k); assert.equal(INS_EFFECT[k], undefined, k); }
   for (const k of Object.keys(INSTRUCTIONS)) assert.ok(INS_EFFECT[k], `${k} says what it does`);
   for (const k of ['INS_BOX', 'INS_SWITCH', 'INS_DECOY', 'INS_TIMING_W']) assert.equal(K[k], undefined, k);
   assert.ok(K.SWITCH_READ > 0);
 });
 
-test('briefs without the ball move her: stay up, sit back, and go only on the break', () => {
+test('briefs without the ball move her: stay up, and go only on the break', () => {
   const S = (offA, extra = {}) => ({ ball: 1, atkEmphasis: null, offA, counter: false, passes: 0, ...extra });
   const plain = placeOf(S({}), 'WA');
   assert.equal(placeOf(S({ WA: { key: 'give_her_room' } }), 'WA'), plain + 1);
-  assert.equal(placeOf(S({ C: { key: 'watch_the_gap' } }, { ball: 2 }), 'C'), placeOf(S({}, { ball: 2 }), 'C') - 1);
   assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }), 'WA'), plain, 'defends in her usual place');
   assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }, { counter: true }), 'WA'), plain + 1, 'gone on the break');
   assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }, { counter: true, passes: K.BREAK_PASSES }), 'WA'), plain, 'the break is over');
-});
-
-test('a side that loses the ball has its C and WD caught upfield, unless told to watch for trouble', () => {
-  const base = { attack: H.onCourt, defence: A.onCourt, repertoire: PLAYS, familiarity: 0.55, understanding: {}, sharpness: {}, defUnderstanding: {}, explain: false };
-  const freeWA = (defIns) => {
-    const rng = mulberry32(5);
-    const r = resolveChain(rng, { ...base, instructions: {}, defInstructions: defIns }, { type: 'turnover', band: 1, carrier: 'GD' });
-    const scan = r.chain.find((t) => t.candidates);
-    return scan.candidates.find((c) => c.bib === 'WA').terms.some(([k]) => k.startsWith('their WD caught upfield'));
-  };
-  assert.equal(freeWA({}), true);
-  const wd = { ...A.onCourt.WD, player: { ...A.onCourt.WD.player, understanding: { ...A.onCourt.WD.player.understanding, helpCover: 3 } } };
-  base.defence = { ...A.onCourt, WD: wd };
-  assert.equal(freeWA({ WD: 'watch_the_gap' }), false);
 });
