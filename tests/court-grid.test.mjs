@@ -81,3 +81,37 @@ test('with GEO on, the race is her space and possessions still end sensibly', ()
     assert.equal(long, 0);
   } finally { K.GEO = was; }
 });
+
+test('with GEO on, the court carries over a turnover: the side that lost it starts out of position, and turning round takes time', async () => {
+  const { newCourt } = await import('../src/court-grid.js');
+  const was = K.GEO;
+  K.GEO = 1;
+  try {
+    const rng = mulberry32(9);
+    let carried = 0;
+    for (let i = 0; i < 200; i++) {
+      const p = resolveChain(rng, ctx(i % 4, false), STARTS[i % 4]);
+      if (p.outcome === 'turnover') {
+        assert.ok(p.end.court && p.end.court.atk && p.end.court.def, 'a turnover hands the court over');
+        carried++;
+      }
+      if (p.outcome === 'goal') assert.equal(p.end.court, undefined, 'a goal restarts from the lines');
+    }
+    assert.ok(carried > 20);
+  } finally { K.GEO = was; }
+});
+
+test('the race: a receiver who holds her space is harder to get round, and a lob flies over the help', async () => {
+  const { raceFor, newCourt } = await import('../src/court-grid.js');
+  const H = squad(1, 11, 'H').onCourt, A = squad(2, 11, 'A').onCourt;
+  const S = { attack: H, defence: A, carrier: 'WA', ball: 3, bands: { GS: 4, GA: 3, WA: 3, C: 2, WD: 1, GD: 1, GK: 0 }, situation: null, duel: { GS: { stance: 'goal', band: 4 } }, clock: 0 };
+  const court = newCourt(S, 'turnover');
+  const strong = { ...H, GS: { ...H.GS, player: { ...H.GS.player, attr: { ...H.GS.player.attr, holding: 20 } } } };
+  const weak = { ...H, GS: { ...H.GS, player: { ...H.GS.player, attr: { ...H.GS.player.attr, holding: 2 } } } };
+  const r1 = raceFor(court, { ...S, attack: strong }, 'GS', 4, 'hold');
+  const r0 = raceFor(court, { ...S, attack: weak }, 'GS', 4, 'hold');
+  assert.ok(r1.sep > r0.sep, `holding 20 ${r1.sep} v holding 2 ${r0.sep}`);
+  const flat = raceFor(court, S, 'GS', 4, 'out');
+  const lob = raceFor(court, S, 'GS', 4, 'out', { lob: true });
+  assert.ok(Object.keys(lob.lanes).length <= Object.keys(flat.lanes).length);
+});

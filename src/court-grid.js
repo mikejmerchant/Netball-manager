@@ -16,7 +16,7 @@
    Nothing here draws a random number, so the chain's results are exactly
    what they were without it. */
 
-import { LEGAL, OPPOSITE, ATTACK_BIBS, eff, grasp, attentionOf } from './chain.js';
+import { LEGAL, OPPOSITE, ATTACK_BIBS, eff, grasp, attentionOf, heightOf } from './chain.js';
 
 export const GRID = {
   L: 30.5, W: 15.25,
@@ -87,9 +87,18 @@ function defendTarget(S, court, dBib, ball) {
   const a = court.atk[aBib];
   if (!a) return court.def[dBib];
   if (aBib === S.carrier) return keepLegal('def', dBib, toward(a, POST, GRID.PASSER_GAP));
-  const stance = S.duel?.[aBib]?.stance;
-  const to = stance === 'front' ? ball : POST;
-  return keepLegal('def', dBib, toward(a, to, GRID.MARK_GAP));
+  return keepLegal('def', dBib, markSpot(a, S.duel?.[aBib]?.stance, ball));
+}
+
+/* Where a marker stands for a stance, from her player at `a`: in front
+   (toward the ball), goal-side (toward the post), or caught half way,
+   beside her. */
+export function markSpot(a, stance, ball) {
+  if (stance === 'front') return toward(a, ball, GRID.MARK_GAP);
+  const goal = toward(a, POST, GRID.MARK_GAP);
+  if (stance !== 'muddled') return goal;
+  const f = toward(a, ball, GRID.MARK_GAP);
+  return toward(a, [(goal[0] + f[0]) / 2, (goal[1] + f[1]) / 2], GRID.MARK_GAP);
 }
 
 /* Where everyone stands for a centre pass (the rules): the C in the centre
@@ -100,17 +109,45 @@ const CENTRE_START = { GS: 23.5, GA: 21.0, WA: 21.0, C: 15.25, WD: 9.5, GD: 9.5,
 /* A fresh court for a possession: for a centre pass, everyone behind her
    line; otherwise everyone where she means to be. (Carried over from the
    last possession in a later step.) */
-export function newCourt(S, startType) {
-  const court = { t: 0, atk: {}, def: {}, ball: null, snaps: 0, snapDist: 0 };
+export function newCourt(S, startType, from = null) {
+  const court = { t: 0, atk: {}, def: {}, ball: null, snaps: 0, snapDist: 0, wait: { atk: {}, def: {} } };
+  /* After a turnover or a rebound everyone is where the last possession
+     left her (`from`, already in this side's frame): the side that has
+     just lost it is up the court, out of position. Nobody moves until she
+     has seen it change hands (her reaction, TRANS_*). */
+  const carried = startType !== 'centre' && from;
   for (const bib of ATTACK_BIBS) {
     if (!S.attack[bib]) continue;
-    court.atk[bib] = startType === 'centre' ? keepLegal('atk', bib, [CENTRE_START[bib], LINE[bib]]) : attackTarget(S, bib);
+    court.atk[bib] = startType === 'centre' ? keepLegal('atk', bib, [CENTRE_START[bib], LINE[bib]])
+      : carried && from.atk[bib] ? keepLegal('atk', bib, from.atk[bib]) : attackTarget(S, bib);
   }
   court.ball = court.atk[S.carrier] ? [...court.atk[S.carrier]] : [GRID.L / 2, GRID.W / 2];
   for (const bib of ATTACK_BIBS) {
-    if (S.defence[bib]) court.def[bib] = defendTarget(S, court, bib, court.ball);
+    if (!S.defence[bib]) continue;
+    court.def[bib] = carried && from.def[bib] ? keepLegal('def', bib, from.def[bib]) : defendTarget(S, court, bib, court.ball);
+  }
+  if (carried) {
+    for (const [side, ag] of [['atk', S.attack], ['def', S.defence]]) {
+      for (const bib of Object.keys(court[side])) {
+        if (side === 'atk' && bib === S.carrier) continue;
+        court.wait[side][bib] = turnReaction(ag[bib]);
+      }
+    }
   }
   return court;
+}
+
+/* How long she takes to see the ball change hands and go: quicker the better
+   she understands transition. */
+export const TRANS = { MIN: 0.2, SPAN: 0.6 };
+const turnReaction = (a) => TRANS.MIN + TRANS.SPAN * (1 - grasp(a, 'transition'));
+
+/* The court at the end of a possession, as the other side sees it: their
+   attack is this side's defence, and the court turned round. */
+export function handOver(court) {
+  const turn = ([x, y]) => [Math.round((GRID.L - x) * 100) / 100, Math.round((GRID.W - y) * 100) / 100];
+  const side = (o) => Object.fromEntries(Object.entries(o).map(([b, q]) => [b, turn(q)]));
+  return { atk: side(court.def), def: side(court.atk) };
 }
 
 const runSpeed = (agent, bib, sit) => GRID.RUN_MIN + GRID.RUN_SPAN * clamp(agent ? eff(agent, 'speed', bib, sit) : 0.5, 0, 1.2);
@@ -134,16 +171,24 @@ export function advanceCourt(court, S) {
     }
   }
   const ball = court.atk[carrier] || court.ball;
+  /* Her time to move: what is left of dt once she has reacted. */
+  const moving = (side, bib) => {
+    const w = court.wait?.[side]?.[bib] || 0;
+    if (w) court.wait[side][bib] = Math.max(0, w - dt);
+    return Math.max(0, dt - w);
+  };
   for (const bib of ATTACK_BIBS) {
     if (!court.atk[bib] || bib === carrier) continue;
+    const t = moving('atk', bib);
     court.atk[bib] = toward(court.atk[bib], attackTarget(S, bib),
-      Math.min(Math.hypot(...attackTarget(S, bib).map((v, i) => v - court.atk[bib][i])), runSpeed(S.attack[bib], bib, S.situation) * dt));
+      Math.min(Math.hypot(...attackTarget(S, bib).map((v, i) => v - court.atk[bib][i])), runSpeed(S.attack[bib], bib, S.situation) * t));
   }
   for (const bib of ATTACK_BIBS) {
     if (!court.def[bib]) continue;
+    const t = moving('def', bib);
     const tgt = defendTarget(S, court, bib, ball);
     const d = Math.hypot(tgt[0] - court.def[bib][0], tgt[1] - court.def[bib][1]);
-    court.def[bib] = toward(court.def[bib], tgt, Math.min(d, runSpeed(S.defence[bib], bib, null) * dt));
+    court.def[bib] = toward(court.def[bib], tgt, Math.min(d, runSpeed(S.defence[bib], bib, null) * t));
   }
   court.ball = [...ball];
 }
@@ -158,37 +203,75 @@ export function courtFrame(court) {
 
 /* THE RACE TO THE CATCH (step 3). A lead, done as a run: the receiver
    cuts and runs for RACE.LEAD seconds and the ball is thrown to arrive
-   where she gets to, the catch point. Every defender races the ball to
-   the line it flies on. Her marker starts when she reads the lead (her
-   reaction, which the receiver's disguise slows); the others start when
-   the ball is thrown, since they watch the ball. A defender who has to
-   turn her back on the ball to get there loses RACE.TURN. Within RACE.REACH
-   of the ball's line she can get a hand to it.
+   where she gets to, the catch point, presented at arm's length on the
+   side away from her marker. Every defender races the ball to the line it
+   flies on:
+   - her marker starts when she reads the lead (her reaction, which the
+     receiver's disguise slows);
+   - the others watch the ball, so they start when it is thrown;
+   - anyone still turning round from a change of possession adds what is
+     left of her reaction (court.wait);
+   - a defender who has to turn her back on the ball loses RACE.TURN;
+   - nobody runs through the receiver: her body, and her arms when she
+     holds her space (holding), are a disc to go round;
+   - within her reach (an arm, from her height, and a lunge) of the ball
+     she can get a hand to it;
+   - a lob goes over everyone's reach except near its two ends, and flies
+     slower.
 
-   The margin is in seconds: how long after the ball arrives the first
-   defender would get there. Above zero she is free; below it a defender
-   is in time to contest. Each number is a claim about bodies on a court
-   (a burst of a second, a reaction of a fifth to half a second, a reach
-   of an arm and a lunge, a pass of 12 m/s), not a fit to results.
+   A margin is in seconds: how long after the ball a defender would get
+   there. Above zero the ball beats her; below it she is in time. The
+   catch margin (`sep`) is the first defender to the last part of the
+   flight, where the catch is contested; the lane margins (`lanes`) are
+   each help defender's best chance earlier on, where she picks it off.
 
-   Nothing here draws a random number. */
-
+   Each number is a claim about bodies on a court (a burst of a second, a
+   reaction of a fifth to half a second, an arm of 0.6 to 1 m, a pass of
+   12 m/s), not a fit to results. Nothing here draws a random number. */
 export const RACE = {
   LEAD: 1.0, BURST: 0.7,
   CUT_MIN: 0.1, CUT_SPAN: 0.3,
-  REACT_MIN: 0.15, REACT_SPAN: 0.35, DISGUISE: 0.2,
-  TURN: 0.3, REACH: 0.9, PASS_SPEED: 12, STEPS: 10,
+  REACT_MIN: 0.15, REACT_SPAN: 0.35, DISGUISE: 0.35, FEINT: 0.15,
+  TURN: 0.3, ARM_MIN: 0.6, ARM_SPAN: 0.4, LUNGE: 0.3,
+  BODY: 0.3, SEAL_SPAN: 0.4,
+  PASS_SPEED: 12, LOB_SPEED: 8, LOB_LOW: 0.2,
+  CATCH_PART: 0.75, STEPS: 8,
+  /* Margins past this (seconds) are all the same: nobody near. */
+  CAP: 1.5,
 };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const unit = ([x, y]) => { const n = Math.hypot(x, y); return n ? [x / n, y / n] : [0, 0]; };
+const avg2 = (x, y) => (x + y) / 2;
+const armOf = (a) => RACE.ARM_MIN + RACE.ARM_SPAN * heightOf(a);
 
-/* Which way she runs, from the lead the duel chose. Across is towards the
-   middle of the court (or, from the middle, the ball's side). */
-function leadDir(court, bib, lead, ball) {
-  const A = court.atk[bib];
-  if (lead === 'forward' || lead === 'roll') return lead === 'roll' ? unit(sub(POST, A)) : [1, 0];
+/* The way round a disc (centre O, radius r) from D to P: straight if the
+   line misses it; otherwise along the tangents and the arc between. A
+   point inside the disc is reached at its edge. (Scalars: it runs for
+   every defender at every point of every pass weighed.) */
+function around(dx, dy, px, py, ox, oy, r) {
+  const dOx = dx - ox, dOy = dy - oy, dO = Math.sqrt(dOx * dOx + dOy * dOy);
+  if (dO <= r) return Math.hypot(px - dx, py - dy);
+  let qx = px, qy = py, qO = Math.hypot(px - ox, py - oy);
+  if (qO < r) { const k = qO ? r / qO : 0; qx = ox + (px - ox) * k; qy = oy + (py - oy) * k; qO = r; }
+  const vx = qx - dx, vy = qy - dy, L2 = vx * vx + vy * vy;
+  if (!L2) return 0;
+  let t = (-dOx * vx - dOy * vy) / L2;
+  t = t < 0 ? 0 : t > 1 ? 1 : t;
+  const nx = dx + vx * t - ox, ny = dy + vy * t - oy;
+  if (nx * nx + ny * ny >= r * r - 1e-9) return Math.sqrt(L2);
+  const a1 = Math.acos(Math.min(1, r / dO)), a2 = Math.acos(Math.min(1, r / qO));
+  const cos = ((dOx / dO) * ((qx - ox) / qO) + (dOy / dO) * ((qy - oy) / qO));
+  const between = Math.acos(clamp(cos, -1, 1));
+  return Math.sqrt(dO * dO - r * r) + Math.sqrt(Math.max(0, qO * qO - r * r)) + r * Math.max(0, between - a1 - a2);
+}
+
+/* Which way she runs for a lead. Across is towards the middle of the court
+   (or, from the middle, the ball's side). */
+function leadDir(A, lead, ball) {
+  if (lead === 'forward') return [1, 0];
+  if (lead === 'roll') return unit(sub(POST, A));
   if (lead === 'back') return [-1, 0];
   if (lead === 'out') return unit(sub(ball, A));
   if (lead === 'hold') return [0, 0];
@@ -196,61 +279,84 @@ function leadDir(court, bib, lead, ball) {
   return [0, Math.abs(dy) > 1 ? Math.sign(dy) : Math.sign(ball[1] - A[1]) || 1];
 }
 
-/* The race for receiver `bib`, leading as the duel says, to be caught in
-   `band`. Returns the catch point, the flight, and each defender's margin;
-   `marker` is her own marker's, `first` the smallest of all. */
-export function raceFor(court, S, bib, band, du) {
+/* The race for receiver `bib` making `lead`, to be caught in `band`.
+   `opts.markerAt` puts her marker somewhere else (to weigh a stance);
+   `opts.lob` throws it high. */
+export function raceFor(court, S, bib, band, lead, opts = {}) {
   const A = court.atk[bib];
   const ball = court.atk[S.carrier] || court.ball;
   if (!A || !ball) return null;
   const a = S.attack[bib], sit = S.situation;
   const inCircle = band === 4;
-  const lead = du?.lead || (inCircle ? 'hold' : 'across');
-  const cutKey = inCircle ? (lead === 'hold' ? 'holding' : 'leading') : 'leading';
-  const cut = RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(a, cutKey, bib, sit), 0, 1));
+  lead ||= inCircle ? 'hold' : 'across';
+  const holds = lead === 'hold';
+  const late = court.wait?.atk?.[bib] || 0;
+  /* Her disguise: the dummy she sells before she goes. It costs her the
+     time it takes (FEINT) and holds her marker for as long as she is taken
+     in by it (DISGUISE, less the better she reads a lead). A plain lead
+     (show for it) sells nothing. */
+  const disguise = opts.plain ? 0 : (inCircle ? grasp(a, 'circleWork') : grasp(a, 'leadTiming')) * attentionOf(a, sit);
+  const cut = late + RACE.FEINT * disguise + RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(a, holds ? 'holding' : 'leading', bib, sit), 0, 1));
   const run = runSpeed(a, bib, sit) * RACE.BURST * Math.max(0, RACE.LEAD - cut);
-  const u = leadDir(court, bib, lead, ball);
-  let C = keepLegal('atk', bib, [A[0] + u[0] * run, A[1] + u[1] * run]);
+  const u = leadDir(A, lead, ball);
   const [lo, hi] = bandSpan(band);
+  let C = keepLegal('atk', bib, [A[0] + u[0] * run, A[1] + u[1] * run]);
   C = keepLegal('atk', bib, [clamp(C[0], lo + 0.05, hi - 0.05), C[1]]);
-  const flight = Math.max(0.2, dist(ball, C) / RACE.PASS_SPEED);
+  const dBib = OPPOSITE[bib];
+  const M = opts.markerAt || court.def[dBib];
+  /* She takes it at arm's length on the side away from her marker. */
+  const away = M ? unit(sub(C, M)) : unit(sub(ball, C));
+  const T = [C[0] + away[0] * armOf(a) * 0.7, C[1] + away[1] * armOf(a) * 0.7];
+  /* Holding her space, the seal is as wide as she wins the push: her
+     holding and height against her marker's marking and height. */
+  const dm = S.defence[dBib], dSit0 = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
+  const push = holds ? clamp(0.5 + (clamp(eff(a, 'holding', bib, sit), 0, 1) + heightOf(a)) / 2
+    - (dm ? (clamp(eff(dm, 'marking', dBib, dSit0), 0, 1) + heightOf(dm)) / 2 : 0.5), 0, 1) : 0;
+  const body = RACE.BODY + RACE.SEAL_SPAN * push;
+  const lob = !!opts.lob;
+  const flight = Math.max(0.2, dist(ball, T) / (lob ? RACE.LOB_SPEED : RACE.PASS_SPEED));
   const release = RACE.LEAD - flight;
-  /* Her disguise: how well she hides the lead (as the duel reads it). */
-  const attA = attentionOf(a, sit);
-  const disguise = (inCircle ? grasp(a, 'circleWork') : grasp(a, 'leadTiming')) * attA;
   const dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
-  const margins = {};
-  for (const dBib of ATTACK_BIBS) {
-    const D = court.def[dBib], d = S.defence[dBib];
+  let sep = Infinity, marker = Infinity;
+  const lanes = {};
+  for (const db of ATTACK_BIBS) {
+    const d = S.defence[db];
+    const D = db === dBib ? M : court.def[db];
     if (!D || !d) continue;
-    const mine = OPPOSITE[bib] === dBib;
-    if (OPPOSITE[S.carrier] === dBib) continue; // on the passer: the tip, in the chain
+    if (OPPOSITE[S.carrier] === db) continue; // on the passer: the tip, in the chain
+    const mine = db === dBib;
     const attD = attentionOf(d, dSit);
     const read = mine
-      ? avg2(clamp(eff(d, 'marking', dBib, dSit), 0, 1), grasp(d, 'denyFront')) * attD
-      : avg2(clamp(eff(d, 'intercepting', dBib, dSit), 0, 1), grasp(d, 'helpCover')) * attD;
-    const react = RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read) + (mine ? RACE.DISGUISE * disguise : 0);
+      ? avg2(clamp(eff(d, 'marking', db, dSit), 0, 1), grasp(d, 'denyFront')) * attD
+      : avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attD;
+    const react = (court.wait?.def?.[db] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read) + (mine ? RACE.DISGUISE * disguise * (1 - clamp(read, 0, 1)) : 0);
     const start = mine ? 0 : Math.max(0, release);
-    const v = runSpeed(d, dBib, dSit) * RACE.BURST;
-    const toBall = unit(sub(ball, D));
-    let best = Infinity;
+    const v = runSpeed(d, db, dSit) * RACE.BURST;
+    const reach = armOf(d) + RACE.LUNGE;
+    /* Too far from the ball's whole line to matter: skip her. */
+    const lv = sub(T, ball), ll = Math.hypot(...lv) || 1;
+    const tt = clamp(((D[0] - ball[0]) * lv[0] + (D[1] - ball[1]) * lv[1]) / (ll * ll), 0, 1);
+    const dSeg = dist(D, [ball[0] + lv[0] * tt, ball[1] + lv[1] * tt]);
+    if (start + react + Math.max(0, dSeg - reach) / v - RACE.LEAD >= RACE.CAP) { if (mine) marker = RACE.CAP; continue; }
+    const tbx = ball[0] - D[0], tby = ball[1] - D[1];
+    let bestCatch = Infinity, bestLane = Infinity;
     for (let i = 0; i <= RACE.STEPS; i++) {
       const s = i / RACE.STEPS;
-      const P = [ball[0] + (C[0] - ball[0]) * s, ball[1] + (C[1] - ball[1]) * s];
-      const way = sub(P, D);
-      const turn = way[0] * toBall[0] + way[1] * toBall[1] < 0 ? RACE.TURN : 0;
-      const tD = start + react + turn + Math.max(0, Math.hypot(...way) - RACE.REACH) / v;
-      const tB = RACE.LEAD - (1 - s) * flight;
-      if (tD - tB < best) best = tD - tB;
+      if (lob && s > RACE.LOB_LOW && s < 1 - RACE.LOB_LOW) continue;
+      const px = ball[0] + (T[0] - ball[0]) * s, py = ball[1] + (T[1] - ball[1]) * s;
+      const wx = px - D[0], wy = py - D[1];
+      const turn = wx * tbx + wy * tby < 0 ? RACE.TURN : 0;
+      const path = around(D[0], D[1], px, py, C[0], C[1], body);
+      const m = start + react + turn + Math.max(0, path - reach) / v - (RACE.LEAD - (1 - s) * flight);
+      if (mine || s >= RACE.CATCH_PART) { if (m < bestCatch) bestCatch = m; }
+      else if (m < bestLane) bestLane = m;
     }
-    margins[dBib] = best;
+    bestCatch = Math.min(bestCatch, RACE.CAP);
+    if (mine) marker = bestCatch;
+    sep = Math.min(sep, bestCatch);
+    if (!mine && bestLane < RACE.CAP) lanes[db] = bestLane;
   }
-  const vals = Object.values(margins);
-  return {
-    catchAt: C, flight, lead,
-    marker: margins[OPPOSITE[bib]] ?? Infinity,
-    first: vals.length ? Math.min(...vals) : Infinity,
-    margins,
-  };
+  sep = Math.min(sep, RACE.CAP);
+  const first = Math.min(sep, ...Object.values(lanes));
+  return { catchAt: C, target: T, flight, lead, lob, marker, sep, first, lanes };
 }
-const avg2 = (x, y) => (x + y) / 2;

@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -231,7 +231,8 @@ function stanceOf(rng, S, bib, d, inCircle) {
   const sets = db && !weak;
   if (sets && db.mistimed) return { stance: 'muddled', brief: db };
   if (sets && db.key === 'stay_goalside') return { stance: 'goal', brief: db };
-  if (S.counter && (S.clock || 0) < K.STANCE_SET) return { stance: 'none', brief: weak };
+  /* On the court (GEO) a marker caught out by the turnover is simply not there yet. */
+  if (!geoOn(S) && S.counter && (S.clock || 0) < K.STANCE_SET) return { stance: 'none', brief: weak };
   if (inCircle && S.defEmphasis === 'defence') return { stance: 'goal', brief: weak };
   if (inCircle && S.moment === 'fronted' && bib === 'GS') return { stance: 'front', brief: weak };
   if (!inCircle && S.defPlan?.defenceStyle === 'zone') return { stance: 'goal', brief: weak };
@@ -293,9 +294,13 @@ export function duelOf(rng, S, bib, band) {
       if (shows && sideP && dir === -sideP) continue;
       const back = dir === -1 && LEGAL[bib].includes(band - 1) && legalPass(S.ball, band - 1) ? -1 : 0;
       const contest = contestOf(dir);
-      const z = K.DUEL_SLOPE * gap(contest, ['leading', 'driving', 'speed'], disguise, m);
       const path = pathOf(dir);
-      let score = z + K.GROUND_PULL * back + K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0);
+      /* On the court (GEO) she runs the lead that wins her the race to the
+         catch; where her marker stands is in the race. */
+      const z = geoOn(S)
+        ? K.GEO_SCALE * raceFor(S.grid, S, bib, band + back, lead, { markerAt: S.markAt, lob: stance === 'front' && path === 'behind', plain: disguise === 0 }).sep
+        : K.DUEL_SLOPE * gap(contest, ['leading', 'driving', 'speed'], disguise, m);
+      let score = z + K.GROUND_PULL * back + (geoOn(S) ? 0 : K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0));
       if (style === 'patient' && dir === sideP) score += K.PATIENT_LEAD * S.atkPull;
       if (style === 'fast' && dir === 1) score += K.FAST_LEAD * S.atkPull;
       if (rng && noisy) score += gauss(rng) * noise;
@@ -308,7 +313,15 @@ export function duelOf(rng, S, bib, band) {
      her best, through a guess that shrinks as she understands denying the
      front (STANCE_NOISE). */
   if (stance === 'read') {
-    const worth = (x) => { setStance(x); const r = pick({}, true, false); return -r.z + K.STANCE_PATH * (r.path === 'path' ? 1 : r.path === 'behind' ? -1 : 0); };
+    /* On the court (GEO) she weighs each stance by the race from where it
+       would put her. */
+    const worth = (x) => {
+      setStance(x);
+      if (geoOn(S)) S.markAt = markSpot(S.grid.atk[bib], x, S.grid.atk[S.carrier] || S.grid.ball);
+      const r = pick({}, true, false);
+      S.markAt = null;
+      return -r.z + (geoOn(S) ? 0 : K.STANCE_PATH * (r.path === 'path' ? 1 : r.path === 'behind' ? -1 : 0));
+    };
     const edge = worth('front') - worth('goal') + (rng ? gauss(rng) : 0) * K.STANCE_NOISE * (1 - clamp(grasp(d, 'denyFront'), 0, 1));
     setStance(edge > 0 ? 'front' : 'goal');
   }
@@ -326,7 +339,7 @@ export function duelOf(rng, S, bib, band) {
   }
   return {
     channel,
-    weak: dBrief?.key === 'force_her_weak_side' ? (dBrief.mistimed ? 'mistimed' : 'on') : null, shows,
+    weak: dBrief?.key === 'force_her_weak_side' ? (dBrief.mistimed ? 'mistimed' : 'on') : null, shows, plain: disguise === 0,
     stance, lead: best.lead, contest: best.contest, path: best.path, z: best.z, band: best.band, range: 0, lob: best.lob,
     brief: ab ? `${ab.key} (${ab.grade})` : null, markerBrief: dBrief ? `${dBrief.key} (${dBrief.grade})` : null,
   };
@@ -378,9 +391,11 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
   for (const [move, m] of Object.entries(MOVES)) {
     if (!allowed(move)) continue;
     const contest = stance === 'none' ? 'speed' : stance === 'muddled' ? 'blind' : m[stance];
-    const z = K.DUEL_SLOPE * gap(contest, m.keys, disguise, mod);
     const path = pathOf(m);
-    let score = z + K.C_RANGE_PULL * Math.sign(m.range) + K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0);
+    const z = geoOn(S)
+      ? K.GEO_SCALE * raceFor(S.grid, S, bib, band, move, { lob: stance === 'front' && move !== 'out' }).sep
+      : K.DUEL_SLOPE * gap(contest, m.keys, disguise, mod);
+    let score = z + K.C_RANGE_PULL * Math.sign(m.range) + (geoOn(S) ? 0 : K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0));
     if (rng) score += gauss(rng) * noise;
     if (!best || score > best.score) best = { move, m, contest, z, score };
   }
@@ -402,7 +417,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 0, GEO_SCALE: 2.5, GEO_BIAS: 0,
+  GEO: 0, GEO_SCALE: 2.5, GEO_BIAS: -1.1, GEO_PICK: 0.15,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -486,9 +501,10 @@ export const K_INFO = {
   HOLD_CLOSE: info('What every half-second the ball is held costs every receiver (logit): the defence settles. Quick ball movement beats a defence; holding lets it set.', [...SCANS, ...HOLDS]),
   SEP_DRIVE: info('What every half-second of driving is worth while the ball is held, per unit of driving − marking.', [...SCANS, ...HOLDS]),
   SEP_FORWARD: info('Harder to get free the further up the court: more defenders goal-side. Logit per band beyond the centre.', SCANS),
-  GEO: info('Mechanistic step 3, on trial: 1 makes a receiver\'s space the race to the catch on the court grid (court-grid.js raceFor) in place of freeing − denial, her duel, up the court, in the circle and the hold terms. 0 records the race only.', ['A_SCAN']),
+  GEO: info('Mechanistic step 3, on trial: 1 puts the court grid in charge of space (court-grid.js raceFor). Her separation is her race to the catch, her lead and her marker\'s stance are chosen by it, the lanes are the help defenders\' races, and positions carry from one possession to the next. It replaces freeing − denial, the duel\'s z, up the court, in the circle, height v her keeper, the hold terms, the turnover moment, the marker closing in flight, her marker in the path and the band lanes. 0 records the race only.', ['A_SCAN', 'A_CHOOSE']),
   GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale.', ['A_SCAN']),
-  GEO_BIAS: info('With GEO: added to the race term. A global scale, left at 0.', ['A_SCAN']),
+  GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),
+  GEO_BIAS: info('With GEO: added to the race term: a global base rate. She picks the lead that wins her the race, with full sight of the court, so the raw margins run generous.', ['A_SCAN']),
   SEP_CIRCLE: info('Extra difficulty of getting free inside the circle.', ['A_SCAN', 'CIRCLE']),
   CIRCLE_HEIGHT: info('In the circle, height against her keeper counts towards getting free (logit per unit of height difference).', ['A_SCAN', 'CIRCLE']),
   MOMENT_TIGHT: info('The defence\'s picture (fronted, held, one-on-one, packed) tightens the bibs it names by this much.', ['READ', ...SCANS]),
@@ -783,6 +799,8 @@ export function channelOf(d) {
   return d && K.CHAN_MIN < 1 ? clamp((grasp(d, 'denyFront') - K.CHAN_MIN) / (1 - K.CHAN_MIN), 0, 1) : 0;
 }
 
+/* Mechanistic step 3 on trial: the court decides space (K.GEO). */
+const geoOn = (S) => !!(K.GEO && S.grid);
 export const heightOf = (a) => (a ? clamp((a.player.heightCm - 145) / 30, 0, 1) : 0.5);
 
 /* ---- HANDEDNESS --------------------------------------------------------
@@ -1090,8 +1108,8 @@ export function separation(rng, S, bib, band, opts = {}) {
   /* The defending side's plan changes what a marker is asked to do. */
   const dStyle = S.defPlan?.defenceStyle;
   if (dStyle === 'oneOnOne') deny += K.ONE_ON_ONE_DENY * S.defPull;
-  const geo = K.GEO && opts.race && isFinite(opts.race.first);
-  if (geo) terms.push([`the race to the catch (${opts.race.first.toFixed(2)} s)`, K.GEO_SCALE * opts.race.first + K.GEO_BIAS]);
+  const geo = geoOn(S) && opts.race && isFinite(opts.race.sep);
+  if (geo) terms.push([`the race to the catch (${opts.race.sep.toFixed(2)} s)`, K.GEO_SCALE * opts.race.sep + K.GEO_BIAS]);
   else terms.push(['freeing − denial', K.SEP_SLOPE * (free - deny)]);
   /* Drilling: the attack knows each other's runs, the defence its switches. */
   if (coh(S)) terms.push(['drill: knows the runs', K.COH_SEP * coh(S)]);
@@ -1100,7 +1118,7 @@ export function separation(rng, S, bib, band, opts = {}) {
   if (band >= 3 && !geo) terms.push(['up the court', -K.SEP_FORWARD * (band - 2)]);
   if (inCircle) {
     if (!geo) terms.push(['in the circle', -K.SEP_CIRCLE]);
-    terms.push(['height v her keeper', K.CIRCLE_HEIGHT * (heightOf(a) - heightOf(d))]);
+    if (!geo) terms.push(['height v her keeper', K.CIRCLE_HEIGHT * (heightOf(a) - heightOf(d))]);
     if (dStyle === 'pressureFeed') terms.push(['space behind the press', K.PRESS_SPACE * S.defPull]);
   }
   if (MOMENT_TIGHTENS[moment]?.includes(bib)) {
@@ -1224,7 +1242,7 @@ export function separation(rng, S, bib, band, opts = {}) {
     terms.push([`drives ${S.held.toFixed(1)}s`, K.SEP_DRIVE * gap * (S.held / K.HALF) * 0.5]);
     terms.push([`the defence settles (${S.held.toFixed(1)}s)`, -K.HOLD_CLOSE * (S.held / K.HALF)]);
   }
-  if (S.transitionEdge) terms.push(['turnover moment', S.transitionEdge]);
+  if (S.transitionEdge && !geo) terms.push(['turnover moment', S.transitionEdge]);
   /* Forced wide: pinned to the sideline, unless she split inside. */
   if (du?.channel) {
     if (du.channel.split) terms.push(['split inside her marker: the middle open', K.SPLIT_SEP]);
@@ -1321,7 +1339,9 @@ export function passOdds(S, bib, sep, opts = {}) {
      feed's type); `sepA` is what the receiver has when it arrives (the
      contest, the footwork, the shot after it). */
   const legs = (rMark ? eff(rMark, 'speed', rMarkBib, mirror(situation)) : 0.5) - eff(recv, 'speed', bib, situation);
-  const sepA = sig(logit(clamp(sep, 1e-3, 1 - 1e-3)) - K.CLOSE_RATE * (dist - 1) * Math.max(0, 1 + K.CLOSE_SPEED * legs));
+  /* On the court (GEO) the race already ran to the ball's arrival. */
+  const race = geoOn(S) ? S.race?.[bib] : null;
+  const sepA = race ? sep : sig(logit(clamp(sep, 1e-3, 1 - 1e-3)) - K.CLOSE_RATE * (dist - 1) * Math.max(0, 1 + K.CLOSE_SPEED * legs));
   /* The feed's type. */
   let feedType = null;
   if (kind === 'feed') {
@@ -1364,7 +1384,14 @@ export function passOdds(S, bib, sep, opts = {}) {
   const lane = [];
   let pLaneClear = 1;
   const reach = (h) => Math.max(0, 1 + K.HAND_REACH * handDuel(defence[h], passer, (throwSal + handSalience(defence[h], 'intercepting', h, dSit)) / 2));
-  if (kind === 'feed') {
+  if (race) {
+    /* On the court (GEO): each help defender who gets to the ball's line in
+       time, by her race, and takes it cleanly in her hands. */
+    for (const [h, m] of Object.entries(race.lanes)) {
+      const p = clamp(sig(-K.GEO_SCALE * m) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
+      if (p > 1e-4) { lane.push([h, p]); pLaneClear *= 1 - p; }
+    }
+  } else if (kind === 'feed') {
     for (const h of ['GK', 'GD']) {
       if (h === rMarkBib || !defence[h]) continue;
       const read = laneRead(S, h, 4) * (h === 'GD' && gdFree(S) ? 1 + K.GD_SAG_LANE : 1);
@@ -1390,7 +1417,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   const contestD = (1 - hRecv) * avg([eff(rMark, 'marking', rMarkBib, dSit), eff(rMark, 'intercepting', rMarkBib, dSit)]) + hRecv * heightOf(rMark);
   let pContestWin = sig(K.CONTEST_BIAS + K.CONTEST_SLOPE * (contestD - contestA));
   /* Where her marker is: in the ball's path, or behind her. */
-  const path = S.duel?.[bib]?.path;
+  const path = race ? null : S.duel?.[bib]?.path;
   if (path === 'path') pContestWin = clamp(pContestWin * (1 + K.PATH_WIN), 0, 1);
   else if (path === 'behind') pContestWin *= 1 - K.BEHIND_WIN;
   /* Squared: a girl half free is contested a quarter of the time, one who
@@ -1594,7 +1621,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
      take it (GA, WA, WD, GD) break into it from the line. */
   let centreFirst = start.type === 'centre';
   if (centreFirst) for (const b of ['GA', 'WA', 'WD', 'GD']) S.bands[b] = 2;
-  if (withCourt || K.GEO) grid = newCourt(S, start.type);
+  if (withCourt || K.GEO) { grid = newCourt(S, start.type, start.court); S.grid = grid; }
   let firstChoice = true;
 
   let result = null;
@@ -1613,6 +1640,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     /* SCAN: every legal receiver. */
     const cands = [];
     S.duel = {};
+    S.race = {};
     for (const bib of ATTACK_BIBS) {
       if (bib === S.carrier || !attack[bib]) continue;
       let band = S.bands[bib];
@@ -1624,10 +1652,12 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       if (S.duel[bib]) { if (centreFirst) S.duel[bib].band = band; else band = S.duel[bib].band; }
       /* The race to the catch on the court (step 3). With K.GEO it is her
          separation's space; without, it is only recorded. */
-      const race = grid ? raceFor(grid, S, bib, band, S.duel[bib]) : null;
+      const du = S.duel[bib];
+      const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain }) : null;
+      if (race) (S.race ||= {})[bib] = race;
       const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
-      if (race) cand.race = { marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead };
+      if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };
       /* What drilling added to her separation: every term it owns. */
       cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
       if (explain) {
@@ -1960,7 +1990,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     chain: trace,
     /* Where the other side starts, in ITS frame: band b here is 4 - b there. */
     end: result === 'goal' ? { type: 'centre' }
-      : { type: result === 'miss' ? 'rebound' : 'turnover', band: 4 - endBand, carrier: endCarrier, why: turnoverKind || 'rebound' },
+      : { type: result === 'miss' ? 'rebound' : 'turnover', band: 4 - endBand, carrier: endCarrier, why: turnoverKind || 'rebound',
+        /* On the court (GEO): where everyone is, for the other side. */
+        ...(grid && K.GEO ? { court: handOver(grid) } : {}) },
   };
 }
 

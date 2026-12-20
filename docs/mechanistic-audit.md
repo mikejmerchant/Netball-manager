@@ -286,19 +286,114 @@ Without STALE, SETTLE and URGE as well, possessions over 20 passes come back
 (0.08%). So the long-possession fix stays until the defence settling, and
 positions carried over, are on the court.
 
-**Not yet mechanistic in GEO mode:**
+### The gaps, closed on the court (20 Dec 2026)
 
-- The body contest: holding off a marker in her path is pure geometry,
-  with no holding against marking or height.
-- Show for it and work the circle: they act through the duel's z (a set
-  move made early, INS_COMMIT), so they lose that effect. They should
-  become a quicker cut and an earlier start.
-- The marker's stance is drawn afresh every scan: she should hold one and
-  move into it.
-- Positions start fresh every possession, so the turnover moment
-  (TRANSITION) still stands in for defenders out of position.
-- Lanes still come from bands (LANE_D*). The race already holds the help
-  defenders' interceptions and could replace them.
+- **The body battle.** Nobody runs through the receiver: her body (0.3 m)
+  is a disc a defender has to go round. Holding her space, the disc grows
+  by up to 0.4 m, as far as she wins the push: her holding and height
+  against her marker's marking and height. She takes the ball at arm's
+  length on the side away from her marker, and her arm comes from her
+  height. A defender's reach is her own arm plus a lunge. This replaces
+  height v her keeper (CIRCLE_HEIGHT) and the duel's body contest.
+- **A lob** flies at 8 m/s, not 12, and over everyone's reach except near
+  its two ends.
+- **The lead and the stance are chosen by the race.** The receiver weighs
+  each lead she could make by the race it would win her. Her marker weighs
+  "front" and "goal-side" by the race from the spot each would put her on.
+  Both guess, as badly as before (LEAD_NOISE, STANCE_NOISE, by
+  understanding and attention). This replaces the duel's attribute
+  contests (DUEL_SLOPE), and with them who sees whom (PATH_FEAR,
+  STANCE_PATH).
+  - The race reads where the marker actually stands. A marker who changes
+    stance has to get there first, so the old "no stance yet" rule after a
+    turnover (STANCE_SET) is not used on the court.
+  - Caught half in front ('muddled') she stands beside her player.
+- **The dummy.** Her disguise is a dummy she sells before she goes. It
+  costs her up to 0.15 s, and holds her marker for up to 0.35 s, less the
+  better the marker reads a lead. It never holds the help, who watch the
+  ball.
+  - Show for it is the plain lead: no dummy, no guesswork, always towards
+    the ball.
+  - The set-move bonus (INS_COMMIT) is not used on the court.
+- **The lanes are the help defenders' races.** A help defender who reaches
+  the ball's line in its first three-quarters in time takes it cleanly as
+  often as her intercepting (times GEO_PICK, a global scale). Arriving in
+  the last quarter, she contests the catch, which is the separation. This
+  replaces the band lanes (LANE_D*, FEED_INT, LONG_FEED). It also replaces
+  the marker closing in flight (CLOSE_RATE, CLOSE_SPEED) and her marker
+  in the path or behind (PATH_WIN, BEHIND_WIN): the race already ran to
+  the ball's arrival.
+- **Positions carry over.** After a turnover or a rebound the next
+  possession starts with everyone where the last one left her, the court
+  turned round (`end.court`). Nobody moves until she has seen the ball
+  change hands: 0.2 to 0.8 s, quicker the better she understands
+  transition. The side that lost it is up the court and slow to turn,
+  which is the turnover moment. This replaces TRANSITION. A centre pass
+  restarts from the lines.
 
-**Next:** take those in turn, then switch GEO on, delete the terms it
-replaces, re-pin the fingerprints and re-measure.
+**Measured with GEO on** (calibrated: GEO_SCALE 2.5, GEO_BIAS −1.1,
+GEO_PICK 0.15, all global):
+
+| | GEO off | GEO on |
+|---|---|---|
+| Turnovers | 34.8% | 32.3% |
+| Passes per possession | 2.93 | 2.58 |
+| 13 v 9 margin | 19.3 | 15.8 |
+| Longest possession (31k) | 16 | 14 |
+| Time per match | 100 ms | about 210 ms |
+
+How the ball is lost with GEO on:
+
+| | Share of turnovers |
+|---|---|
+| Contested at the catch | 32.5% |
+| Feed contested | 18.5% |
+| Picked off in a lane | 11.1% |
+| Tipped at release | 6.8% |
+| Feed tipped by the feeder's marker | 7.6% |
+| Wayward | 5.7% |
+| Other | 17.8% |
+
+This is close to the chain's spread.
+
+GEO_BIAS is negative because she picks the lead that wins her the race,
+with full sight of the court, so the raw margins run generous. Without
+STALE, SETTLE and URGE, possessions over 20 passes still come back (0.02%,
+down from 0.08%). The long-possession fix stays until the value of a
+position is computed (group 6).
+
+**What it does to the instructions.** This needs a decision before GEO
+goes on.
+
+Goals per 100 possessions with the brief minus without, over 8 pairs of
+squads. Target is a matchup it should suit, anti one it should not.
+
+| | Old target | Old anti | GEO target | GEO anti |
+|---|---|---|---|---|
+| work_the_circle | +2.27 | +0.49 | −0.47 | −0.30 |
+| stay_goalside | +1.04 | +0.32 | −0.57 | +0.96 |
+| show_for_it | −0.02 | −0.62 | +0.26 | +0.65 |
+| go_at_once | +0.29 | −0.11 | −0.90 | +0.62 |
+| force_her_weak_side | −0.17 | −1.97 | −0.46 | −0.60 |
+| take_the_safe_ball | −0.56 | −0.94 | +0.08 | −0.04 |
+
+On the court every number is within noise (about ±1).
+
+The reason is mechanistic. A receiver now picks the lead that wins her the
+race, and a marker the stance, from what is on the court. A brief that
+only takes options away (work the circle, stay goal-side) can then help
+only when her own choice is wrong. Her choice is wrong only as often as
+she misjudges it, and a girl who understands the brief well enough to
+carry it out seldom misjudges.
+
+In a mechanistic engine a brief earns its place one of two ways:
+
+- **It is a rule for a girl who misjudges**, under pressure or for want of
+  experience. This needs briefs that do not depend on understanding the
+  very thing they replace.
+- **It makes her do something physical** she would not choose: go before
+  the ball is won, stand somewhere else, throw differently.
+
+**Next:** decide that, then switch GEO on, delete the terms it replaces,
+re-pin the fingerprints and re-measure. Then plans and intent as positions
+(group 2: zones, screens, the high GA).
