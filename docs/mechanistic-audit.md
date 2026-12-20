@@ -618,3 +618,68 @@ Sources:
 - [Centre passes, UK Netball Super League](https://www.researchgate.net/publication/317889623_Centre_Passes_in_the_UK_Netball_Super_League)
 - [Skill expertise differences in netball](https://www.researchgate.net/publication/233607733_Notation_analysis_of_skill_expertise_differences_in_netball)
 - [Netball scoping review](https://pmc.ncbi.nlm.nih.gov/articles/PMC8310515/)
+
+## Real-second timing (K.GEO)
+
+Off the court, the chain's clock was a compressed one: each chain second
+counted 2.5 on the match clock (CLOCK.LIVE), and the grid moved players 2.5
+real seconds per chain second (GRID.REAL), to cover what the chain did not step
+through. On the court the chain's seconds are now real seconds:
+
+- **A pass** is in the air for the race's own flight time, its distance over
+  its pace (12 m/s flat, 8 m/s lobbed, 9 m/s safe), not a fixed 0.9 s.
+- **A catch** costs LAND (0.4 s) to get her feet. The three-second count runs
+  from the catch, so landing counts against it: 0.4 s plus at most five
+  half-second holds.
+- **The grid** moves everyone at real speed (no REAL factor).
+- **The match clock** counts the chain's seconds once (LIVE 1). The restarts
+  are adult (CLOCK_GEO). No study times them, so they share out a budget. An
+  elite hour has about 180 possessions of about 17 s in play each (the Wits
+  study excludes time out of play). That leaves about 540 s out of play, or
+  about 6 s per centre pass (CENTRE 6, FREE 3, OUT 4, SHOT 1, STOP 0.5). The
+  junior constants (CLOCK_JUNIOR) stay as they were with GEO off.
+
+Turnovers are unchanged: 32.9% at strength 17, 34.3% at 13, 39.6% at 10, and
+55% at 7. The misplaced passes are unchanged too.
+
+### What real seconds expose
+
+These are whole matches through playChainLive, 8 a strength, against elite
+evidence.
+
+| | Strength 18 | Strength 10 | Elite evidence |
+|---|---|---|---|
+| Possessions per match | 447 | 479 | about 180 |
+| Passes per possession | 2.3 | 3.1 | about 5 |
+| Passes per match | 1038 | 1491 | about 930 |
+| Seconds in play per possession | 3.9 | 4.1 | about 17 (19.1 ± 8.0 in another study) |
+| Seconds per pass (catch, landing, flight) | 1.27 | 1.03 | about 3.4 |
+| Released on landing, no hold | 75% | 80% | (no published figure) |
+
+The compressed clock had hidden a factor of about 2.5 in time and 2 in
+passes. Restart times cannot close it: with no restarts at all, the in-play
+time alone would still give about 900 possessions an hour. The missing time is
+in play, and it comes in two parts:
+
+1. **Too few passes.** A possession ends, in a goal or a turnover, after half
+   as many passes as a real one.
+2. **Too little time per pass.** Three passes in four go on landing, because
+   someone is already open. In real netball the passer usually waits on a
+   lead: the receivers set, lead and reset, and the defence recovers in
+   between. None of that is a state yet.
+
+So the next two steps are the ones already planned, and the clock will now
+measure them honestly:
+
+- **Off-ball defending (help sag).** Fewer receivers open at the catch means
+  more holds and fewer single-pass breaks.
+- **The lead cycle (set, lead, reset).** It puts real seconds between a
+  catch and the next open lead, the time real passers spend holding.
+
+No constant should be tuned to close the gap before those exist.
+
+Sources: [Super Netball 2018 stats](https://supernetball.com.au/news/stats-insider-how-does-2018-season-stack),
+[PLOS ONE, elite possession](https://journals.plos.org/plosone/article?id=10.1371%2Fjournal.pone.0295787),
+[World Netball Rules 2024](https://netball.sport/wp-content/uploads/2024/01/World-Netball-Rules-Book-2024.pdf),
+[Wits thesis, technical and tactical performance](https://wiredspace.wits.ac.za/server/api/core/bitstreams/33e1fdbe-f0d2-4ebb-948c-af8719311597/content),
+[UK Super League centre passes](https://www.researchgate.net/publication/317889623_Centre_Passes_in_the_UK_Netball_Super_League).

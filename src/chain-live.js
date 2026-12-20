@@ -27,7 +27,7 @@
    Pure apart from its own seeded rng: the same config plays the same match. */
 
 import {
-  resolveChain, paperStrength, PLAY_SCRIPTS, OPPOSITE,
+  resolveChain, paperStrength, PLAY_SCRIPTS, OPPOSITE, K,
 } from './chain.js';
 import { notability, shockAt, trustSettles, QUARTERS } from './emulate.js';
 import { mulberry32 } from './content.js';
@@ -82,7 +82,19 @@ const PASS_STATES = new Set(['CLEAR', 'RELEASE', 'FEED']);
    it. The stoppages are drawn from their own seeded stream, so the clock
    never moves a draw in a possession. */
 export const QUARTER_SECONDS = 15 * 60;
-export const CLOCK = { LIVE: 2.5, SHOT: 4, FREE: 8, CENTRE: 35, OUT: 12, STOP: 6.1 };
+export const CLOCK_JUNIOR = { LIVE: 2.5, SHOT: 4, FREE: 8, CENTRE: 35, OUT: 12, STOP: 6.1 };
+/* On the court (K.GEO) the chain's seconds are real seconds (LIVE 1), and
+   the restarts are adult ones, from a budget: an elite hour holds about 180
+   possessions of about 17 s each with the ball in play (time out of play
+   excluded), so about 540 s of the 3600 are out of play, about 6 s for each
+   of the ~90 centre passes. No study times the restarts themselves; these
+   share that budget out by the rules (the centre pass is released within 3 s
+   of the whistle, a free pass once the offender stands out). The shot's own
+   set-up is a second. Docs: mechanistic-audit.md, real-second timing. */
+export const CLOCK_GEO = { LIVE: 1, SHOT: 1, FREE: 3, CENTRE: 6, OUT: 4, STOP: 0.5 };
+/* The clock in use: the adult one on the court. Read at each call, so K.GEO
+   can be switched at run time. */
+export const CLOCK = new Proxy({}, { get: (_, k) => (K.GEO ? CLOCK_GEO : CLOCK_JUNIOR)[k] });
 const PENALTY_KINDS = new Set(['contact', 'footwork', 'offside', 'held_ball']);
 
 /* Seconds before the ball is live again, after `prev`. */
@@ -97,6 +109,7 @@ export function restartAfter(prev) {
 
 /* Seconds of the possession's own play, from its first touch to its end. */
 export function liveSeconds(p) {
+  /* On the court (GEO) the chain's seconds are real seconds. */
   let t = CLOCK.LIVE * (p.seconds || 0);
   for (const r of p.real?.route || []) {
     if (r.k === 'shot') t += CLOCK.SHOT;

@@ -513,7 +513,7 @@ export const K = {
   V_D_CIRCLE: 0.24, V_D_THIRD: 0.32, V_CENTRE: 0.40, V_A_THIRD: 0.50, V_CIRCLE: 0.56,
   PERCEIVE_NOISE: 0.075, JUDGE_TOP: 1.0, JUDGE_POW: 2, DECIDE_W: 1.0, DECIDE_LOOK: 0.6, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
   PATIENCE_T0: -0.08, PATIENCE_T1: 0.0, PATIENCE_T2: 0.03, PATIENCE_T3: 0.05,
-  VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, STALE_KEEP: 0.5, SETTLE: 2.0, URGE: 0.8, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9,
+  VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, STALE_KEEP: 0.5, SETTLE: 2.0, URGE: 0.8, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9, LAND: 0.4,
   /* The shot. */
   SHOT_BASE: 0.675, SHOT_SLOPE: 0.045, SHOT_SEP: 0.12, SHOT_PRESSURE: 0.22, SHOT_TIRED: 0.20,
   SHOT_CLOSE: 0.05, SHOT_LONG: 0.08, CLOSE_BIAS: 0.0, VENUE_EDGE: 0.012,
@@ -640,7 +640,8 @@ export const K_INFO = {
   SHOOT_BIAS: info('Shooters are told to shoot: a pass inside the circle must be clearly better.', ['CIRCLE']),
   MAX_HELD: info('The three-second rule.', [...HOLDS, 'HELD_BALL']),
   HALF: info('Seconds per scan: how long each hold lasts.', HOLDS),
-  FLIGHT: info('Seconds a pass is in the air, for the clock only.', ['FLIGHT']),
+  FLIGHT: info('Seconds a pass is in the air, for the clock only. On the court (GEO) the race\'s own flight time (distance over the pace of the pass) replaces it.', ['FLIGHT']),
+  LAND: info('Seconds from the catch to having her feet: landing and balance. On the court (GEO) the three-second count starts at the catch, so it counts against the rule.', [...HOLDS, 'HELD_BALL']),
   VENUE_EDGE: info('Home advantage: the side at its own venue (cfg.venue) scores this much more often. Small on purpose: it matters little in junior netball. The live engine\'s is worth about 1.5 goals; this about half a goal.', SHOT),
   SHOT_BASE: info('Chance an average shooter scores, all else even.', SHOT),
   SHOT_SLOPE: info('Per point of shooting/accuracy mix above 10.', SHOT),
@@ -1723,6 +1724,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
   let centreFirst = start.type === 'centre';
   if (centreFirst) for (const b of ['GA', 'WA', 'WD', 'GD']) S.bands[b] = 2;
   if (withCourt || K.GEO) { grid = newCourt(S, start.type, start.court); S.grid = grid; }
+  /* On the court (GEO) the chain's clock is in real seconds. */
+  S.realTime = !!K.GEO;
   let firstChoice = true;
 
   let result = null;
@@ -1883,7 +1886,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       /* She lets go when the best option she sees beats keeping the ball by her
          threshold, or when the count is about to run out. A shooter whose best
          option is the shot takes it. */
-      const lastCall = S.held + K.HALF >= K.MAX_HELD;
+      const lastCall = S.held + (S.landT || 0) + K.HALF >= K.MAX_HELD;
       const willGo = best && (best.kind === 'shoot' || lastCall || best.seenEv - holdValue >= threshold);
       const decision = !best || !willGo ? 'hold' : best.kind === 'shoot' ? 'shoot' : `${best.kind} to ${best.bib}`;
       return { sees, options, best, holdValue, willGo, range: rng0, decision };
@@ -1949,7 +1952,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       /* While she holds it, the defence turns round. */
       if (S.counter) S.transitionEdge *= K.TRANSITION_FADE;
       go(holdState, { held: S.held });
-      if (S.held >= K.MAX_HELD) { turnover('held_ball', 'HELD_BALL', S.ball, OPPOSITE[S.carrier]); break; }
+      if (S.held + (S.landT || 0) >= K.MAX_HELD) { turnover('held_ball', 'HELD_BALL', S.ball, OPPOSITE[S.carrier]); break; }
       continue;
     }
 
@@ -2016,7 +2019,10 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       if (gone.length) o = passOdds(S, best.bib, best.sep, { ...(best.oddsOpts || {}), gone });
       if (gone.length) S.gone = gone;
     }
-    S.passes++; S.clock += K.FLIGHT;
+    /* On the court the clock runs in real seconds: the ball is in the air for
+       as long as the race says it takes to get there. */
+    const flightT = geoOn(S) ? (best.oddsOpts?.race || S.race?.[best.bib])?.flight ?? K.FLIGHT : K.FLIGHT;
+    S.passes++; S.clock += flightT;
     const oddsView = {
       receiver: best.bib, band: best.band, lob: o.lob, kind: o.kind, feedType: o.feedType,
       pTip: +o.pTip.toFixed(3), pWild: +o.pWild.toFixed(3), pLane: +o.pLane.toFixed(3),
@@ -2097,7 +2103,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (best.band < 4 && best.band <= S.ball) S.stale *= 1 - K.STALE * (1 - K.STALE_KEEP * protecting(S));
     S.catchDuel = S.duel?.[best.bib] || null;
     S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.odds.sepArrive ?? best.sep;
-    S.held = 0; S.penaltyOff = null; centreFirst = false;
+    S.held = 0; S.landT = geoOn(S) ? K.LAND : 0; S.penaltyOff = null; centreFirst = false;
     S.transitionEdge *= 0.4;
     if (S.sel.tactic && PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === best.bib) S.playStep++;
     placeAttack();
@@ -2107,7 +2113,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       if (o.kind === 'feed') go('CAUGHT', { by: best.bib, band: best.band, playStep: S.playStep });
     }
     /* A clean feed goes straight on to CIRCLE. */
-    if (o.kind === 'feed') { S.clock += 0.4; continue; }
+    if (o.kind === 'feed') { S.clock += K.LAND; continue; }
     go('CAUGHT', { by: best.bib, band: best.band, playStep: S.playStep });
     const holdQ = eff(attack[best.bib], 'holding', best.bib, situation);
     const errs = 1 - K.COH_ERR * coh(S);
@@ -2119,7 +2125,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       turnover(kind, 'INFRINGE', S.ball, OPPOSITE[S.carrier]);
       break;
     }
-    S.clock += 0.4;
+    S.clock += K.LAND;
   }
 
   /* The emulation's record, so playMatch and the picture need not change. */

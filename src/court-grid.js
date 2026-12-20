@@ -27,8 +27,9 @@ export const GRID = {
      third, attacking circle. The circles are drawn as their depth. */
   EDGES: [0, 4.9, 30.5 / 3, 2 * 30.5 / 3, 30.5 - 4.9, 30.5],
   CHANNELS: 3,
-  /* A real second per chain second (the match clock runs 2.5 times the
-     chain's clock: chain-live CLOCK.LIVE). */
+  /* Real seconds per chain second off the court (the match clock runs 2.5
+     times the chain's clock: chain-live CLOCK.LIVE). On the court (GEO) the
+     chain's clock is real seconds and this is not used. */
   REAL: 2.5,
   /* Running speed, metres a second, from her speed (0..1). */
   RUN_MIN: 3.5, RUN_SPAN: 4.0,
@@ -183,7 +184,7 @@ const runSpeed = (agent, bib, sit) => GRID.RUN_MIN + GRID.RUN_SPAN * clamp(agent
    in the band it says she caught it in: how far that moved her is kept, a
    measure of how far the chain and the court disagree. */
 export function advanceCourt(court, S) {
-  const dt = Math.max(0, (S.clock - court.t) * GRID.REAL);
+  const dt = Math.max(0, (S.clock - court.t) * (S.realTime ? 1 : GRID.REAL));
   court.t = S.clock;
   const carrier = S.carrier;
   if (court.atk[carrier]) {
