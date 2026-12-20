@@ -217,19 +217,27 @@ function duelBrief(rng, S, side, bib, keys) {
   return { key, grade, mistimed: grade === 'flounders' };
 }
 
-/* The marker's stance: her brief first, then the team's picture. "Stay
-   goal-side" and "Get in front of her" set it; "Front her and force her
-   wide" fronts and, in the circle, shepherds her away from the post.
-   Mistimed, she is caught half in front: every lead is out of her sight. */
+/* The marker's stance: her brief first, then the team's picture, then her
+   own read. "Get in front of her" fronts. "Stay goal-side" plays goal-side,
+   even on the other side's break, when nobody else has a stance yet.
+   Mistimed, she is caught half in front: every lead is out of her sight.
+   "Force her onto her weak side" leaves the stance to her and travels with
+   it (`weak`). Outside the circle, with no brief or picture to follow, she
+   reads the duel ('read': duelOf chooses). */
 function stanceOf(rng, S, bib, d, inCircle) {
-  if (S.counter && (S.clock || 0) < K.STANCE_SET) return { stance: 'none' };
   const db = duelBrief(rng, S, 'def', OPPOSITE[bib], DENY_INS);
-  if (db) return { stance: db.mistimed ? 'muddled' : db.key === 'stay_goalside' ? 'goal' : 'front', brief: db, wide: !db.mistimed && db.key === 'force_her_wide' };
-  if (inCircle && S.defEmphasis === 'defence') return { stance: 'goal' };
-  if (inCircle && S.moment === 'fronted' && bib === 'GS') return { stance: 'front' };
-  if (!inCircle && S.defPlan?.defenceStyle === 'zone') return { stance: 'goal' };
+  const weak = db?.key === 'force_her_weak_side' ? db : null;
+  const sets = db && !weak;
+  if (sets && db.mistimed) return { stance: 'muddled', brief: db };
+  if (sets && db.key === 'stay_goalside') return { stance: 'goal', brief: db };
+  if (S.counter && (S.clock || 0) < K.STANCE_SET) return { stance: 'none', brief: weak };
+  if (sets) return { stance: 'front', brief: db };
+  if (inCircle && S.defEmphasis === 'defence') return { stance: 'goal', brief: weak };
+  if (inCircle && S.moment === 'fronted' && bib === 'GS') return { stance: 'front', brief: weak };
+  if (!inCircle && S.defPlan?.defenceStyle === 'zone') return { stance: 'goal', brief: weak };
+  if (!inCircle) return { stance: 'read', brief: weak };
   const pFront = sig(K.FRONT_BIAS + K.FRONT_SLOPE * (grasp(d, 'denyFront') - 0.5));
-  return { stance: (rng ? rng() : 0.5) < pFront ? 'front' : 'goal' };
+  return { stance: (rng ? rng() : 0.5) < pFront ? 'front' : 'goal', brief: weak };
 }
 
 /* The receiver's briefs, outside the circle:
@@ -245,12 +253,16 @@ export function duelOf(rng, S, bib, band) {
   const a = S.attack[bib], dBib = OPPOSITE[bib], d = S.defence[dBib];
   if (!a || !d) return null;
   if (band >= 4) return circleDuel(rng, S, bib, band, a, d, dBib);
-  const { stance, brief: dBrief } = stanceOf(rng, S, bib, d, false);
+  const st = stanceOf(rng, S, bib, d, false);
+  const dBrief = st.brief;
   const { attA, gap } = duelParts(S, a, bib, d, dBib);
   const ab = duelBrief(rng, S, 'atk', bib, LEAD_INS);
   const sideP = Math.sign(S.ball - band);
+  let stance = st.stance;
   /* Which side of the receiver the marker is on: +1 goal-side, sideP fronting. */
-  const sideD = stance === 'goal' ? 1 : stance === 'front' ? sideP : null;
+  let sideD = null;
+  const setStance = (x) => { stance = x; sideD = x === 'goal' ? 1 : x === 'front' ? sideP : null; };
+  setStance(stance);
   const contestOf = (dir) => {
     if (stance === 'muddled') return 'blind';
     if (sideD == null) return 'speed';
@@ -273,10 +285,12 @@ export function duelOf(rng, S, bib, band) {
   const noise = shows ? 0 : K.LEAD_NOISE * (1 - grasp(a, 'leadTiming') * Math.min(1, attA));
   const disguise = ab?.mistimed || shows ? 0 : grasp(a, 'leadTiming');
   const mod = { commit: shows ? K.INS_COMMIT : 0 };
-  const pick = (m, free) => {
+  const pick = (m, free, noisy = true) => {
     let best = null;
     for (const [lead, dir] of [['back', -1], ['across', 0], ['forward', 1]]) {
       if (!free && sideP && dir === -sideP) continue;
+      /* Showing for the ball, she comes towards it: no run away. */
+      if (shows && sideP && dir === -sideP) continue;
       if (dir === -1 && offA(S, bib, 'give_her_room')) continue;   // she does not come short
       const back = dir === -1 && LEGAL[bib].includes(band - 1) && legalPass(S.ball, band - 1) ? -1 : 0;
       const contest = contestOf(dir);
@@ -285,13 +299,23 @@ export function duelOf(rng, S, bib, band) {
       let score = z + K.GROUND_PULL * back + K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0);
       if (style === 'patient' && dir === sideP) score += K.PATIENT_LEAD * S.atkPull;
       if (style === 'fast' && dir === 1) score += K.FAST_LEAD * S.atkPull;
-      if (rng) score += gauss(rng) * noise;
+      if (rng && noisy) score += gauss(rng) * noise;
       if (!best || score > best.score) best = { lead, contest, z, band: band + back, path, lob: stance === 'front' && path === 'behind', score };
     }
     return best;
   };
+  /* Her own read: for each stance, the lead this girl would make against
+     it and where that leaves the marker; she takes the stance that does
+     her best, through a guess that shrinks as she understands denying the
+     front (STANCE_NOISE). */
+  if (stance === 'read') {
+    const worth = (x) => { setStance(x); const r = pick({}, true, false); return -r.z + K.STANCE_PATH * (r.path === 'path' ? 1 : r.path === 'behind' ? -1 : 0); };
+    const edge = worth('front') - worth('goal') + (rng ? gauss(rng) : 0) * K.STANCE_NOISE * (1 - clamp(grasp(d, 'denyFront'), 0, 1));
+    setStance(edge > 0 ? 'front' : 'goal');
+  }
   const best = pick(mod, true);
   return {
+    weak: dBrief?.key === 'force_her_weak_side' ? (dBrief.mistimed ? 'mistimed' : 'on') : null, shows,
     stance, lead: best.lead, contest: best.contest, path: best.path, z: best.z, band: best.band, range: 0, lob: best.lob,
     brief: ab ? `${ab.key} (${ab.grade})` : null, markerBrief: dBrief ? `${dBrief.key} (${dBrief.grade})` : null,
   };
@@ -312,9 +336,7 @@ export function duelOf(rng, S, bib, band) {
    (body) and her path; sealing behind her, or rolling to the post behind
    her, she is out of the keeper's sight (blind), and only a lob gets
    there. She weighs the contest against where she will catch it, and
-   whether her keeper will be in the ball's way (PATH_FEAR). A keeper told to
-   force her wide takes the roll away and pushes a lead out further out, but
-   leaves the inside channel: sealed inside her, the shooter is closer.
+   whether her keeper will be in the ball's way (PATH_FEAR).
 
    The shooter's brief:
    - "Work the circle": she keeps moving (INS_COMMIT) and never takes on the
@@ -324,7 +346,7 @@ export function duelOf(rng, S, bib, band) {
    them when they suit her, as well as she understands the circle
    (circleWork). */
 function circleDuel(rng, S, bib, band, a, d, dBib) {
-  const { stance, brief: dBrief, wide } = stanceOf(rng, S, bib, d, true);
+  const { stance, brief: dBrief } = stanceOf(rng, S, bib, d, true);
   const { attA, gap } = duelParts(S, a, bib, d, dBib);
   const ab = duelBrief(rng, S, 'atk', bib, CIRCLE_INS);
   const MOVES = {
@@ -332,15 +354,12 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
     hold: { goal: 'body', front: 'blind', path: { goal: 'side', front: 'side' }, range: 0, keys: ['holding', 'leading'] },
     roll: { goal: 'body', front: 'blind', path: { goal: 'path', front: 'side' }, range: K.C_RANGE, keys: ['speed', 'holding'] },
   };
-  const allowed = (move) => !(wide && move === 'roll')
-    && !(ab?.key === 'work_the_circle' && stance !== 'none' && stance !== 'muddled' && MOVES[move][stance] === 'body');
+  const allowed = (move) => !(ab?.key === 'work_the_circle' && stance !== 'none' && stance !== 'muddled' && MOVES[move][stance] === 'body');
   const noise = K.LEAD_NOISE * (1 - grasp(a, 'circleWork') * Math.min(1, attA));
   const disguise = ab?.mistimed ? 0 : grasp(a, 'circleWork');
   const mod = { commit: ab?.key === 'work_the_circle' && !ab.mistimed ? K.INS_COMMIT : 0 };
   const pathOf = (m) => (stance === 'none' || stance === 'muddled' ? 'side' : m.path[stance]);
-  /* Shepherded outside, she catches a lead out further from the post; but
-     sealed inside her keeper, the channel to the post is open. */
-  const catchRange = (m) => m.range + (wide ? (m === MOVES.out ? -K.C_RANGE / 2 : K.C_RANGE / 2) : 0);
+  const catchRange = (m) => m.range;
   let best = null;
   for (const [move, m] of Object.entries(MOVES)) {
     if (!allowed(move)) continue;
@@ -353,6 +372,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
   }
   const { move, m } = best;
   return {
+    weak: dBrief?.key === 'force_her_weak_side' ? (dBrief.mistimed ? 'mistimed' : 'on') : null,
     stance, lead: move, contest: best.contest, z: best.z, band,
     path: pathOf(m), range: catchRange(m), lob: stance === 'front' && move !== 'out',
     brief: ab ? `${ab.key} (${ab.grade})` : null, markerBrief: dBrief ? `${dBrief.key} (${dBrief.grade})` : null,
@@ -367,7 +387,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
    what each one does and which states read it. */
 export const K = {
   /* Separation: how free a receiver is. */
-  SEP_SLOPE: 2.6, SEP_BIAS: 0.35, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
+  SEP_SLOPE: 2.6, SEP_BIAS: 0.45, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -415,7 +435,7 @@ export const K = {
   /* The free GD: drops off a GA who is no threat to double the GS. */
   LONG_FEED: 1.0, CLOSE_RATE: 0.5, CLOSE_SPEED: 1.0,
   /* The duel outside the circle. */
-  DUEL_SLOPE: 2.0, ATTN_MOOD: 2.0, ATTN_W: 0.5, GROUND_PULL: 0.3, PATH_FEAR: 0.3, FRONT_BIAS: -1.2, FRONT_SLOPE: 3, LEAD_NOISE: 0.8, STANCE_SET: 0.8, C_RANGE: 0.9, C_RANGE_PULL: 0.3,
+  DUEL_SLOPE: 2.0, ATTN_MOOD: 2.0, ATTN_W: 0.5, GROUND_PULL: 0.3, PATH_FEAR: 0.3, FRONT_BIAS: -1.2, FRONT_SLOPE: 3, STANCE_NOISE: 1.5, STANCE_PATH: 0.5, WEAK_HAND: 1.2, WEAK_MIDDLE: 0.25, WEAK_THROW: 1.0, LEAD_NOISE: 0.8, STANCE_SET: 0.8, C_RANGE: 0.9, C_RANGE_PULL: 0.3,
   PATH_WIN: 0.5, BEHIND_WIN: 0.6,
   GD_SAG_SEP: 0.35, GD_SAG_LANE: 0.6, GD_SAG_PRESS: 0.35,
   HIGH_GAP: 0.2, HIGH_WD_FREE: 0.3, HIGH_PIN: 0.3, HIGH_PICK: 0.6, HIGH_CUT: 0.5, HIGH_LEAD: 0.5, UNSET_SEP: 0.6, UNSET_SECS: 1.6,
@@ -552,8 +572,13 @@ export const K_INFO = {
   ATTN_W: info('The duel: a marker\'s skills count this share less for each unit of attention lost; her read counts fully on attention when she cannot see the run.', SCANS),
   GROUND_PULL: info('The duel: what a receiver gives up (logit of separation) before she leads back, since a lead back takes the catch a band nearer her own end.', SCANS),
   PATH_FEAR: info('In the duel: what a receiver gives up (logit) to keep her keeper out of the ball\'s way, or takes to have her behind the catch, when she chooses her lead.', SCANS),
-  FRONT_BIAS: info('Logit of a marker fronting (ball-side) rather than goal-side, at average denyFront understanding...', SCANS),
-  FRONT_SLOPE: info('...plus this times her denyFront understanding less 0.5. A zone is always goal-side.', SCANS),
+  FRONT_BIAS: info('In the circle: logit of a keeper fronting rather than playing behind, at average denyFront understanding...', SCANS),
+  FRONT_SLOPE: info('...plus this times her denyFront understanding less 0.5. (Outside the circle a marker reads the duel instead: STANCE_NOISE.)', SCANS),
+  STANCE_NOISE: info('Outside the circle a marker chooses her stance: for each, the lead her attacker would make against it and where that leaves her (STANCE_PATH); she takes the better, through a guess of this many (duel logit) times (1 − her denyFront understanding). An experienced marker reads it right; an inexperienced one often guesses wrong. A zone is always goal-side.', SCANS),
+  STANCE_PATH: info('In her read of the duel, being in the ball\'s path is worth this much (behind the catch, as much against).', SCANS),
+  WEAK_HAND: info('"Force her onto her weak side": her strong-side lead (handLead) is gone and she is this much less free (logit) times her hand\'s salience (skill): it matters against a skilled, one-sided attacker, hardly against a raw one.', SCANS),
+  WEAK_MIDDLE: info('...but she is shown the middle: this much freer (logit), whoever she is, and mistimed, that is all it does.', SCANS),
+  WEAK_THROW: info('...and caught on her weak side she passes off her weaker hand: her chance of a pass going astray up by this times her salience.', PASS_ODDS),
   LEAD_NOISE: info('How badly a receiver misjudges the contests when choosing her lead, at no leadTiming (circleWork in the circle) understanding; none at full understanding and full attention, or under "Show for the ball".', SCANS),
   C_RANGE: info('In the circle: leading out toward the feeder she catches it this much further from the post (range, logit); rolling toward the post this much closer (circleDuel).', ['A_SCAN', 'CIRCLE', 'FEED']),
   C_RANGE_PULL: info('In the circle: what a shooter will give up in separation (logit) to catch it closer to the post when she chooses her move.', ['A_SCAN', 'CIRCLE']),
@@ -826,7 +851,7 @@ const OFF_ATK = ['go_at_once', 'give_her_room', 'hold_width'];
 const OFF_DEF = ['cover_across'];
 const LEAD_INS = ['show_for_it'];
 const CIRCLE_INS = ['work_the_circle'];
-const DENY_INS = ['stay_goalside', 'front_her', 'force_her_wide'];
+const DENY_INS = ['stay_goalside', 'front_her', 'force_her_weak_side'];
 const CHOICE_INS = ['take_the_safe_ball', 'wait_for_the_better_ball', 'throw_it_early'];
 
 /* What each instruction does in the chain, for the visualiser. */
@@ -834,11 +859,11 @@ export const INS_EFFECT = {
   take_the_safe_ball: 'Choose: she never tries a pass longer than one band; she holds for a closer option instead. For a weak passer whose long ball goes astray; it costs a good one the long ball. Floundering, she takes any short pass, even a marked one.',
   wait_for_the_better_ball: 'Choose: she weighs the options she sees and will not throw while two of them look close (WAIT_CLOSE); a clear best ball she throws at once. For a passer who takes the first option she sees; a close call costs time, most for a slow decider. Floundering, she holds until the count runs out.',
   throw_it_early: 'Choose: she lets go sooner (EARLY_GO), and the hurried throw is wilder and easier to tip (HURRY_WILD, HURRY_Q). For a passer who holds on too long; it costs an inaccurate one. Floundering, she throws to the first girl she sees.',
-  show_for_it: 'The duel: she makes the plain lead that suits the contest, every time, early and in the passer\'s eyeline, with none of the guesswork of a girl who cannot time a lead or has lost her head; but no disguise, so her marker reads it. For a poor or nervy leader, not a clever one.',
+  show_for_it: 'The duel: she comes towards the ball, early (INS_COMMIT), into the passer\'s eyeline: the passer always sees her and sees her as she is, with no misjudgement, so a slow decider can let go at once. The costs: no run away from the ball, a lead towards it gives up ground, and her marker knows where she is going (no disguise). For the girl in front of a slow passer, or when everyone is tightly marked',
   work_the_circle: 'The circle duel: she keeps moving and never takes on the body battle; behind her keeper she leads out, further from the post. For a shooter out-muscled by her keeper.',
-  stay_goalside: 'The duel: she plays goal-side, whatever the team does: she sees every lead and comes round to intercept when she chooses, but concedes the ball in front. For an interceptor.',
-  front_her: 'The duel: she fronts, whatever the team does: in the ball\'s path for any lead but the run behind her, which is blind and leaves her behind the catch. For a marker who denies and keeps watching, not an interceptor.',
-  force_her_wide: 'The duel: she fronts, and in the circle takes the roll away and pushes a lead out further from the post; but a shooter who seals inside her is closer. Against a shooter who rolls and leads, not one who holds.',
+  stay_goalside: 'The duel: she plays goal-side, whatever the team does, and is already there on the other side\'s break, when nobody else has a stance yet: a run past her is a body contest, not a race. The ball in front of her is conceded. For a slow marker against a quick attacker; it costs a quick one who would win the race and could deny in front',
+  front_her: 'The duel: she always fronts, instead of reading the duel (STANCE_NOISE): in the ball\'s path for any lead but the run behind her, which is blind and leaves her behind the catch. For an inexperienced marker who guesses her stance, where fronting suits her; it costs an experienced one the times she would rightly have stayed goal-side',
+  force_her_weak_side: 'The duel: she shows the attacker her weaker hand. Her strong-side lead is gone, she is less free by her hand\'s salience (WEAK_HAND), and caught there she passes off her weaker hand (WEAK_THROW); but she is shown the middle (WEAK_MIDDLE). Against a skilled, one-sided attacker; wasted against a raw one, for whom the middle is all she gains',
   cover_across: 'Defending: she doubles the attacker who most beats her marker, where she can reach her: that girl is tighter (DOUBLE_SEP) and the pass to her read twice; the girl she leaves is freer (DOUBLE_LEAVE). For a team-mate badly beaten when her own opponent is the lesser threat.',
   give_her_room: 'Attacking: she stays a band up, never comes short, and her marker goes with her: team-mates freer (ROOM_SPACE) and the long ball to her clearer (ROOM_LANE); the passer has one fewer short option. For the girls in front of a strong long passer.',
   hold_width: 'Attacking: she plays on the side-line: the help spreads to cover her, every other lane is clearer and her marker has no help (WIDE_PULL), but the pass to her is longer and wilder (WIDE_WILD, WIDE_CLOSE). Against a defence that packs the middle; wasted against one-on-one.',
@@ -1190,7 +1215,13 @@ export function separation(rng, S, bib, band, opts = {}) {
     terms.push([`the defence settles (${S.held.toFixed(1)}s)`, -K.HOLD_CLOSE * (S.held / K.HALF)]);
   }
   if (S.transitionEdge) terms.push(['turnover moment', S.transitionEdge]);
-  const hand = handLead(S, bib);
+  /* Forced onto her weak side: her strong-side lead is gone and she catches
+     on her weaker hand; but she is shown the middle. */
+  if (du?.weak) {
+    terms.push(['shown the middle (forced onto her weak side)', K.WEAK_MIDDLE]);
+    if (du.weak === 'on') terms.push(['forced onto her weak hand', -K.WEAK_HAND * handSalience(a, 'leading', bib, situation)]);
+  }
+  const hand = du?.weak === 'on' ? 0 : handLead(S, bib);
   if (hand) terms.push([`hand: leads to her ${handOf(a.player) === 'L' ? 'left' : 'right'}`, hand]);
   const noise = opts.noNoise ? 0 : gauss(rng) * K.SEP_NOISE;
   terms.push(['this moment (noise)', noise]);
@@ -1303,7 +1334,9 @@ export function passOdds(S, bib, sep, opts = {}) {
     * (lob ? K.LOB_WILD : 1) * (feedType === 'bounce' ? K.BOUNCE_WILD : 1)
     * (S.atkPlan?.attackStyle === 'fast' ? 1 + K.FAST_WILD * S.atkPull : 1) * (1 - K.COH_ERR * coh(S))
     /* Defensive intent: the short ball to close support, thrown with care. */
-    * (S.atkEmphasis === 'defence' && dist <= 1 ? 1 - K.INTENT_CARE : 1) * (opts.hurried ? 1 + K.HURRY_WILD : 1) * (wide ? 1 + K.WIDE_WILD : 1), 0, 0.4);
+    * (S.atkEmphasis === 'defence' && dist <= 1 ? 1 - K.INTENT_CARE : 1) * (opts.hurried ? 1 + K.HURRY_WILD : 1) * (wide ? 1 + K.WIDE_WILD : 1)
+    /* Caught on her weak side, she passes off her weaker hand. */
+    * (S.catchDuel?.weak === 'on' ? 1 + K.WEAK_THROW * handSalience(passer, 'accuracy', S.carrier, situation) : 1), 0, 0.4);
 
   /* The lanes: help defenders on the way. A feed's lane is the circle
      defenders other than her own keeper. */
@@ -1652,7 +1685,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
          every option; told to throw it early and mistiming it, only the first. */
       const sees = Math.max(Math.min(1, order.length), Math.min(order.length, scansAll ? order.length : hurry && cb.mistimed ? 1 : 1 + Math.round(1 + vis * 4.5)));
       /* A girl told to show for the ball is always in her eyeline. */
-      const looked = order.slice(0, sees).concat(order.slice(sees).filter((c) => c.duel?.brief?.startsWith('show_for_it')));
+      const looked = order.slice(0, sees).concat(order.slice(sees).filter((c) => c.duel?.shows));
       const options = [];
       for (const c of looked) {
         const sepTrue = c.sep;
@@ -1672,7 +1705,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         let pull = 0;
         if (!Sx.noDrill && Sx.sel.tactic && PLAY_SCRIPTS[Sx.sel.tactic]?.[Sx.playStep]?.bib === c.bib) pull = K.PLAY_PULL * familiarity;
         const unsure = frozen ? 0 : K.PERCEIVE_NOISE * (Math.max(0, K.JUDGE_TOP - clamp(vis, 0, 1.2)) / (K.JUDGE_TOP - 0.5)) ** K.JUDGE_POW * (1 - K.COH_READ * coh(Sx)) * readOf(Sx);
-        if (!noises.has(c.bib)) noises.set(c.bib, frozen ? 0 : firstLook(c.bib) * unsure);
+        /* A girl showing for the ball is the obvious option: no misjudgement. */
+        if (!noises.has(c.bib)) noises.set(c.bib, frozen || c.duel?.shows ? 0 : firstLook(c.bib) * unsure);
         const keep = protect && c.band < 4 ? K.MANAGE_KEEP * protect : 0;
         options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + keep + noises.get(c.bib), unsure });
       }

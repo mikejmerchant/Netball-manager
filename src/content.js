@@ -275,20 +275,20 @@ const INSTRUCTIONS = {
   // Fronting the attacker
   stay_goalside: {
     label: 'Stay goal-side',
-    needs: 'denyFront', tier: 1,
-    blurb: 'Get between her and the goal post, and stay there.',
+    needs: 'denyFront', tier: 2,
+    blurb: 'Start ready to defend: between her and the goal, even when we lose the ball. For a slow marker against a quick attacker; she gives up the ball in front.',
     forPos: ['GK', 'GD', 'WD', 'C'],
   },
   front_her: {
     label: 'Get in front of her',
-    needs: 'denyFront', tier: 2,
-    blurb: 'Stop the ball reaching her, instead of chasing from behind.',
+    needs: 'denyFront', tier: 1,
+    blurb: 'Get in front and block the pass. For a marker still learning when to front; an experienced one knows when not to.',
     forPos: ['GK', 'GD', 'WD', 'C'],
   },
-  force_her_wide: {
-    label: 'Front her and force her wide',
+  force_her_weak_side: {
+    label: 'Force her onto her weak side',
     needs: 'denyFront', tier: 3,
-    blurb: 'Stop the ball reaching her, and push her run away from the circle.',
+    blurb: 'Show her the weaker hand, even if it shows her the middle. Against a skilled, one-sided attacker.',
     forPos: ['GK', 'GD', 'WD', 'C'],
   },
 
@@ -352,7 +352,7 @@ const INSTRUCTIONS = {
   show_for_it: {
     label: 'Show for the ball',
     needs: 'leadTiming', tier: 1,
-    blurb: 'Make the simple, obvious lead, early. No tricks: good for a girl who misjudges her leads, wasted on one who fools her marker.',
+    blurb: 'Come towards the ball, early, and be the obvious pass. For the girl in front of a slow passer; she gives up her run away and some ground.',
     forPos: ['GA', 'WA', 'C', 'GS'],
   },
 
@@ -394,16 +394,21 @@ function briefSuits(key, player, pos, opp = null, ctx = null) {
     case 'look_up_first': return DEF_BIBS.includes(pos) ? s(10 - a('vision')) : -1;
     /* A quick WA or GA, quicker than her marker, to break before they turn. */
     case 'go_at_once': return ['WA', 'GA'].includes(pos) ? s(a('speed') - o('speed')) + s(a('speed') - 11) / 2 : -1;
-    /* A poor leader, or one whose marker reads her anyway. */
-    case 'show_for_it': return s(10 - a('leading')) + Math.max(0, s(o('marking') - a('leading'))) / 2;
+    /* In front of a slow passer (needs the line-up), or when her marker is
+       a strong one and nobody is clearly free. */
+    case 'show_for_it': {
+      const behind = { WA: ['C', 'WD'], GA: ['C', 'WA'], C: ['WD', 'GD'], GS: ['WA', 'GA'] }[pos]?.map((b) => ctx?.mates?.[b]).filter(Boolean) || [];
+      const slow = behind.length ? Math.min(...behind.map((p) => av(p, ['decisions', 'vision']))) : 10;
+      return s(10.5 - slow) + Math.max(0, s(o('marking') - 12)) / 2;
+    }
     /* A shooter out-muscled by her keeper. */
     case 'work_the_circle': return s(o('marking') - a('holding'));
-    /* An interceptor more than a denier. */
-    case 'stay_goalside': return s(a('intercepting') - a('marking')) / 0.8;
-    /* A denier more than an interceptor. */
-    case 'front_her': return s(a('marking') - a('intercepting')) / 0.8;
-    /* Against a shooter who rolls and leads rather than holds. */
-    case 'force_her_wide': return opp ? s(o('leading') - o('holding')) : 0;
+    /* A slow marker against a quicker attacker. */
+    case 'stay_goalside': return s(o('speed') - a('speed') - 1);
+    /* A marker still learning her stance, who denies well. */
+    case 'front_her': return ((player?.understanding?.denyFront ?? 0) <= 1 ? 0.1 : -0.4) + s(a('marking') - a('intercepting')) / 2;
+    /* Against a skilled attacker, whose strong hand matters to her. */
+    case 'force_her_weak_side': return opp ? s(Math.max(o('leading'), o('accuracy')) - 13) : 0;
     /* A team-mate badly beaten (needs the line-ups), when her own opponent is
        the lesser threat. */
     case 'cover_across': {

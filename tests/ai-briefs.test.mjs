@@ -18,8 +18,16 @@ test('each brief answers its own weakness, and costs or wastes a girl without it
   assert.ok(briefSuits('wait_for_the_better_ball', girl('a', { vision: 5, decisions: 3 }), 'C') < briefSuits('wait_for_the_better_ball', girl('a', { vision: 5 }), 'C'));
   assert.ok(briefSuits('throw_it_early', girl('a', { decisions: 5, accuracy: 15 }), 'C') > 0.5);
   assert.ok(briefSuits('throw_it_early', girl('a', { decisions: 5, accuracy: 6 }), 'C') < 0);
-  assert.ok(briefSuits('stay_goalside', girl('a', { intercepting: 15, marking: 9 }), 'GD') > 0.5);
-  assert.ok(briefSuits('front_her', girl('a', { intercepting: 15, marking: 9 }), 'GD') < 0);
+  assert.ok(briefSuits('stay_goalside', girl('a', { speed: 7 }), 'GD', girl('k', { speed: 15 })) > 0.5);
+  assert.ok(briefSuits('stay_goalside', girl('a', { speed: 15 }), 'GD', girl('k', { speed: 9 })) < 0);
+  assert.ok(briefSuits('front_her', girl('a', { marking: 15, intercepting: 9 }, { denyFront: 0 }), 'GD') > 0.5);
+  assert.ok(briefSuits('front_her', girl('a', { marking: 15, intercepting: 9 }, { denyFront: 3 }), 'GD') < briefSuits('front_her', girl('a', { marking: 15, intercepting: 9 }, { denyFront: 0 }), 'GD'));
+  assert.ok(briefSuits('force_her_weak_side', girl('a', {}), 'GD', girl('k', { leading: 17 })) > 0.5);
+  assert.ok(briefSuits('force_her_weak_side', girl('a', {}), 'GD', girl('k', { leading: 9, accuracy: 9 })) < 0);
+  const slowC = { mates: { C: girl('c', { decisions: 5, vision: 6 }), WD: girl('wd', { decisions: 6, vision: 7 }) } };
+  const sharpC = { mates: { C: girl('c', { decisions: 16, vision: 15 }), WD: girl('wd', { decisions: 15, vision: 15 }) } };
+  assert.ok(briefSuits('show_for_it', girl('a', {}), 'WA', null, slowC) > 0.5);
+  assert.ok(briefSuits('show_for_it', girl('a', {}), 'WA', null, sharpC) < 0);
   assert.ok(briefSuits('work_the_circle', girl('a', { holding: 8 }), 'GS', girl('k', { marking: 15 })) > 0.5);
 });
 
@@ -37,10 +45,10 @@ test('seeing it, an AI coach briefs by suitability, within reach, and leaves a b
   const team = coached([weak, average, beyond], 1000);
   let safe = 0, waBrief = 0;
   for (let seed = 0; seed < 200; seed++) {
-    const out = aiBriefsFor(team, { C: 'c', WA: 'wa', WD: 'wd' }, seed);
+    const out = aiBriefsFor(team, { C: 'c', WA: 'wa', GD: 'wd' }, seed);
     if (out.C === 'take_the_safe_ball') safe++;
     if (out.WA) waBrief++;
-    assert.notEqual(out.WD, 'look_up_first');
+    assert.notEqual(out.GD, 'look_up_first');
   }
   /* Right at most four times in five, plus the odd lucky guess. */
   assert.ok(safe / 200 > 0.7 && safe / 200 < 0.9, `safe ball ${safe / 200}`);

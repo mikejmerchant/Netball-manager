@@ -32,8 +32,8 @@ function playManaged(home, away, seed, trust = null) {
   return { m, breaks };
 }
 
-test('save version is 16', () => {
-  assert.equal(E.SAVE_VERSION, 16);
+test('save version is 17', () => {
+  assert.equal(E.SAVE_VERSION, 17);
 });
 
 test('league generation is deterministic', () => {
@@ -288,12 +288,19 @@ const FINGERPRINT = {
    (go the moment we win it, cover across, give her room, hold the width).
    "Watch for trouble" was dropped, and with it the idea that a side losing
    the ball has its C and WD caught upfield: the girls they mark were being
-   marked by them until the ball was lost. */
+   marked by them until the ball was lost.
+   Updated 20 Dec 2026, stage 4: outside the circle a marker reads the duel
+   and chooses her stance (STANCE_NOISE) instead of drawing it; "Get in front
+   of her" (now tier 1) takes the guess away, "Stay goal-side" (now tier 2)
+   holds even on the break, "Force her onto her weak side" replaces "Front
+   her and force her wide", and "Show for the ball" makes her the obvious
+   option for the passer. Markers who read the duel won more of it
+   (possessions lost 34.5% -> 36.0%); SEP_BIAS 0.35 -> 0.45 brings it back. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 27, away: 15 },
-  bc7: { home: 23, away: 20 },
-  managed7: { home: 16, away: 20 },
-  wary10: { home: 19, away: 18 },
+  ab42: { home: 22, away: 22 },
+  bc7: { home: 20, away: 28 },
+  managed7: { home: 18, away: 21 },
+  wary10: { home: 22, away: 19 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
@@ -344,7 +351,7 @@ test('doubling up on one session counts the focus bonus in both slots', () => {
    read, so a girl at or above a brief's tier learned nothing from it and was
    reported as floundering. */
 test('briefs are graded with the names the career layer pays on', () => {
-  const brief = 'front_her'; // needs denyFront, tier 2
+  const brief = 'stay_goalside'; // needs denyFront, tier 2
   const need = E.INSTRUCTIONS[brief].needs;
   const at = (tier) => E.instructionOutcome({ understanding: { [need]: tier } }, brief);
   assert.equal(at(3), 'executes');
@@ -740,7 +747,8 @@ test('AI briefs suit the position, and an experienced coach gives ones that suit
         assert.ok(ins.forPos.includes(pos), `${key} suits ${pos}`);
         const p = club.team.players.find((x) => x.id === lineup[pos]);
         given++;
-        if (briefSuits(key, p, pos) >= AI_SUIT_MIN && ins.tier <= (p.understanding[ins.needs] ?? 0) + 1) n++;
+        const mates = Object.fromEntries(Object.entries(lineup).map(([b, id]) => [b, club.team.players.find((x) => x.id === id)]));
+        if (briefSuits(key, p, pos, null, { mates }) >= AI_SUIT_MIN && ins.tier <= (p.understanding[ins.needs] ?? 0) + 1) n++;
       }
     }
     return [n / given, given / (60 * 7)];

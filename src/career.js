@@ -2891,7 +2891,7 @@ function processMatchEnd(rng, match, club) {
    player means two extra rng draws during generation, so every squad in every
    existing career regenerates. There is no migration that avoids this: the
    alternative is players who can never learn either concept. */
-const SAVE_VERSION = 16;  // v16: 'Watch for trouble' dropped. v15: instructions reviewed (13 removed). v14: decision speed. v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
+const SAVE_VERSION = 17;  // v17: 'Force her onto her weak side' replaces 'Front her and force her wide'. v16: 'Watch for trouble' dropped. v15: instructions reviewed (13 removed). v14: decision speed. v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
 
 const SAVE_PREFIX = 'netball-manager:save:';
 
@@ -3149,8 +3149,9 @@ function migrateSave(raw) {
   /* v15: the instructions were reviewed with the designer and thirteen were
      removed (docs/instructions-review.md). A saved week's match instructions
      that name one are dropped: that player simply has no instruction.
-     v16: the same for "Watch for trouble", dropped after stage 3. */
-  if (from < 16 && raw.week && raw.week.instructions) {
+     v16: the same for "Watch for trouble", dropped after stage 3; v17 for
+     "Front her and force her wide", replaced by a different instruction. */
+  if (from < 17 && raw.week && raw.week.instructions) {
     for (const [pos, key] of Object.entries(raw.week.instructions)) {
       if (key && !INSTRUCTIONS[key]) delete raw.week.instructions[pos];
     }

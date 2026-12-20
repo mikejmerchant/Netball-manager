@@ -280,7 +280,11 @@ A brief belongs to a bib. Its pull is its rung's weight (`INS_W1/2/3`) times how
 | Wait for the better ball | Choose | She will not throw while her two best options look close (`WAIT_CLOSE`) |
 | Throw it early | Choose | A sooner release (`EARLY_GO`), wilder and easier to tip (`HURRY_WILD`, `HURRY_Q`) |
 | Look up first | Turnover | First pass: she reads every option and holds on a close call |
-| Show for it; Work the circle; Stay goalside, Front her, Force her wide | The duel | Her stance or her move; see below |
+| Show for the ball | The duel | Towards the ball, early, never running away from it, no disguise; the passer sees her with no misjudgement and always has her in view |
+| Work the circle | The circle duel | Keeps moving, never the body battle |
+| Get in front of her (tier 1) | The duel | Always fronts, instead of reading the duel |
+| Stay goal-side (tier 2) | The duel | Goal-side always, even on the other side's break |
+| Force her onto her weak side (tier 3) | The duel | Her strong-side lead gone, less free by her hand's salience (`WEAK_HAND`), passes off her weaker hand (`WEAK_THROW`); shown the middle (`WEAK_MIDDLE`) |
 | Go the moment we win it (WA, GA) | Turnover | A band up for the first `BREAK_PASSES` passes, freer (`BREAK_SEP`) unless her marker is quicker (`BREAK_LEGS`); her marker goes with her, so the centre third is a player short (`BREAK_DRAW`); the sprint tires her |
 | Cover across | Defending | Doubles the attacker who most beats her marker, where she can reach her (`DOUBLE_SEP`, and reads that pass); her own player freer meanwhile (`DOUBLE_LEAVE`) |
 | Give her room | Attacking | A band up, no lead back; the space in front of the passer clearer (`ROOM_SPACE`) and the long ball to her clearer (`ROOM_LANE`) |
@@ -512,7 +516,7 @@ Every term is returned, and the visualiser shows the sum under "why".
 
 *No stance gives a step; each blinds someone.* Goal-side, the marker sees the lead, and the attacker cannot see which shoulder she will come round, or when. Fronting, the marker cannot see the run behind her. So the stance picks which contest is played, and skill decides it. (A first version gave a step to whoever led away from her marker. A reading attacker nearly always found one, so it added about 0.45 logit everywhere and made the lead back the answer to a goal-side marker; the designer pointed out that each stance hides something from the other side.)
 
-- *Stance.* A marker plays goal-side or fronts with probability σ(`FRONT_BIAS` + `FRONT_SLOPE`·(denyFront − 0.5)). A zone plays goal-side. In the circle a "fronted" moment puts the GS's keeper in front, and keepers dropped deep (intent "defence") play behind. For the first `STANCE_SET` chain seconds after a turnover nobody has a stance.
+- *Stance.* Outside the circle (since 20 Dec 2026) a marker reads the duel: for each stance, the lead her attacker would make against it and where that leaves her (`STANCE_PATH`); she takes the better, through a guess of `STANCE_NOISE`·(1 − denyFront). An experienced marker reads it right, an inexperienced one often guesses wrong. Markers who read the duel won more of it (possessions lost 34.5% → 36.0%), and `SEP_BIAS` went 0.35 → 0.45 to bring it back. In the circle a keeper still fronts with probability σ(`FRONT_BIAS` + `FRONT_SLOPE`·(denyFront − 0.5)). A zone plays goal-side. In the circle a "fronted" moment puts the GS's keeper in front, and keepers dropped deep (intent "defence") play behind. For the first `STANCE_SET` chain seconds after a turnover nobody has a stance.
 - *Contests.* `DUEL_SLOPE` × (receiver − marker), centred, so an even contest adds nothing:
 
 | Contest | When | Receiver | Marker |

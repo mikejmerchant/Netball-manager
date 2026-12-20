@@ -383,11 +383,14 @@ test('duel briefs override the team and change the move, not the separation', as
     /* Her own brief beats the zone and the fronted moment. */
     assert.equal(duelOf(rng, { ...S, defPlan: { defenceStyle: 'zone' }, defIns: { WD: 'front_her' } }, 'WA', 3).stance, 'front');
     assert.equal(duelOf(rng, { ...S, ball: 3, moment: 'fronted', defIns: { GK: 'stay_goalside' } }, 'GS', 4).stance, 'goal');
-    /* Forced wide, the shooter has no roll. */
-    assert.notEqual(duelOf(rng, { ...S, ball: 3, defIns: { GK: 'force_her_wide' } }, 'GS', 4).lead, 'roll');
+    /* Forced onto her weak side: the duel carries it, the stance is her own. */
+    assert.equal(duelOf(rng, { ...S, defIns: { WD: 'force_her_weak_side' } }, 'WA', 3).weak, 'on');
+    /* Told to stay goal-side, she is there even on their break. */
+    assert.equal(duelOf(rng, { ...S, counter: true, clock: 0, defIns: { WD: 'stay_goalside' } }, 'WA', 3).stance, 'goal');
+    assert.equal(duelOf(rng, { ...S, counter: true, clock: 0 }, 'WA', 3).stance, 'none');
   }
   /* Two tiers short, she is caught half in front: every lead is out of her sight. */
-  const m = duelOf(rng, { ...S, defence: lost(S.defence, 'WD', 'denyFront'), defIns: { WD: 'front_her' } }, 'WA', 3);
+  const m = duelOf(rng, { ...S, defence: lost(S.defence, 'WD', 'denyFront'), defIns: { WD: 'stay_goalside' } }, 'WA', 3);
   assert.equal(m.stance, 'muddled');
   assert.equal(m.contest, 'blind');
   const att = (bib, need) => sure(h.onCourt, bib, need);
@@ -400,6 +403,8 @@ test('duel briefs override the team and change the move, not the separation', as
     return seen;
   };
   for (const set of Object.values(leads({ WA: 'show_for_it' }, att('WA', 'leadTiming')))) assert.equal(set.size, 1);
+  /* Showing for the ball she never runs away from it (the ball is behind her), and the duel says so. */
+  for (let i = 0; i < 50; i++) { const d = duelOf(rng, { ...S, attack: att('WA', 'leadTiming'), ins: { WA: 'show_for_it' } }, 'WA', 3); assert.notEqual(d.lead, 'forward'); assert.equal(d.shows, true); }
   assert.ok(Object.values(leads({}, lost(h.onCourt, 'WA', 'leadTiming'))).some((set) => set.size > 1));
   for (let i = 0; i < 200; i++) {
     /* Work the circle: never the body battle. */

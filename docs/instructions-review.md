@@ -7,7 +7,8 @@ with switching handed to the defence's own understanding and a new team
 session, Switching marks, to teach it (19 Dec 2026); the four on-ball
 instructions (19 Dec 2026, see below: their effect is still within noise);
 the instructions without the ball (19 Dec 2026, stage 3 below; Watch for
-trouble dropped on 20 Dec 2026).
+trouble dropped on 20 Dec 2026); the duel instructions (20 Dec 2026, stage 4
+below).
 
 ### Stage 2, the on-ball instructions: built, effect still to settle
 
@@ -32,6 +33,47 @@ AI coaches pick instructions by the teaching ladder (the next rung), not by
 whether they suit the player. Now that these instructions cost something
 where they do not suit, that raised possessions lost from 34.2% to 35.7%.
 (Fixed since: see "AI coaches brief by suitability" below.)
+
+### Stage 4, the duel instructions: built
+
+- **A marker reads the duel.** Outside the circle her stance is no longer
+  drawn: she weighs, for fronting and for goal-side, the lead her attacker
+  would make against it and where it leaves her, and takes the better, through
+  a guess that shrinks as she understands denying the front. (In the circle the
+  keeper's stance is still drawn.) Markers who read it won more duels:
+  possessions lost went 34.5% → 36.0%, and the base separation (`SEP_BIAS`
+  0.35 → 0.45) brings it back to 34.4%.
+- **Get in front of her** (now tier 1): she always fronts, instead of reading.
+- **Stay goal-side** (now tier 2): goal-side always, including the first
+  moments of the other side's break, when nobody else has a stance and the
+  duel would be a pure race.
+- **Force her onto her weak side** (tier 3) replaces Front her and force her
+  wide: her strong-side lead is gone, she is less free by how much her hand
+  matters to her (it grows with skill), and caught there she passes off her
+  weaker hand; but she is shown the middle. The force-wide circle behaviour is
+  gone until forcing wide becomes the default habit (stage 5). Saves (v17)
+  drop the old instruction.
+- **Show for the ball**, re-aimed at the passer: she never runs away from the
+  ball, comes early with no disguise, and the passer always has her in view
+  with no misjudgement of her. Forcing her to lead back every time cost about
+  1.2 goals per 100 possessions wherever it was used (a ball backwards rarely
+  beats holding it), so she may come across as well as back.
+
+Measured on the final settings (24 squad pairs × 6,000 possessions; net goals
+per 100 possessions for the side giving it; plain / suits / doesn't suit;
+noise about ±0.4):
+
+| Instruction | Plain | Suits | Doesn't suit | Profile (suits / doesn't) |
+|---|---|---|---|---|
+| Stay goal-side (WD) | −0.23 | +0.38 | −0.22 | slow WD, quick WA / the reverse |
+| Force her onto her weak side (WD) | +0.08 | +0.82 | −0.49 | WA leading and accuracy 18 / 8 |
+| Get in front of her (WD) | −0.39 | −0.00 | −0.61 | denier still learning (tier 1) / experienced interceptor |
+| Show for the ball (WA) | −0.28 | −0.23 | −0.18 | slow-deciding C and WD behind her / sharp ones |
+
+Stay goal-side and Force her onto her weak side work as meant. Get in front of
+her points the right way but only breaks even where it suits. Show for the
+ball does no harm, but the passer gaining a clear view of one option is not
+yet worth what it costs.
 
 ### Stage 3, the instructions without the ball: built
 
@@ -422,7 +464,7 @@ leave behind:
 
 # The duel instructions
 
-## 19. Stay goal-side (denyFront, tier 1): keep, re-aimed at the slow defender
+## 19. Stay goal-side (denyFront, tier 2): keep, re-aimed at the slow defender (built)
 
 **Meaning:** for a slow defender who gets too far forward and is then beaten
 for speed by a quicker attacker. She makes sure she starts ready to defend:
@@ -437,7 +479,7 @@ her player can take the ball in front of her. It should help a slow marker
 against a quick attacker, and cost a quick marker, who would win the race and
 could deny the ball in front instead.
 
-## 20. Get in front of her (denyFront, tier 2): keep, for the inexperienced
+## 20. Get in front of her (denyFront, tier 1): keep, for the inexperienced (built)
 
 **Meaning:** a standard instruction for inexperienced players, often shouted
 from the sideline: get in front, block the pass, and be better placed to
@@ -457,7 +499,7 @@ goal-side.
 easiest rung, so a player who understands little can carry it out. It swaps
 with Stay goal-side: Get in front of her becomes tier 1, Stay goal-side tier 2.
 
-## 21. Front her and force her wide (denyFront, tier 3): pending
+## 21. Front her and force her wide (denyFront, tier 3): replaced by Force her onto her weak side (built)
 
 **Meaning (designer's notes, summarised):** forcing the WA or GA wide is a
 foundational defensive principle, the default most of the time. The middle
@@ -513,7 +555,7 @@ against a skilled, strongly one-sided attacker, and cost against a less
 skilled one, for whom her hand hardly matters and the middle is all she gains.
 Only a side that already forces wide gets this far up the ladder.
 
-## 22. Show for the ball (leadTiming, tier 1): keep, re-aimed at the passer
+## 22. Show for the ball (leadTiming, tier 1): keep, re-aimed at the passer (built)
 
 **Meaning:** when a team-mate is slow at passing or making decisions, or the
 opposition marks exceptionally well so there is no clear, obvious pass, the
