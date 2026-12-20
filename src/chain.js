@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, RACE } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, swingOf, RACE } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -1428,6 +1428,29 @@ export function passKind(from, to) {
 
 /* Every way a pass from the carrier to `bib` can end, with its probability.
    Analytic, so CHOOSE can value it and the pass states can then draw it. */
+/* ANTICIPATION (on the court). A defender reads the passer: when the pass
+   is the obvious one (S.certainty, the share of the passes that are on that
+   it is), she can go on the arm's swing (swingOf: quicker for a skilled passer) instead of the
+   release, as far as she reads the game (her read in the race). A passer
+   with one pass on is easy to read; one with several, or with none, is not.
+   So a possession that goes round and round because the feed is shut gets
+   read, and the ball round the edge gets riskier. The passer's fake hides
+   her swing, so a quick-thinking passer is read less. Seconds off her
+   margin. */
+function anticipate(S, dBib, bib, role) {
+  const c = S.certainty?.[bib];
+  const d = S.defence[dBib];
+  if (!c || !d) return 0;
+  const dSit = mirror(S.situation);
+  const read = role === 'mark'
+    ? (clamp(eff(d, 'marking', dBib, dSit), 0, 1) + grasp(d, 'denyFront')) / 2
+    : (clamp(eff(d, 'intercepting', dBib, dSit), 0, 1) + grasp(d, 'helpCover')) / 2;
+  /* The passer's fake hides her swing, as it slows the tip (DISGUISE). */
+  const p = S.attack[S.carrier];
+  const fake = p ? ((clamp(eff(p, 'vision', S.carrier, S.situation), 0, 1) + clamp(eff(p, 'decisions', S.carrier, S.situation), 0, 1)) / 2) * attentionOf(p, S.situation) : 0;
+  return c * Math.max(0, swingOf(p, S.carrier, S.situation) * read * attentionOf(d, dSit) - RACE.DISGUISE * fake * (1 - clamp(read, 0, 1)));
+}
+
 export function passOdds(S, bib, sep, opts = {}) {
   const { attack, defence, situation } = S;
   const passer = attack[S.carrier];
@@ -1452,12 +1475,13 @@ export function passOdds(S, bib, sep, opts = {}) {
   /* The feed's type. */
   let feedType = null;
   if (kind === 'feed') {
-    if (S.duel?.[bib]?.lob || S.moment === 'held_shooter' || heightOf(recv) - heightOf(rMark) > 0.25) feedType = 'lob';
+    /* On the court the race says whether it is lobbed (a pass she chose). */
+    if (race ? race.lob : S.duel?.[bib]?.lob || S.moment === 'held_shooter' || heightOf(recv) - heightOf(rMark) > 0.25) feedType = 'lob';
     else if (sep < 0.35) feedType = 'bounce';
     else feedType = 'flat';
   }
   /* A feed's lob, or a ball over a fronting marker to the run behind her. */
-  const lob = feedType === 'lob' || (kind !== 'feed' && !!S.duel?.[bib]?.lob);
+  const lob = feedType === 'lob' || (kind !== 'feed' && (race ? !!race.lob : !!S.duel?.[bib]?.lob));
 
   const throwQ = avg([eff(passer, 'accuracy', S.carrier, situation), eff(passer, 'feed', S.carrier, situation), eff(passer, 'vision', S.carrier, situation)]);
   const dSit = mirror(situation);
@@ -1511,7 +1535,7 @@ export function passOdds(S, bib, sep, opts = {}) {
        time, by her race, and takes it cleanly in her hands. */
     for (const [h, m] of Object.entries(race.lanes)) {
       if (opts.gone?.includes(h)) continue;
-      const p = clamp(phi(-m / K.GEO_SIGMA) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
+      const p = clamp(phi(-(m - anticipate(S, h, bib, 'help')) / K.GEO_SIGMA) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
       if (p > 1e-4) { lane.push([h, p]); pLaneClear *= 1 - p; }
     }
   } else if (kind === 'feed') {
@@ -1550,7 +1574,7 @@ export function passOdds(S, bib, sep, opts = {}) {
      spread (GEO_SIGMA, the scatter of real reactions and timing), shifted by
      the contest of bodies, hands and height when both get there. A dead
      heat between equals is an even contest. */
-  const pContest = race ? phi(-race.sep / K.GEO_SIGMA + K.CONTEST_PROBIT * K.CONTEST_SLOPE * (contestD - contestA))
+  const pContest = race ? phi(-(race.sep - anticipate(S, rMarkBib, bib, 'mark')) / K.GEO_SIGMA + K.CONTEST_PROBIT * K.CONTEST_SLOPE * (contestD - contestA))
     : (1 - sepA) ** 2 * pContestWin;
   const errs = 1 - K.COH_ERR * coh(S);
   const pDrop = clamp(K.MATURITY * K.DROP_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * errs, 0, 0.3);
@@ -1848,6 +1872,13 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       }
       cands.push(cand);
     }
+    /* What the defence can read (on the court): the passes that are on, the
+       ones whose first defender would get there after the ball. With one on,
+       everyone knows where it is going; with several, less so. */
+    if (cycleOn) {
+      const on = cands.filter((c) => S.race[c.bib] && S.race[c.bib].first > 0).map((c) => c.bib);
+      S.certainty = Object.fromEntries(on.map((b) => [b, 1 / on.length]));
+    } else S.certainty = null;
     const scanView = lean ? { held: S.held } : {
       held: S.held, bands: { ...S.bands },
       candidates: cands.map((c) => ({
@@ -1946,6 +1977,21 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
           if (!noises.has(kS)) noises.set(kS, frozen ? 0 : gauss(rng) * unsure);
           options.push({ kind: oS.kind, bib: c.bib, band: c.band, sep: sepS, odds: oS, ev: evS, seenEv: pevS + pull + keep + noises.get(kS), unsure, safe: true, oddsOpts: { race: rS, flounder: !!cb.mistimed } });
         }
+        /* On the court the feeder can also lob it: over the defenders' reach
+           but for its two ends, and slower, to the space behind a marker who
+           fronts the shooter. She throws it when she reads it as the better
+           feed. */
+        if (geoOn(Sx) && r0 && c.band === 4 && !r0.lob) {
+          const du = c.duel;
+          const rL = raceFor(Sx.grid, Sx, c.bib, c.band, du?.lead, { lob: true, plain: !!du?.plain, double: !!du?.double, late: du?.late || 0 });
+          const sepL = sig(logit(clamp(sepTrue, 1e-3, 1 - 1e-3)) + K.GEO_SCALE * (rL.sep - r0.sep));
+          const oL = passOdds(Sx, c.bib, sepL, { race: rL });
+          const evL = oL.caught * worth(oL.sepArrive) - (1 - oL.caught) * value(4 - c.band);
+          const pevL = oL.caught * (worth(oL.sepArrive) + fwd) - (1 - oL.caught) * loss;
+          const kL = `${c.bib}:lob`;
+          if (!noises.has(kL)) noises.set(kL, frozen ? 0 : gauss(rng) * unsure);
+          options.push({ kind: oL.kind, bib: c.bib, band: c.band, sep: sepL, odds: oL, ev: evL, seenEv: pevL + pull + keep + noises.get(kL), unsure, lobbed: true, oddsOpts: { race: rL } });
+        }
       }
       let rng0 = null;
       if (inCircle) {
@@ -2007,6 +2053,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       kind: o.kind, bib: o.bib, band: o.band, sep: o.sep != null && o.kind !== 'shoot' ? +o.sep.toFixed(3) : null,
       pArrive: o.kind === 'shoot' ? +o.odds.pGoal.toFixed(3) : +o.odds.caught.toFixed(3),
       ev: +o.ev.toFixed(3), seen: +o.seenEv.toFixed(3), feedType: o.odds.feedType || null,
+      ...(o.kind === 'shoot' ? {} : { risk: { tip: +o.odds.pTip.toFixed(3), wild: +o.odds.pWild.toFixed(3), lane: +o.odds.pLane.toFixed(3), contest: +o.odds.pContest.toFixed(3) } }),
     }));
     if (lapseNow) L.shown = true;
     const chooseView = {

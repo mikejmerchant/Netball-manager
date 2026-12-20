@@ -1035,3 +1035,91 @@ strength 18 run longer and riskier, so the pro calibration is best read across
   recycled ball easier to take, but nothing in the court yet represents that.
 - **Centre pass to goal is still high** (67–77% against 53%).
 - **Shooting is 93%.**
+
+## Ending very long possessions (K.GEO)
+
+### What the long ones were
+
+Possessions of 13+ passes went round the circle edge because every feed was
+hopeless. The chance of a feed arriving had a median of 0.5%, almost all of
+it lost in the contest (median 1.00):
+
+- **The setup.** The GS stood deep at the post (x 28.1) with the GK
+  fronting her about 2 m out.
+- **Why her leads failed.** The shooter's leads toward the ball ran into the
+  GK, so the race came out about even, and a stronger circle defence won
+  every even contest.
+- **Why the passer kept recycling.** The ball round the edge stayed safe,
+  because the defence met each recycled pass as a surprise.
+- **Why STALE could not end them.** A feed with no chance of arriving keeps
+  a negative value, so going round always looked better to the passer.
+
+### Three mechanisms (no fitted constant)
+
+**1. Anticipation (chain.js `anticipate`).** At each look the defence sees
+the passes that are on: those whose first defender would arrive after the
+ball. With one on, everyone knows where it is going; with k on, each is 1/k
+predictable. A defender may go on the passer's arm swing instead of the
+release, in proportion to that predictability and to her read. The passer's
+fake (vision and decisions) hides the swing, through DISGUISE as in the tip.
+This applies to every pass, not only recycled ones: a passer with one option
+is readable, and a passer with several is not.
+
+**2. The passer's own swing (court-grid.js `swingOf`).** The release takes
+SWING_MIN 0.1 s for the most accurate passer, up to 0.2 s for the least.
+Before this, the swing was the same 0.15 s for everyone, while a near-perfect
+reader cancelled the passer's fake. So top defenders won tips just as the
+passers got better too: strength 18 lost 8.7% per pass against 5.7% at 16.
+With the passer's swing her own, 18 loses about 6–7% and 16 about 5%.
+
+**3. The feeder's lob.** On the court a passer could only lob when the
+shooter's duel happened to draw one. The feeder now has the lob as a choice
+of her own for every circle receiver, raced like any other pass: over every
+reach but near its two ends, and slower. She throws it when she judges it
+the better feed. That is the answer to a fronting circle defender. On the
+court, a feed's type now follows its race (lobbed or not), replacing the old
+height rule.
+
+### Results
+
+**The tail** (whole matches, 2240 possessions per strength):
+
+| Strength | 13+ passes, before | 13+ passes, after | 20+ passes, after | Longest |
+|---|---|---|---|---|
+| 18 | 0.8% | 0.09% | 0 | 13 |
+| 16 | 0.7% | 0.18% | 0 | 19 |
+| 13 | 0.9% | 0.7% | 0 | 19 |
+| 10 | 2.5% | 1.7% | 2 (0.09%) | 24 |
+
+The two left at club strength are back-court circulation: the defending end
+going round when no forward pass is on, or a club passer's misjudgement
+picking the sideways ball over the forward one that is on. The GEO sanity
+test allows 2 in its 800 (strength 11, a quarter of starts in the back court).
+
+**Across strengths:**
+
+| Strength | Centre pass kept | Lost per pass | Passes per possession | Turnovers per possession | Centre pass to goal |
+|---|---|---|---|---|---|
+| 18 | 99.3% | 6.1% | 3.9 | 24% | 73% |
+| 16 | 99.0% | 4.6% | 3.9 | 18% | 78% |
+| 10 | 98.5% | 4.5% | 4.9 | 22% | 59% |
+| **Elite evidence** | **98.5%** | **about 5.6%** | **about 5** | **about 29%** | **53% top** |
+
+Pass-level risk is on the evidence. Possession-level figures drifted further
+off:
+- passes per possession 3.9 against about 5;
+- turnovers per possession about 21% against 29%;
+- centre pass to goal 73–78% against 53%;
+- shooting 95%.
+
+Lobs are now 60% of pro feeds, kept 88% of the time against 84% for flat
+feeds.
+
+### Still open
+
+- **A lob cannot be tipped on the court.** A tall feeder's marker reaching
+  for a lob on its way up is not represented: a lob from 0.9 m has to climb
+  over a raised hand of about 2.4–2.8 m. This probably makes the lob, and so
+  the feed, too easy. That would explain part of the short possessions and
+  the high centre-pass-to-goal rate.
+- **Shooting at 95%.**

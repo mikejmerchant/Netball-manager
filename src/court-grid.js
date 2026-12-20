@@ -310,10 +310,11 @@ export const RACE = {
   /* Margins past this (seconds) are all the same: nobody near. */
   CAP: 1.5,
   /* THE TIP (tipRace). The throwing arm's swing, which the passer's marker
-     can read (seconds); how fast a defender's raised hands move across
-     (m/s); how far beyond her arm a passer can move the ball sideways to
-     release it (a pivot and a lean). Physical estimates. */
-  SWING: 0.15, HAND_SPEED: 3.0, PIVOT: 0.3,
+     can read (seconds: SWING_MIN for the quickest release, more for a
+     less skilled passer, by her accuracy); how fast a defender's raised
+     hands move across (m/s); how far beyond her arm a passer can move the
+     ball sideways to release it (a pivot and a lean). Physical estimates. */
+  SWING_MIN: 0.1, SWING_SPAN: 0.1, HAND_SPEED: 3.0, PIVOT: 0.3,
 };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -532,6 +533,9 @@ export function tipRace(court, S, target, opts = {}) {
   const read = avg2(clamp(eff(d, 'marking', mBib, dSit), 0, 1), clamp(eff(d, 'intercepting', mBib, dSit), 0, 1)) * attentionOf(d, dSit);
   const fake = avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit);
   const react = (court.wait?.def?.[mBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read) + RACE.DISGUISE * fake * (1 - clamp(read, 0, 1));
-  const ball = RACE.SWING + along / (opts.pace || RACE.PASS_SPEED);
+  const ball = swingOf(p, pBib, sit) + along / (opts.pace || RACE.PASS_SPEED);
   return react + need / RACE.HAND_SPEED - ball;
 }
+
+/* How long her throwing arm takes to let it go: a quick release is a skill. */
+export const swingOf = (p, bib, sit) => RACE.SWING_MIN + RACE.SWING_SPAN * (1 - clamp(p ? eff(p, 'accuracy', bib, sit) : 0.5, 0, 1));
