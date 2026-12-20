@@ -683,3 +683,57 @@ Sources: [Super Netball 2018 stats](https://supernetball.com.au/news/stats-insid
 [World Netball Rules 2024](https://netball.sport/wp-content/uploads/2024/01/World-Netball-Rules-Book-2024.pdf),
 [Wits thesis, technical and tactical performance](https://wiredspace.wits.ac.za/server/api/core/bitstreams/33e1fdbe-f0d2-4ebb-948c-af8719311597/content),
 [UK Super League centre passes](https://www.researchgate.net/publication/317889623_Centre_Passes_in_the_UK_Netball_Super_League).
+
+## Off-ball defending: help sag (K.GEO)
+
+Off the ball, a defender now drops off her player toward the ball, into the
+lanes (court-grid.js `sagOf`). The amount is a judgement made on the court:
+
+- **The room she can afford.** This is her spare time against her player's
+  lead had she stood tight: the race's margin for her at the last look, less
+  what her drop already cost. Multiplied by her burst, it becomes metres. She
+  drops off a girl she has the beating of, and stays tight on one who is
+  beating her.
+- **How much of that room she takes.** This is her grasp of help defending
+  (helpCover) times her attention. A defender who does not understand help
+  stays tight.
+- **The limits.** At most SAG_MAX (3 m), never more than half way to the
+  ball, and not before the first look of a possession.
+
+Nothing is added to any odds. The cost and the gain both come from the race:
+
+- **The cost:** if the lead is better than it looked, her player starts it
+  with her marker further off.
+- **The gain:** the lanes to everyone else now have a defender nearer them.
+
+A first version budgeted the drop from the ball's flight to her player, the
+time a far player seems to give. In the race that time is not there. The
+marker races her player's lead from its start, and a long ball is just
+thrown earlier. That version opened the far receivers: feeds from the centre
+third rose from 39% to 52%. It was replaced by the budget above.
+
+### What it changes
+
+| Measure | Before | After |
+|---|---|---|
+| Off-ball drop, strength 18 | n/a | dropped in 58% of positions; median 0.2 m, p90 1.7 m |
+| Off-ball drop, strength 10 | n/a | dropped in 39% of positions; p90 0.7 m |
+| Looks with nobody open, pro | 11% | 15% |
+| Passes per possession, pro | 2.33 | 2.29–2.41 |
+| Turnovers, strength 17 | 32.9% | 33.1% |
+| Turnovers, strength 13 | 34.3% | 36.1% |
+| Turnovers, strength 10 | 39.6% | 42.4% |
+
+Club sides lose more balls in the lanes. Pro calibration holds.
+
+Help sag is a small effect, and that is the honest result. The race says
+most leads are close to beating their markers: the median tight margin is
+−0.07 s at pro. A defender who would get back in time has little room to
+give, which fits netball as a game of tight one-on-one marking. Help sag does
+not explain the possession-length gap. Every look still treats every receiver
+as fresh in a well-timed lead, so a receiver is open at 85% of looks and three
+passes in four go on landing.
+
+That is the lead cycle's job, the next step. A receiver sets, leads for about
+a second, and resets if she is not used. Her lead is timed to the passer,
+and not every receiver can be on a lead at once.

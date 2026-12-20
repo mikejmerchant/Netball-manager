@@ -40,6 +40,8 @@ export const GRID = {
   DEEP_GAP: 2.0, SHADE: 0.8,
   /* How far a girl who breaks early is up the court when the ball is won. */
   GO_STEP: 2.0,
+  /* The furthest a defender drops off her player to help (help sag). */
+  SAG_MAX: 3.0,
 };
 
 const POST = [GRID.L, GRID.W / 2];
@@ -94,7 +96,33 @@ function defendTarget(S, court, dBib, ball) {
   if (!a) return court.def[dBib];
   if (aBib === S.carrier) return keepLegal('def', dBib, toward(a, POST, GRID.PASSER_GAP));
   const du = S.duel?.[aBib];
-  return keepLegal('def', dBib, markSpot(a, du?.stance, ball, du?.shadeY));
+  const spot = markSpot(a, du?.stance, ball, du?.shadeY);
+  const sag = sagOf(S, court, dBib, aBib, a, ball);
+  (court.sagNow ||= {})[dBib] = sag;
+  return keepLegal('def', dBib, sag ? toward(spot, ball, sag) : spot);
+}
+
+/* HELP SAG (on the court only). Off the ball, a defender drops off her
+   player toward the ball, into the lanes, but only as far as she can afford:
+   the time she would have to spare against her player's lead if she stood
+   tight (the race's margin for her, at the last look), at her burst. So she
+   drops off a girl she has the beating of, and stays tight on one who is
+   beating her. How much of that room she takes is her grasp of help
+   defending (helpCover), with her attention: one who does not understand
+   it stays tight on her player. Dropping off is not free: if the lead is
+   better than it looked, her player starts it with more room (the race
+   starts her marker further off), while the lanes to everyone else get a
+   defender in them. Nobody drops off before a first look has been taken. */
+function sagOf(S, court, dBib, aBib, a, ball) {
+  if (!S.realTime || !ball) return 0;
+  const d = S.defence?.[dBib], last = court.margins?.[aBib];
+  if (!d || !last) return 0;
+  const dSit = S.situation ? { ...S.situation, gap: -(S.situation.gap || 0) } : null;
+  const judge = clamp(grasp(d, 'helpCover') * attentionOf(d, dSit), 0, 1);
+  const v = runSpeed(d, dBib, dSit) * RACE.BURST;
+  /* Her margin had she been tight: the one raced, less what her drop cost. */
+  const tight = last.marker - last.sag / v;
+  return clamp(judge * v * Math.max(0, -tight), 0, Math.min(GRID.SAG_MAX, dist(a, ball) / 2));
 }
 
 /* Where a marker stands for a stance, from her player at `a`: in front
@@ -429,6 +457,9 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     if (!mine && bestLane < RACE.CAP) lanes[db] = bestLane;
   }
   sep = Math.min(sep, RACE.CAP);
+  /* Her marker's margin on this lead, for the help sag (her own race only,
+     not a variant the passer weighs). */
+  if (!opts.speed && !opts.gone && !opts.markerAt) (court.margins ||= {})[bib] = { marker, sag: court.sagNow?.[dBib] || 0 };
   const first = Math.min(sep, ...Object.values(lanes));
   /* For the throw's aim (chain.js passOdds): how far, how fast, and how
      far she can reach for it. */
