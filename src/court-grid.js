@@ -34,6 +34,10 @@ export const GRID = {
   /* How far a marker stands from her player, and from the passer (the
      obstruction rule's 0.9 m). */
   MARK_GAP: 1.0, PASSER_GAP: 0.9,
+  /* A marker dropped off goal-side, and one shaded across to a hand. */
+  DEEP_GAP: 2.0, SHADE: 0.8,
+  /* How far a girl who breaks early is up the court when the ball is won. */
+  GO_STEP: 2.0,
 };
 
 const POST = [GRID.L, GRID.W / 2];
@@ -87,15 +91,22 @@ function defendTarget(S, court, dBib, ball) {
   const a = court.atk[aBib];
   if (!a) return court.def[dBib];
   if (aBib === S.carrier) return keepLegal('def', dBib, toward(a, POST, GRID.PASSER_GAP));
-  return keepLegal('def', dBib, markSpot(a, S.duel?.[aBib]?.stance, ball));
+  const du = S.duel?.[aBib];
+  return keepLegal('def', dBib, markSpot(a, du?.stance, ball, du?.shadeY));
 }
 
 /* Where a marker stands for a stance, from her player at `a`: in front
    (toward the ball), goal-side (toward the post), or caught half way,
    beside her. */
-export function markSpot(a, stance, ball) {
+export function markSpot(a, stance, ball, shadeY = 0) {
   if (stance === 'front') return toward(a, ball, GRID.MARK_GAP);
+  /* Dropped off goal-side (a brief: stay goal-side): further back, the
+     space behind her shut. */
+  if (stance === 'deep') return toward(a, POST, GRID.DEEP_GAP);
   const goal = toward(a, POST, GRID.MARK_GAP);
+  /* Goal-side and shaded across to her strong hand (a brief: force her
+     onto her weak side). */
+  if (stance === 'shade') return [goal[0], goal[1] + shadeY * GRID.SHADE];
   if (stance !== 'muddled') return goal;
   const f = toward(a, ball, GRID.MARK_GAP);
   return toward(a, [(goal[0] + f[0]) / 2, (goal[1] + f[1]) / 2], GRID.MARK_GAP);
@@ -130,6 +141,8 @@ export function newCourt(S, startType, from = null) {
     for (const [side, ag] of [['atk', S.attack], ['def', S.defence]]) {
       for (const bib of Object.keys(court[side])) {
         if (side === 'atk' && bib === S.carrier) continue;
+        /* She broke the moment it was won (go at once): already going. */
+        if (side === 'atk' && from.gone?.includes(bib)) continue;
         court.wait[side][bib] = turnReaction(ag[bib]);
       }
     }
@@ -147,7 +160,18 @@ const turnReaction = (a) => TRANS.MIN + TRANS.SPAN * (1 - grasp(a, 'transition')
 export function handOver(court) {
   const turn = ([x, y]) => [Math.round((GRID.L - x) * 100) / 100, Math.round((GRID.W - y) * 100) / 100];
   const side = (o) => Object.fromEntries(Object.entries(o).map(([b, q]) => [b, turn(q)]));
-  return { atk: side(court.def), def: side(court.atk) };
+  return { atk: side(court.def), def: side(court.atk), gone: [...(court.gone || [])] };
+}
+
+/* A defender breaks early, before the ball is won (go at once): she is
+   GO_STEP up the court towards her own goal, out of the lane, and if the
+   ball is not won she has to get back. */
+export function breakEarly(court, bib, inTime = true) {
+  const D = court.def[bib];
+  if (!D) return;
+  if (!inTime) return;               // too late: out of the lane, no step gained
+  court.def[bib] = keepLegal('def', bib, [D[0] - GRID.GO_STEP, D[1]]);
+  (court.gone ||= new Set()).add(bib);
 }
 
 const runSpeed = (agent, bib, sit) => GRID.RUN_MIN + GRID.RUN_SPAN * clamp(agent ? eff(agent, 'speed', bib, sit) : 0.5, 0, 1.2);
@@ -235,6 +259,13 @@ export const RACE = {
   TURN: 0.3, ARM_MIN: 0.6, ARM_SPAN: 0.4, LUNGE: 0.3,
   BODY: 0.3, SEAL_SPAN: 0.4,
   PASS_SPEED: 12, LOB_SPEED: 8, LOB_LOW: 0.2,
+  /* The safe ball (a brief: take the safe ball): thrown at this pace to
+     the hand she has free, so it goes astray less (as the square of its
+     pace) and gives the defence longer. */
+  SAFE_SPEED: 9,
+  /* The double move's first half; hesitation, as a brief she only half
+     knows (stretched: half of it) or does not know (floundering). */
+  DOUBLE: 0.4, MISTIME: 0.25,
   CATCH_PART: 0.75, STEPS: 8,
   /* Margins past this (seconds) are all the same: nobody near. */
   CAP: 1.5,
@@ -295,15 +326,31 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      time it takes (FEINT) and holds her marker for as long as she is taken
      in by it (DISGUISE, less the better she reads a lead). A plain lead
      (show for it) sells nothing. */
-  const disguise = opts.plain ? 0 : (inCircle ? grasp(a, 'circleWork') : grasp(a, 'leadTiming')) * attentionOf(a, sit);
-  const cut = late + RACE.FEINT * disguise + RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(a, holds ? 'holding' : 'leading', bib, sit), 0, 1));
+  const disguise = opts.plain || opts.double ? 0 : (inCircle ? grasp(a, 'circleWork') : grasp(a, 'leadTiming')) * attentionOf(a, sit);
+  const cut = late + (opts.late || 0) + RACE.FEINT * disguise + RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(a, holds ? 'holding' : 'leading', bib, sit), 0, 1));
   const run = runSpeed(a, bib, sit) * RACE.BURST * Math.max(0, RACE.LEAD - cut);
   const u = leadDir(A, lead, ball);
   const [lo, hi] = bandSpan(band);
-  let C = keepLegal('atk', bib, [A[0] + u[0] * run, A[1] + u[1] * run]);
+  /* The double move (a brief: work the circle): first RACE.DOUBLE seconds
+     the other way, which her marker follows once she has reacted to it;
+     then the real lead, from there, against a marker who has to react
+     again. The dummy is the double move itself. */
+  let M0 = opts.markerAt || court.def[OPPOSITE[bib]];
+  let From = A;
+  if (opts.double && M0) {
+    const back = runSpeed(a, bib, sit) * RACE.BURST * RACE.DOUBLE;
+    From = keepLegal('atk', bib, [A[0] - u[0] * back, A[1] - u[1] * back]);
+    const dm0 = S.defence[OPPOSITE[bib]];
+    const r0 = dm0 ? avg2(clamp(eff(dm0, 'marking', OPPOSITE[bib], null), 0, 1), grasp(dm0, 'denyFront')) * attentionOf(dm0, null) : 0.5;
+    const follow = Math.max(0, RACE.DOUBLE - (RACE.REACT_MIN + RACE.REACT_SPAN * (1 - r0))) * runSpeed(dm0, OPPOSITE[bib], null) * RACE.BURST;
+    const moved = dist(A, From);
+    const k = moved ? Math.min(1, follow / moved) : 0;
+    M0 = keepLegal('def', OPPOSITE[bib], [M0[0] + (From[0] - A[0]) * k, M0[1] + (From[1] - A[1]) * k]);
+  }
+  let C = keepLegal('atk', bib, [From[0] + u[0] * run, From[1] + u[1] * run]);
   C = keepLegal('atk', bib, [clamp(C[0], lo + 0.05, hi - 0.05), C[1]]);
   const dBib = OPPOSITE[bib];
-  const M = opts.markerAt || court.def[dBib];
+  const M = M0;
   /* She takes it at arm's length on the side away from her marker. */
   const away = M ? unit(sub(C, M)) : unit(sub(ball, C));
   const T = [C[0] + away[0] * armOf(a) * 0.7, C[1] + away[1] * armOf(a) * 0.7];
@@ -314,7 +361,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     - (dm ? (clamp(eff(dm, 'marking', dBib, dSit0), 0, 1) + heightOf(dm)) / 2 : 0.5), 0, 1) : 0;
   const body = RACE.BODY + RACE.SEAL_SPAN * push;
   const lob = !!opts.lob;
-  const flight = Math.max(0.2, dist(ball, T) / (lob ? RACE.LOB_SPEED : RACE.PASS_SPEED));
+  const flight = Math.max(0.2, dist(ball, T) / (lob ? RACE.LOB_SPEED : opts.speed || RACE.PASS_SPEED));
   const release = RACE.LEAD - flight;
   const dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
   let sep = Infinity, marker = Infinity;
@@ -324,6 +371,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     const D = db === dBib ? M : court.def[db];
     if (!D || !d) continue;
     if (OPPOSITE[S.carrier] === db) continue; // on the passer: the tip, in the chain
+    if (opts.gone?.includes(db)) continue;    // broke early, out of the lane
     const mine = db === dBib;
     const attD = attentionOf(d, dSit);
     const read = mine

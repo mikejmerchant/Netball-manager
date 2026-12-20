@@ -397,3 +397,70 @@ In a mechanistic engine a brief earns its place one of two ways:
 **Next:** decide that, then switch GEO on, delete the terms it replaces,
 re-pin the fingerprints and re-measure. Then plans and intent as positions
 (group 2: zones, screens, the high GA).
+
+### Instructions as physical actions (20 Dec 2026)
+
+The designer's rule: an instruction helps a coach adapt a player or the
+team to a relative weakness, against the opposition or within the side. It
+may answer a physical weakness or one of judgement. It always works through
+a physical action in the state machine, which the player takes only when
+she wants to and judges that it helps the situation.
+
+On the court (GEO) each brief is now an action she has in addition to her
+own, weighed by the same race and the same guess as everything else she
+does:
+
+| Brief | The action | When she takes it |
+|---|---|---|
+| Show for it | The plain lead: towards the ball, no dummy (saves the dummy's 0.15 s, holds nobody), in the passer's eyeline (the passer misjudges her not at all) | When her read of the race says it beats her own lead |
+| Work the circle | The double move: 0.4 s the other way, which her keeper follows once she reacts, then the real lead (out, or to the post) against a keeper who must react again | When she reads that it beats her own move |
+| Stay goal-side | Drop off goal-side, 2 m instead of 1: the space behind shut, the ball in front given | When she reads that it holds her player better than fronting or tight goal-side |
+| Force her weak side | Goal-side, shaded 0.8 m across to her player's strong hand: the strong-side lead blocked, the catch on the weak hand | As above |
+| Take the safe ball | A second pass to every receiver: 9 m/s, not 12, to the hand she has free. It goes astray less (as the square of its pace) but gives the defence longer, in the same race | When her read of the two passes says the safe one is worth more |
+| Go at once | Their WA or GA reads the pass in the air. If she reads it as more likely lost than not, she goes: out of the lane at once, 2 m up the court and already moving if it is won, out of position if not | Her read of the pass, guessed as well as she understands transition (GO_JUDGE) |
+
+How well she knows the brief is how cleanly she does it. A brief she only
+half knows (stretched) costs her 0.125 s of hesitation; one she does not
+know (floundering) costs 0.25 s. A floundering marker who means to drop
+off or shade ends up half way. A floundering go-at-once girl leaves the
+lane too late to gain a step.
+
+A brief can cost a girl who has it: more options weighed through a guess
+mean more chances to pick one she overrated.
+
+**Measured over whole matches** (so what carries over a turnover counts).
+Home's goal margin a match with the brief minus without, 300 matches each,
+± one standard error:
+
+| Brief | Plain | Target | Anti |
+|---|---|---|---|
+| Show for it (WA) | +0.80±0.39 | −0.61±0.40 | +0.24±0.44 |
+| Work the circle (GS) | +0.13±0.44 | −0.15±0.42 | +1.25±0.44 |
+| Stay goal-side (GD) | +0.60±0.43 | +0.77±0.41 | +0.49±0.40 |
+| Force her weak side (WD) | −0.39±0.43 | −0.29±0.42 | −1.33±0.42 |
+| Take the safe ball (C) | +0.59±0.42 | +0.51±0.42 | +0.33±0.43 |
+| Go at once (WA) | +0.85±0.40 | −0.00±0.40 | +0.22±0.39 |
+
+The matchups:
+
+- **Show for it.** Target: a WD who marks and reads leads well, and a C
+  with poor vision. Anti: the reverse.
+- **Work the circle.** Target: a short, weak-holding GS against a tall,
+  strong GK. Anti: the reverse.
+- **Stay goal-side.** Target: a slow GD against a quick, driving GA.
+- **Force her weak side.** Target: a strong-leading WA.
+- **Take the safe ball.** Target: an inaccurate C.
+- **Go at once.** Target: a quick WA against a slow WD.
+
+Every effect is now small, about a goal a match at most. Two are clearly
+real:
+
+- Forcing the weak side costs a goal and a third against a WA who is not
+  one-sided.
+- Working the circle gains one and a quarter for a strong, tall shooter
+  against a small keeper.
+
+That second one is not the matchup it was meant for. The targets were
+guesses at what each action answers. The next step is to read each action
+on the court: how often she takes it, and what it wins or costs her when
+she does. That will show which weakness each one really answers.

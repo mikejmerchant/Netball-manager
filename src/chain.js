@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, RACE } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -91,7 +91,7 @@ const INTENT_AHEAD = { defence: { WA: 0 } };
 export function placeOf(S, bib) {
   const intent = S.atkEmphasis;
   /* Her brief without the ball: go, on the break. */
-  const shift = offA(S, bib, 'go_at_once') && onBreak(S) ? 1 : 0;
+  const shift = !K.GEO && offA(S, bib, 'go_at_once') && onBreak(S) ? 1 : 0;
   const b = bandOf(bib, S.ball, (INTENT_AHEAD[intent]?.[bib] ?? AHEAD[bib]) + shift);
   if (intent === 'defence' && bib === 'GA' && !S.gaIn) return Math.min(b, 3);
   /* Attacking, the GA hangs high: across the attacking transverse line while
@@ -214,6 +214,10 @@ function duelBrief(rng, S, side, bib, keys) {
   if (!key || !keys.includes(key)) return null;
   const agent = (side === 'atk' ? S.attack : S.defence)[bib];
   const grade = instructionOutcome(agent.player, key);
+  /* On the court (GEO) a brief is an action she has, to use when she
+     judges it helps; how well she knows it is how cleanly she does it
+     (RACE.MISTIME of hesitation floundering, half of it stretched). */
+  if (geoOn(S)) return { key, grade, mistimed: grade === 'flounders', late: grade === 'flounders' ? RACE.MISTIME : grade === 'stretched' ? RACE.MISTIME / 2 : 0 };
   if (grade === 'stretched' && (rng ? rng() : 0) >= K.INS_STRETCH_DO) return null;
   return { key, grade, mistimed: grade === 'flounders' };
 }
@@ -229,6 +233,13 @@ function stanceOf(rng, S, bib, d, inCircle) {
   const db = duelBrief(rng, S, 'def', OPPOSITE[bib], DENY_INS);
   const weak = db?.key === 'force_her_weak_side' ? db : null;
   const sets = db && !weak;
+  /* On the court (GEO) her brief is one more place she can stand, weighed
+     with the others (duelOf, circleDuel). */
+  if (geoOn(S) && db) {
+    if (!inCircle) return { stance: 'read', brief: db };
+    const pF = sig(K.FRONT_BIAS + K.FRONT_SLOPE * (grasp(d, 'denyFront') - 0.5));
+    return { stance: (rng ? rng() : 0.5) < pF ? 'front' : 'goal', brief: db };
+  }
   if (sets && db.mistimed) return { stance: 'muddled', brief: db };
   if (sets && db.key === 'stay_goalside') return { stance: 'goal', brief: db };
   /* On the court (GEO) a marker caught out by the turnover is simply not there yet. */
@@ -262,12 +273,12 @@ export function duelOf(rng, S, bib, band) {
   let stance = st.stance;
   /* Which side of the receiver the marker is on: +1 goal-side, sideP fronting. */
   let sideD = null;
-  const setStance = (x) => { stance = x; sideD = x === 'goal' ? 1 : x === 'front' ? sideP : null; };
+  const setStance = (x) => { stance = x; sideD = goalish(x) ? 1 : x === 'front' ? sideP : null; };
   setStance(stance);
   const contestOf = (dir) => {
     if (stance === 'muddled') return 'blind';
     if (sideD == null) return 'speed';
-    if (stance === 'goal') return dir === 1 ? 'body' : 'sighted';
+    if (goalish(stance)) return dir === 1 ? 'body' : 'sighted';
     if (sideP === 0) return dir === 0 ? 'body' : 'blind';
     return dir === sideP ? 'body' : dir === -sideP ? 'blind' : 'sighted';
   };
@@ -286,25 +297,29 @@ export function duelOf(rng, S, bib, band) {
   const noise = shows ? 0 : K.LEAD_NOISE * (1 - grasp(a, 'leadTiming') * Math.min(1, attA));
   const disguise = ab?.mistimed || shows ? 0 : grasp(a, 'leadTiming');
   const mod = { commit: shows ? K.INS_COMMIT : 0 };
+  /* On the court (GEO) showing for it is a lead she has, the plain one:
+     towards the ball, no dummy. She makes it when she reads that it wins
+     her more than her own lead. */
+  const geoShow = geoOn(S) && ab?.key === 'show_for_it';
   const pick = (m, free, noisy = true) => {
     let best = null;
-    for (const [lead, dir] of [['back', -1], ['across', 0], ['forward', 1]]) {
+    for (const [lead, dir, plain] of [['back', -1, false], ['across', 0, false], ['forward', 1, false], ...(geoShow ? [['back', -1, true], ['across', 0, true], ['forward', 1, true]] : [])]) {
       if (!free && sideP && dir === -sideP) continue;
       /* Showing for the ball, she comes towards it: no run away. */
-      if (shows && sideP && dir === -sideP) continue;
+      if ((geoOn(S) ? plain : shows) && sideP && dir === -sideP) continue;
       const back = dir === -1 && LEGAL[bib].includes(band - 1) && legalPass(S.ball, band - 1) ? -1 : 0;
       const contest = contestOf(dir);
       const path = pathOf(dir);
       /* On the court (GEO) she runs the lead that wins her the race to the
          catch; where her marker stands is in the race. */
       const z = geoOn(S)
-        ? K.GEO_SCALE * raceFor(S.grid, S, bib, band + back, lead, { markerAt: S.markAt, lob: stance === 'front' && path === 'behind', plain: disguise === 0 }).sep
+        ? K.GEO_SCALE * raceFor(S.grid, S, bib, band + back, lead, { markerAt: S.markAt, lob: stance === 'front' && path === 'behind', plain: plain || !!ab?.mistimed, late: plain ? ab.late : 0 }).sep
         : K.DUEL_SLOPE * gap(contest, ['leading', 'driving', 'speed'], disguise, m);
       let score = z + K.GROUND_PULL * back + (geoOn(S) ? 0 : K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0));
       if (style === 'patient' && dir === sideP) score += K.PATIENT_LEAD * S.atkPull;
       if (style === 'fast' && dir === 1) score += K.FAST_LEAD * S.atkPull;
       if (rng && noisy) score += gauss(rng) * noise;
-      if (!best || score > best.score) best = { lead, contest, z, band: band + back, path, lob: stance === 'front' && path === 'behind', score };
+      if (!best || score > best.score) best = { lead, contest, z, band: band + back, path, lob: stance === 'front' && path === 'behind', score, plain };
     }
     return best;
   };
@@ -317,13 +332,24 @@ export function duelOf(rng, S, bib, band) {
        would put her. */
     const worth = (x) => {
       setStance(x);
-      if (geoOn(S)) S.markAt = markSpot(S.grid.atk[bib], x, S.grid.atk[S.carrier] || S.grid.ball);
+      if (geoOn(S)) S.markAt = markSpot(S.grid.atk[bib], x, S.grid.atk[S.carrier] || S.grid.ball, strongY(a));
       const r = pick({}, true, false);
       S.markAt = null;
       return -r.z + (geoOn(S) ? 0 : K.STANCE_PATH * (r.path === 'path' ? 1 : r.path === 'behind' ? -1 : 0));
     };
-    const edge = worth('front') - worth('goal') + (rng ? gauss(rng) : 0) * K.STANCE_NOISE * (1 - clamp(grasp(d, 'denyFront'), 0, 1));
-    setStance(edge > 0 ? 'front' : 'goal');
+    if (geoOn(S)) {
+      /* Every place she could stand, her brief's among them, each through
+         her guess (STANCE_NOISE). Floundering, she means to take up her
+         brief's place and ends half way. */
+      const guess = K.STANCE_NOISE * (1 - clamp(grasp(d, 'denyFront'), 0, 1));
+      const opts = ['front', 'goal', ...(BRIEF_STANCE[dBrief?.key] ? [BRIEF_STANCE[dBrief.key]] : [])];
+      let top = null;
+      for (const x of opts) { const w = worth(x) + (rng ? gauss(rng) : 0) * guess; if (!top || w > top.w) top = { x, w }; }
+      setStance(dBrief?.mistimed && top.x === BRIEF_STANCE[dBrief.key] ? 'muddled' : top.x);
+    } else {
+      const edge = worth('front') - worth('goal') + (rng ? gauss(rng) : 0) * K.STANCE_NOISE * (1 - clamp(grasp(d, 'denyFront'), 0, 1));
+      setStance(edge > 0 ? 'front' : 'goal');
+    }
   }
   const best = pick(mod, true);
   /* Forcing wide, as a habit: a WD or GD skilled enough channels her WA or
@@ -337,9 +363,11 @@ export function duelOf(rng, S, bib, band) {
       channel = { tight, split: (rng ? rng() : 1) < tight * sig(K.SPLIT_BIAS + K.SPLIT_SLOPE * quick) };
     }
   }
+  const geoShade = geoOn(S) && stance === 'shade';
   return {
-    channel,
-    weak: dBrief?.key === 'force_her_weak_side' ? (dBrief.mistimed ? 'mistimed' : 'on') : null, shows, plain: disguise === 0,
+    channel, shadeY: geoShade ? strongY(a) : 0,
+    weak: geoOn(S) ? (geoShade ? 'on' : null) : dBrief?.key === 'force_her_weak_side' ? (dBrief.mistimed ? 'mistimed' : 'on') : null,
+    shows: geoOn(S) ? !!best.plain : shows, plain: geoOn(S) ? !!best.plain || !!ab?.mistimed : disguise === 0, late: geoOn(S) && best.plain ? ab?.late || 0 : 0,
     stance, lead: best.lead, contest: best.contest, path: best.path, z: best.z, band: best.band, range: 0, lob: best.lob,
     brief: ab ? `${ab.key} (${ab.grade})` : null, markerBrief: dBrief ? `${dBrief.key} (${dBrief.grade})` : null,
   };
@@ -370,7 +398,7 @@ export function duelOf(rng, S, bib, band) {
    them when they suit her, as well as she understands the circle
    (circleWork). */
 function circleDuel(rng, S, bib, band, a, d, dBib) {
-  const { stance, brief: dBrief } = stanceOf(rng, S, bib, d, true);
+  let { stance, brief: dBrief } = stanceOf(rng, S, bib, d, true);
   const { attA, gap } = duelParts(S, a, bib, d, dBib);
   const ab = duelBrief(rng, S, 'atk', bib, CIRCLE_INS);
   const MOVES = {
@@ -378,31 +406,53 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
     hold: { goal: 'body', front: 'blind', path: { goal: 'side', front: 'side' }, range: 0, keys: ['holding', 'leading'] },
     roll: { goal: 'body', front: 'blind', path: { goal: 'path', front: 'side' }, range: K.C_RANGE, keys: ['speed', 'holding'] },
   };
-  const allowed = (move) => !(ab?.key === 'work_the_circle' && stance !== 'none' && stance !== 'muddled' && MOVES[move][stance] === 'body');
+  const allowed = (move) => geoOn(S) || !(ab?.key === 'work_the_circle' && stance !== 'none' && stance !== 'muddled' && MOVES[move][stance] === 'body');
+  /* Her keeper's brief on the court (GEO): one more place to stand,
+     against her usual one, by the race of the shooter's best move from
+     each, through her guess. */
+  const st = (x) => (goalish(x) ? 'goal' : x);
+  if (geoOn(S) && BRIEF_STANCE[dBrief?.key]) {
+    const ball = S.grid.atk[S.carrier] || S.grid.ball;
+    const worthOf = (x) => {
+      const at = markSpot(S.grid.atk[bib], x, ball, strongY(a));
+      return -Math.max(...['out', 'hold', 'roll'].map((mv) => raceFor(S.grid, S, bib, band, mv, { markerAt: at, lob: x === 'front' && mv !== 'out' }).sep));
+    };
+    const guess = K.STANCE_NOISE * (1 - clamp(grasp(d, 'denyFront'), 0, 1)) / K.GEO_SCALE;
+    let top = null;
+    for (const x of [stance, BRIEF_STANCE[dBrief.key]]) { const w = worthOf(x) + (rng ? gauss(rng) : 0) * guess; if (!top || w > top.w) top = { x, w }; }
+    stance = dBrief.mistimed && top.x === BRIEF_STANCE[dBrief.key] ? 'muddled' : top.x;
+  }
   const noise = K.LEAD_NOISE * (1 - grasp(a, 'circleWork') * Math.min(1, attA));
   const disguise = ab?.mistimed ? 0 : grasp(a, 'circleWork');
   const mod = { commit: ab?.key === 'work_the_circle' && !ab.mistimed ? K.INS_COMMIT : 0 };
-  const pathOf = (m) => (stance === 'none' || stance === 'muddled' ? 'side' : m.path[stance]);
+  const pathOf = (m) => (stance === 'none' || stance === 'muddled' ? 'side' : m.path[st(stance)]);
   /* Forcing wide, as a habit, on the GA: a lead out is caught further from
      the post (towards the baseline); sealed or rolled inside her, closer. */
   const tight = dBib === 'GD' && dBrief?.key !== 'force_her_weak_side' && stance !== 'none' && stance !== 'muddled' ? channelOf(d) : 0;
   const catchRange = (m) => m.range + (tight ? (m === MOVES.out ? -K.C_RANGE / 2 : K.C_RANGE / 2) * tight : 0);
+  /* On the court (GEO) working the circle is a move she has: the double
+     move, out or to the post. She makes it when she reads that it wins
+     her more than her own move. */
+  const geoDouble = geoOn(S) && ab?.key === 'work_the_circle';
   let best = null;
   for (const [move, m] of Object.entries(MOVES)) {
     if (!allowed(move)) continue;
-    const contest = stance === 'none' ? 'speed' : stance === 'muddled' ? 'blind' : m[stance];
+    const contest = stance === 'none' ? 'speed' : stance === 'muddled' ? 'blind' : m[st(stance)];
     const path = pathOf(m);
-    const z = geoOn(S)
-      ? K.GEO_SCALE * raceFor(S.grid, S, bib, band, move, { lob: stance === 'front' && move !== 'out' }).sep
-      : K.DUEL_SLOPE * gap(contest, m.keys, disguise, mod);
-    let score = z + K.C_RANGE_PULL * Math.sign(m.range) + (geoOn(S) ? 0 : K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0));
-    if (rng) score += gauss(rng) * noise;
-    if (!best || score > best.score) best = { move, m, contest, z, score };
+    for (const dbl of geoDouble && move !== 'hold' ? [false, true] : [false]) {
+      const z = geoOn(S)
+        ? K.GEO_SCALE * raceFor(S.grid, S, bib, band, move, { lob: stance === 'front' && move !== 'out', double: dbl, late: dbl ? ab.late : 0 }).sep
+        : K.DUEL_SLOPE * gap(contest, m.keys, disguise, mod);
+      let score = z + K.C_RANGE_PULL * Math.sign(m.range) + (geoOn(S) ? 0 : K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0));
+      if (rng) score += gauss(rng) * noise;
+      if (!best || score > best.score) best = { move, m, contest, z, score, dbl };
+    }
   }
   const { move, m } = best;
   return {
-    weak: dBrief?.key === 'force_her_weak_side' ? (dBrief.mistimed ? 'mistimed' : 'on') : null,
-    stance, lead: move, contest: best.contest, z: best.z, band,
+    weak: geoOn(S) ? (stance === 'shade' ? 'on' : null) : dBrief?.key === 'force_her_weak_side' ? (dBrief.mistimed ? 'mistimed' : 'on') : null,
+    stance, lead: move, contest: best.contest, z: best.z, band, double: !!best.dbl, late: best.dbl ? ab?.late || 0 : 0,
+    shadeY: geoOn(S) && stance === 'shade' ? strongY(a) : 0,
     path: pathOf(m), range: catchRange(m), lob: stance === 'front' && move !== 'out',
     brief: ab ? `${ab.key} (${ab.grade})` : null, markerBrief: dBrief ? `${dBrief.key} (${dBrief.grade})` : null,
   };
@@ -417,7 +467,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 0, GEO_SCALE: 2.5, GEO_BIAS: -1.1, GEO_PICK: 0.15,
+  GEO: 0, GEO_SCALE: 2.5, GEO_BIAS: -1.1, GEO_PICK: 0.15, GO_JUDGE: 0.3,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -504,6 +554,7 @@ export const K_INFO = {
   GEO: info('Mechanistic step 3, on trial: 1 puts the court grid in charge of space (court-grid.js raceFor). Her separation is her race to the catch, her lead and her marker\'s stance are chosen by it, the lanes are the help defenders\' races, and positions carry from one possession to the next. It replaces freeing − denial, the duel\'s z, up the court, in the circle, height v her keeper, the hold terms, the turnover moment, the marker closing in flight, her marker in the path and the band lanes. 0 records the race only.', ['A_SCAN', 'A_CHOOSE']),
   GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale.', ['A_SCAN']),
   GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),
+  GO_JUDGE: info('With GEO: how far off (in chance of the pass being lost) a WA or GA told to go the moment they win it reads a pass, at no transition understanding and full attention.', [...PASS_ODDS, 'FEED']),
   GEO_BIAS: info('With GEO: added to the race term: a global base rate. She picks the lead that wins her the race, with full sight of the court, so the raw margins run generous.', ['A_SCAN']),
   SEP_CIRCLE: info('Extra difficulty of getting free inside the circle.', ['A_SCAN', 'CIRCLE']),
   CIRCLE_HEIGHT: info('In the circle, height against her keeper counts towards getting free (logit per unit of height difference).', ['A_SCAN', 'CIRCLE']),
@@ -801,6 +852,14 @@ export function channelOf(d) {
 
 /* Mechanistic step 3 on trial: the court decides space (K.GEO). */
 const geoOn = (S) => !!(K.GEO && S.grid);
+/* Goal-side, however far off or shaded. */
+const goalish = (x) => x === 'goal' || x === 'deep' || x === 'shade';
+/* A marker's brief as a place to stand: stay goal-side drops off deep,
+   force her weak side shades across to her strong hand. */
+const BRIEF_STANCE = { stay_goalside: 'deep', force_her_weak_side: 'shade' };
+/* Which way across the court her strong hand is, in the attacking frame
+   (y grows to her right as she faces the post). */
+const strongY = (a) => (handOf(a?.player) === 'L' ? -1 : 1);
 export const heightOf = (a) => (a ? clamp((a.player.heightCm - 145) / 30, 0, 1) : 0.5);
 
 /* ---- HANDEDNESS --------------------------------------------------------
@@ -1215,11 +1274,11 @@ export function separation(rng, S, bib, band, opts = {}) {
   for (const mate of ATTACK_BIBS) {
     if (mate === bib) continue;
     const go = offA(S, mate, 'go_at_once');
-    if (go && !go.mistimed && onBreak(S) && band === 2) terms.push([`${mate} gone (go the moment we win it): her marker back with her`, K.BREAK_DRAW]);
+    if (!geo && go && !go.mistimed && onBreak(S) && band === 2) terms.push([`${mate} gone (go the moment we win it): her marker back with her`, K.BREAK_DRAW]);
   }
   /* Her own brief on the break: gone up the court before they turn. */
   const go = offA(S, bib, 'go_at_once');
-  if (go && onBreak(S)) {
+  if (!geo && go && onBreak(S)) {
     if (!go.mistimed) terms.push(['she went the moment they won it', K.BREAK_SEP]);
     const quicker = eff(d, 'speed', dBib, dSit) - eff(a, 'speed', bib, situation);
     if (quicker > 0) terms.push(['her marker quicker: went with her', -K.BREAK_LEGS * quicker]);
@@ -1261,7 +1320,7 @@ export function separation(rng, S, bib, band, opts = {}) {
   /* Forced onto her weak side: her strong-side lead is gone and she catches
      on her weaker hand; but she is shown the middle. */
   if (du?.weak) {
-    terms.push(['shown the middle (forced onto her weak side)', K.WEAK_MIDDLE]);
+    if (!geo) terms.push(['shown the middle (forced onto her weak side)', K.WEAK_MIDDLE]);
     if (du.weak === 'on') terms.push(['forced onto her weak hand', -K.WEAK_HAND * handSalience(a, 'leading', bib, situation)]);
   }
   const hand = du?.weak === 'on' ? 0 : handLead(S, bib);
@@ -1339,8 +1398,9 @@ export function passOdds(S, bib, sep, opts = {}) {
      feed's type); `sepA` is what the receiver has when it arrives (the
      contest, the footwork, the shot after it). */
   const legs = (rMark ? eff(rMark, 'speed', rMarkBib, mirror(situation)) : 0.5) - eff(recv, 'speed', bib, situation);
-  /* On the court (GEO) the race already ran to the ball's arrival. */
-  const race = geoOn(S) ? S.race?.[bib] : null;
+  /* On the court (GEO) the race already ran to the ball's arrival (for the
+     safe ball, its own race at its own pace). */
+  const race = geoOn(S) ? opts.race || S.race?.[bib] : null;
   const sepA = race ? sep : sig(logit(clamp(sep, 1e-3, 1 - 1e-3)) - K.CLOSE_RATE * (dist - 1) * Math.max(0, 1 + K.CLOSE_SPEED * legs));
   /* The feed's type. */
   let feedType = null;
@@ -1377,7 +1437,9 @@ export function passOdds(S, bib, sep, opts = {}) {
     /* Defensive intent: the short ball to close support, thrown with care. */
     * (S.atkEmphasis === 'defence' && dist <= 1 ? 1 - K.INTENT_CARE : 1)
     /* Caught on her weak side, she passes off her weaker hand. */
-    * (S.catchDuel?.weak === 'on' ? 1 + K.WEAK_THROW * handSalience(passer, 'accuracy', S.carrier, situation) : 1), 0, 0.4);
+    * (S.catchDuel?.weak === 'on' ? 1 + K.WEAK_THROW * handSalience(passer, 'accuracy', S.carrier, situation) : 1)
+    /* The safe ball, slower, goes astray less: as the square of its pace. */
+    * (opts.wildF ?? 1), 0, 0.4);
 
   /* The lanes: help defenders on the way. A feed's lane is the circle
      defenders other than her own keeper. */
@@ -1388,6 +1450,7 @@ export function passOdds(S, bib, sep, opts = {}) {
     /* On the court (GEO): each help defender who gets to the ball's line in
        time, by her race, and takes it cleanly in her hands. */
     for (const [h, m] of Object.entries(race.lanes)) {
+      if (opts.gone?.includes(h)) continue;
       const p = clamp(sig(-K.GEO_SCALE * m) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
       if (p > 1e-4) { lane.push([h, p]); pLaneClear *= 1 - p; }
     }
@@ -1653,7 +1716,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       /* The race to the catch on the court (step 3). With K.GEO it is her
          separation's space; without, it is only recorded. */
       const du = S.duel[bib];
-      const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain }) : null;
+      const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: du?.late || 0 }) : null;
       if (race) (S.race ||= {})[bib] = race;
       const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
@@ -1704,7 +1767,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (protect) threshold += K.MANAGE_WAIT * protect;
     if (aStyle === 'fast') threshold -= K.FAST_HURRY * S.atkPull;
     /* Mistimed: she takes any short pass. */
-    if (safe && cb.mistimed) threshold = -9;
+    if (safe && cb.mistimed && !geoOn(S)) threshold = -9;
     if (lapseNow === 'panics') threshold = -9;
 
     /* Decision speed: how much of her misjudgement is still there. A quick
@@ -1723,7 +1786,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     const assess = (Sx, cs, vis, noises, frozen = false) => {
       /* What she looks at first: forward. Told to take the safe ball, she
          does not look at a pass longer than one band at all. */
-      const order = [...cs].filter((c) => !safe || Math.abs(c.band - Sx.ball) <= 1).sort((x, y) => y.band - x.band || y.sep - x.sep);
+      const order = [...cs].filter((c) => geoOn(Sx) || !safe || Math.abs(c.band - Sx.ball) <= 1).sort((x, y) => y.band - x.band || y.sep - x.sep);
       const sees = Math.max(Math.min(1, order.length), Math.min(order.length, 1 + Math.round(1 + vis * 4.5)));
       /* A girl told to show for the ball is always in her eyeline. */
       const looked = order.slice(0, sees).concat(order.slice(sees).filter((c) => c.duel?.shows));
@@ -1750,6 +1813,22 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         if (!noises.has(c.bib)) noises.set(c.bib, frozen || c.duel?.shows ? 0 : firstLook(c.bib) * unsure);
         const keep = protect && c.band < 4 ? K.MANAGE_KEEP * protect : 0;
         options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + keep + noises.get(c.bib), unsure });
+        /* On the court (GEO) the safe ball is a pass she has: slower, to
+           the hand her team-mate has free. She throws it when she reads
+           that it is the better pass. Floundering, she slows it down and
+           throws it no better. */
+        const r0 = Sx.race?.[c.bib];
+        if (safe && geoOn(Sx) && r0 && c.band < 4) {
+          const du = c.duel;
+          const rS = raceFor(Sx.grid, Sx, c.bib, c.band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: du?.late || 0, speed: RACE.SAFE_SPEED });
+          const sepS = sig(logit(clamp(sepTrue, 1e-3, 1 - 1e-3)) + K.GEO_SCALE * (rS.sep - r0.sep));
+          const oS = passOdds(Sx, c.bib, sepS, { race: rS, wildF: cb.mistimed ? 1 : (RACE.SAFE_SPEED / RACE.PASS_SPEED) ** 2 });
+          const evS = oS.caught * worth(oS.sepArrive) - (1 - oS.caught) * value(4 - c.band);
+          const pevS = oS.caught * (worth(oS.sepArrive) + fwd) - (1 - oS.caught) * loss;
+          const kS = `${c.bib}:safe`;
+          if (!noises.has(kS)) noises.set(kS, frozen ? 0 : gauss(rng) * unsure);
+          options.push({ kind: oS.kind, bib: c.bib, band: c.band, sep: sepS, odds: oS, ev: evS, seenEv: pevS + pull + keep + noises.get(kS), unsure, safe: true, oddsOpts: { race: rS, wildF: cb.mistimed ? 1 : (RACE.SAFE_SPEED / RACE.PASS_SPEED) ** 2 } });
+        }
       }
       let rng0 = null;
       if (inCircle) {
@@ -1866,7 +1945,24 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       : { ...chooseView, decision: `${best.kind === 'pass' ? 'pass' : best.kind} to ${best.bib}`, chosen: best.bib });
 
     /* The pass, drawn from the same odds that were valued. */
-    const o = best.odds;
+    let o = best.odds;
+    /* On the court (GEO): their WA or GA told to go the moment they win it
+       reads this pass. If she reads it as more likely lost than not, she
+       goes: out of the lane now, up the court if it is won, out of position
+       if it is not. Floundering, she goes too late to gain anything. */
+    if (geoOn(S)) {
+      const gone = [];
+      for (const h of ['WA', 'GA']) {
+        if (S.defIns?.[h] !== 'go_at_once' || !defence[h] || OPPOSITE[best.bib] === h) continue;
+        const gb = duelBrief(rng, S, 'def', h, OFF_ATK);
+        if (!gb) continue;
+        const dh = defence[h];
+        const guess = K.GO_JUDGE * (1 - grasp(dh, 'transition') * Math.min(1, attentionOf(dh, mirror(situation))));
+        if (1 - o.caught + gauss(rng) * guess > 0.5) { gone.push(h); breakEarly(grid, h, !gb.mistimed); }
+      }
+      if (gone.length) o = passOdds(S, best.bib, best.sep, { ...(best.oddsOpts || {}), gone });
+      if (gone.length) S.gone = gone;
+    }
     S.passes++; S.clock += K.FLIGHT;
     const oddsView = {
       receiver: best.bib, band: best.band, lob: o.lob, kind: o.kind, feedType: o.feedType,
