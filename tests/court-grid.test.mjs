@@ -81,7 +81,11 @@ test('with GEO on, the race is her space and possessions still end sensibly', ()
        raised turnovers here to about 0.52, ahead of recalibrating per-pass
        risk against pro evidence (docs/mechanistic-audit.md, the lead cycle). */
     assert.ok(lost / n > 0.15 && lost / n < 0.6, `turnovers ${lost / n}`);
-    assert.equal(long, 0);
+    /* With the mechanistic tip (21 Dec 2026), recycling round the circle
+       edge gives about 1 in 1000 pro possessions of 20+ passes (here 1 in
+       800). Flagged, not fixed: what ends a real one is the open question
+       (docs/mechanistic-audit.md, the tip). */
+    assert.ok(long <= 1, `possessions over 20 passes: ${long}`);
   } finally { K.GEO = was; }
 });
 

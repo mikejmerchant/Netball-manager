@@ -968,3 +968,70 @@ and 52 turnovers in about 180 possessions.
 - **The passer's marker still tips by the old formula.** pTip is not from
   the race, and it is now the main loss at the centre pass (1–2.5%).
 - **Shooting is 93% at pro.** It needs checking against pro shooting figures.
+
+## The tip, from the court (K.GEO)
+
+Before this step, the passer's marker tipped the ball through the old formula:
+a base rate, marker against passer skill, and a stack of fitted multipliers
+(pinned, settled, deep feeder, pressure on the feed, choreography). On the
+court the tip is now a race of her hands to the ball's line
+(court-grid.js `tipRace`):
+
+- **Positions.** The marker stands off the passer with her hands up. Her arms
+  cover the line wherever it passes within an arm of her.
+- **The passer's release.** She releases from the side away from her marker,
+  up to 0.7 of an arm plus a pivot and lean (PIVOT 0.3 m). Her reach is
+  shorter on her weak hand, the more one-sided she is. The offset fades along
+  the line toward the target.
+- **The ball's time.** The arm's swing (SWING 0.15 s), which the marker can
+  read, plus the ball's flight to where it passes her.
+- **The marker's time.** Her reaction, slowed by the passer's fake (vision
+  and decisions, through DISGUISE) less the better she reads it, plus the
+  move across at HAND_SPEED (3 m/s).
+- **No tip possible.** A ball going away from her, or level with her, cannot
+  be tipped, and a lob goes over her hands.
+- **The odds.** The same normal spread as every race: Φ(−margin / GEO_SIGMA).
+
+SWING, HAND_SPEED and PIVOT are physical estimates. No constant was fitted.
+
+So a marker takes away the direction she stands in, and the passer must go
+round, over or elsewhere. The passer weighs that in her choice like any other
+risk.
+
+### Results (whole matches)
+
+| Strength | Centre pass kept | Lost per pass | Passes per possession | Turnovers per possession | Centre pass to goal |
+|---|---|---|---|---|---|
+| 18 | 99.7% | 6.6% | 4.45 | 29% | 67% |
+| 17 | 99.1% | 5.1% | 4.1 | 21% | 75% |
+| 16 | 99.6% | 4.5% | 4.2 | 19% | 77% |
+| 13 | 99.0% | 3.8% | 4.45 | 17% | 71% |
+| 10 | 98.0% | 4.3% | 5.1 | 22% | 57% |
+| 7 | 96.5% | 7.3% | 5.3 | 38% | 38% |
+| **Elite evidence** | **98.5%** | **about 5.6%** | **about 5** | **about 29%** | **53% top, 39% weaker** |
+
+At pro, the hold before a pass is now: none 60%, one 26%, two or more 14%.
+Time in play per possession is 6.1 s.
+
+Feeds now come mostly from the attacking third: WA 29%, C 20%, GA 13%. Feeds
+from the centre third are now about 38%, and a feeder's marker tips 2% of all
+passes, the feeds round her.
+
+Strengths 16–18 differ by more than their sampling noise suggests. Matches at
+strength 18 run longer and riskier, so the pro calibration is best read across
+16–18 together. Taken together:
+- Pass risk sits around the evidence.
+- Possessions are close to 5 passes.
+- Turnovers per possession are 19–29% against about 29%.
+- Goals from a centre pass are 67–77% against 53% for top sides.
+
+### Still open
+
+- **Very long possessions.** Recycling round the circle edge waiting for the
+  feed gives 0.8% of pro possessions of 13–19 passes and about 0.1% of 20 or
+  more. Elite possessions last 19 ± 8 s, so 20 passes (about 60 s) should be
+  almost unknown. The GEO sanity test now allows one in its 800, flagged and
+  not fixed. In real netball, a defence that has read the pattern makes the
+  recycled ball easier to take, but nothing in the court yet represents that.
+- **Centre pass to goal is still high** (67–77% against 53%).
+- **Shooting is 93%.**

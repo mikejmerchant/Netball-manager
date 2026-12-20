@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, RACE } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, RACE } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -1475,7 +1475,10 @@ export function passOdds(S, bib, sep, opts = {}) {
      pattern by now, and the pass sideways or back is the one
      it is waiting for (SETTLE, by how stale the possession is). */
   const settled = to < 4 && to <= from ? 1 + K.SETTLE * (1 - (S.stale ?? 1)) : 1;
-  const pTip = S.penaltyOff === pMarkBib ? 0 : pinned * settled * deepOff * choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
+  /* On the court (GEO) the tip is a race of her marker's hands to the ball's
+     line (court-grid tipRace), with the same normal spread as every race. */
+  const tipM = race && S.penaltyOff !== pMarkBib ? tipRace(S.grid, S, race.target, { lob, pace: race.pace }) : null;
+  const pTip = S.penaltyOff === pMarkBib ? 0 : race ? (tipM == null ? 0 : phi(-tipM / K.GEO_SIGMA)) : pinned * settled * deepOff * choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
 
   const acc = eff(passer, 'accuracy', S.carrier, situation);
   /* On the court (GEO) the throw's aim (court-grid.js RACE.AIM_*): its

@@ -309,6 +309,11 @@ export const RACE = {
   CATCH_PART: 0.75, STEPS: 8,
   /* Margins past this (seconds) are all the same: nobody near. */
   CAP: 1.5,
+  /* THE TIP (tipRace). The throwing arm's swing, which the passer's marker
+     can read (seconds); how fast a defender's raised hands move across
+     (m/s); how far beyond her arm a passer can move the ball sideways to
+     release it (a pivot and a lean). Physical estimates. */
+  SWING: 0.15, HAND_SPEED: 3.0, PIVOT: 0.3,
 };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -492,4 +497,41 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     /* Her reach for a ball off line: her arm, and as far as she can move to
        it while it flies once she has read it, up to a step and a lean. */
     reach: arm + Math.min(RACE.ADJUST, runSpeed(a, bib, sit) * RACE.BURST * Math.max(0, flight - RACE.REACT_MIN - RACE.REACT_SPAN * (1 - clamp(attentionOf(a, sit), 0, 1)))) };
+}
+
+/* THE TIP. The passer's marker stands off her (0.9 m, the rule) with her
+   hands up: her arms cover the ball's line where it passes her. The passer
+   releases from where she likes within her arm and a pivot (PIVOT), and so
+   from the side away from her marker, less far on her weak hand. If the
+   line still passes within the marker's arm, or close enough for her hands
+   to get across in time, it can be tipped. Her time: her reaction to the
+   release (slowed by the passer's fake, less the better she reads it) and
+   the move across at HAND_SPEED. The ball's: the arm's swing (SWING) and
+   its flight to her. Returns her margin in seconds (below zero, her hand
+   gets there first), or null when the ball goes away from her or over her
+   (a lob). */
+export function tipRace(court, S, target, opts = {}) {
+  const pBib = S.carrier, mBib = OPPOSITE[pBib];
+  const P = court.atk[pBib], M = court.def[mBib];
+  const p = S.attack[pBib], d = S.defence[mBib];
+  if (!P || !M || !p || !d || !target || opts.lob) return null;
+  const L = dist(P, target);
+  if (L < 0.01) return null;
+  const u = unit(sub(target, P)), n = [-u[1], u[0]];
+  const rel = sub(M, P);
+  const along = rel[0] * u[0] + rel[1] * u[1];
+  if (along <= 0 || along >= L) return null;
+  const off = rel[0] * n[0] + rel[1] * n[1];
+  const sit = S.situation, dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
+  /* She releases on the side away from her marker: her right is +n. */
+  const away = off >= 0 ? -1 : 1;
+  const strong = handOf(p.player) === 'L' ? -1 : 1;
+  const reachP = (armOf(p) * 0.7 + RACE.PIVOT) * (away === strong ? 1 : 1 - RACE.WEAK_REACH * handSalience(p, 'accuracy', pBib, sit));
+  const gap = Math.abs(off) + reachP * (1 - along / L);
+  const need = Math.max(0, gap - armOf(d));
+  const read = avg2(clamp(eff(d, 'marking', mBib, dSit), 0, 1), clamp(eff(d, 'intercepting', mBib, dSit), 0, 1)) * attentionOf(d, dSit);
+  const fake = avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit);
+  const react = (court.wait?.def?.[mBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read) + RACE.DISGUISE * fake * (1 - clamp(read, 0, 1));
+  const ball = RACE.SWING + along / (opts.pace || RACE.PASS_SPEED);
+  return react + need / RACE.HAND_SPEED - ball;
 }
