@@ -314,7 +314,19 @@ export function duelOf(rng, S, bib, band) {
     setStance(edge > 0 ? 'front' : 'goal');
   }
   const best = pick(mod, true);
+  /* Forcing wide, as a habit: a WD or GD skilled enough channels her WA or
+     GA to the sideline. A quick, driving attacker sometimes splits inside
+     her (SPLIT_*). Told to force her onto her weak side, she does not. */
+  let channel = null;
+  if ((dBib === 'WD' || dBib === 'GD') && dBrief?.key !== 'force_her_weak_side' && stance !== 'none' && stance !== 'muddled') {
+    const tight = channelOf(d);
+    if (tight > 0) {
+      const quick = avg([eff(a, 'speed', bib, S.situation), eff(a, 'driving', bib, S.situation)]) - eff(d, 'speed', dBib, mirror(S.situation));
+      channel = { tight, split: (rng ? rng() : 1) < tight * sig(K.SPLIT_BIAS + K.SPLIT_SLOPE * quick) };
+    }
+  }
   return {
+    channel,
     weak: dBrief?.key === 'force_her_weak_side' ? (dBrief.mistimed ? 'mistimed' : 'on') : null, shows,
     stance, lead: best.lead, contest: best.contest, path: best.path, z: best.z, band: best.band, range: 0, lob: best.lob,
     brief: ab ? `${ab.key} (${ab.grade})` : null, markerBrief: dBrief ? `${dBrief.key} (${dBrief.grade})` : null,
@@ -359,7 +371,10 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
   const disguise = ab?.mistimed ? 0 : grasp(a, 'circleWork');
   const mod = { commit: ab?.key === 'work_the_circle' && !ab.mistimed ? K.INS_COMMIT : 0 };
   const pathOf = (m) => (stance === 'none' || stance === 'muddled' ? 'side' : m.path[stance]);
-  const catchRange = (m) => m.range;
+  /* Forcing wide, as a habit, on the GA: a lead out is caught further from
+     the post (towards the baseline); sealed or rolled inside her, closer. */
+  const tight = dBib === 'GD' && dBrief?.key !== 'force_her_weak_side' && stance !== 'none' && stance !== 'muddled' ? channelOf(d) : 0;
+  const catchRange = (m) => m.range + (tight ? (m === MOVES.out ? -K.C_RANGE / 2 : K.C_RANGE / 2) * tight : 0);
   let best = null;
   for (const [move, m] of Object.entries(MOVES)) {
     if (!allowed(move)) continue;
@@ -435,7 +450,8 @@ export const K = {
   /* The free GD: drops off a GA who is no threat to double the GS. */
   LONG_FEED: 1.0, CLOSE_RATE: 0.5, CLOSE_SPEED: 1.0,
   /* The duel outside the circle. */
-  DUEL_SLOPE: 2.0, ATTN_MOOD: 2.0, ATTN_W: 0.5, GROUND_PULL: 0.3, PATH_FEAR: 0.3, FRONT_BIAS: -1.2, FRONT_SLOPE: 3, STANCE_NOISE: 1.5, STANCE_PATH: 0.5, WEAK_HAND: 1.2, WEAK_MIDDLE: 0.25, WEAK_THROW: 1.0, LEAD_NOISE: 0.8, STANCE_SET: 0.8, C_RANGE: 0.9, C_RANGE_PULL: 0.3,
+  DUEL_SLOPE: 2.0, ATTN_MOOD: 2.0, ATTN_W: 0.5, GROUND_PULL: 0.3, PATH_FEAR: 0.3, FRONT_BIAS: -1.2, FRONT_SLOPE: 3, STANCE_NOISE: 1.5, STANCE_PATH: 0.5,
+  CHAN_MIN: 0.5, CHAN_PIN: 0.6, CHAN_ANGLE: 0.3, CHAN_GIVE: 0.8, CHAN_CONTACT: 0.5, SPLIT_BIAS: -3.5, SPLIT_SLOPE: 6, SPLIT_SEP: 1.0, POCKET: 0.5, WEAK_HAND: 1.2, WEAK_MIDDLE: 0.25, WEAK_THROW: 1.0, LEAD_NOISE: 0.8, STANCE_SET: 0.8, C_RANGE: 0.9, C_RANGE_PULL: 0.3,
   PATH_WIN: 0.5, BEHIND_WIN: 0.6,
   GD_SAG_SEP: 0.35, GD_SAG_LANE: 0.6, GD_SAG_PRESS: 0.35,
   HIGH_GAP: 0.2, HIGH_WD_FREE: 0.3, HIGH_PIN: 0.3, HIGH_PICK: 0.6, HIGH_CUT: 0.5, HIGH_LEAD: 0.5, UNSET_SEP: 0.6, UNSET_SECS: 1.6,
@@ -575,6 +591,15 @@ export const K_INFO = {
   FRONT_BIAS: info('In the circle: logit of a keeper fronting rather than playing behind, at average denyFront understanding...', SCANS),
   FRONT_SLOPE: info('...plus this times her denyFront understanding less 0.5. (Outside the circle a marker reads the duel instead: STANCE_NOISE.)', SCANS),
   STANCE_NOISE: info('Outside the circle a marker chooses her stance: for each, the lead her attacker would make against it and where that leaves her (STANCE_PATH); she takes the better, through a guess of this many (duel logit) times (1 − her denyFront understanding). An experienced marker reads it right; an inexperienced one often guesses wrong. A zone is always goal-side.', SCANS),
+  CHAN_MIN: info('Forcing wide is a habit, not a brief: a WD or GD channels her WA or GA to the sideline as tightly as her denyFront understanding exceeds this (0..1; tier 1 is 0.33, tier 2 0.67), and not at all below it. Told to force her onto her weak side, she does not.', [...SCANS, ...PASS_ODDS]),
+  CHAN_PIN: info('...channelled, the attacker is this much less free (logit) times how tightly...', SCANS),
+  CHAN_ANGLE: info('...and passing from the line, her angles halve: tips and lane interceptions on her passes up by this share times how tightly.', PASS_ODDS),
+  SPLIT_BIAS: info('The inside roll: a channelled attacker splits inside her marker with chance tightness × σ(SPLIT_BIAS + SPLIT_SLOPE × (her speed and driving − the marker\'s speed))...', SCANS),
+  SPLIT_SLOPE: info('...(see SPLIT_BIAS)...', SCANS),
+  SPLIT_SEP: info('...and split inside, she is this much freer (logit): the middle is open.', SCANS),
+  POCKET: info('The pocket feed: from a channelled passer, a GS who holds her keeper (holding against marking) is up to this much freer (logit) times how tightly, fed high or behind the keeper.', SCANS),
+  CHAN_GIVE: info('The give-and-go: a channelled WA passing to the C, who runs through the middle her WD has left: the C is this much freer times how tightly, unless their C shifts across (her helpCover).', SCANS),
+  CHAN_CONTACT: info('Penalties: channelling her to the line, her marker drifts into her path as she turns inside: the defender\'s contact rate on her catch up by this share times how tightly.', ['ARRIVE', 'PENALTY']),
   STANCE_PATH: info('In her read of the duel, being in the ball\'s path is worth this much (behind the catch, as much against).', SCANS),
   WEAK_HAND: info('"Force her onto her weak side": her strong-side lead (handLead) is gone and she is this much less free (logit) times her hand\'s salience (skill): it matters against a skilled, one-sided attacker, hardly against a raw one.', SCANS),
   WEAK_MIDDLE: info('...but she is shown the middle: this much freer (logit), whoever she is, and mistimed, that is all it does.', SCANS),
@@ -755,6 +780,13 @@ export function grasp(a, k) {
   const t = (a.player.understanding?.[k] ?? 1) / 3;
   const fade = MENTAL_FADE[a.player.hidden?.temperament || 'steady'] ?? 0.05;
   return clamp(t * (1 - fade * (a.fatigue || 0)), 0, 1);
+}
+
+/* FORCING WIDE: the habit of a WD or GD who understands denying the front
+   well enough (CHAN_MIN): below it she does not channel at all; above it,
+   as tightly as she understands it. 0..1. */
+export function channelOf(d) {
+  return d && K.CHAN_MIN < 1 ? clamp((grasp(d, 'denyFront') - K.CHAN_MIN) / (1 - K.CHAN_MIN), 0, 1) : 0;
 }
 
 export const heightOf = (a) => (a ? clamp((a.player.heightCm - 145) / 30, 0, 1) : 0.5);
@@ -1215,6 +1247,21 @@ export function separation(rng, S, bib, band, opts = {}) {
     terms.push([`the defence settles (${S.held.toFixed(1)}s)`, -K.HOLD_CLOSE * (S.held / K.HALF)]);
   }
   if (S.transitionEdge) terms.push(['turnover moment', S.transitionEdge]);
+  /* Forced wide: pinned to the sideline, unless she split inside. */
+  if (du?.channel) {
+    if (du.channel.split) terms.push(['split inside her marker: the middle open', K.SPLIT_SEP]);
+    else terms.push([`channelled to the sideline (${Math.round(100 * du.channel.tight)}%)`, -K.CHAN_PIN * du.channel.tight]);
+  }
+  /* The counters to forcing wide, from a passer pinned on the line: the
+     pocket feed to a holding GS, and the give-and-go through the middle her
+     marker has left, if their C does not shift across. */
+  const pin = S.catchDuel?.channel && !S.catchDuel.channel.split ? S.catchDuel.channel.tight : 0;
+  if (pin && bib === 'GS' && inCircle) {
+    const hold = eff(a, 'holding', bib, situation) - eff(d, 'marking', dBib, dSit);
+    const f = clamp(0.5 + 2 * hold, 0, 1);
+    if (f) terms.push(['the pocket feed: high or behind her keeper', K.POCKET * pin * f]);
+  }
+  if (pin && bib === 'C' && S.carrier === 'WA' && S.defence.C) terms.push(['give-and-go: their C slow to cover the middle', K.CHAN_GIVE * pin * (1 - grasp(S.defence.C, 'helpCover'))]);
   /* Forced onto her weak side: her strong-side lead is gone and she catches
      on her weaker hand; but she is shown the middle. */
   if (du?.weak) {
@@ -1327,7 +1374,9 @@ export function passOdds(S, bib, sep, opts = {}) {
   const throwSal = handSalience(passer, 'accuracy', S.carrier, situation);
   const handTip = K.HAND_TIP * handDuel(pMark, passer, (throwSal + handSalience(pMark, 'marking', pMarkBib, dSit)) / 2);
   const deepOff = kind === 'feed' && pMarkBib === 'GD' && S.defEmphasis === 'defence' ? 1 - K.DEEP_FEEDER : 1;
-  const pTip = S.penaltyOff === pMarkBib ? 0 : deepOff * choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
+  /* Pinned on the sideline, her passing angles halve: easier to read. */
+  const pinned = S.catchDuel?.channel && !S.catchDuel.channel.split ? 1 + K.CHAN_ANGLE * S.catchDuel.channel.tight : 1;
+  const pTip = S.penaltyOff === pMarkBib ? 0 : pinned * deepOff * choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
 
   const acc = eff(passer, 'accuracy', S.carrier, situation);
   const pWild = clamp(K.MATURITY * K.WILD_BASE * (1.6 - acc) * (1 + 0.5 * dist)
@@ -1358,7 +1407,7 @@ export function passOdds(S, bib, sep, opts = {}) {
       const hb = S.bands[OPPOSITE[h]] ?? 2;
       const reachD = Math.min(dist, Math.abs(clamp(hb, Math.min(from, to), Math.max(from, to)) - from));
       const p = clamp(screen * [K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, reachD)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
-        * (kind === 'clear' ? K.CLEAR_LANE : 1) * choreo * reach(h) * spread * (room && !room.mistimed ? 1 - K.ROOM_LANE : 1), 0, 0.5);
+        * (kind === 'clear' ? K.CLEAR_LANE : 1) * choreo * reach(h) * spread * (room && !room.mistimed ? 1 - K.ROOM_LANE : 1) * pinned, 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
   }
@@ -1898,7 +1947,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       go('ARRIVE', { sep: +best.sep.toFixed(3), ...(hand ? { hand: +hand.toFixed(3) } : {}) });
       if (rng() < o.pContest) { turnover('intercept', 'CONTESTED', best.band, OPPOSITE[best.bib]); break; }
       if (rng() < o.pDrop) { turnover('bad_pass', 'DROPPED', best.band, OPPOSITE[best.bib]); break; }
-      defContact = rng() < K.DEF_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6);
+      /* Channelling her to the line, the marker drifts into her path as she turns inside. */
+      const chan = S.duel?.[best.bib]?.channel;
+      defContact = rng() < K.DEF_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6) * (chan ? 1 + K.CHAN_CONTACT * chan.tight : 1);
     }
 
     /* CAUGHT (by way of a penalty, if the defender made contact). */

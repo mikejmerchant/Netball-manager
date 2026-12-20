@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { mulberry32 } from '../src/content.js';
 import {
   resolveChain, playChainMatch, STATES, EDGES, LEGAL, THIRD_OF_BAND, OPPOSITE, ZONE_OF_BAND, K, K_INFO,
-  insPull, shotOdds, placeOf,
+  insPull, shotOdds, placeOf, channelOf,
 } from '../src/chain.js';
 import { INSTRUCTIONS } from '../src/content.js';
 import { squad, cfgFor, drillOpts, PLAYS } from '../src/chain-fixtures.js';
@@ -433,4 +433,22 @@ test('briefs without the ball move her: stay up, and go only on the break', () =
   assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }), 'WA'), plain, 'defends in her usual place');
   assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }, { counter: true }), 'WA'), plain + 1, 'gone on the break');
   assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }, { counter: true, passes: K.BREAK_PASSES }), 'WA'), plain, 'the break is over');
+});
+
+test('forcing wide is a habit of the skilled marker, and "force her onto her weak side" turns it off', async () => {
+  const { duelOf } = await import('../src/chain.js');
+  const tier = (t) => ({ player: { understanding: { denyFront: t }, hidden: {} }, fatigue: 0 });
+  assert.equal(channelOf(tier(1)), 0);
+  assert.ok(channelOf(tier(2)) > 0 && channelOf(tier(2)) < channelOf(tier(3)));
+  assert.equal(channelOf(tier(3)), 1);
+  const h = squad(11, 11, 'H'), a = squad(12, 11, 'A');
+  const skilled = { ...a.onCourt, WD: { ...a.onCourt.WD, player: { ...a.onCourt.WD.player, understanding: { ...a.onCourt.WD.player.understanding, denyFront: 3 } } } };
+  const S = { attack: h.onCourt, defence: skilled, ball: 2, situation: null, clock: 1, ins: {}, defIns: {} };
+  const rng = mulberry32(4);
+  let chans = 0;
+  for (let i = 0; i < 100; i++) {
+    if (duelOf(rng, S, 'WA', 3).channel) chans++;
+    assert.equal(duelOf(rng, { ...S, defIns: { WD: 'force_her_weak_side' } }, 'WA', 3).channel, null);
+  }
+  assert.equal(chans, 100);
 });

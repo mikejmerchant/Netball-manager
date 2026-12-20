@@ -295,12 +295,16 @@ const FINGERPRINT = {
    holds even on the break, "Force her onto her weak side" replaces "Front
    her and force her wide", and "Show for the ball" makes her the obvious
    option for the passer. Markers who read the duel won more of it
-   (possessions lost 34.5% -> 36.0%); SEP_BIAS 0.35 -> 0.45 brings it back. */
+   (possessions lost 34.5% -> 36.0%); SEP_BIAS 0.35 -> 0.45 brings it back.
+   Updated 20 Dec 2026, stage 5: forcing wide is the default habit of a WD
+   or GD who understands denying the front well enough (CHAN_MIN), with its
+   counters: the inside roll, the pocket feed, the give-and-go and
+   penalties. Possessions lost 34.8%. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 22, away: 22 },
-  bc7: { home: 20, away: 28 },
-  managed7: { home: 18, away: 21 },
-  wary10: { home: 22, away: 19 },
+  ab42: { home: 21, away: 11 },
+  bc7: { home: 18, away: 22 },
+  managed7: { home: 22, away: 12 },
+  wary10: { home: 15, away: 26 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

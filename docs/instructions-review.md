@@ -8,7 +8,7 @@ session, Switching marks, to teach it (19 Dec 2026); the four on-ball
 instructions (19 Dec 2026, see below: their effect is still within noise);
 the instructions without the ball (19 Dec 2026, stage 3 below; Watch for
 trouble dropped on 20 Dec 2026); the duel instructions (20 Dec 2026, stage 4
-below).
+below); forcing wide as the default habit (20 Dec 2026, stage 5 below).
 
 ### Stage 2, the on-ball instructions: built, effect still to settle
 
@@ -33,6 +33,48 @@ AI coaches pick instructions by the teaching ladder (the next rung), not by
 whether they suit the player. Now that these instructions cost something
 where they do not suit, that raised possessions lost from 34.2% to 35.7%.
 (Fixed since: see "AI coaches brief by suitability" below.)
+
+### Stage 5, forcing wide as the default habit: built
+
+As agreed under item 21: a WD or GD forces her WA or GA wide as a habit,
+not a brief, once she understands denying the front well enough. A tier 1
+marker does not channel at all, tier 2 a third of the way, tier 3 fully
+(`CHAN_MIN`). In the league nearly every WD and GD is at tier 2. Told to
+force her onto her weak side, she does not channel.
+
+- **The benefit:** the attacker is pinned to the sideline, less free
+  (`CHAN_PIN`). Passing from the line her angles halve, so her passes are
+  easier to tip and read (`CHAN_ANGLE`). In the circle a GA leading out is
+  caught further from the post, towards the baseline.
+- **The inside roll:** a quick, driving attacker sometimes splits inside
+  her marker and is then much freer, the middle open (`SPLIT_*`).
+- **The pocket feed:** from a pinned passer, a GS who holds her keeper is
+  freer, fed high or behind (`POCKET`).
+- **The give-and-go:** a pinned WA passing to the C, who runs through the
+  middle her WD has left, unless their C shifts across (`CHAN_GIVE`, less
+  as the defending C understands help cover).
+- **Penalties:** the marker drifts into her path as she turns inside: more
+  defensive contact on her catch (`CHAN_CONTACT`).
+
+The first version cost the defence 0.66 goals per 100 possessions on
+average: average attackers split inside on 15% of looks. Splits were made
+rarer for an even matchup and more dependent on speed, and the pin firmer.
+
+Measured on the final settings (20 squad pairs × 6,000 possessions; goals per
+100 possessions the defence saves by channelling, WD and GD at tier 3, against
+each attack; noise about ±0.25):
+
+| Against | Saves |
+|---|---|
+| An average attack | +0.22 |
+| Slow WA and GA | +0.49 |
+| Quick, driving WA and GA (the inside roll) | +0.00 |
+| A GS who holds her keeper (the pocket feed) | −0.11 |
+| Their C slow to cover (the give-and-go) | +0.16 |
+
+The habit pays on average and most against slow attackers, and each counter
+takes it away, the pocket feed most. The give-and-go shows only a little. In
+the live game possessions lost are 34.8%, goals 44.0%.
 
 ### Stage 4, the duel instructions: built
 
@@ -499,7 +541,7 @@ goal-side.
 easiest rung, so a player who understands little can carry it out. It swaps
 with Stay goal-side: Get in front of her becomes tier 1, Stay goal-side tier 2.
 
-## 21. Front her and force her wide (denyFront, tier 3): replaced by Force her onto her weak side (built)
+## 21. Front her and force her wide (denyFront, tier 3): replaced by Force her onto her weak side; forcing wide is the default habit (both built)
 
 **Meaning (designer's notes, summarised):** forcing the WA or GA wide is a
 foundational defensive principle, the default most of the time. The middle
