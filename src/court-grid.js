@@ -428,7 +428,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   const lanes = {};
   for (const db of ATTACK_BIBS) {
     const d = S.defence[db];
-    const D = db === dBib ? M : court.def[db];
+    let D = db === dBib ? M : court.def[db];
     if (!D || !d) continue;
     if (OPPOSITE[S.carrier] === db) continue; // on the passer: the tip, in the chain
     if (opts.gone?.includes(db)) continue;    // broke early, out of the lane
@@ -437,9 +437,25 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     const read = mine
       ? avg2(clamp(eff(d, 'marking', db, dSit), 0, 1), grasp(d, 'denyFront')) * attD
       : avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attD;
-    const react = (court.wait?.def?.[db] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read) + (mine ? RACE.DISGUISE * disguise * (1 - clamp(read, 0, 1)) : 0);
-    const start = mine ? 0 : Math.max(0, release);
+    const wait = court.wait?.def?.[db] || 0;
+    let react = wait + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read) + (mine ? RACE.DISGUISE * disguise * (1 - clamp(read, 0, 1)) : 0);
     const v = runSpeed(d, db, dSit) * RACE.BURST;
+    let start = Math.max(0, release);
+    /* Her marker cannot see a pass before it is thrown. Until the release
+       she shadows her player: once she has read the lead she runs to keep
+       the place she had beside her (goal-side, in front), at her burst. At
+       the release she sees the ball, reads it (as a help defender does) and
+       goes for it from wherever the shadowing has left her. */
+    if (mine) {
+      const vA = runSpeed(a, bib, sit) * RACE.BURST;
+      const leg = dist(From, C), uu = unit(sub(C, From));
+      const ran = Math.min(leg, vA * Math.max(0, start - cut));
+      const Ar = [From[0] + uu[0] * ran, From[1] + uu[1] * ran];
+      const want = [Ar[0] + D[0] - From[0], Ar[1] + D[1] - From[1]];
+      const can = v * Math.max(0, start - react);
+      D = toward(D, want, Math.min(can, dist(D, want)));
+      react = wait * (start > 0 ? 0 : 1) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read);
+    }
     const reach = armOf(d) + RACE.LUNGE;
     /* Too far from the ball's whole line to matter: skip her. */
     const lv = sub(T, ball), ll = Math.hypot(...lv) || 1;

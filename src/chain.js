@@ -488,7 +488,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 0, GEO_SCALE: 2.5, GEO_BIAS: -0.9, GEO_PICK: 0.15, GO_JUDGE: 0.3,
+  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_PICK: 0.15, GO_JUDGE: 0.3,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -574,10 +574,10 @@ export const K_INFO = {
   SEP_DRIVE: info('What every half-second of driving is worth while the ball is held, per unit of driving − marking.', [...SCANS, ...HOLDS]),
   SEP_FORWARD: info('Harder to get free the further up the court: more defenders goal-side. Logit per band beyond the centre.', SCANS),
   GEO: info('Mechanistic step 3, on trial: 1 puts the court grid in charge of space (court-grid.js raceFor). Her separation is her race to the catch, her lead and her marker\'s stance are chosen by it, the lanes are the help defenders\' races, and positions carry from one possession to the next. It replaces freeing − denial, the duel\'s z, up the court, in the circle, height v her keeper, the hold terms, the turnover moment, the marker closing in flight, her marker in the path and the band lanes. 0 records the race only.', ['A_SCAN', 'A_CHOOSE']),
-  GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale.', ['A_SCAN']),
+  GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale: 6 treats a margin as good to about 0.3 s (the logistic\'s spread), the noise of real reactions and timing. Fitted with GEO_BIAS to pro passing: 98.5% of first centre passes kept (Pulling et al.), about 5.6% of passes lost (Super Netball).', ['A_SCAN']),
   GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),
   GO_JUDGE: info('With GEO: how far off (seconds) a WA or GA told to go the moment they win it reads whether a team-mate gets to the ball before it arrives, at no transition understanding and full attention. She goes if she reads that one does.', [...PASS_ODDS, 'FEED']),
-  GEO_BIAS: info('With GEO: added to the race term: a global base rate, set so pro squads (strength 16-18) turn the ball over in 30-35% of possessions, where there is evidence (docs/mechanistic-audit.md). She picks the lead that wins her the race, with full sight of the court, so the raw margins run generous.', ['A_SCAN']),
+  GEO_BIAS: info('With GEO: added to the race term: a global base rate, fitted with GEO_SCALE on pro squads (strength 16-18) to the pass-level evidence: 98.5% of first centre passes kept and about 5.6% of passes lost (docs/mechanistic-audit.md, why passes were so risky). Turnovers per possession then follow from how many passes a possession takes.', ['A_SCAN']),
   SEP_CIRCLE: info('Extra difficulty of getting free inside the circle.', ['A_SCAN', 'CIRCLE']),
   CIRCLE_HEIGHT: info('In the circle, height against her keeper counts towards getting free (logit per unit of height difference).', ['A_SCAN', 'CIRCLE']),
   MOMENT_TIGHT: info('The defence\'s picture (fronted, held, one-on-one, packed) tightens the bibs it names by this much.', ['READ', ...SCANS]),

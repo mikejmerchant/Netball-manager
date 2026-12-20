@@ -812,3 +812,83 @@ So the next step is not a constant. It is why a feed from 10 m or more is
 chosen so often and lost so often, and why a marked catch is contested so
 often. The sanity test for GEO turnovers was widened from 0.5 to 0.6 in the
 meantime. The calibration itself is unchanged and still pending.
+
+## Why passes were so risky
+
+### Pro evidence (from the designer)
+
+- Pulling et al.: **98.5%** of initial centre passes are successful at pro
+  level, and **47%** of them go to the WA.
+- For top teams, **53%** of initial centre passes end in a goal; for weaker
+  pro teams, **39%**.
+- Super Netball: about 52 turnovers in about 930 passes a game, so **about
+  5.6%** of passes are lost.
+
+### What the engine did (court on, strength 18, before this step)
+
+| Measure | Engine | Evidence |
+|---|---|---|
+| First centre pass kept | 83.8% | 98.5% |
+| Passes lost under 5 m | 14.7% | |
+| Passes lost, 12 m or more | 24.3% | |
+| Median receiver's race margin at the centre pass | −0.18 s (the marker won) | |
+| First centre passes contested away by the marker | 7.3% | |
+| First centre passes picked off in a lane | 7.5% | |
+
+### Cause 1: the marker saw the pass before it was thrown
+
+In the race the receiver's marker ran, from the moment she read the lead,
+straight to the best point on the line of a ball not yet thrown. A marker
+cannot know where or whether a pass is coming.
+
+She now **shadows** her player until the release. Once she has read the
+lead, she runs to keep the place she had beside her player (goal-side or in
+front), at her burst. At the release she sees the ball, reads it as a help
+defender does (her reaction again), and goes for it from where the shadowing
+left her. A lead that a marker cannot match before the throw now opens real
+space. Help defenders already started at the release.
+
+With this fix alone, still on the old constants:
+- First centre passes kept: 90.7%.
+- Median receiver's race margin at the centre pass: +0.24 s.
+- Pro turnovers per possession: 33%.
+
+### Cause 2: the race read margins as far too uncertain
+
+The race's margin turns into odds through a logistic. With GEO_SCALE 2.5, a
+help defender a whole second late still picked off 0.7–1.5% of centre passes.
+That treats a margin as uncertain by about ±0.7 s.
+
+GEO_SCALE and GEO_BIAS are global calibration constants. They are now fitted
+to the pass-level evidence instead of to turnovers per possession:
+- **GEO_SCALE 6:** a margin is good to about ±0.3 s, the spread of real
+  reactions and timing.
+- **GEO_BIAS +0.3.**
+
+| Strength | First centre pass kept | Lost per pass | Passes per possession | Turnovers per possession | Centre pass to goal | Centre pass to WA |
+|---|---|---|---|---|---|---|
+| 18 | 97.6% | 6.3% | 2.8 | 17% | 79% | 82% |
+| 16 | 98.5% | 4.8% | 3.1 | 15% | 78% | 79% |
+| 13 | 98.4% | 5.5% | 3.4 | 19% | 68% | 68% |
+| 10 | 97.1% | 7.6% | 3.9 | 30% | 57% | 48% |
+| **Evidence (pro)** | **98.5%** | **about 5.6%** | **about 5** | **about 30%** | **53% top, 39% weaker** | **47%** |
+
+Each pass is now about as risky as a real one. The old 30–35% turnovers per
+possession had been reached with passes three times too risky and
+possessions half as long. With per-pass risk right, possession-level
+evidence becomes the test of the possession's structure. It fails it:
+
+- **Too direct.** Pro possessions take 2.8 passes, not 5, and the stronger
+  the squads, the fewer passes they take. That is the opposite of real
+  netball, where elite sides work the ball more.
+- **Too easy to score.** 79% of pro centre passes end in a goal, against
+  53% for the best real sides.
+- **Too narrow.** The WA takes 82% of pro centre passes, against 47%. The GA,
+  GD and WD are rarely open or rarely chosen.
+
+These point to how the ball gets from the centre pass to a shot:
+- why skilled attackers win long races into the circle;
+- how a defence keeps the shooters from being free in the circle;
+- why the centre pass options other than the WA are not used.
+
+Next comes the measurement pass on that structure, not another constant.
