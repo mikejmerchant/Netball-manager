@@ -353,6 +353,14 @@ function leadDir(A, lead, ball) {
 /* The race for receiver `bib` making `lead`, to be caught in `band`.
    `opts.markerAt` puts her marker somewhere else (to weigh a stance);
    `opts.lob` throws it high. */
+/* How long a pass to her would fly from where she stands (the lead cycle's
+   timing, chain.js leadPhase). */
+export function flightGuess(court, S, bib) {
+  const A = court.atk[bib], ball = court.atk[S.carrier] || court.ball;
+  return A && ball ? dist(A, ball) / RACE.PASS_SPEED : K_FLIGHT0;
+}
+const K_FLIGHT0 = 0.55;
+
 export function raceFor(court, S, bib, band, lead, opts = {}) {
   const A = court.atk[bib];
   const ball = court.atk[S.carrier] || court.ball;

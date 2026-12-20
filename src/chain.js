@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, RACE } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, RACE } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -514,6 +514,7 @@ export const K = {
   PERCEIVE_NOISE: 0.075, JUDGE_TOP: 1.0, JUDGE_POW: 2, DECIDE_W: 1.0, DECIDE_LOOK: 0.6, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
   PATIENCE_T0: -0.08, PATIENCE_T1: 0.0, PATIENCE_T2: 0.03, PATIENCE_T3: 0.05,
   VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, STALE_KEEP: 0.5, SETTLE: 2.0, URGE: 0.8, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9, LAND: 0.4,
+  LEAD_ERR_MIN: 0.1, LEAD_ERR_SPAN: 0.4, LEAD_FLIGHT: 0.55, LEAD_PAST: 0.5, RESET_MIN: 0.6, RESET_SPAN: 0.6, AFTER_PASS: 0.3,
   /* The shot. */
   SHOT_BASE: 0.675, SHOT_SLOPE: 0.045, SHOT_SEP: 0.12, SHOT_PRESSURE: 0.22, SHOT_TIRED: 0.20,
   SHOT_CLOSE: 0.05, SHOT_LONG: 0.08, CLOSE_BIAS: 0.0, VENUE_EDGE: 0.012,
@@ -641,6 +642,13 @@ export const K_INFO = {
   MAX_HELD: info('The three-second rule.', [...HOLDS, 'HELD_BALL']),
   HALF: info('Seconds per scan: how long each hold lasts.', HOLDS),
   FLIGHT: info('Seconds a pass is in the air, for the clock only. On the court (GEO) the race\'s own flight time (distance over the pace of the pass) replaces it.', ['FLIGHT']),
+  LEAD_ERR_MIN: info('With GEO, the lead cycle: how far off (seconds, the spread) a receiver with full lead timing and attention times her lead to the passer being ready.', SCANS),
+  LEAD_ERR_SPAN: info('With GEO, the lead cycle: how much further off her lead timing is with none.', SCANS),
+  LEAD_FLIGHT: info('With GEO, the lead cycle: the flight a receiver allows for when she times her lead to the passer (the median pass).', SCANS),
+  LEAD_PAST: info('With GEO, the lead cycle: how long past its best a lead is still on (seconds); after that she is spent and resets.', SCANS),
+  RESET_MIN: info('With GEO, the lead cycle: seconds from the end of a lead to the next for the quickest, fittest girl (pull up, turn, get back into space).', SCANS),
+  RESET_SPAN: info('With GEO, the lead cycle: how much longer the reset takes with no speed or stamina.', SCANS),
+  AFTER_PASS: info('With GEO, the lead cycle: how soon after she lets it go a passer can lead again (the give and go).', SCANS),
   LAND: info('Seconds from the catch to having her feet: landing and balance. On the court (GEO) the three-second count starts at the catch, so it counts against the rule.', [...HOLDS, 'HELD_BALL']),
   VENUE_EDGE: info('Home advantage: the side at its own venue (cfg.venue) scores this much more often. Small on purpose: it matters little in junior netball. The live engine\'s is worth about 1.5 goals; this about half a goal.', SHOT),
   SHOT_BASE: info('Chance an average shooter scores, all else even.', SHOT),
@@ -1596,6 +1604,40 @@ function shotValue(S, bib, sep, range) {
    carrier }, in the attacking side's frame. Returns the emulation's record,
    plus `chain` (the trace) and `end` (where the next possession starts, in
    the OTHER side's frame). */
+/* THE LEAD CYCLE (on the court, K.GEO). A receiver is not always on a
+   lead: she sets, leads for about a second (RACE.LEAD), and if the ball
+   does not come she is spent: she pulls up, turns and gets back into space
+   (RESET_*, quicker the faster and fitter she is) before she can lead
+   again. A passer can lead again AFTER_PASS after she lets it go. She times her first lead to the passer being ready (her first
+   look, S.anchor), allowing for a typical flight, and is off by a spread
+   that her lead timing and attention narrow. A girl who comes back from a
+   reset goes again at once. At a look at time t:
+   - before her lead starts she is still setting: not an option;
+   - on it, the passer's release is off the lead's best moment (release at
+     LEAD less the flight after she goes) by |dev|, which costs her that much
+     of her run (the race's `late`);
+   - more than LEAD_PAST past its best, she is spent and resets.
+   Returns the timing cost in seconds, or null if she is not on a lead. */
+function leadPhase(rng, S, grid, bib) {
+  const cy = (grid.cycle ||= {});
+  const c = (cy[bib] ||= { readyAt: -Infinity, leadAt: null });
+  const a = S.attack[bib], t = S.clock;
+  for (let i = 0; i < 3; i++) {
+    if (c.leadAt == null) {
+      const sd = K.LEAD_ERR_MIN + K.LEAD_ERR_SPAN * (1 - grasp(a, 'leadTiming') * Math.min(1, attentionOf(a, S.situation)));
+      c.leadAt = Math.max(c.readyAt, S.anchor - (RACE.LEAD - K.LEAD_FLIGHT) + gauss(rng) * sd);
+    }
+    if (t < c.leadAt) return null;
+    const dev = (t - c.leadAt) - (RACE.LEAD - flightGuess(grid, S, bib));
+    if (dev <= K.LEAD_PAST) return Math.abs(dev);
+    const legs = clamp((eff(a, 'speed', bib, S.situation) + eff(a, 'stamina', bib, S.situation)) / 2, 0, 1);
+    c.readyAt = c.leadAt + RACE.LEAD + K.RESET_MIN + K.RESET_SPAN * (1 - legs);
+    c.leadAt = null;
+    if (c.readyAt > t) return null;
+  }
+  return null;
+}
+
 export function resolveChain(rng, ctx, start = { type: 'centre' }) {
   const {
     attack, defence, repertoire = [], familiarity = 0.5, understanding = {}, sharpness = {},
@@ -1747,11 +1789,24 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     S.duel = {};
     S.race = {};
     S.goRows = null;
+    /* The passer is ready at her first look: the receivers time their leads
+       to it. */
+    if (S.held === 0) S.anchor = S.clock;
+    const cycleOn = geoOn(S) && grid;
     for (const bib of ATTACK_BIBS) {
       if (bib === S.carrier || !attack[bib]) continue;
       let band = S.bands[bib];
       if (!legalPass(S.ball, band)) continue;
       if (centreFirst && band !== 2) continue;
+      /* The lead cycle (on the court): only a girl on a lead is an option,
+         and how far her lead is off its best costs her run. In the circle a
+         shooter's hold is a lead too: timed to the feeder, won for a moment,
+         then lost and set up again. */
+      let timing = 0;
+      if (cycleOn) {
+        timing = leadPhase(rng, S, grid, bib);
+        if (timing == null) continue;
+      }
       S.duel[bib] = duelOf(rng, S, bib, band);
       /* Ground: a lead back is caught a band nearer her own end. A centre
          pass must still be caught in the centre third. */
@@ -1759,7 +1814,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       /* The race to the catch on the court (step 3). With K.GEO it is her
          separation's space; without, it is only recorded. */
       const du = S.duel[bib];
-      const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: du?.late || 0 }) : null;
+      const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: (du?.late || 0) + timing }) : null;
       if (race) (S.race ||= {})[bib] = race;
       const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
@@ -2022,6 +2077,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     /* On the court the clock runs in real seconds: the ball is in the air for
        as long as the race says it takes to get there. */
     const flightT = geoOn(S) ? (best.oddsOpts?.race || S.race?.[best.bib])?.flight ?? K.FLIGHT : K.FLIGHT;
+    /* She can lead again soon after she lets it go (the give and go); the
+       receiver is the carrier now, out of the cycle. */
+    if (grid?.cycle) { grid.cycle[S.carrier] = { readyAt: S.clock + K.AFTER_PASS, leadAt: null }; delete grid.cycle[best.bib]; }
     S.passes++; S.clock += flightT;
     const oddsView = {
       receiver: best.bib, band: best.band, lob: o.lob, kind: o.kind, feedType: o.feedType,

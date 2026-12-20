@@ -737,3 +737,78 @@ passes in four go on landing.
 That is the lead cycle's job, the next step. A receiver sets, leads for about
 a second, and resets if she is not used. Her lead is timed to the passer,
 and not every receiver can be on a lead at once.
+
+## The lead cycle (K.GEO)
+
+Until now every receiver was on a fresh, perfectly timed lead at every look.
+On the court each receiver now has a phase (chain.js `leadPhase`):
+
+- **Setting.** Her lead has not started. She is not an option.
+- **Leading.** She leads for about a second (RACE.LEAD). She times her first
+  lead to the passer being ready (her first look), allowing for a typical
+  flight (LEAD_FLIGHT, 0.55 s), and is off by a spread. The spread is
+  LEAD_ERR_MIN 0.1 s with full lead timing and attention, up to 0.5 s with
+  none. At a look, the passer's release is |dev| off the lead's best moment,
+  and that costs the receiver as much of her run (the race's `late`).
+- **Spent.** More than LEAD_PAST (0.5 s) past its best, she pulls up, turns
+  and gets back into space. That takes RESET_MIN 0.6 s, up to 1.2 s with no
+  speed or stamina. Then she goes again at once.
+- **After a pass.** A passer can lead again AFTER_PASS (0.3 s) after she
+  lets it go (the give and go).
+- **In the circle.** A shooter's hold is a lead too: timed to the feeder,
+  won for a moment, then set up again. A first version exempted the circle.
+  With everyone outside it cycling, feeds from the centre third rose to 72%.
+
+The timings are physical estimates, not measured values: a sprint lead of
+about a second, and a pull-up and re-set of under a second.
+
+### What it changes (pro, strength 18)
+
+| | Before | After |
+|---|---|---|
+| Options per look | 4.8 | 3.0 |
+| Looks with a receiver who beat her marker | 85% | 44% |
+| Released on landing | 75% | 49% |
+| Released after 3 or more holds | about 10% | 23% |
+| Seconds in play per possession | 3.9 | 4.6 |
+| Passes per possession | 2.3 | 2.3 |
+| Turnovers, strength 17 | 32.9% | 39.5% |
+| Turnovers, strength 13 | 36.1% | 43.4% |
+| Turnovers, strength 10 | 42.4% | 48.8% |
+| Feeds thrown from the centre third | 42% | 49% |
+
+Holding now looks like netball: half the passes wait on a lead. But the extra
+time comes with more losses, not more passes.
+
+### What it exposes: per-pass risk
+
+The evidence gives two targets together. Super Netball has about 52
+turnovers in about 930 passes a game, so **about 5.6% of passes are lost**,
+over about 5 passes a possession.
+
+| Version | Lost per pass | Passes per possession | Turnovers per possession |
+|---|---|---|---|
+| Engine without the court | 11.8% | 2.6 | 30.5% |
+| Court on, cycle off | 16.7% | 2.3 | 37.6% |
+| Court on, cycle on | 18.2% | 2.3 | 42.0% |
+| Elite evidence | about 5.6% | about 5 | about 30% |
+
+GEO_BIAS was fitted to turnovers per possession while possessions were half
+as long as real ones. That made the 30–35% target right for the wrong reason.
+The real gap is that a pass in the engine is two to three times as dangerous
+as a real one, and gets the ball near the post too quickly (half of all feeds
+come from the centre third). Refitting GEO_BIAS barely moves it: −0.7 gives
+35.6% at strength 17.
+
+The losses that dominate at pro, per possession:
+
+| Loss | Share |
+|---|---|
+| Feeds lost | 16.5% |
+| Catches contested by the marker | 11.7% |
+| Picked off in a lane | 7.8% |
+
+So the next step is not a constant. It is why a feed from 10 m or more is
+chosen so often and lost so often, and why a marked catch is contested so
+often. The sanity test for GEO turnovers was widened from 0.5 to 0.6 in the
+meantime. The calibration itself is unchanged and still pending.
