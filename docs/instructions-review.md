@@ -11,6 +11,27 @@ trouble dropped on 20 Dec 2026); the duel instructions (20 Dec 2026, stage 4
 below); forcing wide as the default habit (20 Dec 2026, stage 5 below); six
 weak instructions removed after re-measuring (20 Dec 2026, below).
 
+### Instructions no longer teach (20 Dec 2026)
+
+With most rungs gone, the designer chose: understanding is learned in
+training and by playing; instructions are match tactics only. A girl one
+tier short is still stretched (she manages it some of the time) and two
+short still flounders, but neither teaches her anything.
+
+- **Match experience** (`applyMatchExperience`, career.js): every quarter
+  in a bib teaches the concepts that bib lives with (`POS_CONCEPTS`: a GK
+  denying the front, help cover, switching and boxing out; a GS working the
+  circle, leading, spacing, choosing the pass and the turnover moment), at
+  `MATCH_UNDERSTANDING` 0.45 points a quarter per concept before her rates,
+  each tier harder than the last, up to her ceiling.
+- Calibrated so that AI sides grow as before the removals: about 1.0 tiers
+  per girl per season (0.65 from training, drilling and epiphanies; briefs
+  gave the other 0.35). A managed side that gives no briefs now grows about
+  0.6 (it was 0.3).
+- AI coaches no longer favour a stretch "to teach". The manager hears only
+  when a brief was beyond a girl. An epiphany favours the concepts of the
+  bibs she wore that day.
+
 ### The weak instructions: re-measured, removals proposed (20 Dec 2026)
 
 Every instruction that had not shown its benefit was measured again on the

@@ -331,8 +331,8 @@ function settleFatigue(m) {
 }
 
 /* Was the brief within reach, a stretch, or beyond her? The career layer
-   pays learning on the names `instructionOutcome` in content.js returns, so
-   the adapter asks it rather than keeping its own copy. It used to grade with
+   reads the names `instructionOutcome` in content.js returns, so the adapter
+   asks it rather than keeping its own copy. It used to grade with
    its own names (comfortable / floundering), which the career layer never
    read: a girl who had outgrown a brief learned nothing and was reported as
    floundering, and a brief at her own tier was paid as a stretch. */
@@ -345,7 +345,8 @@ function byIdOf(m, isHome) {
    briefs the girl can carry out or be stretched by (tier at most one above
    her understanding) by how well each suits her (briefSuits: it answers her
    weakness, or her opponent's strength). A stretch counts for less because
-   it is only half carried out, with a nudge towards the one that teaches.
+   it is only half carried out. Briefs teach nothing, so she does not give
+   one to teach.
 
    How often she sees the right answer is her judgement (coachJudgement),
    which grows with her experience and never passes COACH_JUDGE_MAX. Seeing
@@ -385,7 +386,7 @@ export function aiBriefsFor(team, lineup, seed = 0, oppTeam = null, oppLineup = 
       const have = p.understanding?.[ins.needs] ?? 0;
       const suits = briefSuits(key, p, pos, opp, ctx);
       if (suits < AI_SUIT_MIN) continue;
-      const score = Math.min(suits, 1.5) * (ins.tier <= have ? 1 : 0.5) + (ins.tier === have + 1 ? 0.1 : 0);
+      const score = Math.min(suits, 1.5) * (ins.tier <= have ? 1 : 0.5);
       if (!best || score > best.score) best = { key, score };
     }
     if (best) out[pos] = best.key;
@@ -419,13 +420,9 @@ function creditQuarter(m, isHome, lineup) {
     if (!e) { e = newParticipant(id); m.participation[side][id] = e; }
     e.quarters += 1;
     e.positions[pos] = (e.positions[pos] || 0) + 1;
-    /* INSTRUCTION LEARNING. The simulation logged a consultation every tick a
-       girl acted on her brief; a quarter is the unit here, so a quarter on
-       court carrying a brief is one quarter's worth of practice at it.
-
-       This drives development — being stretched by something just beyond her
-       teaches most — so leaving it out would quietly stop the girls improving
-       from match play, which is the heart of the manager's game. */
+    /* The briefs she carried, a quarter at a time, for the match record and
+       the news (a brief beyond her is reported). Briefs teach nothing: match
+       experience does (applyMatchExperience in career.js). */
     const brief = isHome ? (m.instructions || {})[pos] : (m.awayInstructions || {})[pos];
     if (brief) {
       let use = e.instructions[brief];

@@ -266,9 +266,11 @@ const INSTRUCTIONS = {
   /* Up to three rungs per understanding key (reviewed with the designer,
      December 2026: an instruction is kept only where a coach would really
      give it; see docs/instructions-review.md). The rung is the tier it asks for, so a
-     player one tier below is stretched by it and learns fast, a player at or
-     above it executes it and learns slowly, and a player two or more below
-     flounders and is worse off than if you had left her alone. The wording of
+     player at or above it executes it, a player one tier below is stretched
+     by it and manages it some of the time, and a player two or more below
+     flounders and is worse off than if you had left her alone. Instructions
+     teach nothing (December 2026): understanding comes from training and
+     match experience. The wording of
      each rung is the matching line from UNDERSTANDING[key].tiers, put as
      something you would actually say to her. */
 
@@ -1628,8 +1630,8 @@ function snapshot(m) {
   };
 }
 /* Can she carry out this brief? The one grading rule, shared by the old
-   simulation, the emulation and the career layer, which pays brief learning
-   on these three names (applyInstructionLearning in career.js):
+   simulation, the emulation and the career layer, which reports a brief
+   beyond her on these three names (instructionNews in career.js):
    at or above the brief's tier she executes it, one tier below she is
    stretched, further below she flounders. */
 function instructionOutcome(player, key) {

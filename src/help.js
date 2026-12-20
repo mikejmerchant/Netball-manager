@@ -325,7 +325,7 @@ export const HELP_ENTRIES = [
       'Understanding is knowing where to be and when. Each area is taught by a session:',
       'Court spacing: the Court spacing session. Timing the lead: Footwork and leading. Working the circle: Circle craft. Fronting the attacker: Marking and fronting.',
       'Team defensive shape: Defensive cover. Choosing the pass: Passing and decisions. The turnover moment: Work rate and the turnover moment. Boxing out: Rebounding and boxing out.',
-      'Girls also learn from the match instructions you give them on the Line-up tab. Switching marks has no session of its own: it is learned there.',
+      'Girls also learn by playing: every quarter teaches the parts of the game her position lives with (a keeper learns boxing out and fronting, a shooter working the circle). Match instructions teach nothing; they only change what she does on court.',
     ],
     see: ['handbook', 'understanding', 'instructions'],
   },
@@ -397,6 +397,7 @@ export const HELP_ENTRIES = [
     text: [
       'You can give each player on the team sheet one instruction for the match. Tap her name to see the instructions for her position and choose one. Or leave her with none.',
       'An instruction belongs to the position, not the player. Whoever plays there follows it.',
+      'Use one to cover a weakness, or to answer an opponent’s strength: none is worth giving every time. She needs the understanding to carry it out. One step short, she manages it only some of the time; further short, she gets it wrong and is worse off than with none.',
     ],
     see: ['team-sheet'],
   },

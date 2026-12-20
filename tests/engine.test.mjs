@@ -371,7 +371,7 @@ test('briefs are graded with the names the career layer pays on', () => {
   assert.equal(at(0), 'flounders');
 });
 
-test('a girl at a brief\'s tier carries it out in a live match and learns from it', () => {
+test('a girl at a brief\'s tier carries it out in a live match', () => {
   const L = E.makeLeague(123);
   const club = L.clubs.find((c) => c.isPlayer);
   const opp = L.clubs.find((c) => !c.isPlayer);
@@ -397,7 +397,6 @@ test('a girl at a brief\'s tier carries it out in a live match and learns from i
   const news = E.processMatchEnd(E.makeSeededRng(1), m, club);
   const text = JSON.stringify(news);
   assert.ok(!text.includes(`${p.name} could not carry out`), 'not reported as floundering');
-  assert.ok(club.dev[id].tierProg[need] > 0 || p.understanding[need] > 2, 'she learned from it');
 });
 
 /* G2 (fixed). Growth used to be clamped to the old ceiling before graduation
@@ -495,7 +494,7 @@ test('a girl plays her own bib at full value and a strange one for less', () => 
 });
 
 /* P3.1: a match teaches by what it was. */
-import { matchLessonValue, matchLesson, applyInstructionLearning } from '../src/career.js';
+import { matchLessonValue, matchLesson, instructionNews } from '../src/career.js';
 
 test('the first quarter of a match teaches most, and four quarters are worth four', () => {
   assert.equal(matchLessonValue(4, null), 1);
@@ -530,28 +529,33 @@ test('involvement and challenge stay in their ranges', () => {
   }
 });
 
-/* P3.2: briefs follow the session rules. */
-test('a brief teaches less at each tier, and less when she goes in tired', () => {
-  const brief = 'stay_goalside'; // needs denyFront
-  const need = E.INSTRUCTIONS[brief].needs;
-  const run = (cur, cond) => {
-    const L = E.makeLeague(6);
-    const club = L.clubs.find((c) => c.isPlayer);
-    const p = club.team.players[0];
-    p.understanding[need] = cur;
-    p.hidden.tierCap[need] = 3;
-    const dev = club.dev[p.id];
-    dev.tierProg[need] = 0;
-    const match = { participation: { home: { [p.id]: {
-      playerId: p.id, quarters: 4,
-      instructions: { [brief]: { key: brief, outcome: 'stretched', ticks: 1, quarters: 4 } },
-    } } } };
-    applyInstructionLearning(E.makeSeededRng(1), match, club, { [p.id]: cond });
-    return dev.tierProg[need];
+/* December 2026: understanding is learned by playing and in training, never
+   from a brief. A quarter in a bib teaches what that bib lives with, less at
+   each tier, as a session does. */
+test('match experience teaches her bib\'s understanding, less at each tier; a brief teaches nothing', () => {
+  const run = (pos, cur) => {
+    const p = structuredClone(E.makeLeague(6).clubs[0].team.players[0]);
+    for (const k of Object.keys(p.understanding)) { p.understanding[k] = cur; p.hidden.tierCap[k] = 3; }
+    const dev = { skillProg: {}, tierProg: {}, matchMinutes: 0 };
+    E.applyMatchExperience(() => 0.5, p, dev, 4, pos);
+    return dev.tierProg;
   };
-  const t0 = run(0, 100), t2 = run(2, 100), tired = run(0, 50);
-  assert.ok(Math.abs(t2 / t0 - 1 / 2.1) < 1e-9, `tier 2 vs 0: ${t2 / t0}`);
-  assert.ok(Math.abs(tired / t0 - 0.5) < 1e-9, `tired vs fresh: ${tired / t0}`);
+  const gk = run('GK', 0), gs = run('GS', 0), gk2 = run('GK', 2);
+  assert.ok(gk.reboundBox > 0 && gk.denyFront > 0, 'a keeper learns to box out and front');
+  assert.equal(gk.circleWork, undefined, 'a keeper learns nothing about working the circle');
+  assert.ok(gs.circleWork > 0 && gs.reboundBox === undefined);
+  assert.ok(Math.abs(gk2.denyFront / gk.denyFront - 1 / 2.1) < 1e-9, `tier 2 vs 0: ${gk2.denyFront / gk.denyFront}`);
+
+  const L = E.makeLeague(6);
+  const club = L.clubs.find((c) => c.isPlayer);
+  const p = club.team.players[0];
+  const before = structuredClone(club.dev[p.id].tierProg);
+  const brief = (outcome) => ({ participation: { home: { [p.id]: {
+    playerId: p.id, quarters: 4, instructions: { stay_goalside: { key: 'stay_goalside', outcome, ticks: 1, quarters: 4 } },
+  } } } });
+  assert.deepEqual(instructionNews(brief('stretched'), club), []);
+  assert.equal(instructionNews(brief('flounders'), club).length, 1, 'a brief beyond her is reported');
+  assert.deepEqual(club.dev[p.id].tierProg, before);
 });
 
 /* Phase 4: real time. Three seasons a year, a birthday each, bands by age. */

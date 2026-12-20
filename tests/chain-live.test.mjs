@@ -207,7 +207,9 @@ test('the picture draws the real passes end to end: every catch where the chain 
       assert.ok(p.real && p.real.route && p.real.route.length, 'each possession carries its route');
       const pic = buildPicture(p, { seed: 1 });
       assert.ok(pic.real, 'drawn from the real passes');
-      assert.ok(pic.duration > 0 && pic.duration < 400, `duration ${pic.duration}`);
+      /* The rare very long possession (40 to 70 passes, about one in 1,000)
+         runs past 400; 500 still catches a picture that never ends. */
+      assert.ok(pic.duration > 0 && pic.duration < 500, `duration ${pic.duration}`);
       for (const f of pic.frames) {
         if (!f.holder || f.flight) continue;
         const [tm, b] = f.holder.split(':');

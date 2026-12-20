@@ -2073,7 +2073,7 @@ const TRAINING_AREAS = [
   { id: 'players', tab: 'Players', title: 'What each girl can do',
     intro: 'Her skills, and the bad habits she still has. Choose a squad session here. Each one works mainly on skills. Some also work on understanding and bad habits: the tags on each card say which. Every player also does extra work of her own in Individual focus, below. You can choose it, or leave it to her. And every quarter she plays teaches her something about the position she plays.' },
   { id: 'team', tab: 'The team', title: 'What the team can do',
-    intro: 'The moves the team practises together, and how well the girls understand the game. For this week’s squad session, choose a session here, or practise a move from the playbook. Girls also learn in matches, from the match instructions you give them on the Line-up tab.' },
+    intro: 'The moves the team practises together, and how well the girls understand the game. For this week’s squad session, choose a session here, or practise a move from the playbook. Girls also learn in matches: every quarter teaches the parts of the game her position lives with.' },
   { id: 'plan', tab: 'The plan', title: 'How well the team knows its plan',
     intro: 'Your team plan is how the team plays. It says how they attack: patient build-up, or a fast break. And how they defend: one on one, guarding areas (a zone), or pressure on the pass into the circle. A team that knows its plan well plays it without thinking. Some plans work better against some opponents.' },
   { id: 'fitness', tab: 'Fitness', title: 'Fitness',
@@ -6511,7 +6511,7 @@ export default function NetballManager() {
 <div style={{ ...S.panel, maxHeight: 420, overflowY: 'auto' }}>
                 <h2 style={S.h}>Match instructions</h2>
                 <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 8px', lineHeight: lh(1.5) }}>
-                  Ask a player to do something specific. If it is a little too hard for her, she will learn quickly. If it is far too hard, she will struggle and learn nothing.
+                  Ask a player to do something specific, to cover a weakness or to answer an opponent’s strength. One step beyond her, she manages it only some of the time. Further beyond, she gets it wrong and is worse off than if you left her alone.
                 </p>
                 {POS_ORDER.filter((pos) => lineup[pos]).map((pos) => {
                   const p = playerById(lineup[pos]);
@@ -6545,8 +6545,8 @@ export default function NetballManager() {
                                   <Info title={`${lad.label} \u2014 ${lad.now}`}
                                         body={UNDERSTANDING[need].why}
                                         note={lad.next
-                                          ? `Next step: ${lad.next} She learns fastest from an instruction one step above where she is now.`
-                                          : 'She is on the top step. Instructions here keep her sharp, but teach her nothing new.'}>
+                                          ? `Next step: ${lad.next} She learns it in training, and by playing in a position that uses it.`
+                                          : 'She is on the top step. She carries out every instruction here well.'}>
                                     <span style={{
                                       fontSize: fs(9), color: fg('#9A8B6E'), textTransform: tt('uppercase'), letterSpacing: ls('1px'),
                                       borderBottom: `1px dotted ${bd('#4A3F30')}`,
@@ -6560,8 +6560,8 @@ export default function NetballManager() {
                                 <Info block
                                       title={lad.next ? 'Progress to the next step' : 'Top step reached'}
                                       body={lad.next
-                                        ? 'How close she is to the next step on this ladder. It fills after every match where she had an instruction on it. It fills fastest when the instruction was one step above where she is now. Training the same thing fills it too.'
-                                        : 'She has learned everything this ladder can teach. Instructions here still change what she does on court, and she will do them well. But there is nothing left to learn.'}
+                                        ? 'How close she is to the next step on this ladder. It fills with training sessions that work on it, and with every quarter she plays in a position that uses it.'
+                                        : 'She has learned everything this ladder can teach, and she carries out every instruction on it well.'}
                                       note={lad.next
                                         ? 'When the bar fills, she moves up a step straight away, so it never shows 100. If a bar has not moved for a long time, she has probably gone as far as she can here.'
                                         : undefined}>

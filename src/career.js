@@ -1026,7 +1026,6 @@ const TRAINING_KEYS = Object.keys(TRAINING);
 // Progress needed to move a tier, or to gain a skill point
 const TIER_PROGRESS = 100;
 
-const QUARTERS_PER_MATCH = 4;   // instruction learning is paid in court time
 
 const SKILL_PROGRESS = 100;
 
@@ -1092,6 +1091,7 @@ function addUnderstandingProgress(player, dev, key, amount) {
   const cur = player.understanding[key] ?? 0;
   const cap = player.hidden ? player.hidden.tierCap[key] : 3;
   if (!dev || !(amount > 0) || cur >= cap) return { tiered: false, from: cur, to: cur };
+  dev.tierProg ||= {};
   dev.tierProg[key] = (dev.tierProg[key] || 0) + amount;
   if (dev.tierProg[key] < TIER_PROGRESS) return { tiered: false, from: cur, to: cur };
   dev.tierProg[key] -= TIER_PROGRESS;
@@ -1541,10 +1541,39 @@ function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1, p
       results.push({ kind: 'skill', from: 'match', text: `${player.name}: ${attr} up to ${player.attr[attr]}.` });
     }
   }
+  /* Understanding: every quarter in a bib teaches the parts of the game that
+     bib lives with (POS_CONCEPTS), by the same rules as a session: each tier
+     harder than the last, up to her ceiling. Instructions teach nothing; the
+     game is learned by playing it and in training. */
+  const uRate = understandingRate(player, dev);
+  for (const uk of POS_CONCEPTS[pos] || []) {
+    const cur = player.understanding[uk] ?? 0;
+    if (cur >= (h ? h.tierCap[uk] ?? 3 : 3)) continue;
+    const gain = quartersPlayed * mult * ethic * apt * uRate * MATCH_UNDERSTANDING * (0.5 + rng()) / (1 + cur * 0.55);
+    const step = addUnderstandingProgress(player, dev, uk, gain);
+    if (step.tiered) {
+      results.push({
+        kind: 'tier', from: 'match', uk,
+        text: `${player.name} now understands ${UNDERSTANDING[uk].label.toLowerCase()}: "${UNDERSTANDING[uk].tiers[step.to]}"`,
+      });
+    }
+  }
   dev.matchMinutes += quartersPlayed * 12;
   addBibQuarters(player, pos, quartersPlayed);
   return results;
 }
+
+/* The parts of the game each bib learns by playing it. */
+const POS_CONCEPTS = {
+  GS: ['circleWork', 'leadTiming', 'spacing', 'ballChoice', 'transition'],
+  GA: ['circleWork', 'leadTiming', 'spacing', 'ballChoice', 'transition'],
+  WA: ['leadTiming', 'spacing', 'ballChoice', 'transition'],
+  C: ['leadTiming', 'spacing', 'ballChoice', 'transition', 'denyFront', 'helpCover'],
+  WD: ['denyFront', 'helpCover', 'switching', 'ballChoice', 'transition'],
+  GD: ['denyFront', 'helpCover', 'switching', 'reboundBox', 'ballChoice', 'transition'],
+  GK: ['denyFront', 'helpCover', 'switching', 'reboundBox'],
+};
+const MATCH_UNDERSTANDING = 0.45;  // progress points a quarter, per concept, before her rates
 
 /* Match experience for every bib she wore, each with its own quarters. Two
    quarters at WA and two at C teach WA's attributes for two quarters and C's
@@ -2677,83 +2706,21 @@ function assignClubTactics(rng, clubs, seasonNo = 1) {
 }
 
 
-/* Progress earned by carrying out an instruction during a match.
-   Being stretched — asked for something just beyond her — teaches most.
-   Floundering teaches nothing.                                        */
-function applyInstructionLearning(rng, match, club, conditionBefore = null, side = 'home') {
+/* What the manager hears about her match instructions. They change what a
+   girl does on court but teach her nothing (the designer's decision,
+   December 2026: understanding comes from training and match experience).
+   A brief far beyond her is still worth telling the manager about. */
+function instructionNews(match, club, side = 'home') {
   const results = [];
   const durable = match.participation && match.participation[side];
-
-  // New matches write every consultation straight into the participation
-  // ledger. The fallback keeps old in-memory matches and test fixtures usable.
-  if (!durable && side !== 'home') return results;
-  const records = durable
-    ? Object.values(durable).map((entry) => ({
-        playerId: entry.playerId,
-        quarters: entry.quarters,
-        uses: Object.values(entry.instructions || {}),
-      }))
-    : match.home.map((a) => ({
-        playerId: a.player.id,
-        quarters: (match.quartersPlayed && match.quartersPlayed[a.player.id]) || 1,
-        uses: a.instruction && a.insTicks
-          ? [{ key: a.instruction, outcome: a.insOutcome, ticks: a.insTicks, positions: { [a.pos]: a.insTicks } }]
-          : [],
-      }));
-
-  for (const record of records) {
-    const p = club.team.players.find((x) => x.id === record.playerId);
+  if (!durable) return results;
+  for (const entry of Object.values(durable)) {
+    const p = club.team.players.find((x) => x.id === entry.playerId);
     if (!p) continue;
-    const dev = club.dev[p.id];
-    if (!dev) continue;
-
-    for (const use of record.uses) {
-      if (!use.key || !use.ticks) continue;
-      const ins = INSTRUCTIONS[use.key];
-      if (!ins) continue;
-      const uk = ins.needs;
-      const cur = p.understanding[uk] ?? 0;
-      const tierCap = p.hidden ? p.hidden.tierCap[uk] : 3;
-      if (cur >= tierCap) continue;
-
-      // Court time, not tick counts. Ticks were read at a different number of
-      // call sites per brief and varied about twofold between two players with
-      // the same court time, so `typical` was calibrating against noise. A
-      // quarter carrying the brief is the honest unit: it is the thing the
-      // manager actually decides. Floor of 0.25 so a single quarter still pays.
-      const quarters = use.quarters ?? record.quarters ?? 1;
-      const involvement = clamp(quarters / QUARTERS_PER_MATCH, 0.25, 1);
-      let gain = 0;
-      const rate = understandingRate(p, dev);
-      /* The same rules as a training session (development plan P3.2): each
-         tier is harder than the last, and a tired girl takes in less. Fresh
-         is her condition going into the match, as a session reads it going
-         into the session. */
-      const resist = 1 + cur * 0.55;
-      const cond = conditionBefore && conditionBefore[p.id] !== undefined
-        ? conditionBefore[p.id] : (club.avail && club.avail[p.id] ? club.avail[p.id].condition : 100);
-      const fresh = clamp(cond / 100, 0.5, 1);
-      if (use.outcome === 'stretched') gain = 26 * involvement * rate * fresh / resist;
-      else if (use.outcome === 'executes') gain = 11 * involvement * rate * fresh / resist;
-      else gain = 0;
-      if (!gain) {
-        results.push({
-          kind: 'flounder',
-          text: `${p.name} could not carry out "${ins.label}" — it is well beyond her at the moment.`,
-        });
-        continue;
-      }
-      const step = addUnderstandingProgress(p, dev, uk, gain);
-      if (step.tiered) {
-        results.push({
-          kind: 'tier', from: 'match',
-          text: `${p.name} now understands ${UNDERSTANDING[uk].label.toLowerCase()}: "${UNDERSTANDING[uk].tiers[step.to]}"`,
-        });
-      } else {
-        results.push({
-          kind: 'progress',
-          text: `${p.name} worked on "${ins.label}" (${use.outcome === 'stretched' ? 'stretched, learning fast' : 'comfortable'}).`,
-        });
+    for (const use of Object.values(entry.instructions || {})) {
+      const ins = use.key && use.ticks ? INSTRUCTIONS[use.key] : null;
+      if (ins && use.outcome === 'flounders') {
+        results.push({ kind: 'flounder', text: `${p.name} could not carry out "${ins.label}": it is well beyond her at the moment.` });
       }
     }
   }
@@ -2764,10 +2731,6 @@ function applyInstructionLearning(rng, match, club, conditionBefore = null, side
 /* Everything that happens to your squad after the final whistle. */
 function processMatchEnd(rng, match, club) {
   const news = [];
-
-  // Condition going into the match, for brief learning below.
-  const conditionBefore = Object.fromEntries(club.team.players
-    .map((p) => [p.id, club.avail[p.id] ? club.avail[p.id].condition : 100]));
 
   // Match experience for everyone who played. Agents may have been replaced
   // several times, so use the durable participation ledger rather than the
@@ -2790,8 +2753,8 @@ function processMatchEnd(rng, match, club) {
     club.avail[p.id].condition = Math.max(15, club.avail[p.id].condition - q * conditionCost(p, spread));
   }
 
-  // Learning from instructions
-  news.push(...applyInstructionLearning(rng, match, club, conditionBefore));
+  // A brief that was beyond her
+  news.push(...instructionNews(match, club));
 
   /* Rare: it arrives all at once. She plays a match and at some point during it
      or on the way home the thing lands, and she is suddenly a long way further
@@ -2806,11 +2769,9 @@ function processMatchEnd(rng, match, club) {
     if (!dev) continue;
     if (rng() > 0.030 * epiphanyOf(p)) continue;
 
-    // Prefer whatever she was actually asked to work on. It is a better story
-    // and it rewards the manager who was coaching her at the time.
-    const worked = Object.values(part.instructions || {})
-      .filter((u) => u.ticks && INSTRUCTIONS[u.key])
-      .map((u) => INSTRUCTIONS[u.key].needs);
+    // Prefer what the bibs she wore today live with: it is what she was
+    // thinking about.
+    const worked = [...new Set(Object.keys(part.positions || {}).flatMap((pos) => POS_CONCEPTS[pos] || []))];
     const room = (k) => (p.understanding[k] ?? 0) < (p.hidden ? p.hidden.tierCap[k] : 3);
     const open = (worked.filter(room).length ? worked : UNDERSTANDING_KEYS).filter(room);
     if (!open.length) continue;
@@ -7644,8 +7605,6 @@ function registerMatchEngine(engine) {
    learned from a match and was never suspended. */
 function processAIMatchEnd(rng, match, club, isHome, opts = {}) {
   const side = isHome ? 'home' : 'away';
-  const conditionBefore = Object.fromEntries(club.team.players
-    .map((p) => [p.id, club.avail && club.avail[p.id] ? club.avail[p.id].condition : 100]));
   for (const p of club.team.players) {
     const part = participantFor(match, p.id, isHome);
     if (!part || !part.quarters) continue;
@@ -7656,9 +7615,6 @@ function processAIMatchEnd(rng, match, club, isHome, opts = {}) {
     const av = club.avail && club.avail[p.id];
     if (av) av.condition = Math.max(15, av.condition - part.quarters * conditionCost(p, part.positions));
   }
-  /* Briefs teach AI girls too, by the manager's rule (development plan G16):
-     the match gives every AI side a brief for each bib (aiBriefsFor). */
-  if (club.dev) applyInstructionLearning(rng, match, club, conditionBefore, side);
   /* How the week felt, by the same rule as the manager's girls: court time,
      position, results, and whether a good player was left out. Only when the
      game runs squads, because only then does it lead anywhere (a girl
@@ -8244,7 +8200,7 @@ function completeWeeklyLifecycle(rng, league, managedMatch) {
     })));
   }
 
-  // 7. Managed post-match development, condition cost, instruction learning
+  // 7. Managed post-match development, condition cost, instruction news
   // and any new suspension are applied once after the fixture has been served.
   const matchNews = processMatchEnd(rng, managedMatch, you);
   // What the manager saw them play, remembered for next time.
@@ -8564,7 +8520,7 @@ export {
   aiMatchPlayers,
   aiTrain,
   applyGraduation,
-  applyInstructionLearning,
+  instructionNews,
   applyMatchExperience,
   matchLessonValue,
   matchLesson,
