@@ -46,15 +46,16 @@ margin over its limit).
 
 Proposed to the designer: remove the instructions that never show their
 benefit, or that the engine cannot give a realistic reason to use. Agreed;
-six removed (below). Take the safe ball, Show for the ball and Give her room
-stay: the first works the right way round, if weakly; Show for the ball is
-real netball; Give her room helps every side and still needs a cost.
+six removed (below), then Give her room, which helped every side. Take the
+safe ball and Show for the ball stay: the first works the right way round,
+if weakly; Show for the ball is real netball.
 
 ### Removed after re-measuring (20 Dec 2026): kept here for another approach
 
 The designer asked for these to be kept on record, since a different
 mechanism might make them work. Save version 18 drops them from a saved
-week. For each: what it meant, what was built, and why it did not work.
+week (version 19 for Give her room). For each: what it meant, what was
+built, and why it did not work.
 
 - **Wait for the better ball** (ballChoice, tier 2). Meant: for a girl who
   throws to the first team-mate she sees. Built: first as reading every
@@ -106,6 +107,18 @@ week. For each: what it meant, what was built, and why it did not work.
   (`WIDE_WILD` 0.5, `WIDE_CLOSE` 0.5). Failed: never helped (−0.08 where it
   suits, −0.52 where it does not). *Another approach:* width as part of the
   forcing-wide duel (an attacker who refuses the sideline), or a team shape.
+- **Give her room** (spacing, tier 1). Meant: trust the long pass; stay up
+  the court and don't come short, stretching the court for the others; for
+  the girls in front of a strong passer. Built: she stays a band up with no
+  lead back, her marker goes with her; a team-mate in the space between the
+  ball and her is freer (`ROOM_SPACE` 0.15), and lane interceptions on the
+  long ball to her fall (`ROOM_LANE` 0.5). Failed the designer's rule: it
+  helped every side, by +0.4 to +0.6 goals per 100 possessions, whether or
+  not it suited (+0.62 where it suits, +0.44 where it does not). Its cost,
+  one fewer short option, almost never mattered. *Another approach:* a real
+  cost for a weak passer (the long ball to her floats and is picked off; a
+  wild throw over her head), so that it only pays in front of a strong one.
+  The spacing understanding stays (it is trained, and shown on her card).
 
 ### Stage 2, the on-ball instructions: built, effect still to settle
 

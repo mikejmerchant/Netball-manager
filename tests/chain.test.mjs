@@ -419,17 +419,16 @@ test('removed instructions are gone, and switching is the defence\'s own underst
   const { INS_EFFECT, K } = await import('../src/chain.js');
   const gone = ['turn_and_go_back', 'organise_the_cover', 'turn_and_find', 'box_out', 'take_it_high', 'take_the_call',
     'switch_call', 'trade_early', 'clear_early', 'time_your_lead', 'double_lead', 'hold_the_front', 'read_the_feeder', 'watch_the_gap',
-    'wait_for_the_better_ball', 'throw_it_early', 'look_up_first', 'front_her', 'cover_across', 'hold_width'];
+    'wait_for_the_better_ball', 'throw_it_early', 'look_up_first', 'front_her', 'cover_across', 'hold_width', 'give_her_room'];
   for (const k of gone) { assert.equal(INSTRUCTIONS[k], undefined, k); assert.equal(INS_EFFECT[k], undefined, k); }
   for (const k of Object.keys(INSTRUCTIONS)) assert.ok(INS_EFFECT[k], `${k} says what it does`);
-  for (const k of ['INS_BOX', 'INS_SWITCH', 'INS_DECOY', 'INS_TIMING_W', 'WAIT_CLOSE', 'EARLY_GO', 'HURRY_WILD', 'HURRY_Q', 'DOUBLE_SEP', 'DOUBLE_LEAVE', 'WIDE_PULL', 'WIDE_WILD', 'WIDE_CLOSE']) assert.equal(K[k], undefined, k);
+  for (const k of ['INS_BOX', 'INS_SWITCH', 'INS_DECOY', 'INS_TIMING_W', 'WAIT_CLOSE', 'EARLY_GO', 'HURRY_WILD', 'HURRY_Q', 'DOUBLE_SEP', 'DOUBLE_LEAVE', 'WIDE_PULL', 'WIDE_WILD', 'WIDE_CLOSE', 'ROOM_SPACE', 'ROOM_LANE']) assert.equal(K[k], undefined, k);
   assert.ok(K.SWITCH_READ > 0);
 });
 
-test('briefs without the ball move her: stay up, and go only on the break', () => {
+test('a brief without the ball moves her: go only on the break', () => {
   const S = (offA, extra = {}) => ({ ball: 1, atkEmphasis: null, offA, counter: false, passes: 0, ...extra });
   const plain = placeOf(S({}), 'WA');
-  assert.equal(placeOf(S({ WA: { key: 'give_her_room' } }), 'WA'), plain + 1);
   assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }), 'WA'), plain, 'defends in her usual place');
   assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }, { counter: true }), 'WA'), plain + 1, 'gone on the break');
   assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }, { counter: true, passes: K.BREAK_PASSES }), 'WA'), plain, 'the break is over');

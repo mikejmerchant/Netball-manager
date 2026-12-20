@@ -89,8 +89,8 @@ export function bandOf(bib, ball, ahead = AHEAD[bib]) {
 const INTENT_AHEAD = { defence: { WA: 0 } };
 export function placeOf(S, bib) {
   const intent = S.atkEmphasis;
-  /* Her brief without the ball: stay up (give her room; go, on the break). */
-  const shift = (offA(S, bib, 'give_her_room') ? 1 : 0) + (offA(S, bib, 'go_at_once') && onBreak(S) ? 1 : 0);
+  /* Her brief without the ball: go, on the break. */
+  const shift = offA(S, bib, 'go_at_once') && onBreak(S) ? 1 : 0;
   const b = bandOf(bib, S.ball, (INTENT_AHEAD[intent]?.[bib] ?? AHEAD[bib]) + shift);
   if (intent === 'defence' && bib === 'GA' && !S.gaIn) return Math.min(b, 3);
   /* Attacking, the GA hangs high: across the attacking transverse line while
@@ -290,7 +290,6 @@ export function duelOf(rng, S, bib, band) {
       if (!free && sideP && dir === -sideP) continue;
       /* Showing for the ball, she comes towards it: no run away. */
       if (shows && sideP && dir === -sideP) continue;
-      if (dir === -1 && offA(S, bib, 'give_her_room')) continue;   // she does not come short
       const back = dir === -1 && LEGAL[bib].includes(band - 1) && legalPass(S.ball, band - 1) ? -1 : 0;
       const contest = contestOf(dir);
       const z = K.DUEL_SLOPE * gap(contest, ['leading', 'driving', 'speed'], disguise, m);
@@ -463,7 +462,6 @@ export const K = {
   SWITCH_READ: 0.6,
   /* The briefs without the ball (stage 3 of the instructions review). */
   BREAK_SEP: 0.35, BREAK_LEGS: 2.0, BREAK_DRAW: 0.15, BREAK_PASSES: 2, 
-  ROOM_SPACE: 0.15, ROOM_LANE: 0.5,
   /* Handedness: each lever is its swing at full salience (an elite senior);
      a U13 side sees a few per cent of it. */
   HAND_FLOOR: 8, HAND_SPAN: 11, HAND_LEAD: 0.5, HAND_DENY: 0.6, HAND_ODD: 1.5, HAND_TIP: 0.35, HAND_REACH: 0.25, HAND_BLOCK: 0.25,
@@ -665,8 +663,6 @@ export const K_INFO = {
   BREAK_LEGS: info('...but a marker quicker than her goes with her and stays goal-side: this times how much quicker (speed, 0..1) comes off.', SCANS),
   BREAK_DRAW: info('...and her marker going back with her leaves their centre third a player short: team-mates there are this much freer.', SCANS),
   BREAK_PASSES: info('How many passes the break lasts: "Go the moment we win it" counts only this early in a possession won from the other side.', SCANS),
-  ROOM_SPACE: info('"Give her room": she stays a band up instead of coming short (no lead back), and her marker goes with her: a team-mate in the space in front of the passer (from the ball up to her band) is this much freer (logit).', SCANS),
-  ROOM_LANE: info('...and the long ball to her has fewer helpers: lane interceptions on a pass to her come down by this share.', PASS_ODDS),
   HAND_FLOOR: info('Skill (0..20) below which a girl has no strong side yet: she catches with both hands and throws off whichever foot she lands on. Salience is ((skill − floor) / span)², about 0.03 at a U13 average, 0.13 at U17, near 1 for an elite senior.', [...SCANS, ...PASS_ODDS, 'FEED', 'SHOOT']),
   HAND_SPAN: info('Skill range over which a hand goes from no matter to all that it can (see HAND_FLOOR).', [...SCANS, ...PASS_ODDS, 'FEED', 'SHOOT']),
   HAND_LEAD: info('She leads to her strong side, and markers are used to right-handers: the rarer hand gains this much separation (logit, at full salience), centred so the league as a whole neither gains nor loses.', SCANS),
@@ -868,7 +864,7 @@ function brief(S, side, bib, keys) {
    out, mistimed, or (stretched, some of the time) not at all. */
 const offA = (S, bib, key) => (S.offA?.[bib]?.key === key ? S.offA[bib] : null);
 const onBreak = (S) => !!S.counter && S.passes < K.BREAK_PASSES;
-const OFF_ATK = ['go_at_once', 'give_her_room'];
+const OFF_ATK = ['go_at_once'];
 const LEAD_INS = ['show_for_it'];
 const CIRCLE_INS = ['work_the_circle'];
 const DENY_INS = ['stay_goalside', 'force_her_weak_side'];
@@ -881,7 +877,6 @@ export const INS_EFFECT = {
   work_the_circle: 'The circle duel: she keeps moving and never takes on the body battle; behind her keeper she leads out, further from the post. For a shooter out-muscled by her keeper.',
   stay_goalside: 'The duel: she plays goal-side, whatever the team does, and is already there on the other side\'s break, when nobody else has a stance yet: a run past her is a body contest, not a race. The ball in front of her is conceded. For a slow marker against a quick attacker; it costs a quick one who would win the race and could deny in front',
   force_her_weak_side: 'The duel: she shows the attacker her weaker hand. Her strong-side lead is gone, she is less free by her hand\'s salience (WEAK_HAND), and caught there she passes off her weaker hand (WEAK_THROW); but she is shown the middle (WEAK_MIDDLE). Against a skilled, one-sided attacker; wasted against a raw one, for whom the middle is all she gains',
-  give_her_room: 'Attacking: she stays a band up, never comes short, and her marker goes with her: team-mates freer (ROOM_SPACE) and the long ball to her clearer (ROOM_LANE); the passer has one fewer short option. For the girls in front of a strong long passer.',
   go_at_once: 'After winning it: a WA or GA breaks a band up the court for the first passes (BREAK_SEP), a target for the long ball, and her marker goes back with her, leaving their centre third short (BREAK_DRAW); a quicker marker stays with her (BREAK_LEGS). She is no short outlet, and the sprint tires her. She defends as usual.',
 };
 
@@ -1191,8 +1186,6 @@ export function separation(rng, S, bib, band, opts = {}) {
      duel (duelOf); the team's spacing briefs here. */
   for (const mate of ATTACK_BIBS) {
     if (mate === bib) continue;
-    const room = offA(S, mate, 'give_her_room');
-    if (room && !room.mistimed && band < (S.bands[mate] ?? 0) && band >= S.ball) terms.push([`${mate} stays up (give her room): the space in front clear`, K.ROOM_SPACE]);
     const go = offA(S, mate, 'go_at_once');
     if (go && !go.mistimed && onBreak(S) && band === 2) terms.push([`${mate} gone (go the moment we win it): her marker back with her`, K.BREAK_DRAW]);
   }
@@ -1308,7 +1301,6 @@ export function passOdds(S, bib, sep, opts = {}) {
   const from = S.ball, to = S.duel?.[bib]?.band ?? S.bands[bib];
   const dist = Math.abs(to - from);
   const kind = passKind(from, to);
-  const room = offA(S, bib, 'give_her_room');
   const pMarkBib = OPPOSITE[S.carrier], rMarkBib = OPPOSITE[bib];
   const pMark = defence[pMarkBib];
   const rMark = defence[rMarkBib];
@@ -1373,7 +1365,7 @@ export function passOdds(S, bib, sep, opts = {}) {
       const hb = S.bands[OPPOSITE[h]] ?? 2;
       const reachD = Math.min(dist, Math.abs(clamp(hb, Math.min(from, to), Math.max(from, to)) - from));
       const p = clamp(screen * [K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, reachD)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
-        * (kind === 'clear' ? K.CLEAR_LANE : 1) * choreo * reach(h) * (room && !room.mistimed ? 1 - K.ROOM_LANE : 1) * pinned, 0, 0.5);
+        * (kind === 'clear' ? K.CLEAR_LANE : 1) * choreo * reach(h) * pinned, 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
   }

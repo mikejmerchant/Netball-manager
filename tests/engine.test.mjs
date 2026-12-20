@@ -32,8 +32,8 @@ function playManaged(home, away, seed, trust = null) {
   return { m, breaks };
 }
 
-test('save version is 18', () => {
-  assert.equal(E.SAVE_VERSION, 18);
+test('save version is 19', () => {
+  assert.equal(E.SAVE_VERSION, 19);
 });
 
 test('league generation is deterministic', () => {

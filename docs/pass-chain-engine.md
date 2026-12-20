@@ -282,11 +282,10 @@ A brief belongs to a bib. Its pull is its rung's weight (`INS_W1/2/3`) times how
 | Stay goal-side (tier 2) | The duel | Goal-side always, even on the other side's break |
 | Force her onto her weak side (tier 3) | The duel | Her strong-side lead gone, less free by her hand's salience (`WEAK_HAND`), passes off her weaker hand (`WEAK_THROW`); shown the middle (`WEAK_MIDDLE`) |
 | Go the moment we win it (WA, GA) | Turnover | A band up for the first `BREAK_PASSES` passes, freer (`BREAK_SEP`) unless her marker is quicker (`BREAK_LEGS`); her marker goes with her, so the centre third is a player short (`BREAK_DRAW`); the sprint tires her |
-| Give her room | Attacking | A band up, no lead back; the space in front of the passer clearer (`ROOM_SPACE`) and the long ball to her clearer (`ROOM_LANE`) |
 
 A brief without the ball is rolled once a possession: carried out, mistimed (its cost without its point) or, stretched, sometimes not at all. Watch for trouble was dropped (20 Dec 2026), and with it a "caught upfield" effect it needed: the girls a side's C and WD mark were being marked by them until the ball was lost, so nobody is left free on the break.
 
-Removed after re-measuring (20 Dec 2026): Wait for the better ball, Throw it early, Look up first, Get in front of her, Cover across and Hold the width. None showed its benefit where it should suit, and for Cover across by a GD or GK, leaving a shooter always costs more than doubling gains. What each was, how it was built and why it failed are kept in `docs/instructions-review.md` ("Removed after re-measuring"), for a different approach later.
+Removed after re-measuring (20 Dec 2026): Wait for the better ball, Throw it early, Look up first, Get in front of her, Cover across and Hold the width. Give her room followed: it helped every side whether or not it suited. None showed its benefit where it should suit, and for Cover across by a GD or GK, leaving a shooter always costs more than doubling gains. What each was, how it was built and why it failed are kept in `docs/instructions-review.md` ("Removed after re-measuring"), for a different approach later.
 
 Removed (19 Dec 2026): Turn and go back, Organise the cover, Turn and find the ball, Box out at the ring, Take it at the top, Take the call, Call the switch, Trade early and clean, Clear early, Time your lead, Double-lead, Hold the front, Read the feeder. What they did is either done by every player as well as she understands it, or is a team play:
 

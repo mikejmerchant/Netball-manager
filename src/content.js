@@ -302,14 +302,6 @@ const INSTRUCTIONS = {
     forPos: ['WA', 'GA'],
   },
 
-  // Court spacing
-  give_her_room: {
-    label: 'Give her room',
-    needs: 'spacing', tier: 1,
-    blurb: 'Trust the long pass: stay up the court, don\'t come short. Stretches the court for the others; good in front of a strong passer.',
-    forPos: ['WA', 'C', 'GA'],
-  },
-
   // Timing the lead
   show_for_it: {
     label: 'Show for the ball',
@@ -337,7 +329,7 @@ const INSTRUCTIONS = {
 
    The AI coach (aiBriefsFor) picks by this. `ctx` gives both line-ups
    ({ mates, opps }: bib to player) for the briefs that depend on the rest of
-   the court (show for the ball, give her room). */
+   the court (show for the ball). */
 function briefSuits(key, player, pos, opp = null, ctx = null) {
   const a = (k) => player?.attr?.[k] ?? 10;
   const o = (k) => opp?.attr?.[k] ?? 10;
@@ -361,12 +353,6 @@ function briefSuits(key, player, pos, opp = null, ctx = null) {
     case 'stay_goalside': return s(o('speed') - a('speed') - 1);
     /* Against a skilled attacker, whose strong hand matters to her. */
     case 'force_her_weak_side': return opp ? s(Math.max(o('leading'), o('accuracy')) - 13) : 0;
-    /* In front of a strong long passer (needs the line-up). */
-    case 'give_her_room': {
-      if (!['WA', 'GA', 'C'].includes(pos)) return -1;
-      const behind = { WA: ['C', 'WD'], GA: ['C', 'WA'], C: ['WD', 'GD'] }[pos].map((b) => ctx?.mates?.[b]).filter(Boolean);
-      return behind.length ? s(Math.max(...behind.map((p) => av(p, ['accuracy', 'feed']))) - 11.5) : 0;
-    }
     default: return 0;
   }
 }
