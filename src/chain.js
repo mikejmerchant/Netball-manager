@@ -425,7 +425,7 @@ export const K = {
   V_D_CIRCLE: 0.24, V_D_THIRD: 0.32, V_CENTRE: 0.40, V_A_THIRD: 0.50, V_CIRCLE: 0.56,
   PERCEIVE_NOISE: 0.075, JUDGE_TOP: 1.0, JUDGE_POW: 2, DECIDE_W: 1.0, DECIDE_LOOK: 0.6, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
   PATIENCE_T0: -0.08, PATIENCE_T1: 0.0, PATIENCE_T2: 0.03, PATIENCE_T3: 0.05,
-  VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9,
+  VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, STALE_KEEP: 0.5, SETTLE: 2.0, URGE: 0.8, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9,
   /* The shot. */
   SHOT_BASE: 0.675, SHOT_SLOPE: 0.045, SHOT_SEP: 0.12, SHOT_PRESSURE: 0.22, SHOT_TIRED: 0.20,
   SHOT_CLOSE: 0.05, SHOT_LONG: 0.08, CLOSE_BIAS: 0.0, VENUE_EDGE: 0.012,
@@ -652,7 +652,10 @@ export const K_INFO = {
   TRANSITION_FADE: info('The turnover moment fades while the ball is held: the edge is multiplied by this for every half-second a carrier holds it on a counter-attack.', HOLDS),
   VALUE_REL: info('How far the value of having the ball (outside the circle) follows this side\'s own shooters: 0 = the fixed table V_*, 1 = scaled by the best shooter\'s shot value at average separation over V_CIRCLE. Stops a side with a poor GS valuing endless circulation above any feed.', CHOOSES),
   V_REF: info('The best shot value of an average pair of shooters at average separation. A side above it values the ball more, below it less (with VALUE_REL).', CHOOSES),
-  STALE: info('Each pass that goes round the attacking third instead of into the circle takes this share off the value of keeping it there: the defence settles, and the feed has to go in sooner or later.', ['A_CHOOSE', 'A_SCAN', 'CAUGHT']),
+  STALE: info('Each pass sideways or back (round the attacking third instead of into the circle, too) takes this share off the value of keeping the ball where it is or passing it back: the defence settles, and sooner or later the ball has to go forward.', ['A_CHOOSE', 'A_SCAN', 'CAUGHT']),
+  SETTLE: info('...and the pass that goes round is easier to pick off: tips and lane interceptions on a pass sideways or back are up by this times how stale the possession is (1 − its staleness).', PASS_ODDS),
+  URGE: info('...and she risks more to get it forward: losing the ball weighs this much less in her choice, times how stale the possession is.', CHOOSES),
+  STALE_KEEP: info('A side protecting a lead feels the ball going stale this much less, at its most protective: running the clock is a reason to keep it, but not for ever.', ['A_CHOOSE', 'A_SCAN', 'CAUGHT']),
   MUDDLE_COH: info('Muddle (a change of plan mid-match, or a plan the side does not know as well as its old one) takes this much off cohesion, a unit of muddle at a time, until the side settles. Only the live game has muddle; the visualiser never sets it.', ['READ']),
   TEMPER: info('How far temperament moves her from 1: 1 is exactly the live engine (battler, frontrunner, nervy, big-game, leader, by score, quarter and who is the underdog), 0 switches it off. Scales every skill she uses, attacking or defending, and the shooter\'s accuracy.', [...SCANS, ...CHOOSES, 'READ', 'CLEAR', 'RELEASE', 'FEED', 'FLIGHT', 'ARRIVE', 'CAUGHT', 'SHOOT', 'MISS']),
   INS_STRETCH_DO: info('A brief that sets her stance or her lead in the duel: stretched by it, she carries it out this share of the time and otherwise plays her own game. Floundering, she always tries it and mistimes it.', SCANS),
@@ -1334,7 +1337,11 @@ export function passOdds(S, bib, sep, opts = {}) {
   const deepOff = kind === 'feed' && pMarkBib === 'GD' && S.defEmphasis === 'defence' ? 1 - K.DEEP_FEEDER : 1;
   /* Pinned on the sideline, her passing angles halve: easier to read. */
   const pinned = S.catchDuel?.channel && !S.catchDuel.channel.split ? 1 + K.CHAN_ANGLE * S.catchDuel.channel.tight : 1;
-  const pTip = S.penaltyOff === pMarkBib ? 0 : pinned * deepOff * choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
+  /* A ball that goes round instead of forward: the defence has read the
+     pattern by now, and the pass sideways or back is the one
+     it is waiting for (SETTLE, by how stale the possession is). */
+  const settled = to < 4 && to <= from ? 1 + K.SETTLE * (1 - (S.stale ?? 1)) : 1;
+  const pTip = S.penaltyOff === pMarkBib ? 0 : pinned * settled * deepOff * choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
 
   const acc = eff(passer, 'accuracy', S.carrier, situation);
   const pWild = clamp(K.MATURITY * K.WILD_BASE * (1.6 - acc) * (1 + 0.5 * dist)
@@ -1365,7 +1372,7 @@ export function passOdds(S, bib, sep, opts = {}) {
       const hb = S.bands[OPPOSITE[h]] ?? 2;
       const reachD = Math.min(dist, Math.abs(clamp(hb, Math.min(from, to), Math.max(from, to)) - from));
       const p = clamp(screen * [K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, reachD)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
-        * (kind === 'clear' ? K.CLEAR_LANE : 1) * choreo * reach(h) * pinned, 0, 0.5);
+        * (kind === 'clear' ? K.CLEAR_LANE : 1) * choreo * reach(h) * pinned * settled, 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
   }
@@ -1638,6 +1645,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     /* How much losing it weighs in her choice. */
     let lossW = 1;
     if (aStyle === 'patient') lossW *= 1 + K.PATIENT_SAFE * S.atkPull;
+    /* A possession going nowhere: the longer the ball goes round, the more
+       she will risk to get it forward (URGE). */
+    lossW *= 1 - K.URGE * (1 - (S.stale ?? 1));
     lossW = Math.max(0.3, lossW);
     let threshold = K.ACCEPT_START + [K.PATIENCE_T0, K.PATIENCE_T1, K.PATIENCE_T2, K.PATIENCE_T3][tier] - K.ACCEPT_DROP * (S.held / K.HALF);
     if (aStyle === 'patient') threshold += K.PATIENT_WAIT * S.atkPull;
@@ -1676,7 +1686,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         const oSeen = lapseNow === 'flat_pass' ? passOdds(Sx, c.bib, sepTrue, { blindLane: true }) : oTrue;
         /* A feed is worth the shot it should lead to; a pass across the circle
            likewise; anything else the value of the band. */
-        const worth = (sep) => (c.band === 4 ? shotValue(Sx, c.bib, sep, rangeOf(Sx, c.bib, sep)).ev : value(c.band) * Sx.vScale * (c.band === 3 ? Sx.stale : 1));
+        const worth = (sep) => (c.band === 4 ? shotValue(Sx, c.bib, sep, rangeOf(Sx, c.bib, sep)).ev : value(c.band) * Sx.vScale * (c.band <= Sx.ball ? Sx.stale : 1));
         let fwd = aStyle === 'fast' ? K.FAST_FORWARD * Sx.atkPull * Math.max(0, c.band - Sx.ball) : 0;
         /* Intent: the long ball sought, or avoided. */
         const long = Math.max(0, c.band - Sx.ball - 1);
@@ -1702,7 +1712,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       }
       options.sort((x, y) => y.seenEv - x.seenEv);
       const best = options[0];
-      const holdValue = inCircle ? (options.find((o) => o.kind === 'shoot')?.ev ?? value(4)) : value(Sx.ball) * Sx.vScale * (Sx.ball === 3 ? Sx.stale : 1);
+      const holdValue = inCircle ? (options.find((o) => o.kind === 'shoot')?.ev ?? value(4)) : value(Sx.ball) * Sx.vScale * Sx.stale;
       /* She lets go when the best option she sees beats keeping the ball by her
          threshold, or when the count is about to run out. A shooter whose best
          option is the shot takes it. */
@@ -1884,8 +1894,10 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     S.clogged = !!(L && !L.shown && L.side === 'atk' && L.key === 'no_clear' && L.pos === passer);
     if (S.clogged) L.shown = true;
     S.lastPasser = passer;
-    /* Going round the edge instead of in: the attacking third goes stale. */
-    if (S.ball === 3 && best.band <= 3) S.stale *= 1 - K.STALE * (1 - protecting(S));
+    /* Going round instead of forward: a pass sideways or back lets the
+       defence settle, and keeping the ball where it is, or further back, is
+       worth less. A side protecting a lead feels it less, never not at all. */
+    if (best.band < 4 && best.band <= S.ball) S.stale *= 1 - K.STALE * (1 - K.STALE_KEEP * protecting(S));
     S.catchDuel = S.duel?.[best.bib] || null;
     S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.odds.sepArrive ?? best.sep;
     S.held = 0; S.penaltyOff = null; centreFirst = false;

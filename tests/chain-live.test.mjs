@@ -207,9 +207,7 @@ test('the picture draws the real passes end to end: every catch where the chain 
       assert.ok(p.real && p.real.route && p.real.route.length, 'each possession carries its route');
       const pic = buildPicture(p, { seed: 1 });
       assert.ok(pic.real, 'drawn from the real passes');
-      /* The rare very long possession (40 to 70 passes, about one in 1,000)
-         runs past 400; 500 still catches a picture that never ends. */
-      assert.ok(pic.duration > 0 && pic.duration < 500, `duration ${pic.duration}`);
+      assert.ok(pic.duration > 0 && pic.duration < 400, `duration ${pic.duration}`);
       for (const f of pic.frames) {
         if (!f.holder || f.flight) continue;
         const [tm, b] = f.holder.split(':');
@@ -247,4 +245,17 @@ test('a computer side picks its priority from the score and the clock', async ()
   /* With 20 minutes left it takes about seven. */
   assert.equal(aiIntent(-7, 20 * 60), 'attack');
   assert.equal(aiIntent(-6, 20 * 60), null);
+});
+
+/* A possession going nowhere goes stale (STALE, SETTLE, URGE): the ball has
+   to go forward sooner or later. Over 20 Dec 2026's 41,000 possessions the
+   longest was 16 passes; more than 20 is too long for netball. */
+test('no possession runs past 20 passes', () => {
+  let longest = 0;
+  for (let s = 1; s <= 40; s++) {
+    const L = E.makeLeague(s);
+    const m = E.playAIMatch(L.clubs[0], L.clubs[1], s);
+    for (const p of m.possessions) longest = Math.max(longest, p.real.route.filter((r) => r.k === 'pass').length);
+  }
+  assert.ok(longest <= 20, `longest possession ${longest} passes`);
 });

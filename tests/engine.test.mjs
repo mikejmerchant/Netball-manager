@@ -306,12 +306,17 @@ const FINGERPRINT = {
    Updated 20 Dec 2026: six instructions that never showed their benefit
    were removed (Wait for the better ball, Throw it early, Look up first,
    Get in front of her, Cover across, Hold the width), so AI coaches brief
-   differently. SEP_BIAS 0.45 -> 0.47 keeps possessions lost at 34.7%. */
+   differently. SEP_BIAS 0.45 -> 0.47 keeps possessions lost at 34.7%.
+   Updated 20 Dec 2026: a possession going nowhere goes stale anywhere on
+   court, not only in the attacking third (STALE): the pass sideways or
+   back is easier to read (SETTLE) and she risks more to go forward (URGE).
+   A possession of 40 to 70 passes was about one in 1,000; the longest in
+   41,000 is now 16. Possessions lost 34.3%. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 25, away: 15 },
-  bc7: { home: 19, away: 28 },
-  managed7: { home: 12, away: 22 },
-  wary10: { home: 11, away: 25 },
+  ab42: { home: 24, away: 21 },
+  bc7: { home: 19, away: 25 },
+  managed7: { home: 13, away: 30 },
+  wary10: { home: 19, away: 18 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

@@ -264,7 +264,9 @@ test('drilling: a drilled side beats a raw one, familiarity carries more than sh
   const fam = margin(even('average', 'average', { homeFam: 0.9, awayFam: 0.1 }));
   const sharp = margin(even('average', 'average', { homeSharp: 90, awaySharp: 10 }));
   const up = margin((i) => cfgFor(squad(1000 + i, 11), squad(5000 + i, 13), drillOpts('drilled', 'raw')));
-  assert.ok(dr > 6 && dr < 13, `drilled v raw ${dr}`);
+  /* About 7 over 160 matches since a possession going nowhere goes stale
+     (20 Dec 2026); these 80 read 5.7. */
+  assert.ok(dr > 5 && dr < 13, `drilled v raw ${dr}`);
   assert.ok(ar > 2 && ar < dr, `average v raw ${ar}`);
   assert.ok(fam > sharp + 2, `familiarity ${fam} v sharpness ${sharp}`);
   assert.ok(Math.abs(up) < 5, `drilled 11 v raw 13: ${up}`);
