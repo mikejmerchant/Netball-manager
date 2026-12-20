@@ -32,8 +32,8 @@ function playManaged(home, away, seed, trust = null) {
   return { m, breaks };
 }
 
-test('save version is 17', () => {
-  assert.equal(E.SAVE_VERSION, 17);
+test('save version is 18', () => {
+  assert.equal(E.SAVE_VERSION, 18);
 });
 
 test('league generation is deterministic', () => {
@@ -302,12 +302,16 @@ const FINGERPRINT = {
    penalties. Possessions lost 34.8%.
    Updated 20 Dec 2026: "Cover across" judged a defender's ground in the
    attacking side's bands, so a GD could double a GA only where the GA could
-   not go. Fixed (defGround). */
+   not go. Fixed (defGround).
+   Updated 20 Dec 2026: six instructions that never showed their benefit
+   were removed (Wait for the better ball, Throw it early, Look up first,
+   Get in front of her, Cover across, Hold the width), so AI coaches brief
+   differently. SEP_BIAS 0.45 -> 0.47 keeps possessions lost at 34.7%. */
 const CHAIN_FINGERPRINT = {
   ab42: { home: 25, away: 15 },
-  bc7: { home: 18, away: 22 },
-  managed7: { home: 22, away: 12 },
-  wary10: { home: 14, away: 24 },
+  bc7: { home: 19, away: 28 },
+  managed7: { home: 12, away: 22 },
+  wary10: { home: 11, away: 25 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
@@ -372,7 +376,7 @@ test('a girl at a brief\'s tier carries it out in a live match and learns from i
   const club = L.clubs.find((c) => c.isPlayer);
   const opp = L.clubs.find((c) => !c.isPlayer);
   const lineup = E.aiLineup(club.team, club.avail, null);
-  const brief = 'front_her';
+  const brief = 'stay_goalside';
   const need = E.INSTRUCTIONS[brief].needs;
   const id = lineup.GD;
   const p = club.team.players.find((x) => x.id === id);

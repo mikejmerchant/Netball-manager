@@ -8,7 +8,8 @@ session, Switching marks, to teach it (19 Dec 2026); the four on-ball
 instructions (19 Dec 2026, see below: their effect is still within noise);
 the instructions without the ball (19 Dec 2026, stage 3 below; Watch for
 trouble dropped on 20 Dec 2026); the duel instructions (20 Dec 2026, stage 4
-below); forcing wide as the default habit (20 Dec 2026, stage 5 below).
+below); forcing wide as the default habit (20 Dec 2026, stage 5 below); six
+weak instructions removed after re-measuring (20 Dec 2026, below).
 
 ### The weak instructions: re-measured, removals proposed (20 Dec 2026)
 
@@ -44,7 +45,67 @@ to pick off in the lanes the longer it flies (it also pushed the 13 v 9
 margin over its limit).
 
 Proposed to the designer: remove the instructions that never show their
-benefit, or that the engine cannot give a realistic reason to use.
+benefit, or that the engine cannot give a realistic reason to use. Agreed;
+six removed (below). Take the safe ball, Show for the ball and Give her room
+stay: the first works the right way round, if weakly; Show for the ball is
+real netball; Give her room helps every side and still needs a cost.
+
+### Removed after re-measuring (20 Dec 2026): kept here for another approach
+
+The designer asked for these to be kept on record, since a different
+mechanism might make them work. Save version 18 drops them from a saved
+week. For each: what it meant, what was built, and why it did not work.
+
+- **Wait for the better ball** (ballChoice, tier 2). Meant: for a girl who
+  throws to the first team-mate she sees. Built: first as reading every
+  option; then, after it hurt poor judges, as holding while her two best
+  options looked closer than her misjudgement (`WAIT_CLOSE` 1), each look
+  sharpening the read while the defence closed. Failed: three versions,
+  always backwards or flat (latest +0.05 where it suits, +0.27 where it
+  does not). One passer's judgement carries little weight in the engine,
+  and holding costs as much as the better read gains.
+  *Another approach:* a "first option" habit as a real weakness (a girl who
+  locks on to one receiver), so that the brief has something to cure.
+- **Throw it early** (ballChoice, tier 3). Meant: for a girl who holds on
+  too long. Built: her release threshold lowered (`EARLY_GO` 0.1), the
+  throw wilder (`HURRY_WILD` 0.5) and easier to tip (`HURRY_Q` 0.05).
+  Failed: nothing in the engine makes a girl hold on too long, so only the
+  cost showed (−0.35 where it suits). *Another approach:* give slow
+  deciders a natural hesitation on a close call; the brief then takes it
+  away. A training aid (speeding up her release over time) was also part
+  of the meaning and was never built.
+- **Look up first** (transition, tier 2). Meant: after winning the ball,
+  look up the court before deciding. Built: on the first pass after a
+  turnover, Wait for the better ball while reading every option, while the
+  turnover edge fades (`TRANSITION_FADE`, which stays for every carrier).
+  Failed: a narrower copy of Wait for the better ball, too small to measure
+  (+0.17 where it suits, +0.08 where it does not). *Another approach:* a
+  defender who wins it and throws to the nearest girl as a habit.
+- **Get in front of her** (denyFront, tier 1). Meant: the sideline shout to
+  an inexperienced marker. Built: she always fronts instead of reading the
+  duel (`STANCE_NOISE` guess). Failed: an always-front was worse than an
+  inexperienced marker's guess in every matchup tried (−0.21 where it
+  suits, −1.03 where it does not). *Another approach:* fronting needs a
+  matchup where it clearly pays (a short attacker, a strong holder, a weak
+  lob from the passer) before a brief can help.
+- **Cover across** (helpCover, tier 2). Meant: double up on an attacker who
+  is beating a team-mate, leaving one's own player freer. Built: the
+  defender picks the attacker who most beats her marker on ground they
+  share; that receiver less free (`DOUBLE_SEP` 0.5) and her pass read
+  twice; her own attacker freer (`DOUBLE_LEAVE` 0.5). A reach bug was fixed
+  just before the removal (`defGround`). Failed: for a C it changed nothing
+  (+0.16); for a GD it always cost 1.4 to 1.9, as leaving a shooter near
+  the post is worth more than a tighter WA. That part is real netball.
+  *Another approach:* a C or WD helping only, with the freedom she gives
+  scaled by how dangerous her own attacker is; or doubling as a team
+  defence rather than a brief. `helpCover` understanding still matters (help
+  defenders' reading of the lanes; switching).
+- **Hold the width** (spacing, tier 2). Meant: stay wide and spread the
+  defence. Built: help defenders read every other lane worse (`WIDE_PULL`
+  0.3) and her marker has no help, but the pass to her longer and wilder
+  (`WIDE_WILD` 0.5, `WIDE_CLOSE` 0.5). Failed: never helped (−0.08 where it
+  suits, −0.52 where it does not). *Another approach:* width as part of the
+  forcing-wide duel (an attacker who refuses the sideline), or a team shape.
 
 ### Stage 2, the on-ball instructions: built, effect still to settle
 

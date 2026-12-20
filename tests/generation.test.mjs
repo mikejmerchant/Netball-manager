@@ -60,3 +60,10 @@ test('an old save drops the instructions the review removed', () => {
   const raw = { version: 14, savedAt: 'x', league, week: { instructions: { GK: 'box_out', WA: 'show_for_it', GS: 'read_the_feeder', C: 'take_the_safe_ball', WD: 'watch_the_gap', GD: 'force_her_wide' } } };
   assert.deepEqual(migrateSave(raw).week.instructions, { WA: 'show_for_it', C: 'take_the_safe_ball' });
 });
+
+/* v18: the six weak instructions, removed after re-measuring. */
+test('a v17 save drops the six weak instructions', () => {
+  const league = JSON.parse(JSON.stringify(makeLeague(5)));
+  const raw = { version: 17, savedAt: 'x', league, week: { instructions: { GK: 'cover_across', GD: 'front_her', WD: 'stay_goalside', C: 'wait_for_the_better_ball', WA: 'hold_width', GA: 'throw_it_early', GS: 'look_up_first' } } };
+  assert.deepEqual(migrateSave(raw).week.instructions, { WD: 'stay_goalside' });
+});

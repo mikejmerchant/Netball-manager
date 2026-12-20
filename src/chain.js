@@ -62,11 +62,6 @@ export const LEGAL = {
 export const OPPOSITE = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
 export const ATTACK_BIBS = ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'];
 
-/* Where a defender may go, in the attacking side's bands: her own legal
-   bands seen from the other end (a GD's own third is the attack's circle
-   end). */
-export const defGround = (bib, band) => LEGAL[bib].includes(4 - band);
-
 /* The ball may not cross a whole third without being touched. */
 export const legalPass = (from, to) => Math.abs(THIRD_OF_BAND[from] - THIRD_OF_BAND[to]) <= 1;
 
@@ -223,7 +218,7 @@ function duelBrief(rng, S, side, bib, keys) {
 }
 
 /* The marker's stance: her brief first, then the team's picture, then her
-   own read. "Get in front of her" fronts. "Stay goal-side" plays goal-side,
+   own read. "Stay goal-side" plays goal-side,
    even on the other side's break, when nobody else has a stance yet.
    Mistimed, she is caught half in front: every lead is out of her sight.
    "Force her onto her weak side" leaves the stance to her and travels with
@@ -236,7 +231,6 @@ function stanceOf(rng, S, bib, d, inCircle) {
   if (sets && db.mistimed) return { stance: 'muddled', brief: db };
   if (sets && db.key === 'stay_goalside') return { stance: 'goal', brief: db };
   if (S.counter && (S.clock || 0) < K.STANCE_SET) return { stance: 'none', brief: weak };
-  if (sets) return { stance: 'front', brief: db };
   if (inCircle && S.defEmphasis === 'defence') return { stance: 'goal', brief: weak };
   if (inCircle && S.moment === 'fronted' && bib === 'GS') return { stance: 'front', brief: weak };
   if (!inCircle && S.defPlan?.defenceStyle === 'zone') return { stance: 'goal', brief: weak };
@@ -407,7 +401,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
    what each one does and which states read it. */
 export const K = {
   /* Separation: how free a receiver is. */
-  SEP_SLOPE: 2.6, SEP_BIAS: 0.45, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
+  SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -465,11 +459,11 @@ export const K = {
   DLEAD_BIAS: -2.2, DLEAD_SLOPE: 3, DLEAD_CHAIN: 0.35, DLEAD_COUNTER: 1.5,
   /* Player instructions (lineup screen), by rung and how she manages it. */
   INS_W1: 0.23, INS_W2: 0.33, INS_W3: 0.43, INS_STRETCHED: 0.5, INS_FLOUNDER: -0.6,
-  WAIT_CLOSE: 1, EARLY_GO: 0.1, HURRY_WILD: 0.5, HURRY_Q: 0.05, TRANSITION_FADE: 0.6, INS_STRETCH_DO: 0.5, INS_COMMIT: 0.1, TIMING_W: 0.3,
+  TRANSITION_FADE: 0.6, INS_STRETCH_DO: 0.5, INS_COMMIT: 0.1, TIMING_W: 0.3,
   SWITCH_READ: 0.6,
   /* The briefs without the ball (stage 3 of the instructions review). */
   BREAK_SEP: 0.35, BREAK_LEGS: 2.0, BREAK_DRAW: 0.15, BREAK_PASSES: 2, 
-  DOUBLE_SEP: 0.5, DOUBLE_LEAVE: 0.5, ROOM_SPACE: 0.15, ROOM_LANE: 0.5, WIDE_PULL: 0.3, WIDE_WILD: 0.5, WIDE_CLOSE: 0.5,
+  ROOM_SPACE: 0.15, ROOM_LANE: 0.5,
   /* Handedness: each lever is its swing at full salience (an elite senior);
      a U13 side sees a few per cent of it. */
   HAND_FLOOR: 8, HAND_SPAN: 11, HAND_LEAD: 0.5, HAND_DENY: 0.6, HAND_ODD: 1.5, HAND_TIP: 0.35, HAND_REACH: 0.25, HAND_BLOCK: 0.25,
@@ -657,10 +651,6 @@ export const K_INFO = {
   INS_W3: info('How hard a rung-3 instruction pulls.', ['READ']),
   INS_STRETCHED: info('An instruction one tier beyond her: this share of the effect.', ['READ']),
   INS_FLOUNDER: info('An instruction two or more tiers beyond her: this share of the effect (negative: worse than no instruction).', ['READ']),
-  WAIT_CLOSE: info('"Wait for the better ball" and "Look up first": she will not let go while her two best options look closer than this many of her misjudgements (combined sd) apart. A clear best option she throws at once; a close call she holds, and each look sharpens it (DECIDE_LOOK) while the defence closes. A sharp judge is rarely unsure, a poor one often.', CHOOSES),
-  EARLY_GO: info('"Throw it early": taken off her threshold, so she lets go at the first option good enough to take.', CHOOSES),
-  HURRY_WILD: info('"Throw it early": a hurried throw goes astray this much more often (pWild × 1 + this).', PASS_ODDS),
-  HURRY_Q: info('"Throw it early": a hurried throw is this much easier to tip (off her throwing quality).', PASS_ODDS),
   TRANSITION_FADE: info('The turnover moment fades while the ball is held: the edge is multiplied by this for every half-second a carrier holds it on a counter-attack.', HOLDS),
   VALUE_REL: info('How far the value of having the ball (outside the circle) follows this side\'s own shooters: 0 = the fixed table V_*, 1 = scaled by the best shooter\'s shot value at average separation over V_CIRCLE. Stops a side with a poor GS valuing endless circulation above any feed.', CHOOSES),
   V_REF: info('The best shot value of an average pair of shooters at average separation. A side above it values the ball more, below it less (with VALUE_REL).', CHOOSES),
@@ -675,13 +665,8 @@ export const K_INFO = {
   BREAK_LEGS: info('...but a marker quicker than her goes with her and stays goal-side: this times how much quicker (speed, 0..1) comes off.', SCANS),
   BREAK_DRAW: info('...and her marker going back with her leaves their centre third a player short: team-mates there are this much freer.', SCANS),
   BREAK_PASSES: info('How many passes the break lasts: "Go the moment we win it" counts only this early in a possession won from the other side.', SCANS),
-  DOUBLE_SEP: info('"Cover across": she doubles up on the attacker who most beats her marker, among those whose ground she shares: that receiver is this much less free (logit), and the pass to her is read twice (she joins its lane).', SCANS),
-  DOUBLE_LEAVE: info('...and, while her target is on ground she can reach, the attacker she leaves is this much freer. Mistimed, she leaves her own and arrives too late to help.', SCANS),
   ROOM_SPACE: info('"Give her room": she stays a band up instead of coming short (no lead back), and her marker goes with her: a team-mate in the space in front of the passer (from the ball up to her band) is this much freer (logit).', SCANS),
   ROOM_LANE: info('...and the long ball to her has fewer helpers: lane interceptions on a pass to her come down by this share.', PASS_ODDS),
-  WIDE_PULL: info('"Hold the width": she plays on the side-line and the defence spreads to cover her: help defenders read every other lane this share worse, and her marker has no help on a pass to her. Mistimed, she is wide but nobody follows.', PASS_ODDS),
-  WIDE_WILD: info('...but the pass to her flies further: its chance of going astray is up by this share...', PASS_ODDS),
-  WIDE_CLOSE: info('...and her marker has this many bands more of flight to close the gap.', PASS_ODDS),
   HAND_FLOOR: info('Skill (0..20) below which a girl has no strong side yet: she catches with both hands and throws off whichever foot she lands on. Salience is ((skill − floor) / span)², about 0.03 at a U13 average, 0.13 at U17, near 1 for an elite senior.', [...SCANS, ...PASS_ODDS, 'FEED', 'SHOOT']),
   HAND_SPAN: info('Skill range over which a hand goes from no matter to all that it can (see HAND_FLOOR).', [...SCANS, ...PASS_ODDS, 'FEED', 'SHOOT']),
   HAND_LEAD: info('She leads to her strong side, and markers are used to right-handers: the rarer hand gains this much separation (logit, at full salience), centred so the league as a whole neither gains nor loses.', SCANS),
@@ -882,29 +867,21 @@ function brief(S, side, bib, keys) {
 /* A brief without the ball, rolled once a possession (resolveChain): carried
    out, mistimed, or (stretched, some of the time) not at all. */
 const offA = (S, bib, key) => (S.offA?.[bib]?.key === key ? S.offA[bib] : null);
-const offD = (S, bib, key) => (S.offD?.[bib]?.key === key ? S.offD[bib] : null);
 const onBreak = (S) => !!S.counter && S.passes < K.BREAK_PASSES;
-const OFF_ATK = ['go_at_once', 'give_her_room', 'hold_width'];
-const OFF_DEF = ['cover_across'];
+const OFF_ATK = ['go_at_once', 'give_her_room'];
 const LEAD_INS = ['show_for_it'];
 const CIRCLE_INS = ['work_the_circle'];
-const DENY_INS = ['stay_goalside', 'front_her', 'force_her_weak_side'];
-const CHOICE_INS = ['take_the_safe_ball', 'wait_for_the_better_ball', 'throw_it_early'];
+const DENY_INS = ['stay_goalside', 'force_her_weak_side'];
+const CHOICE_INS = ['take_the_safe_ball'];
 
 /* What each instruction does in the chain, for the visualiser. */
 export const INS_EFFECT = {
   take_the_safe_ball: 'Choose: she never tries a pass longer than one band; she holds for a closer option instead. For a weak passer whose long ball goes astray; it costs a good one the long ball. Floundering, she takes any short pass, even a marked one.',
-  wait_for_the_better_ball: 'Choose: she weighs the options she sees and will not throw while two of them look close (WAIT_CLOSE); a clear best ball she throws at once. For a passer who takes the first option she sees; a close call costs time, most for a slow decider. Floundering, she holds until the count runs out.',
-  throw_it_early: 'Choose: she lets go sooner (EARLY_GO), and the hurried throw is wilder and easier to tip (HURRY_WILD, HURRY_Q). For a passer who holds on too long; it costs an inaccurate one. Floundering, she throws to the first girl she sees.',
   show_for_it: 'The duel: she comes towards the ball, early (INS_COMMIT), into the passer\'s eyeline: the passer always sees her and sees her as she is, with no misjudgement, so a slow decider can let go at once. The costs: no run away from the ball, a lead towards it gives up ground, and her marker knows where she is going (no disguise). For the girl in front of a slow passer, or when everyone is tightly marked',
   work_the_circle: 'The circle duel: she keeps moving and never takes on the body battle; behind her keeper she leads out, further from the post. For a shooter out-muscled by her keeper.',
   stay_goalside: 'The duel: she plays goal-side, whatever the team does, and is already there on the other side\'s break, when nobody else has a stance yet: a run past her is a body contest, not a race. The ball in front of her is conceded. For a slow marker against a quick attacker; it costs a quick one who would win the race and could deny in front',
-  front_her: 'The duel: she always fronts, instead of reading the duel (STANCE_NOISE): in the ball\'s path for any lead but the run behind her, which is blind and leaves her behind the catch. For an inexperienced marker who guesses her stance, where fronting suits her; it costs an experienced one the times she would rightly have stayed goal-side',
   force_her_weak_side: 'The duel: she shows the attacker her weaker hand. Her strong-side lead is gone, she is less free by her hand\'s salience (WEAK_HAND), and caught there she passes off her weaker hand (WEAK_THROW); but she is shown the middle (WEAK_MIDDLE). Against a skilled, one-sided attacker; wasted against a raw one, for whom the middle is all she gains',
-  cover_across: 'Defending: she doubles the attacker who most beats her marker, where she can reach her: that girl is tighter (DOUBLE_SEP) and the pass to her read twice; the girl she leaves is freer (DOUBLE_LEAVE). For a team-mate badly beaten when her own opponent is the lesser threat.',
   give_her_room: 'Attacking: she stays a band up, never comes short, and her marker goes with her: team-mates freer (ROOM_SPACE) and the long ball to her clearer (ROOM_LANE); the passer has one fewer short option. For the girls in front of a strong long passer.',
-  hold_width: 'Attacking: she plays on the side-line: the help spreads to cover her, every other lane is clearer and her marker has no help (WIDE_PULL), but the pass to her is longer and wilder (WIDE_WILD, WIDE_CLOSE). Against a defence that packs the middle; wasted against one-on-one.',
-  look_up_first: 'After winning it: on the first pass she reads every option and will not throw while two look close (WAIT_CLOSE), while the turnover edge fades (TRANSITION_FADE). For a girl who wins it and throws to the nearest team-mate; it costs a quick, clear-sighted one the moment.',
   go_at_once: 'After winning it: a WA or GA breaks a band up the court for the first passes (BREAK_SEP), a target for the long ball, and her marker goes back with her, leaving their centre third short (BREAK_DRAW); a quicker marker stays with her (BREAK_LEGS). She is no short outlet, and the sprint tires her. She defends as usual.',
 };
 
@@ -1008,7 +985,7 @@ const SEP_READS = R(['speed', 'leading', 'driving', 'marker: marking, speed'], [
   ['called play + execution', 'habits', 'team tactics', 'plan style', 'emphasis (both sides)', 'defence: denyFront, helpCover'],
   ['leading briefs', 'spacing briefs', 'marker\'s fronting briefs'], ['moment', 'lapse', 'fatigue', 'bib fit', 'temperament', 'trust', 'held time']);
 const CHOOSE_READS = R(['vision', 'accuracy, feed (pass odds)', 'markers\' marking, intercepting, height'], ['ballChoice (patience)'],
-  ['plan style (patient / fast)', 'emphasis', 'familiarity (pull to the play)'], ['take_the_safe_ball', 'wait_for_the_better_ball', 'throw_it_early', 'look_up_first, go_at_once'],
+  ['plan style (patient / fast)', 'emphasis', 'familiarity (pull to the play)'], ['take_the_safe_ball', 'go_at_once'],
   ['separation of each option', 'value of each band', 'lapse: flat_pass, panics', 'held time']);
 const HOLD_READS = R(['driving', 'marker: marking'], [], [], [], ['held time']);
 export const STATES = {
@@ -1226,13 +1203,6 @@ export function separation(rng, S, bib, band, opts = {}) {
     const quicker = eff(d, 'speed', dBib, dSit) - eff(a, 'speed', bib, situation);
     if (quicker > 0) terms.push(['her marker quicker: went with her', -K.BREAK_LEGS * quicker]);
   }
-  /* Cover across: a defender doubling her, or her marker gone to double
-     someone else. */
-  for (const [h, target] of Object.entries(S.cover || {})) {
-    const cv = S.offD[h];
-    if (target === bib && !cv.mistimed && defGround(h, band)) terms.push([`their ${h} doubling her (cover across)`, -K.DOUBLE_SEP]);
-    if (h === dBib && defGround(h, S.bands[target])) terms.push([`her marker gone to double their ${target} (cover across)`, K.DOUBLE_LEAVE]);
-  }
   /* The defender who stood out of play for a penalty pass. */
   if (S.penaltyOff && S.penaltyOff === dBib) terms.push(['marker out of play', 2.0]);
   /* A girl who did not clear after passing clogs the space. */
@@ -1291,10 +1261,6 @@ function laneDefenders(S, from, to, receiverBib) {
     const b = S.bands[atkBib];
     if (b >= lo && b <= hi) out.push(dBib);
   }
-  /* Cover across: she reads the pass to the girl she doubles, too. */
-  for (const [h, target] of Object.entries(S.cover || {})) {
-    if (target === receiverBib && !S.offD[h].mistimed && defGround(h, to) && !out.includes(h)) out.push(h);
-  }
   /* A defensive GA screens the centre third, wherever the GD is. */
   if (S.defEmphasis === 'defence' && S.defence.GA && lo <= 2 && hi >= 2 && receiverBib !== 'GD' && !out.includes('GA')) out.push('GA');
   /* Deep keepers do not come out for the ball outside the circle. */
@@ -1342,11 +1308,6 @@ export function passOdds(S, bib, sep, opts = {}) {
   const from = S.ball, to = S.duel?.[bib]?.band ?? S.bands[bib];
   const dist = Math.abs(to - from);
   const kind = passKind(from, to);
-  /* Hold the width: she is out on the side-line, the pass to her longer;
-     every wide team-mate pulls the help away from the middle. */
-  const wide = offA(S, bib, 'hold_width');
-  let spread = wide ? 1 - K.WIDE_PULL : 1;
-  for (const w of ATTACK_BIBS) { const o = offA(S, w, 'hold_width'); if (w !== bib && o && !o.mistimed) spread *= 1 - K.WIDE_PULL; }
   const room = offA(S, bib, 'give_her_room');
   const pMarkBib = OPPOSITE[S.carrier], rMarkBib = OPPOSITE[bib];
   const pMark = defence[pMarkBib];
@@ -1358,7 +1319,7 @@ export function passOdds(S, bib, sep, opts = {}) {
      feed's type); `sepA` is what the receiver has when it arrives (the
      contest, the footwork, the shot after it). */
   const legs = (rMark ? eff(rMark, 'speed', rMarkBib, mirror(situation)) : 0.5) - eff(recv, 'speed', bib, situation);
-  const sepA = sig(logit(clamp(sep, 1e-3, 1 - 1e-3)) - K.CLOSE_RATE * (dist - 1 + (wide ? K.WIDE_CLOSE : 0)) * Math.max(0, 1 + K.CLOSE_SPEED * legs));
+  const sepA = sig(logit(clamp(sep, 1e-3, 1 - 1e-3)) - K.CLOSE_RATE * (dist - 1) * Math.max(0, 1 + K.CLOSE_SPEED * legs));
   /* The feed's type. */
   let feedType = null;
   if (kind === 'feed') {
@@ -1369,7 +1330,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   /* A feed's lob, or a ball over a fronting marker to the run behind her. */
   const lob = feedType === 'lob' || (kind !== 'feed' && !!S.duel?.[bib]?.lob);
 
-  const throwQ = avg([eff(passer, 'accuracy', S.carrier, situation), eff(passer, 'feed', S.carrier, situation), eff(passer, 'vision', S.carrier, situation)]) - (opts.hurried ? K.HURRY_Q : 0);
+  const throwQ = avg([eff(passer, 'accuracy', S.carrier, situation), eff(passer, 'feed', S.carrier, situation), eff(passer, 'vision', S.carrier, situation)]);
   const dSit = mirror(situation);
   const tipQ = 0.4 * eff(pMark, 'marking', pMarkBib, dSit) + 0.35 * eff(pMark, 'intercepting', pMarkBib, dSit) + 0.25 * heightOf(pMark);
   let base = K.RELEASE_BASE;
@@ -1388,7 +1349,7 @@ export function passOdds(S, bib, sep, opts = {}) {
     * (lob ? K.LOB_WILD : 1) * (feedType === 'bounce' ? K.BOUNCE_WILD : 1)
     * (S.atkPlan?.attackStyle === 'fast' ? 1 + K.FAST_WILD * S.atkPull : 1) * (1 - K.COH_ERR * coh(S))
     /* Defensive intent: the short ball to close support, thrown with care. */
-    * (S.atkEmphasis === 'defence' && dist <= 1 ? 1 - K.INTENT_CARE : 1) * (opts.hurried ? 1 + K.HURRY_WILD : 1) * (wide ? 1 + K.WIDE_WILD : 1)
+    * (S.atkEmphasis === 'defence' && dist <= 1 ? 1 - K.INTENT_CARE : 1)
     /* Caught on her weak side, she passes off her weaker hand. */
     * (S.catchDuel?.weak === 'on' ? 1 + K.WEAK_THROW * handSalience(passer, 'accuracy', S.carrier, situation) : 1), 0, 0.4);
 
@@ -1412,7 +1373,7 @@ export function passOdds(S, bib, sep, opts = {}) {
       const hb = S.bands[OPPOSITE[h]] ?? 2;
       const reachD = Math.min(dist, Math.abs(clamp(hb, Math.min(from, to), Math.max(from, to)) - from));
       const p = clamp(screen * [K.LANE_D0, K.LANE_D1, K.LANE_D2][Math.min(2, reachD)] * laneRead(S, h, to) * 1.6 * (1.5 - sep)
-        * (kind === 'clear' ? K.CLEAR_LANE : 1) * choreo * reach(h) * spread * (room && !room.mistimed ? 1 - K.ROOM_LANE : 1) * pinned, 0, 0.5);
+        * (kind === 'clear' ? K.CLEAR_LANE : 1) * choreo * reach(h) * (room && !room.mistimed ? 1 - K.ROOM_LANE : 1) * pinned, 0, 0.5);
       lane.push([h, p]); pLaneClear *= 1 - p;
     }
   }
@@ -1594,24 +1555,10 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
 
   /* Defensive intent: the GA, deep, works a double-lead to get into the circle. */
   S.counter = startType === 'turnover';
-  /* The briefs without the ball, for this possession. A defender told to
-     cover across picks the attacker who most beats her marker, among those
-     whose ground she shares. */
-  S.offA = {}; S.offD = {}; S.cover = {};
+  /* The briefs without the ball, for this possession. */
+  S.offA = {};
   for (const b of ATTACK_BIBS) {
     if (attack[b] && OFF_ATK.includes(S.ins[b])) { const x = duelBrief(rng, S, 'atk', b, OFF_ATK); if (x) S.offA[b] = x; }
-    if (defence[b] && OFF_DEF.includes(S.defIns[b])) { const x = duelBrief(rng, S, 'def', b, OFF_DEF); if (x) S.offD[b] = x; }
-  }
-  for (const [h, x] of Object.entries(S.offD)) {
-    if (x.key !== 'cover_across') continue;
-    let best = null;
-    for (const t of ATTACK_BIBS) {
-      const m = OPPOSITE[t];
-      if (t === OPPOSITE[h] || !attack[t] || !defence[m] || !LEGAL[t].some((band) => defGround(h, band))) continue;
-      const beat = avg(['speed', 'leading', 'driving'].map((k) => eff(attack[t], k, t, situation))) - avg(['marking', 'speed'].map((k) => eff(defence[m], k, m, mirror(situation))));
-      if (!best || beat > best.beat) best = { t, beat };
-    }
-    if (best) S.cover[h] = best.t;
   }
   const doubleLead = () => {
     if (atkEmphasis !== 'defence' || S.gaIn || !attack.GA || S.carrier === 'GA' || S.ball < 2) return;
@@ -1692,15 +1639,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     const lapseNow = L && !L.shown && L.side === 'atk' && L.pos === S.carrier && LAPSE_EVENT[L.key] === 'choose' ? L.key : null;
     /* Her brief on the ball, decided once when she catches it: a stretched
        brief is carried out or not for the whole of her hold. */
-    if (S.held === 0) S.cb = duelBrief(rng, S, 'atk', S.carrier, [...CHOICE_INS, 'look_up_first']);
+    if (S.held === 0) S.cb = duelBrief(rng, S, 'atk', S.carrier, CHOICE_INS);
     const cb = S.cb;
-    const ok = cb && !cb.mistimed;
     const safe = cb?.key === 'take_the_safe_ball';
-    const hurry = cb?.key === 'throw_it_early';
-    /* "Look up first" is for the first pass after winning the ball. */
-    const lookUp = cb?.key === 'look_up_first' && startType === 'turnover' && S.passes === 0;
-    const weighs = cb?.key === 'wait_for_the_better_ball' || lookUp;
-    const scansAll = lookUp;
     const aStyle = atkPlan?.attackStyle;
     /* How much losing it weighs in her choice. */
     let lossW = 1;
@@ -1712,10 +1653,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     const protect = protecting(S);
     if (protect) threshold += K.MANAGE_WAIT * protect;
     if (aStyle === 'fast') threshold -= K.FAST_HURRY * S.atkPull;
-    /* Told to throw it early, she goes at the first option good enough. */
-    if (hurry && ok) threshold -= K.EARLY_GO;
-    /* Mistimed: she takes any short pass, or throws to the first girl she sees. */
-    if ((safe || hurry) && cb.mistimed) threshold = -9;
+    /* Mistimed: she takes any short pass. */
+    if (safe && cb.mistimed) threshold = -9;
     if (lapseNow === 'panics') threshold = -9;
 
     /* Decision speed: how much of her misjudgement is still there. A quick
@@ -1735,16 +1674,14 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       /* What she looks at first: forward. Told to take the safe ball, she
          does not look at a pass longer than one band at all. */
       const order = [...cs].filter((c) => !safe || Math.abs(c.band - Sx.ball) <= 1).sort((x, y) => y.band - x.band || y.sep - x.sep);
-      /* Told to wait for the better ball, or to look up first, she reads
-         every option; told to throw it early and mistiming it, only the first. */
-      const sees = Math.max(Math.min(1, order.length), Math.min(order.length, scansAll ? order.length : hurry && cb.mistimed ? 1 : 1 + Math.round(1 + vis * 4.5)));
+      const sees = Math.max(Math.min(1, order.length), Math.min(order.length, 1 + Math.round(1 + vis * 4.5)));
       /* A girl told to show for the ball is always in her eyeline. */
       const looked = order.slice(0, sees).concat(order.slice(sees).filter((c) => c.duel?.shows));
       const options = [];
       for (const c of looked) {
         const sepTrue = c.sep;
-        const oTrue = passOdds(Sx, c.bib, sepTrue, { hurried: hurry });
-        const oSeen = lapseNow === 'flat_pass' ? passOdds(Sx, c.bib, sepTrue, { blindLane: true, hurried: hurry }) : oTrue;
+        const oTrue = passOdds(Sx, c.bib, sepTrue);
+        const oSeen = lapseNow === 'flat_pass' ? passOdds(Sx, c.bib, sepTrue, { blindLane: true }) : oTrue;
         /* A feed is worth the shot it should lead to; a pass across the circle
            likewise; anything else the value of the band. */
         const worth = (sep) => (c.band === 4 ? shotValue(Sx, c.bib, sep, rangeOf(Sx, c.bib, sep)).ev : value(c.band) * Sx.vScale * (c.band === 3 ? Sx.stale : 1));
@@ -1777,14 +1714,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       /* She lets go when the best option she sees beats keeping the ball by her
          threshold, or when the count is about to run out. A shooter whose best
          option is the shot takes it. */
-      /* Told to wait, or to look up first, she does not let go on her first
-         look, nor until her picture is clear; mistiming it, she holds until
-         the count is about to run out. */
       const lastCall = S.held + K.HALF >= K.MAX_HELD;
-      const second = options[1];
-      const close = best && second && best.kind !== 'shoot' && best.seenEv - second.seenEv < K.WAIT_CLOSE * Math.hypot(best.unsure ?? 0, second.unsure ?? 0);
-      const waiting = weighs && (cb.mistimed ? !lastCall : close);
-      const willGo = best && (best.kind === 'shoot' || lastCall || (!waiting && best.seenEv - holdValue >= threshold));
+      const willGo = best && (best.kind === 'shoot' || lastCall || best.seenEv - holdValue >= threshold);
       const decision = !best || !willGo ? 'hold' : best.kind === 'shoot' ? 'shoot' : `${best.kind} to ${best.bib}`;
       return { sees, options, best, holdValue, willGo, range: rng0, decision };
     };
@@ -1903,9 +1834,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
          have been, and every skill in the odds unscaled. */
       const c = cands.find((x) => x.bib === best.bib);
       const sep0 = c ? sig(c.z0 + (best.sep !== c.sep ? logit(best.sep) - c.z : 0)) : best.sep;
-      oddsView.caught0 = +passOdds({ ...S, situation: null }, best.bib, sep0, { hurried: hurry }).caught.toFixed(3);
+      oddsView.caught0 = +passOdds({ ...S, situation: null }, best.bib, sep0).caught.toFixed(3);
       const sepD = c ? sig(logit(best.sep) - c.zDrill) : best.sep;
-      oddsView.caughtD0 = +passOdds({ ...S, noDrill: true }, best.bib, sepD, { hurried: hurry }).caught.toFixed(3);
+      oddsView.caughtD0 = +passOdds({ ...S, noDrill: true }, best.bib, sepD).caught.toFixed(3);
     }
     oddsView.onScript = onScript(S, best.bib);
     oddsView.coh = +coh(S).toFixed(2); oddsView.dcoh = +dcoh(S).toFixed(2);

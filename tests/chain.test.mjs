@@ -123,8 +123,8 @@ test('every constant says what it does and which states read it', () => {
 });
 
 test('an instruction pulls in full, stretched by half, and floundering the wrong way', () => {
-  const agent = (tier) => ({ player: { understanding: { ballChoice: tier } } });
-  const key = 'wait_for_the_better_ball';   // rung 2
+  const key = 'stay_goalside';   // rung 2
+  const agent = (tier) => ({ player: { understanding: { [INSTRUCTIONS[key].needs]: tier } } });
   assert.equal(insPull(agent(3), key).grade, 'executes');
   assert.equal(insPull(agent(1), key).grade, 'stretched');
   assert.equal(insPull(agent(0), key).grade, 'flounders');
@@ -381,7 +381,6 @@ test('duel briefs override the team and change the move, not the separation', as
   const rng = mulberry32(9);
   for (let i = 0; i < 200; i++) {
     /* Her own brief beats the zone and the fronted moment. */
-    assert.equal(duelOf(rng, { ...S, defPlan: { defenceStyle: 'zone' }, defIns: { WD: 'front_her' } }, 'WA', 3).stance, 'front');
     assert.equal(duelOf(rng, { ...S, ball: 3, moment: 'fronted', defIns: { GK: 'stay_goalside' } }, 'GS', 4).stance, 'goal');
     /* Forced onto her weak side: the duel carries it, the stance is her own. */
     assert.equal(duelOf(rng, { ...S, defIns: { WD: 'force_her_weak_side' } }, 'WA', 3).weak, 'on');
@@ -419,10 +418,11 @@ test('removed instructions are gone, and switching is the defence\'s own underst
   const { INSTRUCTIONS } = await import('../src/content.js');
   const { INS_EFFECT, K } = await import('../src/chain.js');
   const gone = ['turn_and_go_back', 'organise_the_cover', 'turn_and_find', 'box_out', 'take_it_high', 'take_the_call',
-    'switch_call', 'trade_early', 'clear_early', 'time_your_lead', 'double_lead', 'hold_the_front', 'read_the_feeder', 'watch_the_gap'];
+    'switch_call', 'trade_early', 'clear_early', 'time_your_lead', 'double_lead', 'hold_the_front', 'read_the_feeder', 'watch_the_gap',
+    'wait_for_the_better_ball', 'throw_it_early', 'look_up_first', 'front_her', 'cover_across', 'hold_width'];
   for (const k of gone) { assert.equal(INSTRUCTIONS[k], undefined, k); assert.equal(INS_EFFECT[k], undefined, k); }
   for (const k of Object.keys(INSTRUCTIONS)) assert.ok(INS_EFFECT[k], `${k} says what it does`);
-  for (const k of ['INS_BOX', 'INS_SWITCH', 'INS_DECOY', 'INS_TIMING_W']) assert.equal(K[k], undefined, k);
+  for (const k of ['INS_BOX', 'INS_SWITCH', 'INS_DECOY', 'INS_TIMING_W', 'WAIT_CLOSE', 'EARLY_GO', 'HURRY_WILD', 'HURRY_Q', 'DOUBLE_SEP', 'DOUBLE_LEAVE', 'WIDE_PULL', 'WIDE_WILD', 'WIDE_CLOSE']) assert.equal(K[k], undefined, k);
   assert.ok(K.SWITCH_READ > 0);
 });
 

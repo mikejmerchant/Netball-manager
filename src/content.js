@@ -279,12 +279,6 @@ const INSTRUCTIONS = {
     blurb: 'Start ready to defend: between her and the goal, even when we lose the ball. For a slow marker against a quick attacker; she gives up the ball in front.',
     forPos: ['GK', 'GD', 'WD', 'C'],
   },
-  front_her: {
-    label: 'Get in front of her',
-    needs: 'denyFront', tier: 1,
-    blurb: 'Get in front and block the pass. For a marker still learning when to front; an experienced one knows when not to.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
   force_her_weak_side: {
     label: 'Force her onto her weak side',
     needs: 'denyFront', tier: 3,
@@ -299,26 +293,8 @@ const INSTRUCTIONS = {
     blurb: 'The simple pass, every time. Leave the clever one alone.',
     forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
   },
-  wait_for_the_better_ball: {
-    label: 'Wait for the better ball',
-    needs: 'ballChoice', tier: 2,
-    blurb: 'Don\'t throw the first pass you see: when two look alike, take a moment to pick the better one. For a girl who takes the first option; it costs time on a close call.',
-    forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
-  },
-  throw_it_early: {
-    label: 'Throw it early',
-    needs: 'ballChoice', tier: 3,
-    blurb: 'Let it go sooner. For a girl who holds it too long: quicker, but wilder.',
-    forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
-  },
 
   // The turnover moment
-  look_up_first: {
-    label: 'Look up first',
-    needs: 'transition', tier: 2,
-    blurb: 'When you win it, look up the court before you decide.',
-    forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
-  },
   go_at_once: {
     label: 'Go the moment we win it',
     needs: 'transition', tier: 3,
@@ -326,25 +302,11 @@ const INSTRUCTIONS = {
     forPos: ['WA', 'GA'],
   },
 
-  // Team defensive shape
-  cover_across: {
-    label: 'Cover across',
-    needs: 'helpCover', tier: 2,
-    blurb: 'Double up on the attacker who is beating your team-mate. It leaves your own opponent freer.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-
   // Court spacing
   give_her_room: {
     label: 'Give her room',
     needs: 'spacing', tier: 1,
     blurb: 'Trust the long pass: stay up the court, don\'t come short. Stretches the court for the others; good in front of a strong passer.',
-    forPos: ['WA', 'C', 'GA'],
-  },
-  hold_width: {
-    label: 'Hold the width',
-    needs: 'spacing', tier: 2,
-    blurb: 'Stay wide and spread their defence: longer passes to you, easier gaps for everyone else.',
     forPos: ['WA', 'C', 'GA'],
   },
 
@@ -375,8 +337,7 @@ const INSTRUCTIONS = {
 
    The AI coach (aiBriefsFor) picks by this. `ctx` gives both line-ups
    ({ mates, opps }: bib to player) for the briefs that depend on the rest of
-   the court (cover across, give her room, hold the width). */
-const DEF_BIBS = ['GK', 'GD', 'WD', 'C'];
+   the court (show for the ball, give her room). */
 function briefSuits(key, player, pos, opp = null, ctx = null) {
   const a = (k) => player?.attr?.[k] ?? 10;
   const o = (k) => opp?.attr?.[k] ?? 10;
@@ -385,13 +346,6 @@ function briefSuits(key, player, pos, opp = null, ctx = null) {
   switch (key) {
     /* A weak passer: no long ball. */
     case 'take_the_safe_ball': return s(10 - (a('accuracy') + a('feed')) / 2);
-    /* Poor at seeing the better ball, but not so slow a decider that the
-       wait costs her more than it gains. */
-    case 'wait_for_the_better_ball': return s(10 - a('vision')) - Math.max(0, s(10 - a('decisions'))) / 2;
-    /* Holds on too long, but accurate enough to throw it quicker. */
-    case 'throw_it_early': return Math.min(s(10 - a('decisions')), s(a('accuracy') - 9));
-    /* A defender who wins it and throws to the nearest girl. */
-    case 'look_up_first': return DEF_BIBS.includes(pos) ? s(10 - a('vision')) : -1;
     /* A quick WA or GA, quicker than her marker, to break before they turn. */
     case 'go_at_once': return ['WA', 'GA'].includes(pos) ? s(a('speed') - o('speed')) + s(a('speed') - 11) / 2 : -1;
     /* In front of a slow passer (needs the line-up), or when her marker is
@@ -405,38 +359,13 @@ function briefSuits(key, player, pos, opp = null, ctx = null) {
     case 'work_the_circle': return s(o('marking') - a('holding'));
     /* A slow marker against a quicker attacker. */
     case 'stay_goalside': return s(o('speed') - a('speed') - 1);
-    /* A marker still learning her stance, who denies well. */
-    case 'front_her': return ((player?.understanding?.denyFront ?? 0) <= 1 ? 0.1 : -0.4) + s(a('marking') - a('intercepting')) / 2;
     /* Against a skilled attacker, whose strong hand matters to her. */
     case 'force_her_weak_side': return opp ? s(Math.max(o('leading'), o('accuracy')) - 13) : 0;
-    /* A team-mate badly beaten (needs the line-ups), when her own opponent is
-       the lesser threat. */
-    case 'cover_across': {
-      if (!ctx?.mates || !ctx?.opps) return 0;
-      const OPP = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
-      const ground = { GK: ['GD', 'WD'], GD: ['GK', 'WD', 'C'], WD: ['GD', 'C', 'GK'], C: ['WD', 'GD'] }[pos] || [];
-      let worst = -9;
-      for (const m of ground) {
-        const mate = ctx.mates[m], att = ctx.opps[OPP[m]];
-        if (mate && att) worst = Math.max(worst, av(att, ['speed', 'leading', 'driving']) - av(mate, ['marking', 'speed']));
-      }
-      return s(worst - 2) - Math.max(0, s(av(opp, ['speed', 'leading', 'driving']) - 10)) / 2;
-    }
     /* In front of a strong long passer (needs the line-up). */
     case 'give_her_room': {
       if (!['WA', 'GA', 'C'].includes(pos)) return -1;
       const behind = { WA: ['C', 'WD'], GA: ['C', 'WA'], C: ['WD', 'GD'] }[pos].map((b) => ctx?.mates?.[b]).filter(Boolean);
       return behind.length ? s(Math.max(...behind.map((p) => av(p, ['accuracy', 'feed']))) - 11.5) : 0;
-    }
-    /* Against a defence that packs the middle with interceptors (needs the
-       line-ups), with a passer who can get the longer ball out to her. */
-    case 'hold_width': {
-      if (!['WA', 'C', 'GA'].includes(pos) || !ctx?.opps) return pos && ['WA', 'C', 'GA'].includes(pos) ? 0 : -1;
-      const mid = ['C', 'WD', 'GD'].map((b) => ctx.opps[b]).filter(Boolean);
-      const pass = ['C', 'WD', 'WA'].filter((b) => b !== pos).map((b) => ctx?.mates?.[b]).filter(Boolean);
-      const lanes = mid.length ? mid.reduce((t, p) => t + (p.attr?.intercepting ?? 10), 0) / mid.length : 10;
-      const arm = pass.length ? Math.max(...pass.map((p) => av(p, ['accuracy', 'feed']))) : 10;
-      return s(lanes - 11) - Math.max(0, s(10 - arm));
     }
     default: return 0;
   }
