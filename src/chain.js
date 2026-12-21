@@ -582,7 +582,7 @@ export const K = {
   V_D_CIRCLE: 0.24, V_D_THIRD: 0.32, V_CENTRE: 0.40, V_A_THIRD: 0.50, V_CIRCLE: 0.56,
   PERCEIVE_NOISE: 0.075, JUDGE_TOP: 1.0, JUDGE_POW: 2, DECIDE_W: 1.0, DECIDE_LOOK: 0.6, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
   PATIENCE_T0: -0.08, PATIENCE_T1: 0.0, PATIENCE_T2: 0.03, PATIENCE_T3: 0.05,
-  VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, STALE_KEEP: 0.5, SETTLE: 2.0, URGE: 0.8, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9, LAND: 0.4,
+  VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, STALE_KEEP: 0.5, SETTLE: 2.0, URGE: 0.8, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9, LAND: 0.4, SETTLE_DECEL: 6, SETTLE_LOOK: 0.4, SETTLE_LOOK_SPAN: 0.8,
   LEAD_ERR_MIN: 0.1, LEAD_ERR_SPAN: 0.4, LEAD_FLIGHT: 0.55, LEAD_PAST: 0.5, RESET_MIN: 0.6, RESET_SPAN: 0.6, AFTER_PASS: 0.3,
   /* The shot. */
   SHOT_BASE: 0.675, SHOT_SLOPE: 0.045, SHOT_SEP: 0.12, SHOT_PRESSURE: 0.22, SHOT_TIRED: 0.20,
@@ -722,6 +722,9 @@ export const K_INFO = {
   RESET_SPAN: info('With GEO, the lead cycle: how much longer the reset takes with no speed or stamina.', SCANS),
   AFTER_PASS: info('With GEO, the lead cycle: how soon after she lets it go a passer can lead again (the give and go).', SCANS),
   LAND: info('Seconds from the catch to having her feet: landing and balance. On the court (GEO) the three-second count starts at the catch, so it counts against the rule.', [...HOLDS, 'HELD_BALL']),
+  SETTLE_DECEL: info('m/s²: how hard she brakes from a lead to a stop at the catch (on the court). A ball taken on the run takes speed ÷ this to stop.', [...HOLDS, 'HELD_BALL']),
+  SETTLE_LOOK: info('Seconds from the catch until a top decider has read the court (on the court). She reads while she stops.', [...HOLDS]),
+  SETTLE_LOOK_SPAN: info('Seconds more to read the court for the slowest decider (decisions 0), on the court.', [...HOLDS]),
   VENUE_EDGE: info('Home advantage: the side at its own venue (cfg.venue) scores this much more often. Small on purpose: it matters little in junior netball. The live engine\'s is worth about 1.5 goals; this about half a goal.', SHOT),
   SHOT_BASE: info('Chance an average shooter scores, all else even.', SHOT),
   SHOT_SLOPE: info('Per point of shooting/accuracy mix above 10.', SHOT),
@@ -1735,6 +1738,17 @@ function leadWorth(S, bib, race, z) {
    shooter, her race from where she stands to a feed from the receiver's
    catch cell, the receiver's marker gone with her, every defender where she
    is now. Returns the best such feed's worth, or null. */
+/* THE CATCH SETTLE: from the catch until she can pass. Her feet: LAND, or
+   stopping from her speed at the catch at SETTLE_DECEL, whichever is
+   longer. Her read: SETTLE_LOOK, and SETTLE_LOOK_SPAN more the slower she
+   decides. She reads while she stops, so the settle is the longer of the
+   two. */
+function settleOf(a, bib, v, situation) {
+  const feet = Math.max(K.LAND, v / K.SETTLE_DECEL);
+  const look = K.SETTLE_LOOK + K.SETTLE_LOOK_SPAN * (1 - clamp(eff(a, 'decisions', bib, situation), 0, 1));
+  return Math.max(feet, look);
+}
+
 function feedFrom(S, bib, cell) {
   const grid = S.grid;
   if (!grid || !cell) return null;
@@ -2428,7 +2442,13 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.odds.sepArrive ?? best.sep;
     /* On the board she has it in the cell she led to. */
     if (grid) { const rc = best.oddsOpts?.race || S.race?.[best.bib]; if (rc?.target) { grid.atk[best.bib] = [...rc.target]; if (grid.prog?.atk) grid.prog.atk[best.bib] = 0; } grid.leadTo = null; }
-    S.held = 0; S.landT = geoOn(S) ? K.LAND : 0; S.penaltyOff = null; centreFirst = false; S.centreFirst = false;
+    /* The catch settle (on the court): she has to stop and get her feet, and
+       look up and read the court, before she can pass. Taken on the run she
+       stops from her lead's speed; she reads while she does, and a quick
+       decider has read it by the time she lands. The count runs from the
+       catch, and the defence keeps moving while she settles. */
+    const caughtRace = best.oddsOpts?.race || S.race?.[best.bib];
+    S.held = 0; S.landT = geoOn(S) ? settleOf(attack[best.bib], best.bib, caughtRace?.catchV || 0, situation) : 0; S.penaltyOff = null; centreFirst = false; S.centreFirst = false;
     S.transitionEdge *= 0.4;
     if (S.sel.tactic && PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === best.bib) S.playStep++;
     placeAttack();
@@ -2438,7 +2458,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       if (o.kind === 'feed') go('CAUGHT', { by: best.bib, band: best.band, playStep: S.playStep });
     }
     /* A clean feed goes straight on to CIRCLE. */
-    if (o.kind === 'feed') { S.clock += K.LAND; continue; }
+    if (o.kind === 'feed') { S.clock += S.landT || K.LAND; continue; }
     go('CAUGHT', { by: best.bib, band: best.band, playStep: S.playStep });
     const holdQ = eff(attack[best.bib], 'holding', best.bib, situation);
     const errs = 1 - K.COH_ERR * coh(S);
@@ -2450,7 +2470,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       turnover(kind, 'INFRINGE', S.ball, OPPOSITE[S.carrier]);
       break;
     }
-    S.clock += K.LAND;
+    S.clock += S.landT || K.LAND;
   }
 
   /* The emulation's record, so playMatch and the picture need not change. */

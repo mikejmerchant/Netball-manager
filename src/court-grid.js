@@ -651,7 +651,10 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      she can move to it while it flies once she has read it. */
   const weakSide = u[1] * strong < 0 ? Math.abs(u[1]) : 0;
   const take = RACE.CATCH_R * (1 - RACE.WEAK_REACH * weakSide * handSalience(a, 'leading', bib, sit));
-  return { why, band: bandOfCell(C), catchAt: C, target: C, from: [...A], flight, lead, lob, marker, sep, first, lanes,
+  /* Her speed at the catch: a ball timed to her arrival she takes on the
+     run; one that flies longer than her lead she waits for, standing. */
+  const catchV = holds || dA === 0 || flight > tA ? 0 : vA;
+  return { why, band: bandOfCell(C), catchAt: C, target: C, from: [...A], flight, lead, lob, marker, sep, first, lanes, catchV,
     dist: Math.max(RACE.AIM_NEAR, cellDist(P, C)), pace, own,
     reach: take + Math.min(RACE.ADJUST, vA * Math.max(0, flight - RACE.REACT_MIN - RACE.REACT_SPAN * (1 - clamp(attentionOf(a, sit), 0, 1)))) };
   }

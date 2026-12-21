@@ -1797,3 +1797,32 @@ Fox et al. timed how long each position holds the ball, ball flight excluded: 1�
 Ball flight averages 0.54 s per pass (q10 0.2, q90 0.9).
 
 So the engine's holds run about 0.3–1 s below the bottom of Fox's range, and the shot takes about 2 s too little. Shots are a fixed 1.4 s: landing, then the clock's 1 s set-up, with nothing in between. Bringing both up to the evidence adds about 3–5 s, which would put the mean near 10–12 s. The pass count is already close to the study's.
+
+## The catch settle
+
+The coaching manual describes the passer as receiving the ball, balancing and looking up before she passes. On the court the engine now gives every catch a settle, so she cannot pass before it ends (`settleOf` in src/chain.js):
+
+- **Her feet.** A ball timed to arrive as she does is taken on the run, at her lead speed (`catchV` from the race). She stops from that speed at SETTLE_DECEL, 6 m/s², which takes about 0.8 s from a full lead. A ball she waits for, or one she takes while holding, needs only the 0.4 s landing.
+- **Her read.** She needs SETTLE_LOOK, 0.4 s, to read the court, plus up to SETTLE_LOOK_SPAN, 0.8 s, more the slower she decides (the decisions attribute). She reads while she stops, so a quick decider has read the play by the time she lands, as the attribute's description says.
+- **The settle** is the longer of the two. The three-second count runs from the catch. The defence keeps moving while she settles, and her team-mates time their leads to her first look.
+
+The constants are physical, not fitted to time. Results at strength 18 are below.
+
+Hold, catch to release with flight excluded (12 matches), compared with Fox et al.'s 1–2 s by position:
+
+| Holder | Before | After |
+|---|---|---|
+| C, in play | 0.71 s | 1.06 s |
+| WA | 1.01 s | 1.34 s |
+| GA, passing | 0.93 s | 1.30 s |
+| WD / GD | 0.80 / 0.76 s | 1.20 / 1.34 s |
+
+All four are now within Fox's range. The centre taking the centre pass is not affected (0.47 s).
+
+Centre possessions that reach a shot (Wits definition): mean 6.9 → 8.5 s, median 8.1 s, 18% in 10–14 s (study: 30%).
+
+The live game (playChainLive) now has 253 possessions per match, down from 278 (evidence about 180), at 2.30 s per pass.
+
+The pass-level fit holds without refitting (24 matches): 98.9% of first centre passes kept (evidence 98.5%) and 5.8% of passes lost (evidence 5.6%), against 98.1% and 5.3% before. Runs of 6 matches scatter by about ±0.5 points, too much to fit on. Held-ball calls fell from 0.6% to almost none of passes, and interceptions rose: she is ready later, but she is ready to pass, and the defence has had longer to set.
+
+The shooter's catch to shot is still about 1.5 s, against about 3.5 s in Fox et al. That is the shot set-up, not built yet.
