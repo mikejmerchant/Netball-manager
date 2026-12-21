@@ -1910,3 +1910,32 @@ At strength 16: WA 32%, centre pass to goal 66%, 6.7% of passes lost.
 The split line now helps the girl whose marker guessed wrong, as it should. On the split-line centre passes the WA's race margin at the first look is +0.17 s (−0.04 without the stack). The GA's is worse, because she splits to the far wing. Centre passes on the split line went to goal 73% of the time, against 69% with no play.
 
 The WA's share is now below the evidence (47%). The bonuses had been making up for something the court does not have yet. A catch anywhere in the centre third is worth the same (value of band 2). So the WA catching on the attacking line, one pass from the circle edge, is worth no more than the WD catching on the defending line. The attacking third already values a catch by the best feed from that cell (edge play). The centre third has no such look-ahead.
+
+## The centre third looked ahead
+
+The attacking third already values a catch by the best feed from that cell (edge play). A catch in the centre third was worth the same anywhere: the band's value. It is now worth the larger of that and the best pass on from where she catches it (`aheadFrom` in src/chain.js), the same way `feedFrom` works for the edge:
+
+- The next receivers are the team-mates allowed in the attacking third, each leading forward from where she stands now.
+- The catcher's marker is moved with her.
+- That next pass is worth the attacking third's value if it is caught, and loses what the other side gets there if it is not.
+- A ball that has gone round (back or sideways to here) has let the defence settle, so its look-ahead takes the same discount as the band (STALE). Without that, circulating in the centre third never went stale, and possessions of over 20 passes at club strength rose to 9 in 800 (test bound).
+
+So a catch on the attacking line, one pass from the edge, is worth more than one by the defending line. Nothing is fitted.
+
+Each look-ahead is worked out once per look (`S.lookMemo`; feedFrom too), as the court does not change while she looks. Without that a match ran about 3× slower; with it, about 1.2×.
+
+Results at strength 18 (24 matches; strength 16 in brackets):
+
+| | Before | Now | Evidence |
+|---|---|---|---|
+| Centre passes to the WA | 30% | 46% (47%) | 47% |
+| Centre pass to goal | 71% | 74% (71%) | 69–75% |
+| First centre passes kept | 98.6% | 98.2% (97.7%) | 98.5% |
+| Passes lost | 5.9% | 4.8% (5.2%) | 5.6% |
+| Turnovers per possession | 23.9% | 21.1% (23.7%) | about 30% |
+
+Long possessions: 10 of 3200 over 20 passes, all strengths (bound 24).
+
+Live game: 235 possessions and 180 goals a match (evidence about 180 and 125).
+
+Losses per pass are now a little under the evidence. Valuing forward position, the passer finds better passes, so fewer are lost. The pass-level constants were fitted before this.

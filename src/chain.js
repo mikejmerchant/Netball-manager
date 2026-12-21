@@ -1757,6 +1757,7 @@ function leadWorth(S, bib, race, z) {
   const band = race.band;
   let worth = value(band) * (S.vScale ?? 1) * (band <= S.ball ? S.stale ?? 1 : 1);
   if (band === 3) { const f = feedFrom(S, bib, race.target); if (f != null && f > worth) worth = f; }
+  if (band === 2) { const f = aheadFrom(S, bib, race.target); if (f != null && f > worth) worth = f; }
   return p * worth - (1 - p) * value(4 - band);
 }
 
@@ -1779,9 +1780,52 @@ function settleOf(a, bib, v, situation) {
   return Math.max(feet, look);
 }
 
+/* THE CENTRE THIRD LOOKED AHEAD (on the court, GEO). A catch in the centre
+   third is worth the best pass on from where she catches it: to a team-mate
+   leading into the attacking third, from where that team-mate stands now,
+   with her marker moved with her (as feedFrom). The ball there is worth its
+   band; lost, what the other side gets. So a catch on the attacking line,
+   one pass from the edge, is worth more than one by the defending line. */
+function aheadFrom(S, bib, cell) {
+  const grid = S.grid;
+  if (!grid || !cell) return null;
+  /* Once per look: the court does not change while she looks. */
+  const key = `a${bib}${cell[0]},${cell[1]}`;
+  if (S.lookMemo?.has(key)) return S.lookMemo.get(key);
+  const v = aheadOf(S, bib, cell, grid);
+  S.lookMemo?.set(key, v);
+  return v;
+}
+function aheadOf(S, bib, cell, grid) {
+  const dBib = OPPOSITE[bib];
+  const g2 = { ...grid, atk: { ...grid.atk, [bib]: [...cell] }, def: grid.def[dBib] ? { ...grid.def, [dBib]: [...cell] } : grid.def, ball: [...cell] };
+  const S2 = { ...S, carrier: bib, ball: 2, grid: g2, race: {}, held: 0, centreFirst: false, playAct: null, leadClaims: [] };
+  let best = null;
+  for (const m of ATTACK_BIBS) {
+    if (m === bib || !S.attack[m] || !grid.atk[m] || !LEGAL[m].includes(3)) continue;
+    const race = raceFor(g2, S2, m, 3, 'forward', { bands: [3] });
+    if (!race || !isFinite(race.sep) || race.band !== 3) continue;
+    const sep = separation(null, S2, m, 3, { race, dry: true, noNoise: true }).s;
+    const o = passOdds(S2, m, sep, { race });
+    const ev = o.caught * value(3) * (S.vScale ?? 1) - (1 - o.caught) * value(1);
+    if (best == null || ev > best) best = ev;
+  }
+  /* A ball going round (back or sideways to here) has let the defence
+     settle: what it leads to is worth less too, as the band is (STALE). */
+  if (best != null && best > 0 && S.ball >= 2) best *= S.stale ?? 1;
+  return best;
+}
+
 function feedFrom(S, bib, cell) {
   const grid = S.grid;
   if (!grid || !cell) return null;
+  const key = `f${bib}${cell[0]},${cell[1]}`;
+  if (S.lookMemo?.has(key)) return S.lookMemo.get(key);
+  const v = feedOf(S, bib, cell, grid);
+  S.lookMemo?.set(key, v);
+  return v;
+}
+function feedOf(S, bib, cell, grid) {
   const dBib = OPPOSITE[bib];
   const g2 = { ...grid, atk: { ...grid.atk, [bib]: [...cell] }, def: grid.def[dBib] ? { ...grid.def, [dBib]: [...cell] } : grid.def, ball: [...cell] };
   const S2 = { ...S, carrier: bib, grid: g2, race: {}, held: 0 };
@@ -1945,6 +1989,7 @@ function reofferValue(S, grid) {
     else {
       worth = value(race.band) * (S.vScale ?? 1) * (race.band <= S.ball ? S.stale ?? 1 : 1);
       if (race.band === 3) { const f = feedFrom(S, bib, race.target); if (f != null && f > worth) worth = f; }
+      if (race.band === 2) { const f = aheadFrom(S, bib, race.target); if (f != null && f > worth) worth = f; }
     }
     const ev = o.caught * worth - (1 - o.caught) * value(4 - race.band);
     if (best == null || ev > best) best = ev;
@@ -2115,7 +2160,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     S.duel = {};
     S.race = {};
     /* The cells team-mates are leading to, as each one sees them (GEO). */
-    S.leadClaims = []; S.aware = {}; S.shadow = {};
+    S.leadClaims = []; S.aware = {}; S.shadow = {}; S.lookMemo = new Map();
     S.goRows = null;
     /* The passer is ready at her first look: the receivers time their leads
        to it. */
@@ -2243,7 +2288,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
            likewise; anything else the value of the band. */
         const still = value(c.band) * Sx.vScale * (c.band <= Sx.ball ? Sx.stale : 1);
         /* In the attacking third (GEO): the best feed from her catch cell, if that is worth more. */
-        const edge = geoOn(Sx) && c.band === 3 && Sx.race?.[c.bib] ? feedFrom(Sx, c.bib, Sx.race[c.bib].target) : null;
+        const edge = geoOn(Sx) && Sx.race?.[c.bib] ? (c.band === 3 ? feedFrom(Sx, c.bib, Sx.race[c.bib].target) : c.band === 2 ? aheadFrom(Sx, c.bib, Sx.race[c.bib].target) : null) : null;
         const worth = (sep) => (c.band === 4 ? shotValue(Sx, c.bib, sep, rangeOf(Sx, c.bib, sep)).ev : Math.max(still, edge ?? -Infinity));
         let fwd = aStyle === 'fast' ? K.FAST_FORWARD * Sx.atkPull * Math.max(0, c.band - Sx.ball) : 0;
         /* Intent: the long ball sought, or avoided. */
