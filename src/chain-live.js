@@ -84,15 +84,20 @@ const PASS_STATES = new Set(['CLEAR', 'RELEASE', 'FEED']);
 export const QUARTER_SECONDS = 15 * 60;
 export const CLOCK_JUNIOR = { LIVE: 2.5, SHOT: 4, FREE: 8, CENTRE: 35, OUT: 12, STOP: 6.1 };
 /* On the court (K.GEO) the chain's seconds are real seconds (LIVE 1), and
-   the restarts are adult ones, from a budget: an elite hour holds about 180
-   possessions of about 17 s each with the ball in play (time out of play
-   excluded), so about 540 s of the 3600 are out of play, about 6 s for each
-   of the ~90 centre passes. No study times the restarts themselves; these
-   share that budget out by the rules (the centre pass is released within 3 s
-   of the whistle, a free pass once the offender stands out). The shot's own
-   set-up is in the chain's own seconds (K.SHOT_SETUP, the turn to the post).
-   Docs: mechanistic-audit.md, real-second timing; the shot set-up. */
-export const CLOCK_GEO = { LIVE: 1, SHOT: 0, FREE: 3, CENTRE: 6, OUT: 4, STOP: 0.5 };
+   the restarts are adult ones. No study times them; these are estimates
+   from the rules and the elite game (21 Dec 2026):
+     CENTRE 10  after a goal: the ball back from under the post to the
+                centre, everyone back behind her line, the whistle, and the
+                pass within the 3 s the rules allow;
+     FREE   5   a penalty: the offender stands out beside the taker, the
+                whistle, the pass;
+     OUT    7   a ball out of court: fetched, and the throw-in set on the line;
+     STOP 0.5   anything else, on average.
+   The shot's own set-up is in the chain's own seconds (K.SHOT_SETUP, the
+   turn to the post). An earlier budget (6/3/4) took the Wits study's 17 s
+   as every possession's time in play; it is only that of a centre pass
+   that reaches a shot. Docs: mechanistic-audit.md, the restarts. */
+export const CLOCK_GEO = { LIVE: 1, SHOT: 0, FREE: 5, CENTRE: 10, OUT: 7, STOP: 0.5 };
 /* The clock in use: the adult one on the court. Read at each call, so K.GEO
    can be switched at run time. */
 export const CLOCK = new Proxy({}, { get: (_, k) => (K.GEO ? CLOCK_GEO : CLOCK_JUNIOR)[k] });

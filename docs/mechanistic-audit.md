@@ -1975,3 +1975,27 @@ GEO_PICK (how cleanly a help defender in the lane takes the ball) and GEO_BIAS (
 So the gap is in how the centre pass itself is contested, not in the global spread. A contact penalty is awarded at the catch of about 10% of first centre passes.
 
 Live game: 238 possessions and 176 goals a match. Long possessions: 9 of 3200 over 20 passes (bound 24).
+
+## The restarts
+
+The adult clock's restarts (CENTRE 6, FREE 3, OUT 4) came from a budget that took the Wits study's 17 s as every possession's time in play. That figure is only for centre passes that reach a shot. Across all possessions the engine is about 10–11 s in play, with holds and shots now matching Fox et al. So the out-of-play time was too small, and a match held about 238 possessions against about 180.
+
+No study we have times the restarts. These are estimates from the rules and the elite game (CLOCK_GEO in src/chain-live.js):
+
+| Restart | Seconds | What it covers |
+|---|---|---|
+| After a goal (CENTRE) | 10 | the ball back from under the post, everyone behind her line, the whistle, the pass within 3 s |
+| A penalty (FREE) | 5 | the offender stands out beside the taker, the whistle, the pass |
+| Out of court (OUT) | 7 | the ball fetched, the throw-in set on the line |
+| Anything else (STOP) | 0.5 | on average |
+
+Live game (playChainLive):
+
+| | Strength 18 | Strength 16 | Evidence |
+|---|---|---|---|
+| Possessions per match | 186 | 191 | about 180 |
+| Goals per match | 141 | 135 | about 125 |
+| In play per possession | 11.0 s | 10.8 s | |
+| Restart per possession | 8.2 s | 7.8 s | |
+
+Goals per possession are 76% / 71% against about 69%. Shooting is still high (about 93%, flagged earlier), so the goals left over are a shooting question, not the clock's.
