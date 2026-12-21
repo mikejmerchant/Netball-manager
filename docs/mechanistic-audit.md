@@ -2098,3 +2098,24 @@ The refit above guessed that extra passes in the circle were behind the low CP�
 - **CP ball converts no better than broken play.** Goal rate by start: centre pass 62%, turnover ball 59–60%, defensive rebound 56%.
 
 The arithmetic behind the tension: with about 5.5% of passes lost and about 5 passes, 25% of possessions are lost to passes alone; footwork and misses take CP→goal to the low 60s. CP→goal of 69–75% with 5.6% of passes lost overall is only possible if passes in set centre-pass play are safer than the average and passes in broken play are riskier. In the engine they are nearly the same (CP 30% turnovers, turnover ball 33–38%).
+
+## Broken play: set plays need a dead ball
+
+Before this change, a side picked a set play after a live turnover 84% of the time (decoys sent to far cells, scripted receivers), starting from wherever everyone happened to be. A set play is run from set positions, and only a dead ball gives a side time to take them.
+
+- **Dead ball:** a centre pass; a throw-in after a ball out of court (WAYWARD, a feed astray); a free pass or penalty (INFRINGE, HELD_BALL, a stepped feed). The possession's `end` carries `dead`. Set plays are allowed. Nobody waits to react to the change of possession, because everyone heard the whistle (court-grid `newCourt`).
+- **Live ball:** an interception, a tip, a dropped or loose ball, a defensive rebound. No set play: the side plays from wherever everyone stands. The reaction wait (TRANS) stays.
+
+Before → after, 24 matches:
+
+| | str 18 before | str 18 after | str 16 before | str 16 after |
+|---|---|---|---|---|
+| Passes lost | 4.8% | 4.4% | 5.4% | 5.2% |
+| Turnovers per possession | 30.3% | 28.5% | 34.0% | 32.3% |
+| Goals from a centre pass | 62% | 65% | 61% | 61% |
+| Turnover ball from the centre third, goals | 67% | 70% | 62% | 61% |
+| Defensive rebound, goals | 60% | 57% | 54% | 56% |
+
+Live game at str 18: 181 possessions, 118 goals. Long possessions: 7 of 3200.
+
+The set plays had been costing the attack in broken play: their decoys took receivers out of the options. Without them, broken play is a little easier, not harder. So the change is right on mechanism but does not open the gap the evidence implies between centre-pass ball and broken play. With 24 matches, a set play at the centre pass is worth about 2 points of CP→goal (65% with set plays, 63% without).

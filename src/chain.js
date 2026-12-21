@@ -2090,6 +2090,12 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
   const defSharp = clamp((avg(['GK', 'GD', 'WD', 'C'].map((p) => avg(['marking', 'intercepting', 'speed'].map((k) => eff(defence[p], k, p, mirror(situation)))))) * 20 - 9) / 6, 0, 1);
   S.moment = readMoment(rng, startType, defSharp, defU.denyFront || 0);
   S.sel = selectTactic(rng, S.moment, repertoire, familiarity, understanding.ballChoice ?? 0.4);
+  /* Broken play (on the court): a set play is run from set positions, and
+     only a dead ball gives a side the time to take them: the centre pass,
+     a throw-in, a free pass. Ball won live (an interception, a tip, a loose
+     ball, a rebound) is played from wherever everyone is, with no play. */
+  S.dead = start.type === 'centre' || !!start.dead;
+  if (K.GEO && !S.dead) S.sel = { tactic: null, suited: false };
   if (S.sel.tactic) {
     const sharp = clamp((sharpness[S.sel.tactic] || 0) / 100, 0, 1);
     const g = clamp(understanding[TACTICS[S.sel.tactic]?.teaches] ?? understanding.spacing ?? 0.4, 0, 1);
@@ -2189,12 +2195,18 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
 
   let result = null;
   let shooter = null, made = false, rushed = false, putback = false;
-  let turnoverKind = null, endBand = null, endCarrier = null, breakAt = 1;
+  let turnoverKind = null, endBand = null, endCarrier = null, breakAt = 1, endDead = false;
 
   const turnover = (kind, stateName, band, winnerBib, detail = {}) => {
     if (S.goRows) for (const r of S.goRows) r.lost = true;
     go(stateName, { ...detail, kind, winner: winnerBib });
     turnoverKind = kind; result = 'turnover'; endBand = band; endCarrier = winnerBib;
+    /* Did the umpire stop play? A ball out of court (a throw-in), or an
+       infringement (a free pass or a penalty): the ball is dead, and the
+       side that gains it restarts from set positions. Anything else (an
+       interception, a tip, a loose ball) is won live: broken play. */
+    endDead = stateName === 'WAYWARD' || stateName === 'INFRINGE' || stateName === 'HELD_BALL'
+      || (stateName === 'FEED_LOST' && (detail.how === 'astray' || kind === 'footwork'));
   };
 
   for (let guard = 0; guard < 200 && !result; guard++) {
@@ -2686,7 +2698,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     chain: trace,
     /* Where the other side starts, in ITS frame: band b here is 4 - b there. */
     end: result === 'goal' ? { type: 'centre' }
-      : { type: result === 'miss' ? 'rebound' : 'turnover', band: 4 - endBand, carrier: endCarrier, why: turnoverKind || 'rebound',
+      : { type: result === 'miss' ? 'rebound' : 'turnover', band: 4 - endBand, carrier: endCarrier, why: turnoverKind || 'rebound', dead: result !== 'miss' && endDead,
         /* On the court (GEO): where everyone is, for the other side. */
         ...(grid && K.GEO ? { court: handOver(grid) } : {}) },
   };

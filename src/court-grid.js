@@ -171,7 +171,9 @@ export function newCourt(S, startType, from = null) {
     if (!S.defence[bib]) continue;
     court.def[bib] = carried && from.def[bib] ? keepLegal('def', bib, from.def[bib]) : defendTarget(S, court, bib);
   }
-  if (carried) {
+  /* A dead ball (a throw-in, a free pass): everyone heard the whistle, so
+     nobody waits to see it change hands. */
+  if (carried && !S.dead) {
     for (const [side, ag] of [['atk', S.attack], ['def', S.defence]]) {
       for (const bib of Object.keys(court[side])) {
         if (side === 'atk' && bib === S.carrier) continue;
