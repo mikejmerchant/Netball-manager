@@ -315,6 +315,13 @@ export const RACE = {
      hands move across (m/s); how far beyond her arm a passer can move the
      ball sideways to release it (a pivot and a lean). Physical estimates. */
   SWING_MIN: 0.1, SWING_SPAN: 0.1, HAND_SPEED: 3.0, PIVOT: 0.3,
+  /* A lob's flight over the passer's marker (tipRace): released overhead
+     (RELEASE_K × the passer's height), caught overhead (CATCH_K × the
+     receiver's), under gravity at LOB_SPEED across the ground. The marker's
+     raised hand reaches REACH_K × her height, and a jump of up to JUMP more
+     if she has RISE seconds to get up. Body proportions and a female
+     athlete's jump, estimates. */
+  RELEASE_K: 1.25, CATCH_K: 1.3, REACH_K: 1.33, JUMP: 0.4, RISE: 0.3, G: 9.81,
 };
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -509,13 +516,14 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
    release (slowed by the passer's fake, less the better she reads it) and
    the move across at HAND_SPEED. The ball's: the arm's swing (SWING) and
    its flight to her. Returns her margin in seconds (below zero, her hand
-   gets there first), or null when the ball goes away from her or over her
-   (a lob). */
+   gets there first), or null when the ball goes away from her or over her.
+   A lob goes over her unless her hand, raised and with what jump she has
+   time for, gets as high as the ball where it passes her. */
 export function tipRace(court, S, target, opts = {}) {
   const pBib = S.carrier, mBib = OPPOSITE[pBib];
   const P = court.atk[pBib], M = court.def[mBib];
   const p = S.attack[pBib], d = S.defence[mBib];
-  if (!P || !M || !p || !d || !target || opts.lob) return null;
+  if (!P || !M || !p || !d || !target) return null;
   const L = dist(P, target);
   if (L < 0.01) return null;
   const u = unit(sub(target, P)), n = [-u[1], u[0]];
@@ -534,6 +542,15 @@ export function tipRace(court, S, target, opts = {}) {
   const fake = avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit);
   const react = (court.wait?.def?.[mBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read) + RACE.DISGUISE * fake * (1 - clamp(read, 0, 1));
   const ball = swingOf(p, pBib, sit) + along / (opts.pace || RACE.PASS_SPEED);
+  if (opts.lob) {
+    const cm = (x) => (x?.player?.heightCm || 175) / 100;
+    const t = L / RACE.LOB_SPEED, tau = along / RACE.LOB_SPEED;
+    const h0 = RACE.RELEASE_K * cm(p), h1 = RACE.CATCH_K * cm(opts.receiver);
+    const vz = (h1 - h0) / t + RACE.G * t / 2;
+    const hBall = h0 + vz * tau - RACE.G * tau * tau / 2;
+    const hHand = RACE.REACH_K * cm(d) + RACE.JUMP * clamp((ball - react) / RACE.RISE, 0, 1);
+    if (hHand < hBall) return null;
+  }
   return react + need / RACE.HAND_SPEED - ball;
 }
 

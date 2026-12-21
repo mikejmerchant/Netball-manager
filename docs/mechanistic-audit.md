@@ -1123,3 +1123,47 @@ feeds.
   the feed, too easy. That would explain part of the short possessions and
   the high centre-pass-to-goal rate.
 - **Shooting at 95%.**
+
+## A lob the marker can reach (K.GEO)
+
+The feeder's lob now has a flight (court-grid.js `tipRace`, `opts.lob`):
+
+- **The ball.** It is released overhead, at RELEASE_K 1.25 × the passer's
+  height, and caught overhead, at CATCH_K 1.3 × the receiver's. It flies
+  under gravity at the lob's 8 m/s across the ground.
+- **The marker's hand.** Raised, it reaches REACH_K 1.33 × her height. She
+  adds up to JUMP 0.4 m if she has time to get off the ground: RISE 0.3 s
+  between reading the swing and the ball passing her.
+- **The tip.** If her hand gets as high as the ball where it passes her, the
+  lob can be tipped like any other pass: a race of her hand to the ball.
+
+The constants are body proportions and a female athlete's jump, as
+estimates. None was fitted.
+
+### What it does
+
+Almost nothing, and that is the physics. Between players of equal height, a
+lob passes about 0.35 m above the marker's standing reach at 0.9 m. She gets
+only a fraction of her jump in the time she has. At pro (strength 18), a
+feeder's marker can reach 1.8% of lobs. The average tip risk on a lob is
+0.4%, against 7% on a flat feed. Pro results are within noise of before:
+
+| Strength | Lost per pass | Passes per possession | Turnovers per possession | Centre pass to goal |
+|---|---|---|---|---|
+| 18 | 6.4% | 3.9 | 25% | 72% |
+| 16 | 5.0% | 3.9 | 20% | 74% |
+
+The guess that untippable lobs made feeds too easy was wrong. The lob's
+advantage is real: a flighted ball over a marker 0.9 m away is hard to touch.
+
+### What it shows instead
+
+The squads are junior-sized. Average heights are 157–165 cm at every
+strength, and the GK averages 165 cm against about 185 cm in elite netball.
+Height does not rise with strength. A lob's chances against tall circle
+defenders, and the contest at its catch (height is part of the contest), are
+being played between players who are 20 cm too short.
+
+So the next questions are adult heights for adult squads (the adult-only
+direction), and then where a lob is really contested: at its catch, by the
+circle defenders. Then re-measure the possession.

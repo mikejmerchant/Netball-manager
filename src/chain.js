@@ -1501,7 +1501,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   const settled = to < 4 && to <= from ? 1 + K.SETTLE * (1 - (S.stale ?? 1)) : 1;
   /* On the court (GEO) the tip is a race of her marker's hands to the ball's
      line (court-grid tipRace), with the same normal spread as every race. */
-  const tipM = race && S.penaltyOff !== pMarkBib ? tipRace(S.grid, S, race.target, { lob, pace: race.pace }) : null;
+  const tipM = race && S.penaltyOff !== pMarkBib ? tipRace(S.grid, S, race.target, { lob, pace: race.pace, receiver: recv }) : null;
   const pTip = S.penaltyOff === pMarkBib ? 0 : race ? (tipM == null ? 0 : phi(-tipM / K.GEO_SIGMA)) : pinned * settled * deepOff * choreo * sig(logit(clamp(base, 1e-4, 0.9)) + K.RELEASE_SLOPE * (tipQ - throwQ) + handTip);
 
   const acc = eff(passer, 'accuracy', S.carrier, situation);
