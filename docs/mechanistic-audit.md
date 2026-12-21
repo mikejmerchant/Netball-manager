@@ -1167,3 +1167,55 @@ being played between players who are 20 cm too short.
 So the next questions are adult heights for adult squads (the adult-only
 direction), and then where a lob is really contested: at its catch, by the
 circle defenders. Then re-measure the possession.
+
+## Balance: state machine, not simulation (designer, 21 Dec 2026)
+
+The aim is a mechanistic netball engine as a **Mealy-style state machine**.
+We need to know what information informs the probability of each transition.
+We do not need precise player positions, ball flight paths and the like. An
+earlier full simulation of every player failed: netball cannot be fully
+recreated mechanistically.
+
+Measured against that, the court grid (K.GEO) has drifted into simulation:
+coordinates for fourteen players, paths round bodies, ball lines sampled at
+8 points, a lob under gravity. What it found is valuable. The detail it uses
+is not needed to say what it found.
+
+### What each court mechanism really says, in state-level terms
+
+| Mechanism | The information that sets the odds | Needs positions? |
+|---|---|---|
+| Real-second clock | Seconds per catch, hold and pass, from the pass's length class | No |
+| Lead cycle | Each receiver's phase (setting, leading, spent); her timing error from lead timing and attention; her reset from speed and stamina | No: flight from band distance |
+| Marker shadows until the release | The marker's read of the lead against the receiver's cut, disguise and speed, over the lead's length | No |
+| Contest at the catch | Margin = lead quality against marking, read and reaction; normal spread GEO_SIGMA; the body-and-height contest | No |
+| Lanes | Help defenders whose band lies on the pass's way, their read and intercepting; anticipation | No: band geometry |
+| Tip | Pass direction against the marker (through her or past her: forward, square, back); the passer's release speed (accuracy), fake (vision, decisions) against read; height difference for a lob | No: direction class |
+| Lob as a choice | Lob against flat: slower, over all but the ends, the height difference at the catch | No |
+| Anticipation | How many passes are on (1/k) and the defender's read | No |
+| Aim | Pass length and pace against accuracy, and the receiver's reach | No: length class |
+| Help sag | Small effect; helpCover as lane cover | Could go |
+
+Every quantity that changed a probability can be stated from attributes,
+roles, bands, the pass's kind and length class, the stance, the phase, and the
+clock. The coordinates only computed them.
+
+### Proposal: distil, then retire the grid from the engine path
+
+1. **Tabulate.** Use the grid as a measurement rig, not the engine. For each
+   race (lead, contest, lanes, tip), record its margin with its state-level
+   inputs.
+2. **Distil.** Fit each margin as a short sum of named, physical terms (a
+   reaction difference, a speed difference times the lead's time, distance
+   over pace, a stance term, a timing error). This is the same kind of logit
+   sum the chain already uses, but now each term has an origin.
+3. **Validate.** The distilled engine must reproduce what the grid matches
+   now: 98.5% of centre passes kept, about 5.6% of passes lost, the lead
+   cycle's holds, and no possessions of 20+ passes at pro.
+4. **Retire.** The grid stays as a visualiser and research tool, off the
+   engine path. New questions are answered by measuring in the rig and then
+   adding a state-level term, never by adding geometry to the engine.
+
+Open, whichever way the engine goes: possessions at pro are still short
+(3.9 passes against about 5), and centre-pass-to-goal is high (73% against
+53%). Adult heights did not change this. Both sides grew together.
