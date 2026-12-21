@@ -1407,3 +1407,39 @@ points low. Most possessions are 2–4 passes: a centre pass to the WA, then a f
 Passes before the feed average 2.7 and passes after it 0.1. Feeds are too easy.
 The next physical piece is circle defence: a GK/GD who holds or fronts a shooter
 denies the feed, and the attack has to recycle on the circle edge.
+
+## Circle defence (21 Dec 2026)
+
+Two gaps in the circle, both found from the feeds themselves:
+
+- **A keeper did not read her shooter.** Outside the circle a marker chooses
+  her stance by the race: where her player is and where the ball is. In the
+  circle a keeper still flipped a fixed coin (FRONT_BIAS, FRONT_SLOPE). Now, on the court (GEO),
+  she reads the circle the same way. For each stance, in front or behind, she
+  weighs the shooter's best move (out, hold, roll), through her guess
+  (STANCE_NOISE × (1 − denyFront)). Her brief, her team's plan and a
+  "fronted" moment still come first. Off the court the coin stays.
+- **Goal-side of a shooter on the post pointed nowhere.** The side a goal-side
+  keeper guards was taken toward the centre of the post's cell. For a shooter
+  in that cell, that is her own cell, so it gave no side. Goal-side now points
+  at the post itself, on the goal line.
+
+Before this, 45% of feeds came from the centre third: a long ball to a shooter
+whose keeper stood behind her was nearly free. Now, with her ball 8–10 m off,
+a keeper fronts (85% of feeds), and the feed comes from the edge (69% from the
+top row of the third, against 51%).
+
+GEO_SIGMA refitted to the pass-level evidence: 0.075.
+
+| Strength | CP kept | CP→goal | Lost/pass | TO/poss | Passes/poss | Feeds lost |
+|---|---|---|---|---|---|---|
+| 16 | 98.0% | 72% | 5.5% | 23% | 4.2 | |
+| 18 | 98.5% | 72% | 5.5% | 23% | 4.2 | 11% |
+
+Before: 3.7 passes and 20% turnovers. There are 13 possessions over 20 passes
+in 3200 from the test mix (the bound is 24).
+
+**Still open:** about 0.8 passes short of 5, 6 points of turnovers, and CP→goal
+19 points high. The attack still makes only 0.2 passes in the attacking third
+before the feed: when the feed is not on, it does not keep the ball on the edge
+and work it round.

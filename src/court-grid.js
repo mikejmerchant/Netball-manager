@@ -77,6 +77,9 @@ const same = (a, b) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
 const CELLS = [];
 for (let r = 0; r < GRID.ROWS; r++) for (let c = 0; c < GRID.CHANNELS; c++) CELLS.push([r, c]);
 const POST = [GRID.ROWS - 1, 2];
+/* The post itself, on the goal line (metres): goal-side of a shooter in
+   the post's cell is still between her and it. */
+const POST_AT = [GRID.ROWS * GRID.ROW_L, GRID.CHANNELS * GRID.CH_W / 2];
 
 /* From metres (the visualiser, the tests): the cell, and its band. */
 export const cellAt = ([x, y]) => [clamp(Math.floor(x / GRID.ROW_L), 0, GRID.ROWS - 1), clamp(Math.floor(y / GRID.CH_W), 0, GRID.CHANNELS - 1)];
@@ -422,7 +425,7 @@ function leadCells(A, lead, P, bands, bib) {
 /* The side her marker guards, as a direction (metres), for a stance. */
 function guardOf(stance, A, P, shadeY) {
   const toBall = unit(sub(centre(P), centre(A)));
-  const toPost = unit(sub(centre(POST), centre(A)));
+  const toPost = unit(sub(POST_AT, centre(A)));
   if (stance === 'front') return toBall;
   if (stance === 'muddled') return unit([toBall[0] + toPost[0], toBall[1] + toPost[1]]);
   if (stance === 'shade') return unit([toPost[0], toPost[1] + shadeY * RACE.SHADE]);
@@ -653,7 +656,7 @@ export function tipRace(court, S, target, opts = {}) {
   if (!P || !M || !p || !d || !target || !same(M, P)) return null;
   const u = unit(sub(centre(target), centre(P)));
   if (!u[0] && !u[1]) return null;
-  const c = dot(u, unit(sub(centre(POST), centre(P))));
+  const c = dot(u, unit(sub(POST_AT, centre(P))));
   if (c <= 0) return null;
   const sit = S.situation, dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
   if (opts.lob && heightOf(d) - (heightOf(p) + heightOf(opts.receiver)) / 2 < RACE.LOB_CLEAR) return null;

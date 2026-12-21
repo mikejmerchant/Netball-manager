@@ -248,6 +248,9 @@ function stanceOf(rng, S, bib, d, inCircle) {
   if (inCircle && S.moment === 'fronted' && bib === 'GS') return { stance: 'front', brief: weak };
   if (!inCircle && S.defPlan?.defenceStyle === 'zone') return { stance: 'goal', brief: weak };
   if (!inCircle) return { stance: 'read', brief: weak };
+  /* On the court (GEO) a keeper reads the circle as any marker reads her
+     duel: where the ball is, where her shooter is (circleDuel). */
+  if (geoOn(S)) return { stance: 'read', brief: weak };
   const pFront = sig(K.FRONT_BIAS + K.FRONT_SLOPE * (grasp(d, 'denyFront') - 0.5));
   return { stance: (rng ? rng() : 0.5) < pFront ? 'front' : 'goal', brief: weak };
 }
@@ -435,6 +438,20 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
      against her usual one, by the race of the shooter's best move from
      each, through her guess. */
   const st = (x) => (goalish(x) ? 'goal' : x);
+  /* Her own read (GEO): in front of her shooter or behind her, by the race
+     of the shooter's best move from each, through a guess that shrinks as
+     she understands denying the front (STANCE_NOISE). */
+  if (stance === 'read') {
+    const ball = S.grid.atk[S.carrier] || S.grid.ball;
+    const guess = K.STANCE_NOISE * (1 - clamp(grasp(d, 'denyFront'), 0, 1)) / K.GEO_SCALE;
+    let top = null;
+    for (const x of ['front', 'goal']) {
+      const at = markSpot(S.grid.atk[bib], x, ball, strongY(a));
+      const w = -Math.max(...['out', 'hold', 'roll'].map((mv) => raceFor(S.grid, S, bib, band, mv, { markerAt: at, lob: x === 'front' && mv !== 'out' }).sep)) + (rng ? gauss(rng) : 0) * guess;
+      if (!top || w > top.w) top = { x, w };
+    }
+    stance = top.x;
+  }
   if (geoOn(S) && BRIEF_STANCE[dBrief?.key]) {
     const ball = S.grid.atk[S.carrier] || S.grid.ball;
     const worthOf = (x) => {
@@ -499,7 +516,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.09, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
+  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.075, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -586,7 +603,7 @@ export const K_INFO = {
   SEP_FORWARD: info('Harder to get free the further up the court: more defenders goal-side. Logit per band beyond the centre.', SCANS),
   GEO: info('Mechanistic step 3, on trial: 1 puts the court grid in charge of space (court-grid.js raceFor). Her separation is her race to the catch, her lead and her marker\'s stance are chosen by it, the lanes are the help defenders\' races, and positions carry from one possession to the next. It replaces freeing − denial, the duel\'s z, up the court, in the circle, height v her keeper, the hold terms, the turnover moment, the marker closing in flight, her marker in the path and the band lanes. 0 records the race only.', ['A_SCAN', 'A_CHOOSE']),
   GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale: 6 treats a margin as good to about 0.3 s (the logistic\'s spread), the noise of real reactions and timing. Fitted with GEO_BIAS to pro passing: 98.5% of first centre passes kept (Pulling et al.), about 5.6% of passes lost (Super Netball).', ['A_SCAN']),
-  GEO_SIGMA: info('With GEO: the spread (seconds, a normal) of a race margin: the scatter of real reactions and timing. A contest at the catch goes to the marker with the odds that she gets her hand there first; a help defender is in the lane with the odds that she gets there in time. A global scale, fitted to pro passing (98.5% of first centre passes kept, about 5.6% of passes lost): 0.09 since reactions and fakes became contests of matched skills (docs/mechanistic-audit.md, strength 18 losses).', [...PASS_ODDS, 'FEED']),
+  GEO_SIGMA: info('With GEO: the spread (seconds, a normal) of a race margin: the scatter of real reactions and timing. A contest at the catch goes to the marker with the odds that she gets her hand there first; a help defender is in the lane with the odds that she gets there in time. A global scale, fitted to pro passing (98.5% of first centre passes kept, about 5.6% of passes lost): 0.075 since keepers read the circle (docs/mechanistic-audit.md, circle defence).', [...PASS_ODDS, 'FEED']),
   CONTEST_PROBIT: info('With GEO: the contest at the catch (CONTEST_SLOPE, a logit) in the normal\'s units (about 1/1.7).', [...PASS_ODDS, 'FEED']),
   GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),
   GO_JUDGE: info('With GEO: how far off (seconds) a WA or GA told to go the moment they win it reads whether a team-mate gets to the ball before it arrives, at no transition understanding and full attention. She goes if she reads that one does.', [...PASS_ODDS, 'FEED']),
@@ -700,7 +717,7 @@ export const K_INFO = {
   ATTN_W: info('The duel: a marker\'s skills count this share less for each unit of attention lost; her read counts fully on attention when she cannot see the run.', SCANS),
   GROUND_PULL: info('The duel: what a receiver gives up (logit of separation) before she leads back, since a lead back takes the catch a band nearer her own end.', SCANS),
   PATH_FEAR: info('In the duel: what a receiver gives up (logit) to keep her keeper out of the ball\'s way, or takes to have her behind the catch, when she chooses her lead.', SCANS),
-  FRONT_BIAS: info('In the circle: logit of a keeper fronting rather than playing behind, at average denyFront understanding...', SCANS),
+  FRONT_BIAS: info('In the circle, off the court (no GEO): logit of a keeper fronting rather than playing behind, at average denyFront understanding...', SCANS),
   FRONT_SLOPE: info('...plus this times her denyFront understanding less 0.5. (Outside the circle a marker reads the duel instead: STANCE_NOISE.)', SCANS),
   STANCE_NOISE: info('Outside the circle a marker chooses her stance: for each, the lead her attacker would make against it and where that leaves her (STANCE_PATH); she takes the better, through a guess of this many (duel logit) times (1 − her denyFront understanding). An experienced marker reads it right; an inexperienced one often guesses wrong. A zone is always goal-side.', SCANS),
   CHAN_MIN: info('Forcing wide is a habit, not a brief: a WD or GD channels her WA or GA to the sideline as tightly as her denyFront understanding exceeds this (0..1; tier 1 is 0.33, tier 2 0.67), and not at all below it. Told to force her onto her weak side, she does not.', [...SCANS, ...PASS_ODDS]),
