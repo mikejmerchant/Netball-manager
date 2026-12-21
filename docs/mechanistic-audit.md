@@ -2173,6 +2173,6 @@ Home side with the role, 16 matches, same squads and seeds:
 | link | 12% / 10% | 35% / 27% | 60.4% / 55.6% | 34.0% / 37.4% |
 | decoy | 13% / 8% | 11% / 9% | 57.7% / 53.0% | 36.0% / 41.2% |
 
-What each role is worth depends on the players: a scoring GA or a rotating pair gains at strength 16 and costs a little at 18, with these squads. The link and the decoy cost in every matchup tried here, because they take the GA out of the options; a matchup where they pay (a dominant help GD, a GA who is the better passer than shooter) is still to be checked.
+What each role is worth depends on the players: a scoring GA or a rotating pair gains at strength 16 and costs a little at 18, with these squads. The link and the decoy cost in every matchup tried here, because they take the GA out of the options. The designer (21 Dec 2026): not to be tested or tuned; where they pay is left to emerge when the situation is right. The concept is enabled as built.
 
 Found on the way: the GA rarely receives the first centre pass (13%). Her GD's deny stance wins that duel: the chance the ball reaches her lead is 6%, against 53% for the WA. Not changed here.
