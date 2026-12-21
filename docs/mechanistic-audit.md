@@ -1474,3 +1474,41 @@ GEO_SIGMA did not need refitting.
 
 **Still open:** about 0.6 passes short of 5, 6 points of turnovers, and
 CP→goal 18 points high.
+
+## Centre pass to goal: the target (21 Dec 2026)
+
+The 53% (top) and 39% (weaker) targets for centre pass to goal could not be
+traced to a source. The published figures put it much higher:
+
+- A Cardiff Met study (2025) covers 15,708 possessions in 98 international
+  matches. Against opposition of the same tier, centre pass to goal is 75.0%
+  (tier 1), 72.6% (tier 2) and 68.8% (tier 3). Against stronger opposition it
+  is lower.
+- Super Netball (Champion Data's definition: goals from centre passes ÷ centre
+  passes). Melbourne Vixens 2025: 62.6% to round 6, 76% from round 7.
+- Super Netball (Sugars, 2024): the top half of the ladder got the ball into the
+  circle from 72.4% of their centre passes.
+- This audit's own evidence, about 125 goals in about 180 possessions a game,
+  is about 68% goals per possession. That cannot sit with 53% of centre passes
+  scoring.
+
+The engine on the court (GEO), 16 matches each:
+
+| Squads | CP→circle | CP→goal | Goals/poss | TO/poss | Shooting | Possessions/match |
+|---|---|---|---|---|---|---|
+| 18 v 18 | 82% | 70% | 72% | 24% | 93% | 112 |
+| 16 v 16 | 85% | 73% | 72% | 23% | 93% | 112 |
+| 18 v 15 | 76% | 63% | 67% | 28% | 92% | 112 |
+| **Evidence** | **72% (top half)** | **69–75% (equal tiers)** | **about 68%** | **about 29%** | | **about 170–180** |
+
+So centre pass to goal fits the evidence; the 53% target is set aside (pending
+the designer). These are what still differ:
+
+- **Circle entry**: 82% against 72%. Too many centre passes get into the
+  circle. This is the same gap as turnovers at 24% against 29%.
+- **Shooting**: 93%. This was not checked against a source here; elite
+  shooting is commonly quoted around 88–90%.
+- **Possessions per match**: 112 against about 170–180 (about 119 centre
+  passes a game in Super Netball 2018, plus turnovers). The match clock spends
+  too long on each possession, or on the stoppages between them. Every count
+  per match (goals, turnovers) is short by about a third as a result.
