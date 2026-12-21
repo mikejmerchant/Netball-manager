@@ -1620,3 +1620,38 @@ from the evidence. Real attacks go round and come short more often, because
 forward leads are denied more often. At the passer's first look, the engine's
 best pass is at least 97% safe three times in four. That is too much space,
 and it is now the root of both the hold and the length of possessions.
+
+## Where the space comes from (21 Dec 2026)
+
+At the passer's first look, the race of her best option, strength 18:
+
+| Measure | q10 / median / q90 |
+|---|---|
+| The ball's odds of reaching her | 0.65 / 0.99 / 1.00 |
+| Margin at the catch (s) | 0.08 / 0.29 / 0.74 |
+| How far the marker has gone with the lead (m) | 0.0 / 0.0 / 2.0 |
+| The marker's reaction to the lead (s) | 0.24 / 0.44 / 0.77 |
+| The receiver's late start, timing and dummy (s) | 0.16 / 0.35 / 0.63 |
+| The release, from the lead's start (s) | 0.34 / 0.85 / 1.48 |
+
+**1. The marker stood still while she read the throw (fixed).** At the release
+she stopped shadowing, and only moved again once she had reacted to the ball.
+Most balls go before she has started to follow the lead, so she began from
+where she stood. She now goes on with her player until she reads the ball,
+then turns for it. Her median shadow at that moment is 0.6 m. The margin
+moves little (median 0.28 s), and the fit needs no change: lost/pass 5.3–5.5%,
+centre passes kept 98.4–98.8%.
+
+**2. The leads are on as the passer lands (the main source).** A receiver times
+her lead to be at its best when the passer is ready. So at the passer's first
+look about half the receivers are on a lead: the median one started 0.6 s
+earlier, while the ball was still flying to the passer. Each has about 0.3 s
+of margin, about a metre of space at her burst. A near-certain pass is on as
+she lands, and 62–65% go on that first look.
+
+This is the lead cycle as designed (timing the lead to the passer is coached).
+The open question for the designer is what, in elite play, stops those first
+leads being on: a defence that denies them at the moment of landing, a
+passer who has to steady before she can use them, or something else. Pass-level
+calibration (GEO_SIGMA) holds the thrown passes' risk at the evidence, so a
+tighter first look must come from a mechanism, not a constant.

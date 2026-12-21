@@ -583,8 +583,11 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
       const push = holds ? clamp(0.5 + (clamp(eff(a, 'holding', bib, sit), 0, 1) + heightOf(a)) / 2
         - (clamp(eff(dm, 'marking', dBib, dSit), 0, 1) + heightOf(dm)) / 2, 0, 1) : 0;
       const deep = stance === 'deep';
-      const xA = clamp(vA * (r - cut), 0, dA);
-      const xM = clamp(vM * (r - t0 - s0 - reactLead - cutM), 0, xA);
+      /* She goes on shadowing while the ball is in the air until she has
+         read it (r + reactBall): she does not stop to watch it. */
+      const tRead = r + reactBall;
+      const xA = clamp(vA * (tRead - cut), 0, dA);
+      const xM = clamp(vM * (tRead - t0 - s0 - reactLead - cutM), 0, xA);
       /* A lead toward the side she guards runs into her: she is already
          that way, and in its line, so of the lead she has left to cover
          only the part across her line counts (its length × the sine of its
@@ -596,7 +599,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
          guards) she has to turn round to chase. */
       turnM = (g[0] || g[1]) && dot(b, g) < -0.3 ? RACE.TURN : 0;
       left = Math.max(0, dA - xM + run + round + extra - RACE.COVER);
-      why = { switch: +switchT.toFixed(2), stance, dA: +dA.toFixed(2), xM: +xM.toFixed(2), run: +run.toFixed(2), round: +round.toFixed(2) };
+      why = { switch: +switchT.toFixed(2), stance, dA: +dA.toFixed(2), xA: +xA.toFixed(2), xM: +xM.toFixed(2), reactLead: +reactLead.toFixed(2), s0: +s0.toFixed(2), cutM: +cutM.toFixed(2), run: +run.toFixed(2), round: +round.toFixed(2) };
     } else { left = Math.max(0, cellDist(M, C) + extra - RACE.COVER); why = { apart: +cellDist(M, C).toFixed(2) }; }
     const tM = r + reactBall + turnM + left / vM;
     marker = Math.min(RACE.CAP, tM - tBall);
