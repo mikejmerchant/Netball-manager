@@ -1813,6 +1813,58 @@ function leadPhase(rng, S, grid, bib) {
   return null;
 }
 
+/* The lead cycle read ahead, without changing it: the timing cost a
+   receiver would have at time `t` (her usual timing, without the noise of
+   a lead not yet started), or null if she would not be on a lead then. */
+function peekLead(S, grid, bib, t) {
+  const c = grid.cycle?.[bib] || { readyAt: -Infinity, leadAt: null };
+  const a = S.attack[bib];
+  let { readyAt, leadAt } = c;
+  for (let i = 0; i < 3; i++) {
+    if (leadAt == null) leadAt = Math.max(readyAt, S.anchor - (RACE.LEAD - K.LEAD_FLIGHT));
+    if (t < leadAt) return null;
+    const dev = (t - leadAt) - (RACE.LEAD - flightGuess(grid, S, bib));
+    if (dev <= K.LEAD_PAST) return Math.abs(dev);
+    const legs = clamp((eff(a, 'speed', bib, S.situation) + eff(a, 'stamina', bib, S.situation)) / 2, 0, 1);
+    readyAt = leadAt + RACE.LEAD + K.RESET_MIN + K.RESET_SPAN * (1 - legs);
+    leadAt = null;
+    if (readyAt > t) return null;
+  }
+  return null;
+}
+
+/* THE RE-OFFER (on the court, GEO). Holding the ball is worth the best pass
+   she can expect at her next look, half a second on: a team-mate whose lead
+   failed clears and leads again, one still setting comes onto her lead, and
+   one on her lead now is later on it. For each, the race from where she
+   stands with her timing then, through the usual odds, at the ball's worth
+   where she would catch it. Returns the best, or null. */
+function reofferValue(S, grid) {
+  const t2 = S.clock + K.HALF;
+  let best = null;
+  for (const bib of ATTACK_BIBS) {
+    if (bib === S.carrier || !S.attack[bib]) continue;
+    const du = S.duel?.[bib];
+    const band = du?.band ?? S.bands[bib];
+    if (!legalPass(S.ball, band) || (S.centreFirst && band !== 2)) continue;
+    const late = peekLead(S, grid, bib, t2);
+    if (late == null) continue;
+    const race = raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, late: late + (du?.late || 0) });
+    if (!race || !isFinite(race.sep)) continue;
+    const sep = separation(null, S, bib, race.band, { race, dry: true, noNoise: true }).s;
+    const o = passOdds(S, bib, sep, { race });
+    let worth;
+    if (race.band === 4) worth = shotValue(S, bib, o.sepArrive, rangeOf(S, bib, o.sepArrive)).ev;
+    else {
+      worth = value(race.band) * (S.vScale ?? 1) * (race.band <= S.ball ? S.stale ?? 1 : 1);
+      if (race.band === 3) { const f = feedFrom(S, bib, race.target); if (f != null && f > worth) worth = f; }
+    }
+    const ev = o.caught * worth - (1 - o.caught) * value(4 - race.band);
+    if (best == null || ev > best) best = ev;
+  }
+  return best;
+}
+
 export function resolveChain(rng, ctx, start = { type: 'centre' }) {
   const {
     attack, defence, repertoire = [], familiarity = 0.5, understanding = {}, sharpness = {},
@@ -2144,7 +2196,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       }
       options.sort((x, y) => y.seenEv - x.seenEv);
       const best = options[0];
-      const holdValue = inCircle ? (options.find((o) => o.kind === 'shoot')?.ev ?? value(4)) : value(Sx.ball) * Sx.vScale * Sx.stale;
+      /* Keeping it: the ball where it is, or (GEO) the re-offer at her next look, if the count allows one. */
+      const still = value(Sx.ball) * Sx.vScale * Sx.stale;
+      const holdValue = inCircle ? (options.find((o) => o.kind === 'shoot')?.ev ?? value(4)) : Math.max(still, reoffer ?? -Infinity);
       /* She lets go when the best option she sees beats keeping the ball by her
          threshold, or when the count is about to run out. A shooter whose best
          option is the shot takes it. */
@@ -2153,6 +2207,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const decision = !best || !willGo ? 'hold' : best.kind === 'shoot' ? 'shoot' : `${best.kind} to ${best.bib}`;
       return { sees, options, best, holdValue, willGo, range: rng0, decision };
     };
+    const reoffer = geoOn(S) && grid && !inCircle && S.held + (S.landT || 0) + 2 * K.HALF < K.MAX_HELD ? reofferValue(S, grid) : null;
     const noises = new Map();
     const A = assess(S, cands, vision, noises);
     if (BRIEF_LOG.on && safe && geoOn(S) && A.best && A.best.kind !== 'shoot' && A.willGo) {

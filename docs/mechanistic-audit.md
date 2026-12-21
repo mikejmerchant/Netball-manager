@@ -1730,3 +1730,37 @@ within a second: the re-offer the coaching material describes, and which the
 lead cycle already models. A passer who knows a team-mate will re-offer waits
 for the better ball. Holding is worth the best of her next look, not a
 constant.
+
+## The re-offer (21 Dec 2026)
+
+**Built (on the court, GEO, outside the circle).** Keeping the ball is now worth
+the better of the ball where it is and the best pass she can expect at her
+next look, half a second on (reofferValue). For each team-mate she reads the
+lead cycle ahead without changing it (peekLead). A team-mate whose lead failed
+clears and leads again; one still setting comes onto her lead; one on her lead
+now is later on it. For each, the race from where she stands, with her timing
+then, goes through the usual odds at the ball's worth where she would catch it.
+When the count leaves no time for another look, there is no re-offer.
+
+| Strength 18 | Before | Now |
+|---|---|---|
+| Passes on the first look | 53% | 44% |
+| Lost/pass, TO/poss, passes/poss | 5.7–6.0%, 24–25%, 4.2–4.3 | 5.5–5.6%, 22–23%, 4.0–4.1 |
+| Live game: possessions/match, seconds per pass | 284, 1.86 | 278, 1.91 |
+
+At strength 16: 6.1% lost, 25.5% TO/poss, 4.2 passes. GEO_SIGMA unchanged.
+
+**Tried and dropped: leads that start when the passer is ready.** The coaching
+summary's stage table has the passer balance and look up while the attacker
+holds, and the lead start after. With leads starting at the passer's first
+look (not timed to be at their best then), the first look's release fell to
+27%. But holds per pass rose only from 0.95 to 1.05, and seconds per pass did
+not move. Team-mates whose leads for the last pass are still on carry over.
+
+**Where the time stands.** Every mechanism since the timing audit has moved
+seconds per pass the right way: 1.53, 1.72, 1.79, 1.86, 1.91. The evidence is
+about 3.4. Each pass in the engine is landing 0.4 s, about one half-second
+look, and a flight of 0.5–0.8 s. What fills the rest of a real pass is not
+yet known. Before more mechanisms, it is worth knowing what the 17 s per
+possession counts (the Wits study): penalty set-ups, balls deflected out and
+thrown back in by the attack, or only open play.
