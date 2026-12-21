@@ -2119,3 +2119,24 @@ Before → after, 24 matches:
 Live game at str 18: 181 possessions, 118 goals. Long possessions: 7 of 3200.
 
 The set plays had been costing the attack in broken play: their decoys took receivers out of the options. Without them, broken play is a little easier, not harder. So the change is right on mechanism but does not open the gap the evidence implies between centre-pass ball and broken play. With 24 matches, a set play at the centre pass is worth about 2 points of CP→goal (65% with set plays, 63% without).
+
+## Fitted (21 Dec 2026)
+
+The designer accepted every remaining gap and declared the engine fitted to the evidence, at commit 5a8a487. For centre pass to shot, the target is now 10 s (the Wits 17 s mean is set aside).
+
+| Measure | Evidence | Str 18 | Str 16 |
+|---|---|---|---|
+| Passes lost | about 5.6% | 4.4% | 5.2% |
+| First centre pass kept | 98.5% | 97.6% | — |
+| Turnovers per possession | about 30% | 28.5% | 32.3% |
+| Passes per possession | about 5 | 5.7 (5.2 live) | 5.6 |
+| Goals from a centre pass | 69–75% | 65% | 61% |
+| Centre pass to the WA | 47% | 43–47% | 47% |
+| Hold time per pass | 1–2 s | 1.06–1.34 s | — |
+| Shooter's catch to release | about 3.5 s | 3.56 s | — |
+| Centre pass to shot | 10 s | about 10 s | — |
+| Possessions per match (live) | about 180 | 181 | — |
+| Goals per match (live) | about 125 | 118 | — |
+| Possessions over 20 passes | rare | 7 of 3200 | — |
+
+These figures are the baseline for later builds: a change that moves them should be checked against this table.
