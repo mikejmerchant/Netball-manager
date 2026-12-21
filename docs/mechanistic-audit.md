@@ -1939,3 +1939,39 @@ Long possessions: 10 of 3200 over 20 passes, all strengths (bound 24).
 Live game: 235 possessions and 180 goals a match (evidence about 180 and 125).
 
 Losses per pass are now a little under the evidence. Valuing forward position, the passer finds better passes, so fewer are lost. The pass-level constants were fitted before this.
+
+## Refit after the look-ahead
+
+Valuing forward position, passers chose better passes, and losses fell below the evidence (4.8–5.2% of passes). The race's global constants were refitted on pro squads, strengths 16–18, against the pass-level evidence: 98.5% of first centre passes kept and about 5.6% of passes lost. Each point below is the mean of strengths 16 and 18, 48 matches each:
+
+| GEO_SIGMA | Passes lost | First centre passes kept |
+|---|---|---|
+| 0.048 | 4.95% | 97.8% |
+| 0.051 | 5.15% | 97.8% |
+| 0.054 | 5.45% | 97.5% |
+| 0.057–0.058 | 5.5–5.7% | 97.5% |
+
+GEO_SIGMA is now 0.056. Checked at strengths 16 / 17 / 18 (48 matches each):
+
+| | 16 | 17 | 18 | Evidence |
+|---|---|---|---|---|
+| Passes lost | 5.4% | 5.5% | 5.4% | 5.6% |
+| First centre passes kept | 97.4% | 97.5% | 97.6% | 98.5% |
+| Centre pass to goal | 68% | 71% | 71% | 69–75% |
+| Centre passes to the WA | 47% | 46% | 44% | 47% |
+| Turnovers per possession | 25.3% | 24.7% | 23.7% | about 30% |
+
+GEO_PICK (how cleanly a help defender in the lane takes the ball) and GEO_BIAS (the passer's base read of a race) were tried and moved neither figure beyond the scatter of these runs (about ±0.3 points). They are unchanged.
+
+**The centre pass does not move with GEO_SIGMA.** It is kept 97.4–97.8% at every spread tried, so about 2.5% of first centre passes are lost against the evidence's 1.5%. In 1937 centre passes at strength 17:
+
+| How the first centre pass was lost | Share of centre passes |
+|---|---|
+| Contested interception | 1.5% (WA leads 0.9%) |
+| Dropped or bad pass | 0.6% |
+| Lane interception | 0.1% |
+| Wayward | 0.1% |
+
+So the gap is in how the centre pass itself is contested, not in the global spread. A contact penalty is awarded at the catch of about 10% of first centre passes.
+
+Live game: 238 possessions and 176 goals a match. Long possessions: 9 of 3200 over 20 passes (bound 24).
