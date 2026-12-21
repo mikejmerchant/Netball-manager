@@ -1553,3 +1553,30 @@ first lead to the passer landing. Two things were tried and dropped:
 No study times a hold, so the next mechanism is the designer's call:
 receivers leading in turn (one lead, the next timed off it), or a gather after
 a catch at speed.
+
+## Leads to different cells (21 Dec 2026)
+
+The designer: leads happen at the same time, not in turn. Team-mates have the
+awareness, through vision and understanding of the game, to lead to different
+areas. They rarely take the same cell; they stretch the defence, move into
+space, push toward the circle, or come short to give the passer an easy option.
+Staggered leads were dropped.
+
+**Built.** Each receiver chooses her lead's cell knowing the cells her team-mates
+are leading to (S.leadClaims), and takes one of hers that none of them has. She
+sees them with odds of her vision and her understanding of spacing,
+times her attention (S.aware). A lead with no free cell, or a hold, keeps its own.
+
+| | Before | Now |
+|---|---|---|
+| First looks with two leads into the same cell | 8% | 4% |
+| Strength 18: lost/pass, TO/poss, passes/poss | 5.3%, 23%, 4.3 | 5.7%, 24%, 4.3 |
+| Strength 16: lost/pass, TO/poss, passes/poss | 5.5%, 23%, 4.2 | 5.2%, 22%, 4.2 |
+| Live game, strength 18: possessions/match | 286 | 288 |
+
+There are 18 possessions over 20 passes in 3200 from the test mix (the bound is 24).
+
+**Not yet built: what a lead is for.** A lead still goes wherever the race
+gives her the most room. Progress toward the circle counts only as a cost for
+going back a band, and nothing makes a receiver come short when the passer
+needs an easy ball.

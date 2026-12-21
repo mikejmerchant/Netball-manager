@@ -494,7 +494,14 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   /* The cells this kind of lead can take her to: she goes to the one with
      the most room, as far as she can see it (the first defender to the
      ball, her passer's marker's hands among them). */
-  const targets = holds ? [keepLegal('atk', bib, A, band)] : leadCells(A, lead, P, opts.bands || [band], bib);
+  let targets = holds ? [keepLegal('atk', bib, A, band)] : leadCells(A, lead, P, opts.bands || [band], bib);
+  /* Her team-mates are leading at the same time. Seeing where (S.aware: her
+     vision and her understanding of spacing), she leads to a cell none of
+     them is taking, if her lead has one. */
+  if (!holds && S.aware?.[bib] && S.leadClaims?.length) {
+    const free = targets.filter((C) => !S.leadClaims.some((q) => same(q, C)));
+    if (free.length) targets = free;
+  }
   let best = null, bestRoom = -Infinity;
   for (const C of targets) {
     const r = raceTo(C);

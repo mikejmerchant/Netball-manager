@@ -1910,6 +1910,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     const cands = [];
     S.duel = {};
     S.race = {};
+    /* The cells team-mates are leading to, as each one sees them (GEO). */
+    S.leadClaims = []; S.aware = {};
     S.goRows = null;
     /* The passer is ready at her first look: the receivers time their leads
        to it. */
@@ -1929,6 +1931,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         timing = leadPhase(rng, S, grid, bib);
         if (timing == null) continue;
       }
+      /* Does she see where her team-mates are leading? Her vision and her
+         understanding of spacing, as much as she is paying attention. */
+      if (geoOn(S)) S.aware[bib] = rng() < avg([clamp(eff(attack[bib], "vision", bib, situation), 0, 1), grasp(attack[bib], "spacing")]) * attentionOf(attack[bib], situation);
       S.duel[bib] = duelOf(rng, S, bib, band);
       /* Ground: a lead back is caught a band nearer her own end. A centre
          pass must still be caught in the centre third. */
@@ -1937,7 +1942,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
          separation's space; without, it is only recorded. */
       const du = S.duel[bib];
       const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: (du?.late || 0) + timing }) : null;
-      if (race) (S.race ||= {})[bib] = race;
+      if (race) { (S.race ||= {})[bib] = race; S.leadClaims.push(race.target); }
       const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
       if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, at: [...race.target], why: race.why, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };
