@@ -1999,3 +1999,32 @@ Live game (playChainLive):
 | Restart per possession | 8.2 s | 7.8 s | |
 
 Goals per possession are 76% / 71% against about 69%. Shooting is still high (about 93%, flagged earlier), so the goals left over are a shooting question, not the clock's.
+
+## Shooting accuracy
+
+The engine at strength 18 / 16 (24 matches each) scores 90.9% / 92.7% of shots. GS and GA are alike (90.8% / 91.0% at strength 18).
+
+The published elite figures that could be found are per player or per match, not league or tournament means:
+
+- Cara Koenen, 514 goals at 91% (Super Netball 2024).
+- 94–95% for the best international shooters (World Cup 2023).
+- 90–93% for both sides in a single World Cup match.
+- 60.9% for Kiera Austin's super shots, from 3.5–4.9 m (2024).
+
+So the engine is at the top of the elite range, not far beyond it. With possessions per match now near the evidence, the 135–141 goals a match (evidence about 125) come mostly from goals per possession (71–76% against about 69%), to which shooting contributes a few points.
+
+**The finding that matters is where the shots come from.** The shot's range (close, mid, long) is not taken from the court. It is a logit (`rangeOf`) of the catch duel's term, the shooter's separation and holding, and whether she is GS or GA. On the board, the shooter's cell at the shot puts 91% of shots 3.5 m or more from the post (cell centres), while `rangeOf` calls 85% of them close:
+
+| Distance from the post (cell centre) | Shots | Scored |
+|---|---|---|
+| Under 2 m | 154 | 90.3% |
+| 2–3.5 m | 26 | 96.2% |
+| 3.5 m or more | 1831 | 90.9% |
+
+Distance makes no difference to the result. The circle is six cells, each 2.5 × 3.0 m, so a cell centre is a poor guide to where in her cell the shooter actually catches.
+
+**The mechanistic version**, proposed and not built:
+
+- Take the shot's distance from the board. Within her cell, the shooter is as near the post as her keeper lets her: at the cell's nearest point when the keeper fronts or is beaten, and further out when the keeper holds goal-side.
+- Let accuracy fall with distance through an aim error. A lateral and a length error, each a fixed part plus a part growing with distance, must fall inside the ring's margin (the ring is 380 mm, the ball about 220 mm). One spread is fitted to elite shooting overall, and the long-range figure (about 60% from 3.5–4.9 m) is a test.
+- Shooters would then pass the ball in to the shooter nearer the post when that is worth more, as they do.
