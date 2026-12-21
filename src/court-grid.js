@@ -71,7 +71,20 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const unit = ([x, y]) => { const n = Math.hypot(x, y); return n ? [x / n, y / n] : [0, 0]; };
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
-export const cellDist = (a, b) => dist(centre(a), centre(b));
+const CELL_D = (() => {
+  const t = new Float64Array(GRID.ROWS * GRID.CHANNELS * GRID.ROWS * GRID.CHANNELS), n = GRID.ROWS * GRID.CHANNELS;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const a = centre([Math.floor(i / GRID.CHANNELS), i % GRID.CHANNELS]), b = centre([Math.floor(j / GRID.CHANNELS), j % GRID.CHANNELS]);
+    t[i * n + j] = dist(a, b);
+  }
+  return t;
+})();
+const cellIdx = (k) => (Number.isInteger(k[0]) && Number.isInteger(k[1]) && k[0] >= 0 && k[0] < GRID.ROWS && k[1] >= 0 && k[1] < GRID.CHANNELS ? k[0] * GRID.CHANNELS + k[1] : -1);
+/* Distance between two cells' centres (a table for the board's cells). */
+export const cellDist = (a, b) => {
+  const i = cellIdx(a), j = cellIdx(b);
+  return i < 0 || j < 0 ? dist(centre(a), centre(b)) : CELL_D[i * GRID.ROWS * GRID.CHANNELS + j];
+};
 const same = (a, b) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
 
 const CELLS = [];
@@ -451,7 +464,14 @@ function guardOf(stance, A, P, shadeY, dir = null) {
 
 /* The cells a pass from P to C crosses, each with how far along it its
    centre lies (0 at the passer, 1 at the catch). */
+const LANE_MEMO = new Map();
 function laneCells(P, C, a = centre(P)) {
+  const key = `${P[0]},${P[1]},${C[0]},${C[1]},${a[0]},${a[1]}`;
+  let hit = LANE_MEMO.get(key);
+  if (!hit) { hit = laneCellsOf(P, C, a); if (LANE_MEMO.size > 50000) LANE_MEMO.clear(); LANE_MEMO.set(key, hit); }
+  return hit;
+}
+function laneCellsOf(P, C, a) {
   const b = centre(C), v = sub(b, a), L = Math.hypot(...v);
   const out = new Map();
   if (L < 1e-6) return [];
@@ -560,6 +580,35 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     const free = targets.filter((C) => !S.leadClaims.some((q) => same(q, C)));
     if (free.length) targets = free;
   }
+  /* Her marker, as she stands whatever the target. */
+  const dBib = OPPOSITE[bib], dm = S.defence[dBib];
+  const M = opts.markerAt?.cell || court.def[dBib];
+  const stance = opts.markerAt?.stance ?? S.duel?.[bib]?.stance ?? 'goal';
+  const shadeY = opts.markerAt?.shadeY ?? S.duel?.[bib]?.shadeY ?? 0;
+  const denyDir = opts.markerAt ? opts.markerAt.dir : S.duel?.[bib]?.denyDir;
+  const g = guardOf(stance, A, P, shadeY, denyDir);
+  const cur = same(M, A) ? court.side?.[dBib] : null;
+  const readM = dm ? avg2(clamp(eff(dm, 'marking', dBib, dSit), 0, 1), grasp(dm, 'denyFront')) * attentionOf(dm, dSit) : 0.5;
+  const switchT = cur && (g[0] || g[1]) ? Math.acos(clamp(dot(cur, g), -1, 1)) * RACE.SIDE_R / runSpeed(dm, dBib, dSit) : 0;
+  const swingP = swingOf(passer, S.carrier, sit);
+  const reactBall = switchT + (court.wait?.def?.[dBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, readM) - swingP * (1 - outfox(RACE.REACT_EVEN, fakeP, readM));
+  const cutM = dm ? RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(dm, 'marking', dBib, dSit), 0, 1)) : RACE.CUT_MIN;
+  const vM = runSpeed(dm, dBib, dSit) * RACE.BURST;
+  /* The help defenders, as they stand whatever the target: where each
+     helps from, her reaction to the release and her speed. */
+  const helpers = [];
+  for (const db of ATTACK_BIBS) {
+    /* A marker gone with her own player's lead helps from where that lead
+       has taken her (S.shadow): leads stretch the defence. */
+    const d = S.defence[db], D = S.shadow?.[db] || court.def[db];
+    if (!d || !D || db === dBib) continue;
+    if (OPPOSITE[S.carrier] === db) continue; // on the passer: the tip, in the chain
+    if (opts.gone?.includes(db)) continue;    // broke early, out of the lane
+    const read = avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attentionOf(d, dSit);
+    const react = (court.wait?.def?.[db] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, read) - swingOf(passer, S.carrier, sit) * (1 - outfox(RACE.REACT_EVEN, fakeP, read));
+    const v = runSpeed(d, db, dSit) * RACE.BURST;
+    helpers.push({ db, D, react, v, toBall: sub(passFrom(S, P), centre(D)) });
+  }
   let best = null, bestRoom = -Infinity;
   for (const C of targets) {
     const r = raceTo(C);
@@ -576,18 +625,11 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   function raceTo(C) {
   const dA = cellDist(A, C);
 
-  const dBib = OPPOSITE[bib], dm = S.defence[dBib];
-  const M = opts.markerAt?.cell || court.def[dBib];
-  const stance = opts.markerAt?.stance ?? S.duel?.[bib]?.stance ?? 'goal';
-  const shadeY = opts.markerAt?.shadeY ?? S.duel?.[bib]?.shadeY ?? 0;
-  const denyDir = opts.markerAt ? opts.markerAt.dir : S.duel?.[bib]?.denyDir;
   /* The side she guards, for her stance. If she is not on it yet
      (court.side: where she has got to round her player), getting there
      takes her the way round at her speed, time in which she can do nothing
      else: a stance changed costs time, and she weighs that when she
      chooses one. */
-  const g = guardOf(stance, A, P, shadeY, denyDir);
-  const cur = same(M, A) ? court.side?.[dBib] : null;
   /* Which way the ball comes to her: along her lead; holding, toward the
      ball, or (a lob) to the side her marker is not on. */
   let u = unit(sub(centre(C), centre(A)));
@@ -601,18 +643,12 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      behind the other and has to guess which way she will split. Guessed
      wrong (S.stackGuess, drawn in the chain), she is STACK metres behind before anyone has moved. */
   if (act?.stack && S.centreFirst && S.stackGuess?.[dBib]) extra += RACE.STACK;
-  const readM = dm ? avg2(clamp(eff(dm, 'marking', dBib, dSit), 0, 1), grasp(dm, 'denyFront')) * attentionOf(dm, dSit) : 0.5;
-  const switchT = cur && (g[0] || g[1]) ? Math.acos(clamp(dot(cur, g), -1, 1)) * RACE.SIDE_R / runSpeed(dm, dBib, dSit) : 0;
   /* Her reaction to the ball: her read against the passer's disguise of the
      release, a contest (outfox). */
   /* She reads the throwing action, not only the ball in flight: as much of
      the passer's swing as her read sees through the passer's disguise she
      has already reacted in (elite defenders "anticipate release"). */
-  const swingP = swingOf(passer, S.carrier, sit);
-  const reactBall = switchT + (court.wait?.def?.[dBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, readM) - swingP * (1 - outfox(RACE.REACT_EVEN, fakeP, readM));
   /* Her own plant and turn to go with a lead. */
-  const cutM = dm ? RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(dm, 'marking', dBib, dSit), 0, 1)) : RACE.CUT_MIN;
-  const vM = runSpeed(dm, dBib, dSit) * RACE.BURST;
   if (opts.double && dm) {
     const back = vA * RACE.DOUBLE;
     tA += RACE.DOUBLE + back / vA;
@@ -682,17 +718,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   const lanes = {};
   let sep = marker;
   const cells = laneCells(P, C, passFrom(S, P));
-  for (const db of ATTACK_BIBS) {
-    /* A marker gone with her own player's lead helps from where that lead
-       has taken her (S.shadow): leads stretch the defence. */
-    const d = S.defence[db], D = S.shadow?.[db] || court.def[db];
-    if (!d || !D || db === dBib) continue;
-    if (OPPOSITE[S.carrier] === db) continue; // on the passer: the tip, in the chain
-    if (opts.gone?.includes(db)) continue;    // broke early, out of the lane
-    const read = avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attentionOf(d, dSit);
-    const react = (court.wait?.def?.[db] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, read) - swingOf(passer, S.carrier, sit) * (1 - outfox(RACE.REACT_EVEN, fakeP, read));
-    const v = runSpeed(d, db, dSit) * RACE.BURST;
-    const toBall = sub(passFrom(S, P), centre(D));
+  for (const { db, D, react, v, toBall } of helpers) {
     let bestCatch = Infinity, bestLane = Infinity;
     for (const { cell, s } of cells) {
       if (lob && s > RACE.LOB_LOW && s < 1 - RACE.LOB_LOW) continue;

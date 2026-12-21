@@ -361,11 +361,21 @@ export function duelOf(rng, S, bib, band) {
   if (stance === 'read') {
     /* On the court (GEO) she weighs each stance by the race from where it
        would put her. */
-    const worth = (x) => {
+    /* Her player's best lead against stance x (and a deny direction): the
+       same court and stance give the same lead, so it is read once. */
+    const pickMemo = new Map();
+    const pickAt = (x, dir = null) => {
       setStance(x);
-      if (geoOn(S)) S.markAt = markSpot(S.grid.atk[bib], x, S.grid.atk[S.carrier] || S.grid.ball, strongY(a));
+      const key = dir ? `${x}${dir[0]},${dir[1]}` : x;
+      if (pickMemo.has(key)) return pickMemo.get(key);
+      if (geoOn(S)) S.markAt = markSpot(S.grid.atk[bib], x, S.grid.atk[S.carrier] || S.grid.ball, strongY(a), dir);
       const r = pick({}, true, false);
       S.markAt = null;
+      pickMemo.set(key, r);
+      return r;
+    };
+    const worth = (x) => {
+      const r = pickAt(x);
       return -r.z + (geoOn(S) ? 0 : K.STANCE_PATH * (r.path === 'path' ? 1 : r.path === 'behind' ? -1 : 0));
     };
     if (geoOn(S)) {
@@ -379,10 +389,7 @@ export function duelOf(rng, S, bib, band) {
       /* She denies what the lead is worth to the attack (leadWorth), reading
          its race through her guess. */
       const worthG = (x, e, dir = null) => {
-        setStance(x);
-        S.markAt = markSpot(S.grid.atk[bib], x, S.grid.atk[S.carrier] || S.grid.ball, strongY(a), dir);
-        const r = pick({}, true, false);
-        S.markAt = null;
+        const r = pickAt(x, dir);
         return { w: -leadWorth(S, bib, r.race, r.z + e), r };
       };
       for (const x of opts) { trueW[x] = worth(x); const w = worthG(x, (rng ? gauss(rng) : 0) * guess).w; if (!top || w > top.w) top = { x, w }; }
@@ -398,8 +405,7 @@ export function duelOf(rng, S, bib, band) {
           const w = worthG('deny', (rng ? gauss(rng) : 0) * guess, dir).w;
           if (w > top.w) {
             top = { x: 'deny', w }; denyDir = dir;
-            setStance('deny'); S.markAt = markSpot(A0, 'deny', S.grid.atk[S.carrier] || S.grid.ball, strongY(a), dir);
-            trueW.deny = -pick({}, true, false).z; S.markAt = null;
+            trueW.deny = -pickAt('deny', dir).z;
           }
         }
       }
