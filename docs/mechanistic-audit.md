@@ -1764,3 +1764,21 @@ look, and a flight of 0.5–0.8 s. What fills the rest of a real pass is not
 yet known. Before more mechanisms, it is worth knowing what the 17 s per
 possession counts (the Wits study): penalty set-ups, balls deflected out and
 thrown back in by the attack, or only open play.
+
+## Centre possession time (Wits definition)
+
+The Wits study times a centre pass possession from the moment the ball leaves the centre's hands to the moment it leaves the shooter's hands, with out-of-play time excluded. Successful possessions averaged about 17 s (SD about 9). The distribution is skewed toward fast possessions: a few long ones pull the mean up, and 30% lasted 10–14 s. The mean was 5 passes, and the first 3 mattered most. This is a shape to aim for, not a number to fit.
+
+The engine was measured the same way at strength 18: centre possessions that reach a shot, timed from the first release to the shot's release, including the 1 s shot set-up and excluding penalty set-ups.
+
+| | Engine (12 matches, n 750) | Wits |
+|---|---|---|
+| Mean | 6.2 s | about 17 s |
+| SD | 2.4 s | about 9 s |
+| Median | 5.7 s | below 17 s (skewed) |
+| In 10–14 s | 6% | 30% |
+| Passes | 4.5 | 5 |
+
+At strength 16 the figures are the same (n 680: mean 6.0 s, 6% in 10–14 s, 4.5 passes).
+
+The pass count is close. The time per pass is not: about 1.3 s in the engine against about 3.4 s in the study. Each catch, land, look and release is about 2 s too short, and the long tail is missing.
