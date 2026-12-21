@@ -1841,3 +1841,27 @@ Results at strength 18:
 - **Centre possessions to a shot (Wits definition):** mean 10.4 s, median 10.0 s, q90 14.3 s, 38% in 10–14 s. Evidence: mean about 17 s, SD 9, 30% in 10–14 s. The bulk now sits where the study's does. What is missing is the study's long tail of long possessions.
 - **Live game:** 231 possessions a match (was 253; evidence about 180), 161 goals (evidence about 125), 2.65 s per pass.
 - **Pass-level fit (24 matches):** 98.7% of first centre passes kept and 6.1% of passes lost (evidence 98.5% and 5.6%). The set-up does not touch passing, so the move from 5.8% is within the scatter of these runs.
+
+## Centre pass to the WA
+
+The evidence has 47% of centre passes going to the WA. The engine sent 64–69% there.
+
+**The centre's spot.** At the centre pass the centre stands in the centre circle, on the centre line. That line falls between two rows of cells, and the board had her in the middle of the row on the attacking side (CENTRE_START C [6, 2], x 16.5 m against 15.25 m). That put her 1.25 m nearer the WA and GA than the WD and GD. Until the first pass is caught, the ball is now thrown from the real spot (CENTRE_SPOT in src/court-grid.js, as POST_AT does for the post). This applies to flight, lanes, the ball's direction at the catch and the tip. The race margins at the first look are now about even (WA −0.03, GA −0.05, WD −0.02, GD −0.08).
+
+Share of first centre passes (strength 18, 12 matches):
+
+| Receiver | Before | After the spot fix | Without the set play's pull | Without pull or bonus |
+|---|---|---|---|---|
+| WA | 64% | 57% | 38% | 34% |
+| GA | 25% | 22% | 24% | 27% |
+| WD | 9% | 14% | 26% | 26% |
+| GD | 3% | 7% | 12% | 13% |
+
+**The set play.** The share that remains comes from split_line, the only set play that starts with a centre-third catch (WA, then GA, then GS). It shapes the choice in two ways:
+
+- **PLAY_PULL:** the passer sees its scripted receiver as worth 0.12 × familiarity more. This alone moves the WA from 38% to 57%.
+- **PLAY_SUITED:** a logit bonus to the receiver's separation. Small at the centre pass.
+
+Both are fitted terms, not physical actions. With them removed the WA falls below the evidence (34–38%), so a set play that works through the court should be what makes up the difference.
+
+After the spot fix (24 matches): 99.0% of centre passes kept, 6.1% of passes lost, centre pass to goal 68%, WA 58%.

@@ -80,6 +80,11 @@ const POST = [GRID.ROWS - 1, 2];
 /* The post itself, on the goal line (metres): goal-side of a shooter in
    the post's cell is still between her and it. */
 const POST_AT = [GRID.ROWS * GRID.ROW_L, GRID.CHANNELS * GRID.CH_W / 2];
+/* The centre's spot at a centre pass: in the centre circle, on the centre
+   line, between two rows of cells. Until the first pass is caught the ball
+   is thrown from here, not from the middle of her cell (as with POST_AT). */
+const CENTRE_SPOT = [GRID.ROWS * GRID.ROW_L / 2, GRID.CHANNELS * GRID.CH_W / 2];
+const passFrom = (S, P) => (S.centreFirst ? CENTRE_SPOT : centre(P));
 
 /* From metres (the visualiser, the tests): the cell, and its band. */
 export const cellAt = ([x, y]) => [clamp(Math.floor(x / GRID.ROW_L), 0, GRID.ROWS - 1), clamp(Math.floor(y / GRID.CH_W), 0, GRID.CHANNELS - 1)];
@@ -437,8 +442,8 @@ function guardOf(stance, A, P, shadeY, dir = null) {
 
 /* The cells a pass from P to C crosses, each with how far along it its
    centre lies (0 at the passer, 1 at the catch). */
-function laneCells(P, C) {
-  const a = centre(P), b = centre(C), v = sub(b, a), L = Math.hypot(...v);
+function laneCells(P, C, a = centre(P)) {
+  const b = centre(C), v = sub(b, a), L = Math.hypot(...v);
   const out = new Map();
   if (L < 1e-6) return [];
   const n = Math.ceil(L / 0.25);
@@ -465,7 +470,7 @@ export function turnToPost(cell, from) {
 
 export function flightGuess(court, S, bib) {
   const A = court.atk[bib], P = court.atk[S.carrier] || court.ball;
-  return A && P ? Math.max(0.2, cellDist(A, P) / RACE.PASS_SPEED) : 0.55;
+  return A && P ? Math.max(0.2, dist(centre(A), passFrom(S, P)) / RACE.PASS_SPEED) : 0.55;
 }
 
 /* The race for receiver `bib` making `lead`, to be caught in `band`.
@@ -541,7 +546,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   /* Which way the ball comes to her: along her lead; holding, toward the
      ball, or (a lob) to the side her marker is not on. */
   let u = unit(sub(centre(C), centre(A)));
-  if (holds || (!u[0] && !u[1])) u = lob && (g[0] || g[1]) ? [-g[0], -g[1]] : unit(sub(centre(P), centre(A)));
+  if (holds || (!u[0] && !u[1])) u = lob && (g[0] || g[1]) ? [-g[0], -g[1]] : unit(sub(passFrom(S, P), centre(A)));
 
   /* The double move: RACE.DOUBLE the other way first, back again, then the
      lead. Her marker goes with the dummy if she reads it in time, and is
@@ -566,7 +571,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     if (follow > 0) extra = Math.min(follow, back) + vM * reactBall / 2;
     t0 = RACE.DOUBLE;
   }
-  const flight = Math.max(0.2, Math.max(RACE.AIM_NEAR, cellDist(P, C)) / pace);
+  const flight = Math.max(0.2, Math.max(RACE.AIM_NEAR, dist(passFrom(S, P), centre(C))) / pace);
   /* The ball is thrown to arrive as she gets there; a pass that flies
      longer than her lead is thrown at once and she waits for it. */
   const tBall = Math.max(tA, flight);
@@ -595,7 +600,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     if (same(M, A)) {
       /* The side the ball comes in on: toward the passer for a flat ball;
          a lob drops where she runs, or behind a marker on the ball side. */
-      const b = lob ? u : unit(sub(centre(P), centre(C)));
+      const b = lob ? u : unit(sub(passFrom(S, P), centre(C)));
       const c = holds ? 0 : dot(u, g);
       const push = holds ? clamp(0.5 + (clamp(eff(a, 'holding', bib, sit), 0, 1) + heightOf(a)) / 2
         - (clamp(eff(dm, 'marking', dBib, dSit), 0, 1) + heightOf(dm)) / 2, 0, 1) : 0;
@@ -627,7 +632,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      thrown. */
   const lanes = {};
   let sep = marker;
-  const cells = laneCells(P, C);
+  const cells = laneCells(P, C, passFrom(S, P));
   for (const db of ATTACK_BIBS) {
     /* A marker gone with her own player's lead helps from where that lead
        has taken her (S.shadow): leads stretch the defence. */
@@ -638,7 +643,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     const read = avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attentionOf(d, dSit);
     const react = (court.wait?.def?.[db] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, read) - swingOf(passer, S.carrier, sit) * (1 - outfox(RACE.REACT_EVEN, fakeP, read));
     const v = runSpeed(d, db, dSit) * RACE.BURST;
-    const toBall = sub(centre(P), centre(D));
+    const toBall = sub(passFrom(S, P), centre(D));
     let bestCatch = Infinity, bestLane = Infinity;
     for (const { cell, s } of cells) {
       if (lob && s > RACE.LOB_LOW && s < 1 - RACE.LOB_LOW) continue;
@@ -665,7 +670,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      run; one that flies longer than her lead she waits for, standing. */
   const catchV = holds || dA === 0 || flight > tA ? 0 : vA;
   return { why, band: bandOfCell(C), catchAt: C, target: C, from: [...A], flight, lead, lob, marker, sep, first, lanes, catchV,
-    dist: Math.max(RACE.AIM_NEAR, cellDist(P, C)), pace, own,
+    dist: Math.max(RACE.AIM_NEAR, dist(passFrom(S, P), centre(C))), pace, own,
     reach: take + Math.min(RACE.ADJUST, vA * Math.max(0, flight - RACE.REACT_MIN - RACE.REACT_SPAN * (1 - clamp(attentionOf(a, sit), 0, 1)))) };
   }
 }
@@ -686,9 +691,9 @@ export function tipRace(court, S, target, opts = {}) {
   const P = court.atk[pBib], M = court.def[mBib];
   const p = S.attack[pBib], d = S.defence[mBib];
   if (!P || !M || !p || !d || !target || !same(M, P)) return null;
-  const u = unit(sub(centre(target), centre(P)));
+  const u = unit(sub(centre(target), passFrom(S, P)));
   if (!u[0] && !u[1]) return null;
-  const c = dot(u, unit(sub(POST_AT, centre(P))));
+  const c = dot(u, unit(sub(POST_AT, passFrom(S, P))));
   if (c <= 0) return null;
   const sit = S.situation, dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
   if (opts.lob && heightOf(d) - (heightOf(p) + heightOf(opts.receiver)) / 2 < RACE.LOB_CLEAR) return null;
