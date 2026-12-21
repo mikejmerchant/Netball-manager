@@ -386,23 +386,23 @@ function renderGraph() {
 const ROWS = { GS: 0, GA: 1, WA: 2, C: 3, WD: 4, GD: 5, GK: 6 };
 const PASS_STATES = new Set(['RELEASE', 'CLEAR', 'FEED']);
 const PASS_ENDS = new Set(['TIPPED', 'PRESSED', 'WAYWARD', 'LANE_INT', 'CONTESTED', 'DROPPED', 'FEED_LOST', 'CAUGHT', 'CIRCLE', 'PENALTY']);
-/* The court grid (court-grid.js, mechanistic engine step 2): where everyone
-   really is at this step, in metres, with the five bands by three channels
-   and each player's path so far. Read only: the chain does not use it yet. */
+/* The court board (court-grid.js): 12 rows by 5 channels, the cell each
+   player is in at this step (a marker drawn just goal-side of her player),
+   the court's lines on the cells' edges, and each player's path so far. */
 function renderGrid(frames) {
   const svg = $('courtSvg');
   const x0 = 10, w = 600, top = 20, h = 260;
   const X = (m) => x0 + (m / GRID.L) * w, Y = (m) => top + (m / GRID.W) * h;
-  const rx = (GRID.CIRCLE_R / GRID.L) * w, ry = (GRID.CIRCLE_R / GRID.W) * h;
+  const cw = w / GRID.ROWS, ch = h / GRID.CHANNELS;
   let s = `<rect x="${x0}" y="${top}" width="${w}" height="${h}" fill="#e9f3e3" stroke="#6b8e5a"/>`;
-  s += `<path d="M${x0},${top + h / 2 - ry} A${rx},${ry} 0 0 1 ${x0},${top + h / 2 + ry}" fill="#dcebd3" stroke="#6b8e5a"/>`;
-  s += `<path d="M${x0 + w},${top + h / 2 - ry} A${rx},${ry} 0 0 0 ${x0 + w},${top + h / 2 + ry}" fill="#dcebd3" stroke="#6b8e5a"/>`;
-  GRID.EDGES.slice(1, -1).forEach((e, i) => {
-    const third = i === 1 || i === 2;
-    s += `<line x1="${X(e)}" y1="${top}" x2="${X(e)}" y2="${top + h}" stroke="#6b8e5a" stroke-dasharray="${third ? '' : '3 3'}" opacity="${third ? 1 : 0.6}"/>`;
-  });
-  for (let c = 1; c < GRID.CHANNELS; c++) s += `<line x1="${x0}" y1="${Y((c * GRID.W) / GRID.CHANNELS)}" x2="${x0 + w}" y2="${Y((c * GRID.W) / GRID.CHANNELS)}" stroke="#6b8e5a" stroke-dasharray="2 4" opacity="0.5"/>`;
-  BANDS.forEach((b, i) => { s += `<text x="${(X(GRID.EDGES[i]) + X(GRID.EDGES[i + 1])) / 2}" y="${top - 6}" font-size="10" fill="#6b7280" text-anchor="middle">${i} ${b}</text>`; });
+  /* The circles, as their cells: rows 0-1 and 10-11, channels 1-3. */
+  for (const r0 of [0, GRID.ROWS - 2]) s += `<rect x="${x0 + r0 * cw}" y="${top + ch}" width="${2 * cw}" height="${3 * ch}" fill="#dcebd3"/>`;
+  for (let r = 1; r < GRID.ROWS; r++) {
+    const third = r === 4 || r === 8;
+    s += `<line x1="${x0 + r * cw}" y1="${top}" x2="${x0 + r * cw}" y2="${top + h}" stroke="#6b8e5a" stroke-dasharray="${third ? '' : '2 4'}" opacity="${third ? 1 : 0.45}"/>`;
+  }
+  for (let c = 1; c < GRID.CHANNELS; c++) s += `<line x1="${x0}" y1="${top + c * ch}" x2="${x0 + w}" y2="${top + c * ch}" stroke="#6b8e5a" stroke-dasharray="2 4" opacity="0.45"/>`;
+  ['defending third', 'centre third', 'attacking third'].forEach((t, i) => { s += `<text x="${x0 + (i + 0.5) * (w / 3)}" y="${top - 6}" font-size="10" fill="#6b7280" text-anchor="middle">${t}</text>`; });
   const now = frames[frames.length - 1];
   /* Paths so far. */
   for (const [side, col] of [['atk', 'var(--home)'], ['def', 'var(--away)']]) {
@@ -414,17 +414,17 @@ function renderGrid(frames) {
   const carrier = ui.poss.chain[ui.step].carrier;
   for (const bib of Object.keys(now.def)) {
     const [x, y] = now.def[bib];
-    s += `<circle cx="${X(x)}" cy="${Y(y)}" r="9" fill="var(--away)" opacity=".9"><title>Orange ${bib}, ${x.toFixed(1)} m, ${y.toFixed(1)} m</title></circle>`;
+    s += `<circle cx="${X(x)}" cy="${Y(y)}" r="9" fill="var(--away)" opacity=".9"><title>Orange ${bib}, cell ${(now.cells?.def?.[bib] || []).join(', ')}</title></circle>`;
     s += `<text x="${X(x)}" y="${Y(y) + 3}" font-size="8" fill="#fff" text-anchor="middle">${bib}</text>`;
   }
   for (const bib of Object.keys(now.atk)) {
     const [x, y] = now.atk[bib];
     const hasBall = bib === carrier;
-    s += `<circle cx="${X(x)}" cy="${Y(y)}" r="11" fill="var(--home)" stroke="${hasBall ? '#facc15' : '#fff'}" stroke-width="${hasBall ? 4 : 1.5}"><title>Blue ${bib}, ${x.toFixed(1)} m, ${y.toFixed(1)} m</title></circle>`;
+    s += `<circle cx="${X(x)}" cy="${Y(y)}" r="11" fill="var(--home)" stroke="${hasBall ? '#facc15' : '#fff'}" stroke-width="${hasBall ? 4 : 1.5}"><title>Blue ${bib}, cell ${(now.cells?.atk?.[bib] || []).join(', ')}</title></circle>`;
     s += `<text x="${X(x)}" y="${Y(y) + 3.5}" font-size="9" fill="#fff" text-anchor="middle" font-weight="700">${bib}</text>`;
   }
   s += `<circle cx="${X(now.ball[0])}" cy="${Y(now.ball[1]) - 14}" r="4.5" fill="#facc15" stroke="#92400e"/>`;
-  s += `<text x="${x0 + w}" y="${top + h + 14}" font-size="10" fill="#6b7280" text-anchor="end">court grid: ${now.t}s of the chain's clock</text>`;
+  s += `<text x="${x0 + w}" y="${top + h + 14}" font-size="10" fill="#6b7280" text-anchor="end">court board: ${now.t}s of the chain's clock</text>`;
   svg.innerHTML = s;
 }
 

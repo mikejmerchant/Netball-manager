@@ -1,20 +1,36 @@
-/* THE COURT GRID: where the fourteen players are (mechanistic engine, step 2).
+/* THE COURT BOARD: where the fourteen players are (mechanistic engine).
 
-   Runs alongside the pass chain and changes nothing in it yet: the chain
-   still decides every pass from its bands. This module only keeps
-   positions, so the shapes can be checked against netball before anything
-   depends on them (docs/mechanistic-audit.md).
+   The court is a board of 12 rows by 5 channels, about 2.5 m by 3 m a cell,
+   and a player is in a cell, not at a point. The cell is part of her
+   state: a WA in the pocket has other passes, leads and dangers than one at
+   the top of the circle. Nothing here models a ball's flight under gravity,
+   an arm's length or a path round a body (that was tried, and a full
+   simulation of netball could not be made to work: docs/mechanistic-audit.md,
+   the board).
 
-   Frame: the attacking side's. x runs the length of the court, 0 at the end
-   the attack defends and GRID.L at the post it attacks; y runs across, 0
-   on its left. Metres, on a real court (30.5 × 15.25).
+   Frame: the attacking side's. Rows run the length, 0 at the end the
+   attack defends and 11 at the post it attacks; channels run across, 0 on
+   its left. The lines fall on cell edges:
 
-   The grid the engine will read: the chain's five bands (own circle, own
-   third, centre third, attacking third, attacking circle) by three
-   channels (left, middle, right). A cell is [band, channel].
+     rows 0-3   defending third; rows 0-1, channels 1-3 its circle
+     rows 4-7   centre third
+     rows 8-11  attacking third; rows 10-11, channels 1-3 its circle
+                (10-11 in channels 0 and 4: the pockets)
 
-   Nothing here draws a random number, so the chain's results are exactly
-   what they were without it. */
+   A cell belongs to one of the chain's five bands (own circle, own third,
+   centre third, attacking third, attacking circle), so the rules on who
+   may go where are the bands' (LEGAL).
+
+   MOVEMENT IS NEVER A NUMBER OF CELLS A TURN. A race is the chance that one
+   transition (her catch in cell B) happens before another (a defender's
+   hand there): each side's time to get there, in seconds, from what sets
+   it (reaction, reading, speed, stance, distance between cells), and the
+   margin's normal spread (chain.js GEO_SIGMA) turns it into odds. Off the
+   ball a player moves on toward the cell she means to be in, taking the
+   time each step takes at her speed.
+
+   Nothing here draws a random number, so with GEO off the chain's results
+   are exactly what they are without the board. */
 
 import { LEGAL, OPPOSITE, ATTACK_BIBS, eff, grasp, attentionOf, heightOf, handSalience } from './chain.js';
 import { handOf } from './content.js';
@@ -23,149 +39,125 @@ export const GRID = {
   L: 30.5, W: 15.25,
   THIRD: 30.5 / 3,
   CIRCLE_R: 4.9,
-  /* Band edges along the length: own circle, own third, centre, attacking
-     third, attacking circle. The circles are drawn as their depth. */
-  EDGES: [0, 4.9, 30.5 / 3, 2 * 30.5 / 3, 30.5 - 4.9, 30.5],
-  CHANNELS: 3,
+  ROWS: 12, CHANNELS: 5,
+  ROW_L: 30.5 / 12, CH_W: 15.25 / 5,
   /* Real seconds per chain second off the court (the match clock runs 2.5
      times the chain's clock: chain-live CLOCK.LIVE). On the court (GEO) the
      chain's clock is real seconds and this is not used. */
   REAL: 2.5,
   /* Running speed, metres a second, from her speed (0..1). */
   RUN_MIN: 3.5, RUN_SPAN: 4.0,
-  /* How far a marker stands from her player, and from the passer (the
-     obstruction rule's 0.9 m). */
-  MARK_GAP: 1.0, PASSER_GAP: 0.9,
-  /* A marker dropped off goal-side, and one shaded across to a hand. */
-  DEEP_GAP: 2.0, SHADE: 0.8,
-  /* How far a girl who breaks early is up the court when the ball is won. */
-  GO_STEP: 2.0,
-  /* The furthest a defender drops off her player to help (help sag). */
-  SAG_MAX: 3.0,
+  /* How many rows up the court a girl who breaks early is when the ball is
+     won. */
+  GO_STEP: 1,
 };
 
-const POST = [GRID.L, GRID.W / 2];
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const avg2 = (x, y) => (x + y) / 2;
 
-/* Where a band starts and ends along the length. */
-export const bandSpan = (b) => [GRID.EDGES[b], GRID.EDGES[b + 1]];
-export function bandAt(x) {
-  for (let b = 0; b < 5; b++) if (x < GRID.EDGES[b + 1]) return b;
-  return 4;
+/* The band of a cell [row, channel]. */
+export function bandOfCell([r, c]) {
+  const wide = c === 0 || c === GRID.CHANNELS - 1;
+  if (r <= 1 && !wide) return 0;
+  if (r <= 3) return 1;
+  if (r <= 7) return 2;
+  if (r >= 10 && !wide) return 4;
+  return 3;
 }
-export const channelAt = (y) => Math.min(GRID.CHANNELS - 1, Math.max(0, Math.floor(y / (GRID.W / GRID.CHANNELS))));
-export const cellOf = ([x, y]) => [bandAt(x), channelAt(y)];
+/* A cell's centre in metres: only for the time it takes to get from one
+   cell to another. */
+export const centre = ([r, c]) => [(r + 0.5) * GRID.ROW_L, (c + 0.5) * GRID.CH_W];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+const unit = ([x, y]) => { const n = Math.hypot(x, y); return n ? [x / n, y / n] : [0, 0]; };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+export const cellDist = (a, b) => dist(centre(a), centre(b));
+const same = (a, b) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
+
+const CELLS = [];
+for (let r = 0; r < GRID.ROWS; r++) for (let c = 0; c < GRID.CHANNELS; c++) CELLS.push([r, c]);
+const POST = [GRID.ROWS - 1, 2];
+
+/* From metres (the visualiser, the tests): the cell, and its band. */
+export const cellAt = ([x, y]) => [clamp(Math.floor(x / GRID.ROW_L), 0, GRID.ROWS - 1), clamp(Math.floor(y / GRID.CH_W), 0, GRID.CHANNELS - 1)];
+export const cellOf = (q) => { const k = cellAt(q); return [bandOfCell(k), k[1]]; };
+export const bandAt = (x) => bandOfCell(cellAt([x, GRID.W / 2]));
 
 /* Where a player may go, as bands in the attacking frame. A defender's own
    bands are seen from the other end. */
 export const groundOf = (side, bib) => (side === 'atk' ? LEGAL[bib] : LEGAL[bib].map((b) => 4 - b));
 
-const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-function keepLegal(side, bib, [x, y]) {
+/* The nearest cell to `k` that `side`'s `bib` may stand in (and, with
+   `band`, in that band). */
+function keepLegal(side, bib, k, band = null) {
   const g = groundOf(side, bib);
-  const lo = bandSpan(Math.min(...g))[0], hi = bandSpan(Math.max(...g))[1];
-  const cx = clamp(x, lo + 0.05, hi - 0.05);
-  /* Inside a circle she is within its width. */
-  const b = bandAt(cx);
-  const inCircle = b === 0 || b === 4;
-  const half = inCircle ? GRID.CIRCLE_R - 0.1 : GRID.W / 2 - 0.1;
-  return [cx, clamp(y, GRID.W / 2 - half, GRID.W / 2 + half)];
+  const ok = (q) => g.includes(bandOfCell(q)) && (band == null || bandOfCell(q) === band);
+  if (ok(k)) return k;
+  let best = null, bd = Infinity;
+  for (const q of CELLS) {
+    if (!ok(q)) continue;
+    const d = cellDist(q, k);
+    if (d < bd - 1e-9) { bd = d; best = q; }
+  }
+  return best ? [...best] : k;
 }
 
-/* Each bib's usual line across the court, for the side with the ball. */
-const LINE = { GS: 7.6, GA: 5.0, WA: 11.5, C: 7.6, WD: 3.8, GD: 10.0, GK: 7.6 };
-const bandMid = (b) => (GRID.EDGES[b] + GRID.EDGES[b + 1]) / 2;
-
-/* Where an attacker means to be: in the band the chain has her in, on her
-   line. */
-function attackTarget(S, bib) {
+/* Each bib's usual channel. */
+const LANE = { GS: 2, GA: 1, WA: 3, C: 2, WD: 1, GD: 3, GK: 2 };
+const BAND_MID = [1, 3, 6, 9, 10];
+/* Off the ball an attacker supports it: in the band the chain has her in,
+   in her channel, as near as that band lets her to AHEAD rows up the court
+   from the ball (about 5 m: a pass she can be given). The GS stays on the
+   post. */
+export const SUPPORT = { AHEAD: 2 };
+function attackTarget(S, bib, court = null) {
   const band = S.duel?.[bib]?.band ?? S.bands?.[bib] ?? LEGAL[bib][0];
-  return keepLegal('atk', bib, [bandMid(band), LINE[bib]]);
+  const ballRow = court?.ball ? court.ball[0] : 6;
+  const want = bib === 'GS' ? GRID.ROWS - 1 : clamp(ballRow + SUPPORT.AHEAD, 0, GRID.ROWS - 1);
+  return keepLegal('atk', bib, [want, LANE[bib]], band);
 }
 
-const toward = ([x, y], [tx, ty], d) => {
-  const dx = tx - x, dy = ty - y, n = Math.hypot(dx, dy) || 1;
-  return [x + (dx / n) * d, y + (dy / n) * d];
-};
-
-/* Where a marker means to be, from where her player is: goal-side (between
-   her and the post), in front (between her and the ball), or beside. On the
-   passer: at the obstruction distance, goal-side. */
-function defendTarget(S, court, dBib, ball) {
-  const aBib = OPPOSITE[dBib];
-  const a = court.atk[aBib];
-  if (!a) return court.def[dBib];
-  if (aBib === S.carrier) return keepLegal('def', dBib, toward(a, POST, GRID.PASSER_GAP));
-  const du = S.duel?.[aBib];
-  const spot = markSpot(a, du?.stance, ball, du?.shadeY);
-  const sag = sagOf(S, court, dBib, aBib, a, ball);
-  (court.sagNow ||= {})[dBib] = sag;
-  return keepLegal('def', dBib, sag ? toward(spot, ball, sag) : spot);
+/* Where a marker means to be: in her player's cell. Which side of her she
+   is on (goal-side, in front, dropped off, shaded) is her stance, the
+   chain's (S.duel), not a place on the board. */
+function defendTarget(S, court, dBib) {
+  const a = court.atk[OPPOSITE[dBib]];
+  return a ? keepLegal('def', dBib, a) : court.def[dBib];
 }
 
-/* HELP SAG (on the court only). Off the ball, a defender drops off her
-   player toward the ball, into the lanes, but only as far as she can afford:
-   the time she would have to spare against her player's lead if she stood
-   tight (the race's margin for her, at the last look), at her burst. So she
-   drops off a girl she has the beating of, and stays tight on one who is
-   beating her. How much of that room she takes is her grasp of help
-   defending (helpCover), with her attention: one who does not understand
-   it stays tight on her player. Dropping off is not free: if the lead is
-   better than it looked, her player starts it with more room (the race
-   starts her marker further off), while the lanes to everyone else get a
-   defender in them. Nobody drops off before a first look has been taken. */
-function sagOf(S, court, dBib, aBib, a, ball) {
-  if (!S.realTime || !ball) return 0;
-  const d = S.defence?.[dBib], last = court.margins?.[aBib];
-  if (!d || !last) return 0;
-  const dSit = S.situation ? { ...S.situation, gap: -(S.situation.gap || 0) } : null;
-  const judge = clamp(grasp(d, 'helpCover') * attentionOf(d, dSit), 0, 1);
-  const v = runSpeed(d, dBib, dSit) * RACE.BURST;
-  /* Her margin had she been tight: the one raced, less what her drop cost. */
-  const tight = last.marker - last.sag / v;
-  return clamp(judge * v * Math.max(0, -tight), 0, Math.min(GRID.SAG_MAX, dist(a, ball) / 2));
-}
-
-/* Where a marker stands for a stance, from her player at `a`: in front
-   (toward the ball), goal-side (toward the post), or caught half way,
-   beside her. */
-export function markSpot(a, stance, ball, shadeY = 0) {
-  if (stance === 'front') return toward(a, ball, GRID.MARK_GAP);
-  /* Dropped off goal-side (a brief: stay goal-side): further back, the
-     space behind her shut. */
-  if (stance === 'deep') return toward(a, POST, GRID.DEEP_GAP);
-  const goal = toward(a, POST, GRID.MARK_GAP);
-  /* Goal-side and shaded across to her strong hand (a brief: force her
-     onto her weak side). */
-  if (stance === 'shade') return [goal[0], goal[1] + shadeY * GRID.SHADE];
-  if (stance !== 'muddled') return goal;
-  const f = toward(a, ball, GRID.MARK_GAP);
-  return toward(a, [(goal[0] + f[0]) / 2, (goal[1] + f[1]) / 2], GRID.MARK_GAP);
+/* A marker's stance on her player, for the race to weigh: her cell (her
+   player's), and the side she guards. */
+export function markSpot(cell, stance, ball, shadeY = 0) {
+  return { cell: cell ? [...cell] : null, stance, shadeY };
 }
 
 /* Where everyone stands for a centre pass (the rules): the C in the centre
    circle, everyone else in a third she may play in, behind the transverse
-   lines, ready to break into the centre third. */
-const CENTRE_START = { GS: 23.5, GA: 21.0, WA: 21.0, C: 15.25, WD: 9.5, GD: 9.5, GK: 5.5 };
+   lines. */
+const CENTRE_START = { GS: [9, 2], GA: [8, 1], WA: [8, 3], C: [6, 2], WD: [3, 1], GD: [3, 3], GK: [2, 2] };
 
 /* A fresh court for a possession: for a centre pass, everyone behind her
-   line; otherwise everyone where she means to be. (Carried over from the
-   last possession in a later step.) */
+   line; after a turnover or a rebound, everyone where the last possession
+   left her (`from`, already in this side's frame), the side that lost it
+   out of position, and nobody moving until she has seen it change hands. */
 export function newCourt(S, startType, from = null) {
-  const court = { t: 0, atk: {}, def: {}, ball: null, snaps: 0, snapDist: 0, wait: { atk: {}, def: {} } };
-  /* After a turnover or a rebound everyone is where the last possession
-     left her (`from`, already in this side's frame): the side that has
-     just lost it is up the court, out of position. Nobody moves until she
-     has seen it change hands (her reaction, TRANS_*). */
+  const court = { t: 0, atk: {}, def: {}, ball: null, snaps: 0, snapDist: 0, wait: { atk: {}, def: {} }, prog: { atk: {}, def: {} } };
   const carried = startType !== 'centre' && from;
   for (const bib of ATTACK_BIBS) {
     if (!S.attack[bib]) continue;
-    court.atk[bib] = startType === 'centre' ? keepLegal('atk', bib, [CENTRE_START[bib], LINE[bib]])
-      : carried && from.atk[bib] ? keepLegal('atk', bib, from.atk[bib]) : attackTarget(S, bib);
+    court.atk[bib] = startType === 'centre' ? keepLegal('atk', bib, CENTRE_START[bib])
+      : carried && from.atk[bib] ? keepLegal('atk', bib, from.atk[bib]) : null;
   }
-  court.ball = court.atk[S.carrier] ? [...court.atk[S.carrier]] : [GRID.L / 2, GRID.W / 2];
+  /* Off the ball, those not yet placed support it. */
+  if (!court.atk[S.carrier] && S.attack[S.carrier]) court.atk[S.carrier] = keepLegal('atk', S.carrier, [BAND_MID[S.ball ?? 2], LANE[S.carrier]], S.ball ?? null);
+  court.ball = court.atk[S.carrier] ? [...court.atk[S.carrier]] : [6, 2];
+  for (const bib of ATTACK_BIBS) if (S.attack[bib] && !court.atk[bib]) court.atk[bib] = attackTarget(S, bib, court);
+  /* The ball is in the carrier's cell, in the band the chain says. */
+  if (court.atk[S.carrier] && S.ball != null && bandOfCell(court.atk[S.carrier]) !== S.ball) court.atk[S.carrier] = keepLegal('atk', S.carrier, court.atk[S.carrier], S.ball);
+  court.ball = court.atk[S.carrier] ? [...court.atk[S.carrier]] : [6, 2];
   for (const bib of ATTACK_BIBS) {
     if (!S.defence[bib]) continue;
-    court.def[bib] = carried && from.def[bib] ? keepLegal('def', bib, from.def[bib]) : defendTarget(S, court, bib, court.ball);
+    court.def[bib] = carried && from.def[bib] ? keepLegal('def', bib, from.def[bib]) : defendTarget(S, court, bib);
   }
   if (carried) {
     for (const [side, ag] of [['atk', S.attack], ['def', S.defence]]) {
@@ -186,108 +178,137 @@ export const TRANS = { MIN: 0.2, SPAN: 0.6 };
 const turnReaction = (a) => TRANS.MIN + TRANS.SPAN * (1 - grasp(a, 'transition'));
 
 /* The court at the end of a possession, as the other side sees it: their
-   attack is this side's defence, and the court turned round. */
+   attack is this side's defence, and the board turned round. */
 export function handOver(court) {
-  const turn = ([x, y]) => [Math.round((GRID.L - x) * 100) / 100, Math.round((GRID.W - y) * 100) / 100];
+  const turn = ([r, c]) => [GRID.ROWS - 1 - r, GRID.CHANNELS - 1 - c];
   const side = (o) => Object.fromEntries(Object.entries(o).map(([b, q]) => [b, turn(q)]));
   return { atk: side(court.def), def: side(court.atk), gone: [...(court.gone || [])] };
 }
 
-/* A defender breaks early, before the ball is won (go at once): she is
-   GO_STEP up the court towards her own goal, out of the lane, and if the
-   ball is not won she has to get back. */
+/* A defender breaks early, before the ball is won (go at once): she is a
+   row up the court towards the goal her side attacks, out of the lane, and
+   if the ball is not won she has to get back. */
 export function breakEarly(court, bib, inTime = true) {
   const D = court.def[bib];
-  if (!D) return;
-  if (!inTime) return;               // too late: out of the lane, no step gained
-  court.def[bib] = keepLegal('def', bib, [D[0] - GRID.GO_STEP, D[1]]);
+  if (!D || !inTime) return;
+  court.def[bib] = keepLegal('def', bib, [Math.max(0, D[0] - GRID.GO_STEP), D[1]]);
   (court.gone ||= new Set()).add(bib);
 }
 
 const runSpeed = (agent, bib, sit) => GRID.RUN_MIN + GRID.RUN_SPAN * clamp(agent ? eff(agent, 'speed', bib, sit) : 0.5, 0, 1.2);
 
-/* Move everyone on to the chain's clock (S.clock, chain seconds). The girl
-   with the ball does not move (footwork). The others run toward where they
-   mean to be at their speed. A girl the chain has catching the ball is put
-   in the band it says she caught it in: how far that moved her is kept, a
-   measure of how far the chain and the court disagree. */
+/* Her next cell on the way to `to`: a neighbouring cell she may stand in,
+   the nearest to it. */
+function stepToward(side, bib, k, to) {
+  let best = k, bd = cellDist(k, to);
+  for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
+    const q = [k[0] + dr, k[1] + dc];
+    if ((!dr && !dc) || q[0] < 0 || q[0] >= GRID.ROWS || q[1] < 0 || q[1] >= GRID.CHANNELS) continue;
+    if (!groundOf(side, bib).includes(bandOfCell(q))) continue;
+    const d = cellDist(q, to);
+    if (d < bd - 1e-9) { bd = d; best = q; }
+  }
+  return best;
+}
+
+/* Move everyone on to the chain's clock (S.clock). The girl with the ball
+   does not move (footwork). The others go on toward the cell they mean to
+   be in: each step to a neighbouring cell takes its distance over her
+   speed, and time left over carries to the next. A girl the chain has
+   catching the ball is in the band it says she caught it in: a move to
+   make that so is counted (snaps), a measure of how far the chain and the
+   board disagree. */
 export function advanceCourt(court, S) {
   const dt = Math.max(0, (S.clock - court.t) * (S.realTime ? 1 : GRID.REAL));
   court.t = S.clock;
   const carrier = S.carrier;
-  if (court.atk[carrier]) {
-    const [x, y] = court.atk[carrier];
-    const [lo, hi] = bandSpan(S.ball);
-    if (x < lo || x >= hi) {
-      const nx = clamp(x, lo + 0.05, hi - 0.05);
-      court.snaps++; court.snapDist += Math.abs(nx - x);
-      court.atk[carrier] = keepLegal('atk', carrier, [nx, y]);
-    }
+  const prog = (court.prog ||= { atk: {}, def: {} });
+  if (court.atk[carrier] && S.ball != null && bandOfCell(court.atk[carrier]) !== S.ball) {
+    const was = court.atk[carrier];
+    court.atk[carrier] = keepLegal('atk', carrier, was, S.ball);
+    court.snaps++; court.snapDist += cellDist(was, court.atk[carrier]);
   }
-  const ball = court.atk[carrier] || court.ball;
-  /* Her time to move: what is left of dt once she has reacted. */
   const moving = (side, bib) => {
     const w = court.wait?.[side]?.[bib] || 0;
     if (w) court.wait[side][bib] = Math.max(0, w - dt);
     return Math.max(0, dt - w);
   };
+  const go = (side, bib, to, v) => {
+    let t = (prog[side][bib] || 0) + moving(side, bib);
+    let k = court[side][bib];
+    for (let i = 0; i < 24; i++) {
+      const n = stepToward(side, bib, k, to);
+      if (same(n, k)) { t = 0; break; }
+      const need = cellDist(k, n) / v;
+      if (t < need) break;
+      t -= need; k = n;
+    }
+    court[side][bib] = k;
+    prog[side][bib] = t;
+  };
   for (const bib of ATTACK_BIBS) {
     if (!court.atk[bib] || bib === carrier) continue;
-    const t = moving('atk', bib);
-    court.atk[bib] = toward(court.atk[bib], attackTarget(S, bib),
-      Math.min(Math.hypot(...attackTarget(S, bib).map((v, i) => v - court.atk[bib][i])), runSpeed(S.attack[bib], bib, S.situation) * t));
+    go('atk', bib, court.leadTo?.[bib] || attackTarget(S, bib, court), runSpeed(S.attack[bib], bib, S.situation));
   }
   for (const bib of ATTACK_BIBS) {
     if (!court.def[bib]) continue;
-    const t = moving('def', bib);
-    const tgt = defendTarget(S, court, bib, ball);
-    const d = Math.hypot(tgt[0] - court.def[bib][0], tgt[1] - court.def[bib][1]);
-    court.def[bib] = toward(court.def[bib], tgt, Math.min(d, runSpeed(S.defence[bib], bib, null) * t));
+    go('def', bib, defendTarget(S, court, bib), runSpeed(S.defence[bib], bib, null));
   }
-  court.ball = [...ball];
+  court.ball = [...(court.atk[carrier] || court.ball)];
 }
 
-/* A snapshot for the trace and the visualiser: positions rounded to 10 cm,
-   and the cell each one is in. */
+/* A snapshot for the trace and the visualiser: each player's cell, and the
+   centre of it in metres (a marker drawn a little goal-side of her
+   player's centre, so both show). */
 export function courtFrame(court) {
-  const r = ([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10];
-  const side = (o) => Object.fromEntries(Object.entries(o).map(([b, p]) => [b, r(p)]));
-  return { t: +court.t.toFixed(2), ball: r(court.ball), atk: side(court.atk), def: side(court.def) };
+  const r1 = (v) => Math.round(v * 10) / 10;
+  const at = (k, dx = 0) => { const [x, y] = centre(k); return [r1(x + dx), r1(y)]; };
+  const side = (o, dx) => Object.fromEntries(Object.entries(o).map(([b, k]) => [b, at(k, dx)]));
+  const cells = (o) => Object.fromEntries(Object.entries(o).map(([b, k]) => [b, [...k]]));
+  return { t: +court.t.toFixed(2), ball: at(court.ball), atk: side(court.atk, 0), def: side(court.def, 0.6), cells: { atk: cells(court.atk), def: cells(court.def) } };
 }
 
-/* THE RACE TO THE CATCH (step 3). A lead, done as a run: the receiver
-   cuts and runs for RACE.LEAD seconds and the ball is thrown to arrive
-   where she gets to, the catch point, presented at arm's length on the
-   side away from her marker. Every defender races the ball to the line it
-   flies on:
-   - her marker starts when she reads the lead (her reaction, which the
-     receiver's disguise slows);
-   - the others watch the ball, so they start when it is thrown;
-   - anyone still turning round from a change of possession adds what is
-     left of her reaction (court.wait);
-   - a defender who has to turn her back on the ball loses RACE.TURN;
-   - nobody runs through the receiver: her body, and her arms when she
-     holds her space (holding), are a disc to go round;
-   - within her reach (an arm, from her height, and a lunge) of the ball
-     she can get a hand to it;
-   - a lob goes over everyone's reach except near its two ends, and flies
-     slower.
-
-   A margin is in seconds: how long after the ball a defender would get
-   there. Above zero the ball beats her; below it she is in time. The
-   catch margin (`sep`) is the first defender to the last part of the
-   flight, where the catch is contested; the lane margins (`lanes`) are
-   each help defender's best chance earlier on, where she picks it off.
-
-   Each number is a claim about bodies on a court (a burst of a second, a
-   reaction of a fifth to half a second, an arm of 0.6 to 1 m, a pass of
-   12 m/s), not a fit to results. Nothing here draws a random number. */
+/* THE RACE TO THE CATCH. A lead takes the receiver from her cell A to a
+   neighbouring cell C (or keeps her in A, holding); the ball is thrown to
+   arrive as she does. Each defender's chance is the time she needs to get
+   a hand to it there, or to the ball on its way, against the ball's time:
+   - the receiver gets to C after her cut (her leading or holding, and the
+     dummy she sells) and the run between the cells at her burst;
+   - her marker reads the lead (her reaction, slowed by the dummy) and goes
+     with her. Her stance decides her way there: a lead to the side she
+     guards she is already on (GUARD nearer); a lead the other way she has
+     to get round her player (AROUND, and wider the more the holder seals
+     her). Seeing the ball thrown, she can also go for it then;
+   - a help defender watches the ball: she goes when it is thrown, from her
+     cell, to the cells it crosses (the lane);
+   - anyone still turning round after a change of possession adds what is
+     left of her reaction;
+   - anywhere in her own cell, or within COVER of its centre, she can get
+     a hand to it: a cell is a place, not a point;
+   - a lob flies slower and over the lane, but not over the ends.
+   A margin is in seconds: how long after the ball a defender gets there.
+   Above zero the ball beats her; below it she is in time. `sep` is the
+   first defender at the catch, `lanes` each help defender's best chance on
+   the way. The chain turns them into odds (passOdds). */
 export const RACE = {
+  /* A lead's nominal length (the lead cycle), her burst (a share of her top
+     speed over a first few strides), the cut. */
   LEAD: 1.0, BURST: 0.7,
   CUT_MIN: 0.1, CUT_SPAN: 0.3,
   REACT_MIN: 0.15, REACT_SPAN: 0.35, DISGUISE: 0.35, FEINT: 0.15,
-  TURN: 0.3, ARM_MIN: 0.6, ARM_SPAN: 0.4, LUNGE: 0.3,
-  BODY: 0.3, SEAL_SPAN: 0.4,
+  /* Turning her back on the ball to chase it. */
+  TURN: 0.3,
+  /* What a cell is worth to a defender in it: how far from its centre she
+     can still get a hand to the ball (metres). */
+  COVER: 1.0,
+  /* The stance, in metres of her way to the ball once it is thrown: a lead
+     to the side she guards leaves her GUARD nearer, one away from it TRAIL
+     further; getting round her player to the ball's side, up to AROUND,
+     and SEAL more the better a holder wins the push. Dropped off
+     goal-side, DEEP_GUARD nearer behind and DEEP_GAP further in front. */
+  GUARD: 1.0, TRAIL: 1.0, AROUND: 1.5, SEAL: 1.0, DEEP_GUARD: 2.0, DEEP_GAP: 2.0,
+  /* Shaded across to her strong hand: how far her guard turns that way. */
+  SHADE: 0.5,
   PASS_SPEED: 12, LOB_SPEED: 8, LOB_LOW: 0.2,
   /* The safe ball (a brief: take the safe ball): thrown at this pace, so
      it is placed better (RACE.AIM_*) and gives the defence longer. */
@@ -295,263 +316,269 @@ export const RACE = {
   /* The double move's first half; hesitation, as a brief she only half
      knows (stretched: half of it) or does not know (floundering). */
   DOUBLE: 0.4, MISTIME: 0.25,
-  /* How much less far a wholly one-sided girl reaches on her weak hand. */
+  /* How much less she can take, or move the ball, on her weak hand. */
   WEAK_REACH: 0.4,
   /* THE AIM. A throw leaves the hand a little off line: its error at the
      catch is spread round the target with a standard deviation of
-     AIM_MIN + AIM_SPAN × (1 − accuracy) radians, times the distance, times
-     its pace against a flat 12 m/s pass (a slower ball is easier to place).
-     It is missed if it lands beyond her reach (Rayleigh: exp(−R²/2σ²)).
-     Set from the evidence (docs/mechanistic-audit.md): a pro (18-20)
-     misplaces about 0.5-1% of passes, a good semi-pro (13-15) about 2%, an
-     average club player (10) 3-5%, a weak one (5-6) 8-12%. */
-  AIM_MIN: 0.052, AIM_SPAN: 0.085, ADJUST: 1.0,
-  CATCH_PART: 0.75, STEPS: 8,
+     AIM_MIN + AIM_SPAN × (1 − accuracy) radians, times the distance between
+     the cells, times its pace against a flat 12 m/s pass. It is missed if
+     it lands beyond what she can take (CATCH_R, and ADJUST more if she has
+     time to move to it). Set from the evidence (docs/mechanistic-audit.md):
+     a pro misplaces about 0.5-1% of passes, a good semi-pro about 2%, an
+     average club player 3-5%, a weak one 8-12%. */
+  AIM_MIN: 0.052, AIM_SPAN: 0.085, ADJUST: 1.0, CATCH_R: 0.8, AIM_NEAR: 1.5,
+  CATCH_PART: 0.75,
   /* Margins past this (seconds) are all the same: nobody near. */
   CAP: 1.5,
   /* THE TIP (tipRace). The throwing arm's swing, which the passer's marker
-     can read (seconds: SWING_MIN for the quickest release, more for a
-     less skilled passer, by her accuracy); how fast a defender's raised
-     hands move across (m/s); how far beyond her arm a passer can move the
-     ball sideways to release it (a pivot and a lean). Physical estimates. */
-  SWING_MIN: 0.1, SWING_SPAN: 0.1, HAND_SPEED: 3.0, PIVOT: 0.3,
-  /* A lob's flight over the passer's marker (tipRace): released overhead
-     (RELEASE_K × the passer's height), caught overhead (CATCH_K × the
-     receiver's), under gravity at LOB_SPEED across the ground. The marker's
-     raised hand reaches REACH_K × her height, and a jump of up to JUMP more
-     if she has RISE seconds to get up. Body proportions and a female
-     athlete's jump, estimates. */
-  RELEASE_K: 1.25, CATCH_K: 1.3, REACH_K: 1.33, JUMP: 0.4, RISE: 0.3, G: 9.81,
+     can read (seconds: SWING_MIN for the quickest release, more for a less
+     skilled passer, by her accuracy). Her marker stands goal-side of her
+     with her hands up: a pass straight through her needs no move of her
+     hands (TIP_BASE), one at an angle TIP_OPEN more at square, and a pass
+     square or back goes away from her. On her weak hand the passer can take
+     the ball less far from her (TIP_WEAK). A lob goes over her unless she
+     stands LOB_CLEAR (on the height scale, about 12 cm) above the passer and
+     the receiver. */
+  SWING_MIN: 0.1, SWING_SPAN: 0.1,
+  TIP_BASE: 0.02, TIP_OPEN: 0.3, TIP_WEAK: 0.1, PASSER_GAP: 0.9, LOB_CLEAR: 0.35,
 };
 
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1]];
-const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-const unit = ([x, y]) => { const n = Math.hypot(x, y); return n ? [x / n, y / n] : [0, 0]; };
-const avg2 = (x, y) => (x + y) / 2;
-const armOf = (a) => RACE.ARM_MIN + RACE.ARM_SPAN * heightOf(a);
-
-/* The way round a disc (centre O, radius r) from D to P: straight if the
-   line misses it; otherwise along the tangents and the arc between. A
-   point inside the disc is reached at its edge. (Scalars: it runs for
-   every defender at every point of every pass weighed.) */
-function around(dx, dy, px, py, ox, oy, r) {
-  const dOx = dx - ox, dOy = dy - oy, dO = Math.sqrt(dOx * dOx + dOy * dOy);
-  if (dO <= r) return Math.hypot(px - dx, py - dy);
-  let qx = px, qy = py, qO = Math.hypot(px - ox, py - oy);
-  if (qO < r) { const k = qO ? r / qO : 0; qx = ox + (px - ox) * k; qy = oy + (py - oy) * k; qO = r; }
-  const vx = qx - dx, vy = qy - dy, L2 = vx * vx + vy * vy;
-  if (!L2) return 0;
-  let t = (-dOx * vx - dOy * vy) / L2;
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  const nx = dx + vx * t - ox, ny = dy + vy * t - oy;
-  if (nx * nx + ny * ny >= r * r - 1e-9) return Math.sqrt(L2);
-  const a1 = Math.acos(Math.min(1, r / dO)), a2 = Math.acos(Math.min(1, r / qO));
-  const cos = ((dOx / dO) * ((qx - ox) / qO) + (dOy / dO) * ((qy - oy) / qO));
-  const between = Math.acos(clamp(cos, -1, 1));
-  return Math.sqrt(dO * dO - r * r) + Math.sqrt(Math.max(0, qO * qO - r * r)) + r * Math.max(0, between - a1 - a2);
+/* The steps a kind of lead can take on the board: forward (up the court,
+   straight or on either diagonal), back (toward her own end, the same),
+   across (either way), out (toward the ball), roll (toward the post). */
+function leadSteps(A, lead, P) {
+  if (lead === 'forward') return [[1, -1], [1, 0], [1, 1]];
+  if (lead === 'back') return [[-1, -1], [-1, 0], [-1, 1]];
+  if (lead === 'roll') return [[Math.sign(POST[0] - A[0]), Math.sign(POST[1] - A[1])]];
+  if (lead === 'out') return [[Math.sign(P[0] - A[0]), Math.sign(P[1] - A[1])]];
+  return [[0, -1], [0, 1]];
 }
 
-/* Which way she runs for a lead. Across is towards the middle of the court
-   (or, from the middle, the ball's side). */
-function leadDir(A, lead, ball) {
-  if (lead === 'forward') return [1, 0];
-  if (lead === 'roll') return unit(sub(POST, A));
-  if (lead === 'back') return [-1, 0];
-  if (lead === 'out') return unit(sub(ball, A));
-  if (lead === 'hold') return [0, 0];
-  const dy = GRID.W / 2 - A[1];
-  return [0, Math.abs(dy) > 1 ? Math.sign(dy) : Math.sign(ball[1] - A[1]) || 1];
+/* The cells she can lead to with it, in the band she is to catch it in. */
+function leadCells(A, lead, P, band, bib) {
+  const out = [];
+  for (const [dr, dc] of leadSteps(A, lead, P)) {
+    const C = keepLegal('atk', bib, [clamp(A[0] + dr, 0, GRID.ROWS - 1), clamp(A[1] + dc, 0, GRID.CHANNELS - 1)], band);
+    if (!out.some((q) => same(q, C))) out.push(C);
+  }
+  return out;
 }
 
-/* The race for receiver `bib` making `lead`, to be caught in `band`.
-   `opts.markerAt` puts her marker somewhere else (to weigh a stance);
-   `opts.lob` throws it high. */
+/* The side her marker guards, as a direction (metres), for a stance. */
+function guardOf(stance, A, P, shadeY) {
+  const toBall = unit(sub(centre(P), centre(A)));
+  const toPost = unit(sub(centre(POST), centre(A)));
+  if (stance === 'front') return toBall;
+  if (stance === 'muddled') return unit([toBall[0] + toPost[0], toBall[1] + toPost[1]]);
+  if (stance === 'shade') return unit([toPost[0], toPost[1] + shadeY * RACE.SHADE]);
+  if (stance === 'goal' || stance === 'deep') return toPost;
+  return [0, 0];
+}
+
+/* The cells a pass from P to C crosses, each with how far along it its
+   centre lies (0 at the passer, 1 at the catch). */
+function laneCells(P, C) {
+  const a = centre(P), b = centre(C), v = sub(b, a), L = Math.hypot(...v);
+  const out = new Map();
+  if (L < 1e-6) return [];
+  const n = Math.ceil(L / 0.25);
+  for (let i = 0; i <= n; i++) {
+    const s = i / n;
+    const k = cellAt([a[0] + v[0] * s, a[1] + v[1] * s]);
+    const key = k[0] * 10 + k[1];
+    if (!out.has(key)) out.set(key, { cell: k, s: clamp(dot(sub(centre(k), a), v) / (L * L), 0, 1) });
+  }
+  return [...out.values()].filter((x) => !same(x.cell, P));
+}
+
 /* How long a pass to her would fly from where she stands (the lead cycle's
    timing, chain.js leadPhase). */
 export function flightGuess(court, S, bib) {
-  const A = court.atk[bib], ball = court.atk[S.carrier] || court.ball;
-  return A && ball ? dist(A, ball) / RACE.PASS_SPEED : K_FLIGHT0;
+  const A = court.atk[bib], P = court.atk[S.carrier] || court.ball;
+  return A && P ? Math.max(0.2, cellDist(A, P) / RACE.PASS_SPEED) : 0.55;
 }
-const K_FLIGHT0 = 0.55;
 
+/* The race for receiver `bib` making `lead`, to be caught in `band`.
+   `opts.markerAt` (markSpot) puts her marker on another side of her (to
+   weigh a stance); `opts.lob` throws it high; `opts.speed` at another pace;
+   `opts.double` sells the double move first; `opts.plain` sells no dummy;
+   `opts.late` starts her late (timing); `opts.gone` leaves out defenders
+   who broke early. */
 export function raceFor(court, S, bib, band, lead, opts = {}) {
   const A = court.atk[bib];
-  const ball = court.atk[S.carrier] || court.ball;
-  if (!A || !ball) return null;
+  const P = court.atk[S.carrier] || court.ball;
+  if (!A || !P) return null;
   const a = S.attack[bib], sit = S.situation;
+  const dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
   const inCircle = band === 4;
   lead ||= inCircle ? 'hold' : 'across';
   const holds = lead === 'hold';
+  const lob = !!opts.lob;
+  const pace = lob ? RACE.LOB_SPEED : opts.speed || RACE.PASS_SPEED;
   const late = court.wait?.atk?.[bib] || 0;
-  /* Her disguise: the dummy she sells before she goes. It costs her the
-     time it takes (FEINT) and holds her marker for as long as she is taken
-     in by it (DISGUISE, less the better she reads a lead). A plain lead
-     (show for it) sells nothing. */
+  /* Her dummy: it costs her its time (FEINT) and holds her marker for as
+     long as she is taken in by it. A plain lead sells nothing; the double
+     move is its own dummy. */
   const disguise = opts.plain || opts.double ? 0 : (inCircle ? grasp(a, 'circleWork') : grasp(a, 'leadTiming')) * attentionOf(a, sit);
   const cut = late + (opts.late || 0) + RACE.FEINT * disguise + RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(a, holds ? 'holding' : 'leading', bib, sit), 0, 1));
-  const run = runSpeed(a, bib, sit) * RACE.BURST * Math.max(0, RACE.LEAD - cut);
-  const u = leadDir(A, lead, ball);
-  const [lo, hi] = bandSpan(band);
-  /* The double move (a brief: work the circle): first RACE.DOUBLE seconds
-     the other way, which her marker follows once she has reacted to it;
-     then the real lead, from there, against a marker who has to react
-     again. The dummy is the double move itself. */
-  let M0 = opts.markerAt || court.def[OPPOSITE[bib]];
-  let From = A;
-  if (opts.double && M0) {
-    const back = runSpeed(a, bib, sit) * RACE.BURST * RACE.DOUBLE;
-    From = keepLegal('atk', bib, [A[0] - u[0] * back, A[1] - u[1] * back]);
-    const dm0 = S.defence[OPPOSITE[bib]];
-    const r0 = dm0 ? avg2(clamp(eff(dm0, 'marking', OPPOSITE[bib], null), 0, 1), grasp(dm0, 'denyFront')) * attentionOf(dm0, null) : 0.5;
-    const follow = Math.max(0, RACE.DOUBLE - (RACE.REACT_MIN + RACE.REACT_SPAN * (1 - r0))) * runSpeed(dm0, OPPOSITE[bib], null) * RACE.BURST;
-    const moved = dist(A, From);
-    const k = moved ? Math.min(1, follow / moved) : 0;
-    M0 = keepLegal('def', OPPOSITE[bib], [M0[0] + (From[0] - A[0]) * k, M0[1] + (From[1] - A[1]) * k]);
-    /* Following the dummy, she carries on the wrong way while she reacts to
-       the cut back, slowing to a stop (half her speed over her reaction). */
-    if (follow > 0) {
-      const carry = runSpeed(dm0, OPPOSITE[bib], null) * RACE.BURST * (RACE.REACT_MIN + RACE.REACT_SPAN * (1 - r0)) / 2;
-      M0 = keepLegal('def', OPPOSITE[bib], [M0[0] - u[0] * carry, M0[1] - u[1] * carry]);
-    }
+  const vA = runSpeed(a, bib, sit) * RACE.BURST;
+  /* The cells this kind of lead can take her to: she goes to the one with
+     the most room, as far as she can see it (the first defender to the
+     ball, her passer's marker's hands among them). */
+  const targets = holds ? [keepLegal('atk', bib, A, band)] : leadCells(A, lead, P, band, bib);
+  let best = null, bestRoom = -Infinity;
+  for (const C of targets) {
+    const r = raceTo(C);
+    const tip = tipRace(court, S, C, { lob, pace, receiver: a });
+    const room = Math.min(r.first, tip == null ? Infinity : tip);
+    if (!best || room > bestRoom + 1e-9) { bestRoom = room; best = r; }
   }
-  let C = keepLegal('atk', bib, [From[0] + u[0] * run, From[1] + u[1] * run]);
-  C = keepLegal('atk', bib, [clamp(C[0], lo + 0.05, hi - 0.05), C[1]]);
-  const dBib = OPPOSITE[bib];
-  const M = M0;
-  /* She takes it at arm's length on the side away from her marker. */
-  const away = M ? unit(sub(C, M)) : unit(sub(ball, C));
-  /* On her weak hand she reaches less far, the more one-sided she is
-     (her hand matters more the more skilled she is: handSalience). Facing
-     the post, her right is +y. */
+  return best;
+
+  function raceTo(C) {
+  const dA = cellDist(A, C);
+
+  const dBib = OPPOSITE[bib], dm = S.defence[dBib];
+  const M = opts.markerAt?.cell || court.def[dBib];
+  const stance = opts.markerAt?.stance ?? S.duel?.[bib]?.stance ?? 'goal';
+  const shadeY = opts.markerAt?.shadeY ?? S.duel?.[bib]?.shadeY ?? 0;
+  const g = guardOf(stance, A, P, shadeY);
+  /* Which way the ball comes to her: along her lead; holding, toward the
+     ball, or (a lob) to the side her marker is not on. */
+  let u = unit(sub(centre(C), centre(A)));
+  if (holds || (!u[0] && !u[1])) u = lob && (g[0] || g[1]) ? [-g[0], -g[1]] : unit(sub(centre(P), centre(A)));
+
+  /* The double move: RACE.DOUBLE the other way first, back again, then the
+     lead. Her marker goes with the dummy if she reads it in time, and is
+     then further off, carried on while she reacts to the cut. */
+  let tA = cut + dA / vA, extra = 0, t0 = 0;
+  const readM = dm ? avg2(clamp(eff(dm, 'marking', dBib, dSit), 0, 1), grasp(dm, 'denyFront')) * attentionOf(dm, dSit) : 0.5;
+  const reactBall = (court.wait?.def?.[dBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - readM);
+  const vM = runSpeed(dm, dBib, dSit) * RACE.BURST;
+  if (opts.double && dm) {
+    const back = vA * RACE.DOUBLE;
+    tA += RACE.DOUBLE + back / vA;
+    const follow = Math.max(0, RACE.DOUBLE - reactBall) * vM;
+    if (follow > 0) extra = Math.min(follow, back) + vM * reactBall / 2;
+    t0 = RACE.DOUBLE;
+  }
+  const flight = Math.max(0.2, Math.max(RACE.AIM_NEAR, cellDist(P, C)) / pace);
+  /* The ball is thrown to arrive as she gets there; a pass that flies
+     longer than her lead is thrown at once and she waits for it. */
+  const tBall = Math.max(tA, flight);
+  const release = tBall - flight;
+
+  /* Her marker. Until the ball is thrown she cannot know it is coming, so
+     she shadows her player: once she reads the lead (the dummy slows that)
+     she goes with her, keeping her side, never getting ahead of her. At the
+     release she sees the ball, reacts to it, and has to get from her side
+     of her player to the ball's: the rest of the run, the side the lead
+     took her player to (GUARD nearer if it is the side she guards, TRAIL
+     further if it is away from it), and round her player to the side the
+     ball comes in on (AROUND, and SEAL more the better a holder wins the
+     push), none of it if she is already on that side. A ball that lands
+     beside her player within COVER of her she can get a hand to. From
+     another cell, she goes straight there. */
   const strong = handOf(a?.player) === 'L' ? -1 : 1;
-  const weakSide = away[1] * strong < 0 ? Math.abs(away[1]) : 0;
-  const arm = armOf(a) * (1 - RACE.WEAK_REACH * weakSide * handSalience(a, 'leading', bib, sit));
-  const T = [C[0] + away[0] * arm * 0.7, C[1] + away[1] * arm * 0.7];
-  /* Holding her space, the seal is as wide as she wins the push: her
-     holding and height against her marker's marking and height. */
-  const dm = S.defence[dBib], dSit0 = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
-  const push = holds ? clamp(0.5 + (clamp(eff(a, 'holding', bib, sit), 0, 1) + heightOf(a)) / 2
-    - (dm ? (clamp(eff(dm, 'marking', dBib, dSit0), 0, 1) + heightOf(dm)) / 2 : 0.5), 0, 1) : 0;
-  const body = RACE.BODY + RACE.SEAL_SPAN * push;
-  const lob = !!opts.lob;
-  const flight = Math.max(0.2, dist(ball, T) / (lob ? RACE.LOB_SPEED : opts.speed || RACE.PASS_SPEED));
-  const release = RACE.LEAD - flight;
-  const dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
-  let sep = Infinity, marker = Infinity;
+  let marker = Infinity, why = null;
+  if (dm && M && OPPOSITE[S.carrier] !== dBib) {
+    const r = Math.max(0, release);
+    const reactLead = reactBall + RACE.DISGUISE * disguise * (1 - clamp(readM, 0, 1));
+    let left, turnM = 0;
+    if (same(M, A)) {
+      /* The side the ball comes in on: toward the passer for a flat ball;
+         a lob drops where she runs, or behind a marker on the ball side. */
+      const b = lob ? u : unit(sub(centre(P), centre(C)));
+      const c = holds ? 0 : dot(u, g);
+      const push = holds ? clamp(0.5 + (clamp(eff(a, 'holding', bib, sit), 0, 1) + heightOf(a)) / 2
+        - (clamp(eff(dm, 'marking', dBib, dSit), 0, 1) + heightOf(dm)) / 2, 0, 1) : 0;
+      const deep = stance === 'deep';
+      const run = c >= 0 ? -(deep ? RACE.DEEP_GUARD : RACE.GUARD) * c : -c * (deep ? RACE.DEEP_GAP : RACE.TRAIL);
+      const round = (g[0] || g[1] ? (1 - dot(b, g)) / 2 : 0.5) * (RACE.AROUND + RACE.SEAL * push);
+      const xA = clamp(vA * (r - cut), 0, dA);
+      const xM = clamp(vM * (r - t0 - reactLead), 0, xA);
+      /* A ball that lands behind her (the far side from the one she
+         guards) she has to turn round to chase. */
+      turnM = (g[0] || g[1]) && dot(b, g) < -0.3 ? RACE.TURN : 0;
+      left = Math.max(0, dA - xM + run + round + extra - RACE.COVER);
+      why = { stance, dA: +dA.toFixed(2), xM: +xM.toFixed(2), run: +run.toFixed(2), round: +round.toFixed(2) };
+    } else { left = Math.max(0, cellDist(M, C) + extra - RACE.COVER); why = { apart: +cellDist(M, C).toFixed(2) }; }
+    const tM = r + reactBall + turnM + left / vM;
+    marker = Math.min(RACE.CAP, tM - tBall);
+    Object.assign(why, { r: +r.toFixed(2), react: +reactBall.toFixed(2), left: +left.toFixed(2), vM: +vM.toFixed(2), tBall: +tBall.toFixed(2), tA: +tA.toFixed(2) });
+  }
+
+  /* The help: from her cell to the cells the ball crosses, once it is
+     thrown. */
   const lanes = {};
+  let sep = marker;
+  const cells = laneCells(P, C);
   for (const db of ATTACK_BIBS) {
-    const d = S.defence[db];
-    let D = db === dBib ? M : court.def[db];
-    if (!D || !d) continue;
+    const d = S.defence[db], D = court.def[db];
+    if (!d || !D || db === dBib) continue;
     if (OPPOSITE[S.carrier] === db) continue; // on the passer: the tip, in the chain
     if (opts.gone?.includes(db)) continue;    // broke early, out of the lane
-    const mine = db === dBib;
-    const attD = attentionOf(d, dSit);
-    const read = mine
-      ? avg2(clamp(eff(d, 'marking', db, dSit), 0, 1), grasp(d, 'denyFront')) * attD
-      : avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attD;
-    const wait = court.wait?.def?.[db] || 0;
-    let react = wait + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read) + (mine ? RACE.DISGUISE * disguise * (1 - clamp(read, 0, 1)) : 0);
+    const read = avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attentionOf(d, dSit);
+    const react = (court.wait?.def?.[db] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read);
     const v = runSpeed(d, db, dSit) * RACE.BURST;
-    let start = Math.max(0, release);
-    /* Her marker cannot see a pass before it is thrown. Until the release
-       she shadows her player: once she has read the lead she runs to keep
-       the place she had beside her (goal-side, in front), at her burst. At
-       the release she sees the ball, reads it (as a help defender does) and
-       goes for it from wherever the shadowing has left her. */
-    if (mine) {
-      const vA = runSpeed(a, bib, sit) * RACE.BURST;
-      const leg = dist(From, C), uu = unit(sub(C, From));
-      const ran = Math.min(leg, vA * Math.max(0, start - cut));
-      const Ar = [From[0] + uu[0] * ran, From[1] + uu[1] * ran];
-      const want = [Ar[0] + D[0] - From[0], Ar[1] + D[1] - From[1]];
-      const can = v * Math.max(0, start - react);
-      D = toward(D, want, Math.min(can, dist(D, want)));
-      react = wait * (start > 0 ? 0 : 1) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read);
-    }
-    const reach = armOf(d) + RACE.LUNGE;
-    /* Too far from the ball's whole line to matter: skip her. */
-    const lv = sub(T, ball), ll = Math.hypot(...lv) || 1;
-    const tt = clamp(((D[0] - ball[0]) * lv[0] + (D[1] - ball[1]) * lv[1]) / (ll * ll), 0, 1);
-    const dSeg = dist(D, [ball[0] + lv[0] * tt, ball[1] + lv[1] * tt]);
-    if (start + react + Math.max(0, dSeg - reach) / v - RACE.LEAD >= RACE.CAP) { if (mine) marker = RACE.CAP; continue; }
-    const tbx = ball[0] - D[0], tby = ball[1] - D[1];
+    const toBall = sub(centre(P), centre(D));
     let bestCatch = Infinity, bestLane = Infinity;
-    for (let i = 0; i <= RACE.STEPS; i++) {
-      const s = i / RACE.STEPS;
+    for (const { cell, s } of cells) {
       if (lob && s > RACE.LOB_LOW && s < 1 - RACE.LOB_LOW) continue;
-      const px = ball[0] + (T[0] - ball[0]) * s, py = ball[1] + (T[1] - ball[1]) * s;
-      const wx = px - D[0], wy = py - D[1];
-      const turn = wx * tbx + wy * tby < 0 ? RACE.TURN : 0;
-      const path = around(D[0], D[1], px, py, C[0], C[1], body);
-      const m = start + react + turn + Math.max(0, path - reach) / v - (RACE.LEAD - (1 - s) * flight);
-      if (mine || s >= RACE.CATCH_PART) { if (m < bestCatch) bestCatch = m; }
+      const w = sub(centre(cell), centre(D));
+      const turn = !same(cell, D) && dot(w, toBall) < 0 ? RACE.TURN : 0;
+      /* At the catch she has the receiver to get round as well, from
+         whichever side (half of AROUND). */
+      const body = s >= RACE.CATCH_PART ? RACE.AROUND / 2 : 0;
+      const m = react + turn + Math.max(0, cellDist(D, cell) + body - RACE.COVER) / v - s * flight;
+      if (s >= RACE.CATCH_PART) { if (m < bestCatch) bestCatch = m; }
       else if (m < bestLane) bestLane = m;
     }
-    bestCatch = Math.min(bestCatch, RACE.CAP);
-    if (mine) marker = bestCatch;
     sep = Math.min(sep, bestCatch);
-    if (!mine && bestLane < RACE.CAP) lanes[db] = bestLane;
+    if (bestLane < RACE.CAP) lanes[db] = bestLane;
   }
   sep = Math.min(sep, RACE.CAP);
-  /* Her marker's margin on this lead, for the help sag (her own race only,
-     not a variant the passer weighs). */
-  if (!opts.speed && !opts.gone && !opts.markerAt) (court.margins ||= {})[bib] = { marker, sag: court.sagNow?.[dBib] || 0 };
   const first = Math.min(sep, ...Object.values(lanes));
-  /* For the throw's aim (chain.js passOdds): how far, how fast, and how
-     far she can reach for it. */
-  return { catchAt: C, target: T, flight, lead, lob, marker, sep, first, lanes,
-    dist: dist(ball, T), pace: lob ? RACE.LOB_SPEED : opts.speed || RACE.PASS_SPEED,
-    /* Her reach for a ball off line: her arm, and as far as she can move to
-       it while it flies once she has read it, up to a step and a lean. */
-    reach: arm + Math.min(RACE.ADJUST, runSpeed(a, bib, sit) * RACE.BURST * Math.max(0, flight - RACE.REACT_MIN - RACE.REACT_SPAN * (1 - clamp(attentionOf(a, sit), 0, 1)))) };
+  /* What she can take: a ball within CATCH_R of her, less on her weak hand
+     (the side the ball comes to her across the court), and as far again as
+     she can move to it while it flies once she has read it. */
+  const weakSide = u[1] * strong < 0 ? Math.abs(u[1]) : 0;
+  const take = RACE.CATCH_R * (1 - RACE.WEAK_REACH * weakSide * handSalience(a, 'leading', bib, sit));
+  return { why, catchAt: C, target: C, from: [...A], flight, lead, lob, marker, sep, first, lanes,
+    dist: Math.max(RACE.AIM_NEAR, cellDist(P, C)), pace,
+    reach: take + Math.min(RACE.ADJUST, vA * Math.max(0, flight - RACE.REACT_MIN - RACE.REACT_SPAN * (1 - clamp(attentionOf(a, sit), 0, 1)))) };
+  }
 }
 
-/* THE TIP. The passer's marker stands off her (0.9 m, the rule) with her
-   hands up: her arms cover the ball's line where it passes her. The passer
-   releases from where she likes within her arm and a pivot (PIVOT), and so
-   from the side away from her marker, less far on her weak hand. If the
-   line still passes within the marker's arm, or close enough for her hands
-   to get across in time, it can be tipped. Her time: her reaction to the
-   release (slowed by the passer's fake, less the better she reads it) and
-   the move across at HAND_SPEED. The ball's: the arm's swing (SWING) and
-   its flight to her. Returns her margin in seconds (below zero, her hand
-   gets there first), or null when the ball goes away from her or over her.
-   A lob goes over her unless her hand, raised and with what jump she has
-   time for, gets as high as the ball where it passes her. */
+/* THE TIP. The passer's marker stands goal-side of her with her hands up.
+   A pass that goes through her (toward the post) she can get a hand to if
+   she reacts to the release in time: her reaction (slowed by the passer's
+   fake, less the better she reads it), and the move of her hands to a pass
+   at an angle (TIP_OPEN at square), against the arm's swing and the ball's
+   short flight to her. A pass square or back goes away from her: null. On
+   her weak hand the passer can take the ball less far from her. A lob goes
+   over her unless she stands well above the passer and the receiver.
+   Returns her margin in seconds (below zero, her hand gets there first),
+   or null. */
 export function tipRace(court, S, target, opts = {}) {
   const pBib = S.carrier, mBib = OPPOSITE[pBib];
   const P = court.atk[pBib], M = court.def[mBib];
   const p = S.attack[pBib], d = S.defence[mBib];
-  if (!P || !M || !p || !d || !target) return null;
-  const L = dist(P, target);
-  if (L < 0.01) return null;
-  const u = unit(sub(target, P)), n = [-u[1], u[0]];
-  const rel = sub(M, P);
-  const along = rel[0] * u[0] + rel[1] * u[1];
-  if (along <= 0 || along >= L) return null;
-  const off = rel[0] * n[0] + rel[1] * n[1];
+  if (!P || !M || !p || !d || !target || !same(M, P)) return null;
+  const u = unit(sub(centre(target), centre(P)));
+  if (!u[0] && !u[1]) return null;
+  const c = dot(u, unit(sub(centre(POST), centre(P))));
+  if (c <= 0) return null;
   const sit = S.situation, dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
-  /* She releases on the side away from her marker: her right is +n. */
-  const away = off >= 0 ? -1 : 1;
+  if (opts.lob && heightOf(d) - (heightOf(p) + heightOf(opts.receiver)) / 2 < RACE.LOB_CLEAR) return null;
   const strong = handOf(p.player) === 'L' ? -1 : 1;
-  const reachP = (armOf(p) * 0.7 + RACE.PIVOT) * (away === strong ? 1 : 1 - RACE.WEAK_REACH * handSalience(p, 'accuracy', pBib, sit));
-  const gap = Math.abs(off) + reachP * (1 - along / L);
-  const need = Math.max(0, gap - armOf(d));
+  const weak = u[1] * strong < 0 ? RACE.TIP_WEAK * Math.abs(u[1]) * handSalience(p, 'accuracy', pBib, sit) : 0;
+  const open = Math.max(0, RACE.TIP_BASE + RACE.TIP_OPEN * Math.sqrt(1 - c * c) - weak);
   const read = avg2(clamp(eff(d, 'marking', mBib, dSit), 0, 1), clamp(eff(d, 'intercepting', mBib, dSit), 0, 1)) * attentionOf(d, dSit);
   const fake = avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit);
   const react = (court.wait?.def?.[mBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read) + RACE.DISGUISE * fake * (1 - clamp(read, 0, 1));
-  const ball = swingOf(p, pBib, sit) + along / (opts.pace || RACE.PASS_SPEED);
-  if (opts.lob) {
-    const cm = (x) => (x?.player?.heightCm || 175) / 100;
-    const t = L / RACE.LOB_SPEED, tau = along / RACE.LOB_SPEED;
-    const h0 = RACE.RELEASE_K * cm(p), h1 = RACE.CATCH_K * cm(opts.receiver);
-    const vz = (h1 - h0) / t + RACE.G * t / 2;
-    const hBall = h0 + vz * tau - RACE.G * tau * tau / 2;
-    const hHand = RACE.REACH_K * cm(d) + RACE.JUMP * clamp((ball - react) / RACE.RISE, 0, 1);
-    if (hHand < hBall) return null;
-  }
-  return react + need / RACE.HAND_SPEED - ball;
+  const ball = swingOf(p, pBib, sit) + RACE.PASSER_GAP / (opts.pace || RACE.PASS_SPEED);
+  return react + open - ball;
 }
 
 /* How long her throwing arm takes to let it go: a quick release is a skill. */

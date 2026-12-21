@@ -1219,3 +1219,95 @@ clock. The coordinates only computed them.
 Open, whichever way the engine goes: possessions at pro are still short
 (3.9 passes against about 5), and centre-pass-to-goal is high (73% against
 53%). Adult heights did not change this. Both sides grew together.
+
+## The board (designer, 21 Dec 2026)
+
+The designer kept the court grid and settled the question as one of
+granularity. A position on the court is part of the state: a WA in the
+pocket has different transitions from a WA at the top of the circle. So
+the court is a board, much like a tabletop game. The physics of flight and
+bodies stays out. The court's geography stays in.
+
+**The board.** There are 12 rows by 5 channels, so each cell is about
+2.5 × 3 m. Every line falls on a cell edge:
+- rows 0-3 are the defending third, rows 4-7 the centre third, and rows
+  8-11 the attacking third;
+- the circles are rows 0-1 and 10-11 in channels 1-3;
+- the pockets are rows 10-11 in channels 0 and 4.
+
+Each cell belongs to one of the chain's five bands, so the rules about who
+may go where stay the bands' rules. A player is in a cell. Her marker is in
+the same cell, and which side of her she guards is her stance, not a place.
+
+**Taken out:**
+- the lob's flight under gravity, and the release and catch heights;
+- arm lengths and reach;
+- the receiver's body as a disc that defenders run round;
+- sampling the ball's line point by point;
+- positions in metres;
+- the help sag.
+
+Height now counts only through attributes: in the contest at the catch, in
+a holder's push, and in whether a lob clears the passer's marker (she must
+stand about 12 cm above the passer and the receiver).
+
+**A race is a transition probability.** Movement is never a number of cells
+a turn (designer's caveat). Between the passer releasing in cell A and the
+receiver owning the ball in cell B there is a chain of transitions, each
+with its own odds:
+1. *The tip at A.* The passer's marker gets her hands to a pass through her
+   if she reacts to the release in time. Her reaction is slowed by the
+   passer's fake. Against it are the passer's swing and how far the pass's
+   angle takes it from her hands. A pass square or back goes away from her.
+2. *The lanes, the cells the ball crosses.* Each help defender goes from her
+   own cell once the ball is thrown. Her time is her reaction, a turn if
+   the ball is behind her, and the distance between cells at her burst.
+   Anywhere within COVER of her cell's centre counts as being there.
+3. *The catch at B.* The receiver gets to B after her cut and the run
+   between the cells. Her marker cannot know the ball is coming, so she
+   shadows her player and keeps her side. At the release she reacts to the
+   ball and has three things to cover:
+   - the rest of the run;
+   - the side the lead took her player to (nearer if it is the side she
+     guards, further if not);
+   - getting round her player to the side the ball comes in on (wider
+     against a holder who wins the push, and a turn for a ball that lands
+     behind her).
+   A pass that flies longer than the lead is thrown at once, and the
+   receiver waits for it.
+4. *The aim.* The throw's error grows with the distance between the cells
+   and the pass's pace, against the ball the receiver can take.
+
+Each is a margin in seconds. The normal spread of real reactions and timing
+(GEO_SIGMA) turns it into odds.
+
+**Leads choose cells.** Each kind of lead offers its neighbouring cells:
+forward and back straight or on either diagonal, across either way, out
+toward the ball, a roll toward the post. The receiver takes the one with the
+most room, judged as the earliest defender to the ball, the passer's marker
+included. This one rule changed the most. Before it, an "across" lead
+always went to the middle channel, often straight in front of the passer's
+marker, and 12% of passes were lost. After it, 6-7% were.
+
+**Off the ball an attacker supports the ball.** She stands in her band and
+channel, as near as the band allows to two rows ahead of the ball. While a
+pass flies, the receiver runs her lead to its cell.
+
+**Measured** (GEO on, 12 matches per strength):
+
+| Strength | CP kept | CP to goal | CP to WA | TO per possession | Lost per pass | Passes per possession |
+|---|---|---|---|---|---|---|
+| 18 | 98.7% | 73% | 75% | 25.5% | 7.4% | 3.43 |
+| 16 | 99.1% | 79% | 75% | 17.3% | 5.2% | 3.32 |
+| 13 | 98.6% | 72% | 69% | 16.8% | 4.7% | 3.58 |
+| 10 | 95.2% | 54% | 44% | 31.1% | 7.7% | 4.06 |
+| Evidence (pro) | 98.5% | 53% (39% weaker) | 47% | about 29% | about 5.6% | about 5 |
+
+This is about where the metre-based court stood. The pass-level fit holds.
+The open gaps are the same as before:
+- possessions are too short;
+- too many centre passes go to the WA and end in a goal;
+- strength 18 loses more passes than 16, which needs a look.
+
+Help interceptions are rare (0.2% of passes). Losses are mostly contests
+at the catch and misplaced passes.

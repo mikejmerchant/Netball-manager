@@ -1862,7 +1862,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       if (race) (S.race ||= {})[bib] = race;
       const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
-      if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };
+      if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, why: race.why, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };
       /* What drilling added to her separation: every term it owns. */
       cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
       if (explain) {
@@ -2147,6 +2147,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     /* She can lead again soon after she lets it go (the give and go); the
        receiver is the carrier now, out of the cycle. */
     if (grid?.cycle) { grid.cycle[S.carrier] = { readyAt: S.clock + K.AFTER_PASS, leadAt: null }; delete grid.cycle[best.bib]; }
+    /* On the board she runs her lead to its cell while the ball flies. */
+    if (grid) { const rc = best.oddsOpts?.race || S.race?.[best.bib]; grid.leadTo = rc?.target ? { [best.bib]: rc.target } : null; }
     S.passes++; S.clock += flightT;
     const oddsView = {
       receiver: best.bib, band: best.band, lob: o.lob, kind: o.kind, feedType: o.feedType,
@@ -2228,6 +2230,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (best.band < 4 && best.band <= S.ball) S.stale *= 1 - K.STALE * (1 - K.STALE_KEEP * protecting(S));
     S.catchDuel = S.duel?.[best.bib] || null;
     S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.odds.sepArrive ?? best.sep;
+    /* On the board she has it in the cell she led to. */
+    if (grid) { const rc = best.oddsOpts?.race || S.race?.[best.bib]; if (rc?.target) { grid.atk[best.bib] = [...rc.target]; if (grid.prog?.atk) grid.prog.atk[best.bib] = 0; } grid.leadTo = null; }
     S.held = 0; S.landT = geoOn(S) ? K.LAND : 0; S.penaltyOff = null; centreFirst = false;
     S.transitionEdge *= 0.4;
     if (S.sel.tactic && PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === best.bib) S.playStep++;
