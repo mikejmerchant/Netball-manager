@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -305,6 +305,7 @@ export function duelOf(rng, S, bib, band) {
      towards the ball, no dummy. She makes it when she reads that it wins
      her more than her own lead. */
   const geoShow = geoOn(S) && ab?.key === 'show_for_it';
+  const circleWorth = geoOn(S) ? (r, room) => leadWorth(S, bib, r, K.GEO_SCALE * room) : null;
   const pick = (m, free, noisy = true, only = null) => {
     let best = null;
     for (const [lead, dir, plain] of [['back', -1, false], ['across', 0, false], ['forward', 1, false], ...(geoShow ? [['back', -1, true], ['across', 0, true], ['forward', 1, true]] : [])]) {
@@ -325,7 +326,7 @@ export function duelOf(rng, S, bib, band) {
       if (geoOn(S)) {
         const fwd = dir === 1 && !S.centreFirst && band + 1 <= 3 && LEGAL[bib].includes(band + 1) && legalPass(S.ball, band + 1);
         const bands = S.centreFirst ? [band] : [band + back, ...(fwd ? [band + 1] : []), ...(back ? [band] : [])];
-        geoRace = raceFor(S.grid, S, bib, band + back, lead, { bands, markerAt: S.markAt, lob: stance === 'front' && path === 'behind', plain: plain || !!ab?.mistimed, late: plain ? ab.late : 0 });
+        geoRace = raceFor(S.grid, S, bib, band + back, lead, { bands, markerAt: S.markAt, lob: stance === 'front' && path === 'behind', plain: plain || !!ab?.mistimed, late: plain ? ab.late : 0, worthAt: circleWorth });
         back = geoRace.band - band;
       }
       const z = geoOn(S)
@@ -525,12 +526,15 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
     const contest = stance === 'none' ? 'speed' : stance === 'muddled' ? 'blind' : m[st(stance)];
     const path = pathOf(m);
     for (const dbl of geoDouble && move !== 'hold' ? [false, true] : [false]) {
-      const z = geoOn(S)
-        ? K.GEO_SCALE * raceFor(S.grid, S, bib, band, move, { lob: stance === 'front' && move !== 'out', double: dbl, late: dbl ? ab.late : 0 }).sep
-        : K.DUEL_SLOPE * gap(contest, m.keys, disguise, mod);
-      let score = z + K.C_RANGE_PULL * Math.sign(m.range) + (geoOn(S) ? 0 : K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0));
+      const cr = geoOn(S) ? raceFor(S.grid, S, bib, band, move, { lob: stance === 'front' && move !== 'out', double: dbl, late: dbl ? ab.late : 0 }) : null;
+      const z = geoOn(S) ? K.GEO_SCALE * cr.sep : K.DUEL_SLOPE * gap(contest, m.keys, disguise, mod);
+      let score = geoOn(S) ? 0 : z + K.C_RANGE_PULL * Math.sign(m.range) + K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0);
       zs.push({ z, dbl });
-      if (rng) score += gauss(rng) * noise;
+      /* On the court she makes the move worth most to her feeder: her odds
+         of the ball, as she reads the race, times the shot from where the
+         move takes her (leadWorth). */
+      if (geoOn(S)) score = leadWorth(S, bib, cr, z + (rng ? gauss(rng) * noise : 0));
+      else if (rng) score += gauss(rng) * noise;
       if (!best || score > best.score) best = { move, m, contest, z, score, dbl };
     }
   }
@@ -582,7 +586,7 @@ export const K = {
   V_D_CIRCLE: 0.24, V_D_THIRD: 0.32, V_CENTRE: 0.40, V_A_THIRD: 0.50, V_CIRCLE: 0.56,
   PERCEIVE_NOISE: 0.075, JUDGE_TOP: 1.0, JUDGE_POW: 2, DECIDE_W: 1.0, DECIDE_LOOK: 0.6, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
   PATIENCE_T0: -0.08, PATIENCE_T1: 0.0, PATIENCE_T2: 0.03, PATIENCE_T3: 0.05,
-  VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, STALE_KEEP: 0.5, SETTLE: 2.0, URGE: 0.8, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9, LAND: 0.4, SETTLE_DECEL: 6, SETTLE_LOOK: 0.4, SETTLE_LOOK_SPAN: 0.8, SHOT_SETUP: 2.3, SHOT_TURN: 0.8,
+  VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, STALE_KEEP: 0.5, SETTLE: 2.0, URGE: 0.8, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9, LAND: 0.4, SETTLE_DECEL: 6, SETTLE_LOOK: 0.4, SETTLE_LOOK_SPAN: 0.8, SHOT_SETUP: 2.3, AIM_TOL: 0.08, AIM_FIX: 0.02, AIM_ANG: 0.0147, AIM_SKILL: 0.06, AIM_AT: 15, AIM_PRESS: 0.5, AIM_TIRED: 0.3, SHOT_TURN: 0.8,
   LEAD_ERR_MIN: 0.1, LEAD_ERR_SPAN: 0.4, LEAD_FLIGHT: 0.55, LEAD_PAST: 0.5, RESET_MIN: 0.6, RESET_SPAN: 0.6, AFTER_PASS: 0.3,
   /* The shot. */
   SHOT_BASE: 0.675, SHOT_SLOPE: 0.045, SHOT_SEP: 0.12, SHOT_PRESSURE: 0.22, SHOT_TIRED: 0.20,
@@ -725,6 +729,13 @@ export const K_INFO = {
   SETTLE_DECEL: info('m/s²: how hard she brakes from a lead to a stop at the catch (on the court). A ball taken on the run takes speed ÷ this to stop.', [...HOLDS, 'HELD_BALL']),
   SETTLE_LOOK: info('Seconds from the catch until a top decider has read the court (on the court). She reads while she stops.', [...HOLDS]),
   SETTLE_LOOK_SPAN: info('Seconds more to read the court for the slowest decider (decisions 0), on the court.', [...HOLDS]),
+  AIM_TOL: info('Metres: how far from the ring\'s centre a shot may land and go in, across or along (on the court): half the ring (380 mm) less half the ball (about 220 mm).', SHOT),
+  AIM_FIX: info('Metres: the part of a shot\'s error that does not grow with distance (on the court), for a shooter at AIM_AT.', SHOT),
+  AIM_ANG: info('Radians: the part of a shot\'s error that grows with distance (on the court), for a shooter at AIM_AT.', SHOT),
+  AIM_SKILL: info('Per point of the shooting/accuracy mix: how much smaller a better shooter\'s errors are (on the court): × e^(AIM_SKILL × (AIM_AT − mix)).', SHOT),
+  AIM_PRESS: info('How much larger a shot\'s errors are against a keeper at full pressure (on the court): × (1 + AIM_PRESS × press / SHOT_PRESSURE). An estimate.', SHOT),
+  AIM_TIRED: info('How much larger a spent shooter\'s errors are (on the court): × (1 + AIM_TIRED × fatigue). An estimate.', SHOT),
+  AIM_AT: info('The shooting/accuracy mix the aim\'s errors are set for (on the court).', SHOT),
   SHOT_SETUP: info('Seconds a shooter takes, once settled, to balance, bring the ball up and aim (on the court); a rushed shot half of it. A global constant, fitted on pro squads to about 3.5 s from catch to release (Fox et al.).', ['SHOOT']),
   SHOT_TURN: info('Seconds for a shooter to pivot a half-turn from the way the ball came to face the post (on the court).', ['SHOOT']),
   VENUE_EDGE: info('Home advantage: the side at its own venue (cfg.venue) scores this much more often. Small on purpose: it matters little in junior netball. The live engine\'s is worth about 1.5 goals; this about half a goal.', SHOT),
@@ -1705,7 +1716,21 @@ export function passOdds(S, bib, sep, opts = {}) {
 }
 
 /* Where in the circle she has it: close (under the post), mid, or long. */
+/* On the court: how far from the post she would shoot, from her cell (the
+   carrier's, or the cell her lead takes her to) and how far her keeper holds
+   her out: all the way when the keeper is goal-side and she has no
+   separation, not at all when she is fronted (the space behind is hers). */
+function shotDistOf(S, bib, sep, cell = null) {
+  const grid = S.grid;
+  const du = bib === S.carrier ? S.catchDuel : S.duel?.[bib];
+  const at = cell || (bib === S.carrier ? grid.atk[bib] : S.race?.[bib]?.target || grid.atk[bib]);
+  const st = du?.stance;
+  const side = st === 'goal' || st === 'deep' || st === 'deny' ? 1 : st === 'front' ? 0 : 0.5;
+  return shotDistance(at, side * (1 - clamp(sep, 0, 1)));
+}
+
 function rangeOf(S, bib, sep) {
+  if (geoOn(S)) { const d = shotDistOf(S, bib, sep); return d < 2 ? 'close' : d < 3.5 ? 'mid' : 'long'; }
   const a = S.attack[bib];
   const du = bib === S.carrier ? S.catchDuel : S.duel?.[bib];
   const z = (du?.range || 0) + K.CLOSE_BIAS + 3 * (sep - 0.5) + 1.5 * (eff(a, 'holding', bib, S.situation) - 0.5) + (bib === 'GS' ? 0.5 : -0.5)
@@ -1715,7 +1740,7 @@ function rangeOf(S, bib, sep) {
 
 /* The shot, from the emulation's formula, with the circle defender named
    instead of the whole defending unit, and the range. */
-export function shotOdds(S, bib, sep, range = 'mid') {
+export function shotOdds(S, bib, sep, range = 'mid', cell = null) {
   const { attack, defence, situation } = S;
   const sh = attack[bib];
   const dBib = OPPOSITE[bib];
@@ -1736,13 +1761,32 @@ export function shotOdds(S, bib, sep, range = 'mid') {
   const tired = K.SHOT_TIRED * (sh.fatigue || 0);
   const r = range === 'close' ? K.SHOT_CLOSE : range === 'long' ? -K.SHOT_LONG : 0;
   const play = (playDone(S) && !geoOn(S) ? K.PLAY_SHOT * (S.execution || 0) : 0) + (S.atVenue ? K.VENUE_EDGE : 0);
+  if (geoOn(S)) {
+    /* On the court: the aim. Her ball goes in if it lands within AIM_TOL of
+       the ring's centre both across and along its line: each error a normal
+       with a fixed part (AIM_FIX, metres) and a part growing with distance
+       (AIM_ANG, radians), both smaller the better she shoots (AIM_SKILL per
+       point of the shooting/accuracy mix from AIM_AT). Then the keeper's
+       arms, her legs and the venue, as before. */
+    const dist = shotDistOf(S, bib, sep, cell);
+    const sk = Math.exp(K.AIM_SKILL * (K.AIM_AT - acc));
+    /* The keeper's arms and her own legs make her errors larger: by up to
+       AIM_PRESS against a keeper at full pressure (press / SHOT_PRESSURE),
+       AIM_TIRED when she is spent. Under the post that costs little; from
+       the edge, a lot. */
+    const sd = sk * Math.hypot(K.AIM_FIX, K.AIM_ANG * dist) * (1 + K.AIM_PRESS * press / K.SHOT_PRESSURE + K.AIM_TIRED * (sh.fatigue || 0));
+    const one = 2 * phi(K.AIM_TOL / sd) - 1;
+    const aim = one * one;
+    const pGoal = clamp(aim + play, 0.05, 0.99);
+    return { pGoal, acc, press, tired, range, play, dist, aim };
+  }
   const pGoal = clamp(K.SHOT_BASE + K.SHOT_SLOPE * (acc - 10) + K.SHOT_SEP * (sep - 0.5) - press - tired + r + play, 0.15, 0.95);
   return { pGoal, acc, press, tired, range, play };
 }
 
 /* What a shot is worth, counting the putback and what a miss hands over. */
-function shotValue(S, bib, sep, range) {
-  const so = shotOdds(S, bib, sep, range);
+function shotValue(S, bib, sep, range, cell = null) {
+  const so = shotOdds(S, bib, sep, range, cell);
   const back = so.pGoal + (1 - so.pGoal) * 0.15 * so.pGoal;
   return { ev: back - (1 - back) * 0.85 * K.V_D_CIRCLE, so };
 }
@@ -1758,6 +1802,8 @@ function leadWorth(S, bib, race, z) {
   let worth = value(band) * (S.vScale ?? 1) * (band <= S.ball ? S.stale ?? 1 : 1);
   if (band === 3) { const f = feedFrom(S, bib, race.target); if (f != null && f > worth) worth = f; }
   if (band === 2) { const f = aheadFrom(S, bib, race.target); if (f != null && f > worth) worth = f; }
+  /* In the circle (on the court): the shot from where her lead takes her. */
+  if (band === 4 && geoOn(S)) worth = shotValue(S, bib, sig(z), null, race.target).ev;
   return p * worth - (1 - p) * value(4 - band);
 }
 
@@ -1839,7 +1885,7 @@ function feedOf(S, bib, cell, grid) {
       if (!race || !isFinite(race.sep)) continue;
       const sep = separation(null, S2, s, 4, { race, dry: true, noNoise: true }).s;
       const o = passOdds(S2, s, sep, { race });
-      const ev = o.caught * shotValue(S2, s, o.sepArrive, rangeOf(S2, s, o.sepArrive)).ev - (1 - o.caught) * value(0);
+      const ev = o.caught * shotValue(S2, s, o.sepArrive, null, race.target).ev - (1 - o.caught) * value(0);
       if (best == null || ev > best) best = ev;
     }
   }
@@ -1985,7 +2031,7 @@ function reofferValue(S, grid) {
     const sep = separation(null, S, bib, race.band, { race, dry: true, noNoise: true }).s;
     const o = passOdds(S, bib, sep, { race });
     let worth;
-    if (race.band === 4) worth = shotValue(S, bib, o.sepArrive, rangeOf(S, bib, o.sepArrive)).ev;
+    if (race.band === 4) worth = shotValue(S, bib, o.sepArrive, null, race.target).ev;
     else {
       worth = value(race.band) * (S.vScale ?? 1) * (race.band <= S.ball ? S.stale ?? 1 : 1);
       if (race.band === 3) { const f = feedFrom(S, bib, race.target); if (f != null && f > worth) worth = f; }
@@ -2196,7 +2242,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       /* The race to the catch on the court (step 3). With K.GEO it is her
          separation's space; without, it is only recorded. */
       const du = S.duel[bib];
-      const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: (du?.late || 0) + timing }) : null;
+      const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: (du?.late || 0) + timing, worthAt: geoOn(S) ? (r, room) => leadWorth(S, bib, r, K.GEO_SCALE * room) : null }) : null;
       /* Her marker goes with her lead: she is not in the lanes she has left (the stretch). */
       if (race && S.playAct?.bibs[0] === bib && !S.playAct.claim) S.playAct.claim = race.target;
       if (race) { (S.race ||= {})[bib] = race; S.leadClaims.push(race.target); if (defence[OPPOSITE[bib]]) S.shadow[OPPOSITE[bib]] = race.target; }
@@ -2289,7 +2335,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         const still = value(c.band) * Sx.vScale * (c.band <= Sx.ball ? Sx.stale : 1);
         /* In the attacking third (GEO): the best feed from her catch cell, if that is worth more. */
         const edge = geoOn(Sx) && Sx.race?.[c.bib] ? (c.band === 3 ? feedFrom(Sx, c.bib, Sx.race[c.bib].target) : c.band === 2 ? aheadFrom(Sx, c.bib, Sx.race[c.bib].target) : null) : null;
-        const worth = (sep) => (c.band === 4 ? shotValue(Sx, c.bib, sep, rangeOf(Sx, c.bib, sep)).ev : Math.max(still, edge ?? -Infinity));
+        const worth = (sep) => (c.band === 4 ? shotValue(Sx, c.bib, sep, rangeOf(Sx, c.bib, sep), Sx.race?.[c.bib]?.target).ev : Math.max(still, edge ?? -Infinity));
         let fwd = aStyle === 'fast' ? K.FAST_FORWARD * Sx.atkPull * Math.max(0, c.band - Sx.ball) : 0;
         /* Intent: the long ball sought, or avoided. */
         const long = Math.max(0, c.band - Sx.ball - 1);
@@ -2343,22 +2389,25 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         rng0 = rangeOf(Sx, Sx.carrier, Sx.sepAtCatch);
         const sv = shotValue(Sx, Sx.carrier, Sx.sepAtCatch, rng0);
         if (!noises.has('shoot')) noises.set('shoot', frozen ? 0 : gauss(rng) * 0.03);
-        options.push({ kind: 'shoot', bib: Sx.carrier, band: 4, ev: sv.ev, seenEv: sv.ev + K.SHOOT_BIAS + noises.get('shoot'), odds: sv.so });
+        options.push({ kind: 'shoot', bib: Sx.carrier, band: 4, ev: sv.ev, seenEv: sv.ev + (geoOn(Sx) ? 0 : K.SHOOT_BIAS) + noises.get('shoot'), odds: sv.so });
       }
       options.sort((x, y) => y.seenEv - x.seenEv);
       const best = options[0];
       /* Keeping it: the ball where it is, or (GEO) the re-offer at her next look, if the count allows one. */
       const still = value(Sx.ball) * Sx.vScale * Sx.stale;
-      const holdValue = inCircle ? (options.find((o) => o.kind === 'shoot')?.ev ?? value(4)) : Math.max(still, reoffer ?? -Infinity);
+      const shootEv = options.find((o) => o.kind === 'shoot')?.ev;
+      const holdValue = inCircle ? Math.max(shootEv ?? value(4), reoffer ?? -Infinity) : Math.max(still, reoffer ?? -Infinity);
       /* She lets go when the best option she sees beats keeping the ball by her
          threshold, or when the count is about to run out. A shooter whose best
          option is the shot takes it. */
       const lastCall = S.held + (S.landT || 0) + K.HALF >= K.MAX_HELD;
-      const willGo = best && (best.kind === 'shoot' || lastCall || best.seenEv - holdValue >= threshold);
+      /* A shooter takes the shot unless (on the court) holding for the
+         pass in, to a team-mate leading nearer the post, is worth more. */
+      const willGo = best && ((best.kind === 'shoot' && !(reoffer != null && reoffer > best.seenEv)) || lastCall || (best.kind !== 'shoot' && best.seenEv - holdValue >= threshold));
       const decision = !best || !willGo ? 'hold' : best.kind === 'shoot' ? 'shoot' : `${best.kind} to ${best.bib}`;
       return { sees, options, best, holdValue, willGo, range: rng0, decision };
     };
-    const reoffer = geoOn(S) && grid && !inCircle && S.held + (S.landT || 0) + 2 * K.HALF < K.MAX_HELD ? reofferValue(S, grid) : null;
+    const reoffer = geoOn(S) && grid && S.held + (S.landT || 0) + 2 * K.HALF < K.MAX_HELD ? reofferValue(S, grid) : null;
     const noises = new Map();
     const A = assess(S, cands, vision, noises);
     if (BRIEF_LOG.on && safe && geoOn(S) && A.best && A.best.kind !== 'shoot' && A.willGo) {
@@ -2444,7 +2493,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const so0 = explain ? shotOdds({ ...S, situation: null }, shooter, S.sepAtCatch, range) : null;
       const soD = explain ? shotOdds({ ...S, noDrill: true }, shooter, S.sepAtCatch, range) : null;
       go('SHOOT', {
-        shooter, pGoal: +pGoal.toFixed(3), rushed, press: +so.press.toFixed(3), range,
+        shooter, pGoal: +pGoal.toFixed(3), rushed, press: +so.press.toFixed(3), range, ...(so.dist != null ? { dist: +so.dist.toFixed(2), aim: +so.aim.toFixed(3) } : {}),
         mood: +moodOf(attack[shooter].player, situation).toFixed(3), keeperMood: +moodOf(defence[OPPOSITE[shooter]]?.player, mirror(situation)).toFixed(3),
         ...(so0 ? { pGoal0: +Math.max(rushed ? 0.1 : 0, so0.pGoal - (rushed ? K.RUSH_HIT : 0)).toFixed(3) } : {}),
         ...(soD ? { pGoalD0: +Math.max(rushed ? 0.1 : 0, soD.pGoal - (rushed ? K.RUSH_HIT : 0)).toFixed(3) } : {}),

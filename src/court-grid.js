@@ -465,6 +465,21 @@ function laneCells(P, C, a = centre(P)) {
 
 /* How long a pass to her would fly from where she stands (the lead cycle's
    timing, chain.js leadPhase). */
+/* WHERE SHE SHOOTS FROM: her distance from the post (metres), from her cell.
+   A cell is 2.5 × 3 m, so within it she stands as near the post as her
+   keeper lets her: halfway from the cell's nearest point to its centre when
+   she is free, at its centre when she is held right out (holdOut 1). Never
+   nearer than SHOT_MIN (she needs room under the post), never outside the
+   circle. */
+export const SHOT_MIN = 0.6;
+export function shotDistance(cell, holdOut = 0) {
+  if (!cell) return GRID.CIRCLE_R / 2;
+  const x0 = cell[0] * GRID.ROW_L, y0 = cell[1] * GRID.CH_W;
+  const near = [clamp(POST_AT[0], x0, x0 + GRID.ROW_L), clamp(POST_AT[1], y0, y0 + GRID.CH_W)];
+  const dn = dist(near, POST_AT), dc = dist(centre(cell), POST_AT);
+  return clamp(dn + (0.5 + 0.5 * clamp(holdOut, 0, 1)) * (dc - dn), SHOT_MIN, GRID.CIRCLE_R);
+}
+
 /* THE SHOOTER'S TURN: she catches facing the ball and shoots facing the
    post. The share of a half-turn (0 to 1) between the two, from her cell:
    the way the ball came (from `from`) against the way to the post. */
@@ -547,7 +562,11 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   for (const C of targets) {
     const r = raceTo(C);
     const tip = tipRace(court, S, C, { lob, pace, receiver: a });
-    const room = Math.min(r.first, tip == null ? Infinity : tip);
+    let room = Math.min(r.first, tip == null ? Infinity : tip);
+    /* In the circle a shooter leads to where she is worth most (opts.worthAt:
+       her odds of the ball there times the shot from there), not only where
+       there is most room. */
+    if (opts.worthAt && bandOfCell(C) === 4) room = opts.worthAt(r, room);
     if (!best || room > bestRoom + 1e-9) { bestRoom = room; best = r; }
   }
   return best;

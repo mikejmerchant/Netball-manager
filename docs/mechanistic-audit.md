@@ -2028,3 +2028,43 @@ Distance makes no difference to the result. The circle is six cells, each 2.5 ×
 - Take the shot's distance from the board. Within her cell, the shooter is as near the post as her keeper lets her: at the cell's nearest point when the keeper fronts or is beaten, and further out when the keeper holds goal-side.
 - Let accuracy fall with distance through an aim error. A lateral and a length error, each a fixed part plus a part growing with distance, must fall inside the ring's margin (the ring is 380 mm, the ball about 220 mm). One spread is fitted to elite shooting overall, and the long-range figure (about 60% from 3.5–4.9 m) is a test.
 - Shooters would then pass the ball in to the shooter nearer the post when that is worth more, as they do.
+
+## Shot accuracy from distance
+
+On the court a shot's chance now comes from where it is taken, not from a fitted range label.
+
+**Distance** (`shotDistance` in src/court-grid.js, `shotDistOf` in src/chain.js). The shooter stands in her cell as near the post as her keeper lets her:
+- halfway from the cell's nearest point to its centre when she is free;
+- at the centre when a goal-side keeper holds her right out (goal-side × (1 − separation));
+- never nearer than 0.6 m, never outside the circle (4.9 m).
+
+The range label (`rangeOf`) is now read from that distance: under 2 m close, under 3.5 m mid, otherwise long.
+
+**The aim** (`shotOdds`). The ball goes in if it lands within AIM_TOL (0.08 m: half the ring less half the ball) of the ring's centre, both across and along its line. Each error is a normal with:
+- a fixed part, AIM_FIX (0.02 m, the one constant fitted: elite shooting overall at strength 18);
+- a part that grows with distance, AIM_ANG (0.0147 rad, estimated so that a 3.5–4.9 m shot goes in about 60% of the time).
+
+Both shrink for a better shooter: × e^(AIM_SKILL × (AIM_AT − her shooting/accuracy mix)), with AIM_SKILL 0.06 and AIM_AT 15. The keeper's pressure and the shooter's fatigue make the errors larger (× (1 + AIM_PRESS × press/SHOT_PRESSURE + AIM_TIRED × fatigue), with AIM_PRESS 0.5 and AIM_TIRED 0.3, both estimates). They used to be subtracted as a flat chance. As a flat cut, pressure held close shots to about 89% whatever the aim; as larger errors, it costs little under the post and a lot from the edge.
+
+**Where shooters go.** Valuing distance only worked once the shooters' choices used it:
+- **Circle moves:** out, hold and roll are now chosen by what the move is worth to the feeder: her odds of the ball times the shot from where the move takes her (`leadWorth`, which now values a band-4 lead by that shot). Before, the choice was the race margin plus a fitted pull toward the post (C_RANGE_PULL, now off the court).
+- **Every lead into the circle:** its cell is chosen the same way (`worthAt` in `raceFor`), not only by room.
+- **The pass in:** a shooter can now hold for the pass in to a team-mate leading nearer the post (the re-offer in the circle). She shoots unless that is worth more.
+- **SHOOT_BIAS** (a fitted lean toward shooting) is off the court.
+
+Results at strength 18 / 16 (24 matches each):
+
+| | Strength 18 | Strength 16 | Evidence |
+|---|---|---|---|
+| Shots scored | 89.0% | 89.2% | 91% (top GS); 90–95% (best internationals) |
+| Under 2 m | 69% of shots, 98.0% scored | 73%, 98.0% | |
+| 2–3.5 m | 14%, 78.7% | 13%, 71.2% | |
+| 3.5 m or more | 17%, 60.8% | 14%, 59.6% | about 60% (super shots, 3.5–4.9 m) |
+| GS / GA | 87.8% / 94.8% | | |
+
+Before, shots scored 91–93% whatever the distance, and 91% of them were 3.5 m or more out on the board.
+
+Knock-on effects:
+- **Live game (strength 18):** 177 possessions and 116 goals a match (evidence about 180 and 125); 5.34 passes per possession.
+- **Pass-level fit (strength 18 / 16):** passes per possession rose to 5.7 with the passes in the circle, so passes lost per pass are 4.7% / 5.1% and turnovers per possession 26.7% / 29.1%. First centre passes kept 97.9%; centre pass to goal 68% / 65% (69–75%); WA 43% / 47%.
+- **Long possessions:** 17 of 3200 over 20 passes, all strengths (bound 24).
