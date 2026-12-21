@@ -1443,3 +1443,34 @@ in 3200 from the test mix (the bound is 24).
 19 points high. The attack still makes only 0.2 passes in the attacking third
 before the feed: when the feed is not on, it does not keep the ball on the edge
 and work it round.
+
+## Edge play (21 Dec 2026)
+
+**The gap.** A pass round the circle edge was worth V_A_THIRD, the band's fixed
+value. Holding the ball was worth the same. A pass along the edge could only
+lose by its own risk, so only misjudgement ever moved the ball round.
+
+**The mechanism (feedFrom, GEO).** The ball in the attacking third is worth what
+can be done from where it is: the best feed from there. For a pass to a
+team-mate in the third, the passer reads each shooter's race to a feed from
+the receiver's catch cell. The receiver's marker has gone with her; every
+other defender is where she is now. A keeper fronting against the old ball has
+to get round her shooter to the new one (the switch cost), so moving the ball
+opens the angle. That race goes through the usual odds: tip, aim, contest and
+shot. The pass is worth the larger of that feed and the band's value.
+
+| Strength | CP kept | CP→goal | Lost/pass | TO/poss | Passes/poss |
+|---|---|---|---|---|---|
+| 16 | 98.4% | 72% | 5.3% | 23% | 4.3 |
+| 18 | 98.7% | 71% | 5.4% | 24% | 4.4 |
+
+At strength 18:
+- passes along the edge rose from 12% to 23% of attacking-third choices;
+- passes in the third before the feed rose from 0.23 to 0.43;
+- feeds lost fell from 11% to 9%: the feed now comes from the better angle;
+- there are 11 possessions over 20 passes in 3200 from the test mix (the bound is 24).
+
+GEO_SIGMA did not need refitting.
+
+**Still open:** about 0.6 passes short of 5, 6 points of turnovers, and
+CP→goal 18 points high.

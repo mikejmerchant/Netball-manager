@@ -1672,6 +1672,37 @@ function shotValue(S, bib, sep, range) {
   return { ev: back - (1 - back) * 0.85 * K.V_D_CIRCLE, so };
 }
 
+/* EDGE PLAY (on the court, GEO). The ball in the attacking third is worth
+   what can be done from where it is: the best feed from there. A pass along
+   the edge moves the feeder, and with her the angle into the circle; a
+   keeper set against the old ball has to get round her shooter to the new
+   one (her stance's switch, court-grid.js). The passer reads it: for each
+   shooter, her race from where she stands to a feed from the receiver's
+   catch cell, the receiver's marker gone with her, every defender where she
+   is now. Returns the best such feed's worth, or null. */
+function feedFrom(S, bib, cell) {
+  const grid = S.grid;
+  if (!grid || !cell) return null;
+  const dBib = OPPOSITE[bib];
+  const g2 = { ...grid, atk: { ...grid.atk, [bib]: [...cell] }, def: grid.def[dBib] ? { ...grid.def, [dBib]: [...cell] } : grid.def, ball: [...cell] };
+  const S2 = { ...S, carrier: bib, grid: g2, race: {}, held: 0 };
+  let best = null;
+  for (const s of ['GS', 'GA']) {
+    if (s === bib || !S.attack[s] || S.bands[s] !== 4 || !grid.atk[s]) continue;
+    const du = S.duel?.[s];
+    const front = du?.stance === 'front';
+    for (const lob of front ? [false, true] : [false]) {
+      const race = raceFor(g2, S2, s, 4, du?.lead || 'hold', { lob });
+      if (!race || !isFinite(race.sep)) continue;
+      const sep = separation(null, S2, s, 4, { race, dry: true, noNoise: true }).s;
+      const o = passOdds(S2, s, sep, { race });
+      const ev = o.caught * shotValue(S2, s, o.sepArrive, rangeOf(S2, s, o.sepArrive)).ev - (1 - o.caught) * value(0);
+      if (best == null || ev > best) best = ev;
+    }
+  }
+  return best;
+}
+
 /* ---- ONE POSSESSION ----------------------------------------------------- */
 
 /* `ctx` is resolvePossession's context, plus `instructions` and
@@ -1979,7 +2010,10 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         const oSeen = lapseNow === 'flat_pass' ? passOdds(Sx, c.bib, sepTrue, { blindLane: true }) : oTrue;
         /* A feed is worth the shot it should lead to; a pass across the circle
            likewise; anything else the value of the band. */
-        const worth = (sep) => (c.band === 4 ? shotValue(Sx, c.bib, sep, rangeOf(Sx, c.bib, sep)).ev : value(c.band) * Sx.vScale * (c.band <= Sx.ball ? Sx.stale : 1));
+        const still = value(c.band) * Sx.vScale * (c.band <= Sx.ball ? Sx.stale : 1);
+        /* In the attacking third (GEO): the best feed from her catch cell, if that is worth more. */
+        const edge = geoOn(Sx) && c.band === 3 && Sx.race?.[c.bib] ? feedFrom(Sx, c.bib, Sx.race[c.bib].target) : null;
+        const worth = (sep) => (c.band === 4 ? shotValue(Sx, c.bib, sep, rangeOf(Sx, c.bib, sep)).ev : Math.max(still, edge ?? -Infinity));
         let fwd = aStyle === 'fast' ? K.FAST_FORWARD * Sx.atkPull * Math.max(0, c.band - Sx.ball) : 0;
         /* Intent: the long ball sought, or avoided. */
         const long = Math.max(0, c.band - Sx.ball - 1);
