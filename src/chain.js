@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, swingOf, outfox, RACE } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, swingOf, outfox, centre, RACE } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -276,6 +276,7 @@ export function duelOf(rng, S, bib, band) {
   let stance = st.stance;
   /* Which side of the receiver the marker is on: +1 goal-side, sideP fronting. */
   let sideD = null;
+  let denyDir = null;
   const setStance = (x) => { stance = x; sideD = goalish(x) ? 1 : x === 'front' ? sideP : null; };
   setStance(stance);
   const contestOf = (dir) => {
@@ -376,14 +377,31 @@ export function duelOf(rng, S, bib, band) {
       const trueW = {};
       /* She denies what the lead is worth to the attack (leadWorth), reading
          its race through her guess. */
-      const worthG = (x, e) => {
+      const worthG = (x, e, dir = null) => {
         setStance(x);
-        S.markAt = markSpot(S.grid.atk[bib], x, S.grid.atk[S.carrier] || S.grid.ball, strongY(a));
+        S.markAt = markSpot(S.grid.atk[bib], x, S.grid.atk[S.carrier] || S.grid.ball, strongY(a), dir);
         const r = pick({}, true, false);
         S.markAt = null;
-        return -leadWorth(S, bib, r.race, r.z + e);
+        return { w: -leadWorth(S, bib, r.race, r.z + e), r };
       };
-      for (const x of opts) { trueW[x] = worth(x); const w = worthG(x, (rng ? gauss(rng) : 0) * guess); if (!top || w > top.w) top = { x, w }; }
+      for (const x of opts) { trueW[x] = worth(x); const w = worthG(x, (rng ? gauss(rng) : 0) * guess).w; if (!top || w > top.w) top = { x, w }; }
+      /* Denying the space: she reads the lead her player would make against
+         where she stands, and sets her body toward that cell instead; she
+         stands there if she reads that it leaves her player worth less. */
+      {
+        const want = worthG(top.x, 0).r.race?.target;
+        const A0 = S.grid.atk[bib];
+        if (want && A0 && (want[0] !== A0[0] || want[1] !== A0[1])) {
+          const [ax, ay] = centre(A0), [bx, by] = centre(want);
+          const dir = [bx - ax, by - ay];
+          const w = worthG('deny', (rng ? gauss(rng) : 0) * guess, dir).w;
+          if (w > top.w) {
+            top = { x: 'deny', w }; denyDir = dir;
+            setStance('deny'); S.markAt = markSpot(A0, 'deny', S.grid.atk[S.carrier] || S.grid.ball, strongY(a), dir);
+            trueW.deny = -pick({}, true, false).z; S.markAt = null;
+          }
+        }
+      }
       if (BRIEF_STANCE[dBrief?.key]) {
         const bx = BRIEF_STANCE[dBrief.key];
         const ownBest = Math.max(...opts.filter((x) => x !== bx).map((x) => trueW[x]));
@@ -415,7 +433,7 @@ export function duelOf(rng, S, bib, band) {
   }
   const geoShade = geoOn(S) && stance === 'shade';
   return {
-    channel, shadeY: geoShade ? strongY(a) : 0,
+    channel, shadeY: geoShade ? strongY(a) : 0, denyDir: stance === 'deny' ? denyDir : null,
     weak: geoOn(S) ? (geoShade ? 'on' : null) : dBrief?.key === 'force_her_weak_side' ? (dBrief.mistimed ? 'mistimed' : 'on') : null,
     shows: geoOn(S) ? !!best.plain : shows, plain: geoOn(S) ? !!best.plain || !!ab?.mistimed : disguise === 0, late: geoOn(S) && best.plain ? ab?.late || 0 : 0,
     stance, lead: best.lead, contest: best.contest, path: best.path, z: best.z, band: best.band, range: 0, lob: best.lob,
@@ -539,7 +557,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.062, CONTACT_WINDOW: 0.11, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
+  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.048, CONTACT_WINDOW: 0.11, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -626,7 +644,7 @@ export const K_INFO = {
   SEP_FORWARD: info('Harder to get free the further up the court: more defenders goal-side. Logit per band beyond the centre.', SCANS),
   GEO: info('Mechanistic step 3, on trial: 1 puts the court grid in charge of space (court-grid.js raceFor). Her separation is her race to the catch, her lead and her marker\'s stance are chosen by it, the lanes are the help defenders\' races, and positions carry from one possession to the next. It replaces freeing − denial, the duel\'s z, up the court, in the circle, height v her keeper, the hold terms, the turnover moment, the marker closing in flight, her marker in the path and the band lanes. 0 records the race only.', ['A_SCAN', 'A_CHOOSE']),
   GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale: 6 treats a margin as good to about 0.3 s (the logistic\'s spread), the noise of real reactions and timing. Fitted with GEO_BIAS to pro passing: 98.5% of first centre passes kept (Pulling et al.), about 5.6% of passes lost (Super Netball).', ['A_SCAN']),
-  GEO_SIGMA: info('With GEO: the spread (seconds, a normal) of a race margin: the scatter of real reactions and timing. A contest at the catch goes to the marker with the odds that she gets her hand there first; a help defender is in the lane with the odds that she gets there in time. A global scale, fitted to pro passing (98.5% of first centre passes kept, about 5.6% of passes lost): 0.062 since defenders read the throwing action (docs/mechanistic-audit.md, reading the release).', [...PASS_ODDS, 'FEED']),
+  GEO_SIGMA: info('With GEO: the spread (seconds, a normal) of a race margin: the scatter of real reactions and timing. A contest at the catch goes to the marker with the odds that she gets her hand there first; a help defender is in the lane with the odds that she gets there in time. A global scale, fitted to pro passing (98.5% of first centre passes kept, about 5.6% of passes lost): 0.048 since markers deny the space (docs/mechanistic-audit.md, space denial).', [...PASS_ODDS, 'FEED']),
   CONTACT_WINDOW: info('With GEO: contact at the catch. A defender who gets there within this many seconds after the ball is too late for it but not for the girl: a penalty. A global constant, fitted to elite penalty counts (about 100-128 a game in Super Netball, both sides, docs/mechanistic-audit.md).', ['ARRIVE', 'FEED', 'PENALTY']),
   CONTEST_PROBIT: info('With GEO: the contest at the catch (CONTEST_SLOPE, a logit) in the normal\'s units (about 1/1.7).', [...PASS_ODDS, 'FEED']),
   GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),

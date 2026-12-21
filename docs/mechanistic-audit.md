@@ -1697,3 +1697,36 @@ possessions over 20 passes in 3200 from the test mix.
 - **Semi-loose defence:** apparent space that is a trap, attacked at the
   release. The passer reads true odds plus noise, so a trap is only as good as
   her misjudgement.
+
+## Space denial (21 Dec 2026)
+
+**Built (on the court, GEO, outside the circle).** A marker can now set her body
+toward the cell her player wants (stance 'deny', with a direction), not only in
+front of her or goal-side. She reads the lead her player would make against
+her best ordinary stance, and turns her guard that way. A lead there runs into
+her, as a lead to the side she guards always has. She takes the stance only if
+she reads, through her usual guess (STANCE_NOISE × (1 − denyFront)), that it
+leaves her player's best lead worth less. The receiver then has to beat her
+there or lead somewhere worth less. A stance change still costs its switch
+time. GEO_SIGMA refitted to the pass-level evidence: 0.048.
+
+| Strength 18 | Before | Now |
+|---|---|---|
+| Stances on leads outside the circle (front / goal / deny / apart) | | 45% / 33% / 13% / 8% |
+| Median margin of the best option at the first look (s) | 0.27 | 0.25 |
+| Passes on the first look | 52% | 53% |
+| Lost/pass, TO/poss, passes/poss | 5.6–5.8%, 25%, 4.3 | 5.7–6.0%, 24–25%, 4.2–4.3 |
+| Centre passes to the WA | 64–69% | 65–68% |
+| Live game: possessions/match, seconds per pass | 283, 1.79 | 284, 1.86 |
+
+There are 6 possessions over 20 passes in 3200 from the test mix.
+
+**What it shows.** Denial takes space from leads, but the passer does not wait
+any more often. Riskier options are still thrown on the first look. The
+refit then gives back the risk, so possession length barely moves. The passer
+weighs her options against keeping the ball at a fixed value (the band's
+value, going stale). Nothing in that value says that another lead will come
+within a second: the re-offer the coaching material describes, and which the
+lead cycle already models. A passer who knows a team-mate will re-offer waits
+for the better ball. Holding is worth the best of her next look, not a
+constant.

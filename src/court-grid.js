@@ -132,8 +132,8 @@ function defendTarget(S, court, dBib) {
 
 /* A marker's stance on her player, for the race to weigh: her cell (her
    player's), and the side she guards. */
-export function markSpot(cell, stance, ball, shadeY = 0) {
-  return { cell: cell ? [...cell] : null, stance, shadeY };
+export function markSpot(cell, stance, ball, shadeY = 0, dir = null) {
+  return { cell: cell ? [...cell] : null, stance, shadeY, dir };
 }
 
 /* Where everyone stands for a centre pass (the rules): the C in the centre
@@ -273,7 +273,7 @@ function wantSide(S, court, dBib) {
   const aBib = OPPOSITE[dBib], A = court.atk[aBib];
   if (!A || aBib === S.carrier) return null;
   const du = S.duel?.[aBib];
-  const g = guardOf(du?.stance ?? 'goal', A, court.atk[S.carrier] || court.ball, du?.shadeY || 0);
+  const g = guardOf(du?.stance ?? 'goal', A, court.atk[S.carrier] || court.ball, du?.shadeY || 0, du?.denyDir);
   return g[0] || g[1] ? g : null;
 }
 function turnSides(court, S, dt) {
@@ -423,7 +423,9 @@ function leadCells(A, lead, P, bands, bib) {
 }
 
 /* The side her marker guards, as a direction (metres), for a stance. */
-function guardOf(stance, A, P, shadeY) {
+function guardOf(stance, A, P, shadeY, dir = null) {
+  /* Denying the space: her body set toward the cell her player wants. */
+  if (stance === 'deny' && dir) return unit(dir);
   const toBall = unit(sub(centre(P), centre(A)));
   const toPost = unit(sub(POST_AT, centre(A)));
   if (stance === 'front') return toBall;
@@ -518,12 +520,13 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   const M = opts.markerAt?.cell || court.def[dBib];
   const stance = opts.markerAt?.stance ?? S.duel?.[bib]?.stance ?? 'goal';
   const shadeY = opts.markerAt?.shadeY ?? S.duel?.[bib]?.shadeY ?? 0;
+  const denyDir = opts.markerAt ? opts.markerAt.dir : S.duel?.[bib]?.denyDir;
   /* The side she guards, for her stance. If she is not on it yet
      (court.side: where she has got to round her player), getting there
      takes her the way round at her speed, time in which she can do nothing
      else: a stance changed costs time, and she weighs that when she
      chooses one. */
-  const g = guardOf(stance, A, P, shadeY);
+  const g = guardOf(stance, A, P, shadeY, denyDir);
   const cur = same(M, A) ? court.side?.[dBib] : null;
   /* Which way the ball comes to her: along her lead; holding, toward the
      ball, or (a lob) to the side her marker is not on. */
