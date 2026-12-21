@@ -538,7 +538,11 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   const switchT = cur && (g[0] || g[1]) ? Math.acos(clamp(dot(cur, g), -1, 1)) * RACE.SIDE_R / runSpeed(dm, dBib, dSit) : 0;
   /* Her reaction to the ball: her read against the passer's disguise of the
      release, a contest (outfox). */
-  const reactBall = switchT + (court.wait?.def?.[dBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, readM);
+  /* She reads the throwing action, not only the ball in flight: as much of
+     the passer's swing as her read sees through the passer's disguise she
+     has already reacted in (elite defenders "anticipate release"). */
+  const swingP = swingOf(passer, S.carrier, sit);
+  const reactBall = switchT + (court.wait?.def?.[dBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, readM) - swingP * (1 - outfox(RACE.REACT_EVEN, fakeP, readM));
   /* Her own plant and turn to go with a lead. */
   const cutM = dm ? RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(dm, 'marking', dBib, dSit), 0, 1)) : RACE.CUT_MIN;
   const vM = runSpeed(dm, dBib, dSit) * RACE.BURST;
@@ -619,7 +623,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     if (OPPOSITE[S.carrier] === db) continue; // on the passer: the tip, in the chain
     if (opts.gone?.includes(db)) continue;    // broke early, out of the lane
     const read = avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attentionOf(d, dSit);
-    const react = (court.wait?.def?.[db] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, read);
+    const react = (court.wait?.def?.[db] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, read) - swingOf(passer, S.carrier, sit) * (1 - outfox(RACE.REACT_EVEN, fakeP, read));
     const v = runSpeed(d, db, dSit) * RACE.BURST;
     const toBall = sub(centre(P), centre(D));
     let bestCatch = Infinity, bestLane = Infinity;

@@ -1655,3 +1655,45 @@ leads being on: a defence that denies them at the moment of landing, a
 passer who has to steady before she can use them, or something else. Pass-level
 calibration (GEO_SIGMA) holds the thrown passes' risk at the evidence, so a
 tighter first look must come from a mechanism, not a constant.
+
+## Reading the release (21 Dec 2026)
+
+The designer supplied a coaching summary of lead timing at elite level (World
+Netball Foundation Coaching Manual and others). The relevant points:
+- attackers start their decisive lead just before or as the passer is ready;
+- defenders delay their decisive move, and attack the ball as it is released;
+- the contest is often won before the ball is thrown;
+- a lead that fails clears and re-offers.
+
+**Built.** A defender reads the throwing action, not only the ball in flight. She
+has already reacted through the share of the passer's swing that her read sees
+past the passer's disguise. That share is 1 − outfox(REACT_EVEN, the passer's
+disguise, her read), about three quarters between equals. This applies to the
+receiver's marker and to help defenders. The passer's swing (swingOf) was
+already the time the tip is raced against. GEO_SIGMA refitted to the pass-level
+evidence: 0.062.
+
+| Strength 18 | Before | Now | Evidence |
+|---|---|---|---|
+| Passes on the first look | 64% | 52% | |
+| Passes per possession | 3.8 | 4.3 | about 5 |
+| TO/poss | 21% | 25% | about 29% |
+| Lost/pass | 5.3% | 5.6–5.8% | 5.6% |
+| Centre passes to the WA | 74% | 64–69% | 47% |
+| CP→goal | 74% | 68–72% | 69–75% |
+| Live game: possessions/match | 306 | 283 | about 180 |
+| Live game: seconds per pass | 1.74 | 1.79 | about 3.4 |
+
+At strength 16: passes per possession 4.4–4.5, TO/poss 23–26%. There are 3
+possessions over 20 passes in 3200 from the test mix.
+
+**What the summary describes that the engine does not have yet:**
+- **The defender dictating space before the lead** (ball-side, forcing the
+  receiver toward the sideline, keeping her from depth). On the board a stance is
+  only a side of her player. It does not take the cell the receiver wants.
+- **Team structures:** the double (two defenders on the first centre pass
+  option) and "three over" (a line that denies forward passes and forces the
+  ball back). Defensive plans exist off the court, but are not yet moves on the board.
+- **Semi-loose defence:** apparent space that is a trap, attacked at the
+  release. The passer reads true odds plus noise, so a trap is only as good as
+  her misjudgement.
