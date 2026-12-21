@@ -609,7 +609,9 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   let sep = marker;
   const cells = laneCells(P, C);
   for (const db of ATTACK_BIBS) {
-    const d = S.defence[db], D = court.def[db];
+    /* A marker gone with her own player's lead helps from where that lead
+       has taken her (S.shadow): leads stretch the defence. */
+    const d = S.defence[db], D = S.shadow?.[db] || court.def[db];
     if (!d || !D || db === dBib) continue;
     if (OPPOSITE[S.carrier] === db) continue; // on the passer: the tip, in the chain
     if (opts.gone?.includes(db)) continue;    // broke early, out of the lane

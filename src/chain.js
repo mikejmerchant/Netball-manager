@@ -330,11 +330,25 @@ export function duelOf(rng, S, bib, band) {
       const z = geoOn(S)
         ? K.GEO_SCALE * geoRace.sep
         : K.DUEL_SLOPE * gap(contest, ['leading', 'driving', 'speed'], disguise, m);
-      let score = z + K.GROUND_PULL * Math.min(0, back) + (geoOn(S) ? 0 : K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0));
-      if (style === 'patient' && dir === sideP) score += K.PATIENT_LEAD * S.atkPull;
-      if (style === 'fast' && dir === 1) score += K.FAST_LEAD * S.atkPull;
-      if (rng && noisy) score += gauss(rng) * noise;
-      if (!best || score > best.score) best = { lead, contest, z, band: band + back, path, lob: stance === 'front' && path === 'behind', score, plain };
+      let score;
+      if (geoOn(S)) {
+        /* On the court she leads where she is worth most to the passer (leadWorth):
+           the ball's odds of reaching her, as she reads the race, times what
+           it is worth where she would catch it, less what losing it there
+           would cost. Forward is worth more when she can get free there;
+           coming short is worth more when the forward leads are contested. */
+        let zs = z;
+        if (style === 'patient' && dir === sideP) zs += K.PATIENT_LEAD * S.atkPull;
+        if (style === 'fast' && dir === 1) zs += K.FAST_LEAD * S.atkPull;
+        if (rng && noisy) zs += gauss(rng) * noise;
+        score = leadWorth(S, bib, geoRace, zs);
+      } else {
+        score = z + K.GROUND_PULL * Math.min(0, back) + K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0);
+        if (style === 'patient' && dir === sideP) score += K.PATIENT_LEAD * S.atkPull;
+        if (style === 'fast' && dir === 1) score += K.FAST_LEAD * S.atkPull;
+        if (rng && noisy) score += gauss(rng) * noise;
+      }
+      if (!best || score > best.score) best = { lead, contest, z, band: band + back, path, lob: stance === 'front' && path === 'behind', score, plain, race: geoRace };
     }
     return best;
   };
@@ -360,7 +374,16 @@ export function duelOf(rng, S, bib, band) {
       const opts = ['front', 'goal', ...(BRIEF_STANCE[dBrief?.key] ? [BRIEF_STANCE[dBrief.key]] : [])];
       let top = null;
       const trueW = {};
-      for (const x of opts) { const w0 = worth(x); trueW[x] = w0; const w = w0 + (rng ? gauss(rng) : 0) * guess; if (!top || w > top.w) top = { x, w }; }
+      /* She denies what the lead is worth to the attack (leadWorth), reading
+         its race through her guess. */
+      const worthG = (x, e) => {
+        setStance(x);
+        S.markAt = markSpot(S.grid.atk[bib], x, S.grid.atk[S.carrier] || S.grid.ball, strongY(a));
+        const r = pick({}, true, false);
+        S.markAt = null;
+        return -leadWorth(S, bib, r.race, r.z + e);
+      };
+      for (const x of opts) { trueW[x] = worth(x); const w = worthG(x, (rng ? gauss(rng) : 0) * guess); if (!top || w > top.w) top = { x, w }; }
       if (BRIEF_STANCE[dBrief?.key]) {
         const bx = BRIEF_STANCE[dBrief.key];
         const ownBest = Math.max(...opts.filter((x) => x !== bx).map((x) => trueW[x]));
@@ -1673,6 +1696,19 @@ function shotValue(S, bib, sep, range) {
   return { ev: back - (1 - back) * 0.85 * K.V_D_CIRCLE, so };
 }
 
+/* WHAT A LEAD IS WORTH (on the court, GEO): to the passer, a lead to the
+   race's cell, read with separation `z` (logit): the odds the ball reaches
+   her, times the ball's worth there (in the attacking third the best feed
+   from that cell, feedFrom; otherwise the band's value, less once the ball
+   is going round), less, if it is lost, what the other side gets there. */
+function leadWorth(S, bib, race, z) {
+  const p = sig(z + K.GEO_BIAS);
+  const band = race.band;
+  let worth = value(band) * (S.vScale ?? 1) * (band <= S.ball ? S.stale ?? 1 : 1);
+  if (band === 3) { const f = feedFrom(S, bib, race.target); if (f != null && f > worth) worth = f; }
+  return p * worth - (1 - p) * value(4 - band);
+}
+
 /* EDGE PLAY (on the court, GEO). The ball in the attacking third is worth
    what can be done from where it is: the best feed from there. A pass along
    the edge moves the feeder, and with her the angle into the circle; a
@@ -1911,7 +1947,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     S.duel = {};
     S.race = {};
     /* The cells team-mates are leading to, as each one sees them (GEO). */
-    S.leadClaims = []; S.aware = {};
+    S.leadClaims = []; S.aware = {}; S.shadow = {};
     S.goRows = null;
     /* The passer is ready at her first look: the receivers time their leads
        to it. */
@@ -1942,7 +1978,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
          separation's space; without, it is only recorded. */
       const du = S.duel[bib];
       const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: (du?.late || 0) + timing }) : null;
-      if (race) { (S.race ||= {})[bib] = race; S.leadClaims.push(race.target); }
+      /* Her marker goes with her lead: she is not in the lanes she has left (the stretch). */
+      if (race) { (S.race ||= {})[bib] = race; S.leadClaims.push(race.target); if (defence[OPPOSITE[bib]]) S.shadow[OPPOSITE[bib]] = race.target; }
       const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
       if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, at: [...race.target], why: race.why, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };

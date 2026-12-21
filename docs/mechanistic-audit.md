@@ -1580,3 +1580,43 @@ There are 18 possessions over 20 passes in 3200 from the test mix (the bound is 
 gives her the most room. Progress toward the circle counts only as a cost for
 going back a band, and nothing makes a receiver come short when the passer
 needs an easy ball.
+
+## Lead purposes (21 Dec 2026)
+
+The designer: a lead has a purpose that depends on what the play needs. It may
+stretch the defence, move into space, progress toward the circle, or come
+short to give the passer an easy option.
+
+**Built (on the court, GEO):**
+- **What a lead is worth (leadWorth).** A receiver no longer leads simply to
+  wherever the race gives her most room. She leads where she is worth most
+  to the passer. That is the ball's odds of reaching her, as she reads the
+  race through her usual misjudgement, times the ball's worth where she
+  would catch it, less what the other side gets if it is lost there. In the
+  attacking third, the worth is the best feed from her catch cell (feedFrom).
+  Elsewhere it is the band's value, less once the ball is going round.
+  - **Progress** wins when she can get free going forward.
+  - **Coming short** wins when the forward leads are contested.
+  - The old fixed pull back toward her own ground (GROUND_PULL) is not used
+    on the court.
+- **The stretch (S.shadow).** A marker goes with her player's lead. As a help
+  defender she now starts from the cell that lead took her to, not from where
+  she stood. A lead that drags a marker out of a team-mate's lane opens it.
+- **The marker denies the lead's worth.** Choosing her stance, a marker reads
+  which stance leaves the attacker's most valuable lead worth least, not the
+  one that leaves her least room.
+
+| | Before | Now |
+|---|---|---|
+| Strength 18: lost/pass, TO/poss, passes/poss, CP→goal | 5.7%, 24%, 4.3, 70% | 5.7%, 22%, 3.8, 74% |
+| Strength 16: lost/pass, TO/poss, passes/poss, CP→goal | 5.2%, 22%, 4.2, 73% | 5.7%, 22%, 3.8, 73% |
+| Live game, strength 18: possessions/match | 288 | 306 |
+| Possessions over 20 passes in 3200 (test mix) | 18 | 1 |
+| Leads back, of all leads offered (sample) | 5321 | 3322 |
+
+**What it shows.** Leads now push forward, so play is more direct: fewer
+passes go back, and the long tail has gone. Possessions per match move further
+from the evidence. Real attacks go round and come short more often, because
+forward leads are denied more often. At the passer's first look, the engine's
+best pass is at least 97% safe three times in four. That is too much space,
+and it is now the root of both the hold and the length of possessions.
