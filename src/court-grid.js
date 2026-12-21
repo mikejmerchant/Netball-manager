@@ -155,7 +155,9 @@ export function newCourt(S, startType, from = null) {
   const carried = startType !== 'centre' && from;
   for (const bib of ATTACK_BIBS) {
     if (!S.attack[bib]) continue;
-    court.atk[bib] = startType === 'centre' ? keepLegal('atk', bib, CENTRE_START[bib])
+    /* The split line: WA and GA stacked together on the line (S.stack). */
+    const at = startType === 'centre' && S.stack && (bib === 'WA' || bib === 'GA') ? [8, 2] : CENTRE_START[bib];
+    court.atk[bib] = startType === 'centre' ? keepLegal('atk', bib, at)
       : carried && from.atk[bib] ? keepLegal('atk', bib, from.atk[bib]) : null;
   }
   /* Off the ball, those not yet placed support it. */
@@ -336,6 +338,11 @@ export const RACE = {
   /* A lead's nominal length (the lead cycle), her burst (a share of her top
      speed over a first few strides), the cut. */
   LEAD: 1.0, BURST: 0.7,
+  /* A set screen (screen_and_free): the time a marker loses going the long
+     way round a team-mate standing in her path, at most (about a second). */
+  SCREEN: 1.0,
+  /* The split line: how far a marker who guessed the wrong way is behind. */
+  STACK: 1.0,
   CUT_MIN: 0.1, CUT_SPAN: 0.3,
   REACT_MIN: 0.15, REACT_SPAN: 0.35, DISGUISE: 0.35, FEINT: 0.15,
   /* Turning her back on the ball to chase it. */
@@ -512,6 +519,23 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      the most room, as far as she can see it (the first defender to the
      ball, her passer's marker's hands among them). */
   let targets = holds ? [keepLegal('atk', bib, A, band)] : leadCells(A, lead, P, opts.bands || [band], bib);
+  /* A set play (S.playAct). Feed the pocket: she runs to the corner by the
+     goal line on the ball's side, if her lead may end in the attacking
+     third. */
+  const act = S.playAct;
+  if (act?.pocket && act.bibs.includes(bib) && !holds && (opts.bands || [band]).includes(3) && groundOf('atk', bib).includes(3)) {
+    const ch = centre(P)[1] < GRID.W / 2 ? 0 : GRID.CHANNELS - 1;
+    targets = [[GRID.ROWS - 2, ch]];
+  }
+  /* The split line: from the stack they run hard in opposite directions,
+     to the wings of the centre third's top row (one each: the claim). */
+  if (act?.stack && S.centreFirst && (bib === 'WA' || bib === 'GA') && !holds) targets = [[7, 0], [7, GRID.CHANNELS - 1]];
+  /* The play's receiver's space is kept for her: her team-mates know where
+     she is going (drilled), whether they see it or not. */
+  if (act?.claim && !act.bibs.includes(bib) && !holds) {
+    const free = targets.filter((C) => !same(C, act.claim));
+    if (free.length) targets = free;
+  }
   /* Her team-mates are leading at the same time. Seeing where (S.aware: her
      vision and her understanding of spacing), she leads to a cell none of
      them is taking, if her lead has one. */
@@ -552,6 +576,10 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      lead. Her marker goes with the dummy if she reads it in time, and is
      then further off, carried on while she reacts to the cut. */
   let tA = cut + dA / vA, extra = 0, t0 = 0;
+  /* The split line: stacked on the line, her marker cannot mark the girl
+     behind the other and has to guess which way she will split. Guessed
+     wrong (S.stackGuess, drawn in the chain), she is STACK metres behind before anyone has moved. */
+  if (act?.stack && S.centreFirst && S.stackGuess?.[dBib]) extra += RACE.STACK;
   const readM = dm ? avg2(clamp(eff(dm, 'marking', dBib, dSit), 0, 1), grasp(dm, 'denyFront')) * attentionOf(dm, dSit) : 0.5;
   const switchT = cur && (g[0] || g[1]) ? Math.acos(clamp(dot(cur, g), -1, 1)) * RACE.SIDE_R / runSpeed(dm, dBib, dSit) : 0;
   /* Her reaction to the ball: her read against the passer's disguise of the

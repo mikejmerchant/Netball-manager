@@ -1865,3 +1865,48 @@ Share of first centre passes (strength 18, 12 matches):
 Both are fitted terms, not physical actions. With them removed the WA falls below the evidence (34–38%), so a set play that works through the court should be what makes up the difference.
 
 After the spot fix (24 matches): 99.0% of centre passes kept, 6.1% of passes lost, centre pass to goal 68%, WA 58%.
+
+## Set plays on the court
+
+The set plays worked through fitted terms:
+- a separation bonus for the scripted receiver (PLAY_SUITED);
+- a penalty for everyone else when the play did not suit the picture (PLAY_UNSUITED);
+- a pull on the passer's judgement toward the receiver (PLAY_PULL);
+- lower lane risk (PLAY_LANE);
+- a shot bonus at the play's end (PLAY_SHOT).
+
+On the court (GEO) all of them are now off. A play is what its players do, as content.js describes each one (`PLAY_ACTS` and `playMoves` in src/chain.js; the court parts in `raceFor`). Off the court the old terms still apply.
+
+**Every step of a play:**
+- The receiver's lead is drilled to the passer's first look: her timing error × (1 − execution).
+- The passer knows where she will be, so she does not misjudge her (like a girl showing for the ball).
+- Her team-mates keep her space: her cell is claimed first, and they lead elsewhere whether or not they see it.
+
+**What each play's other players do:**
+
+| Play | Action |
+|---|---|
+| Split line | WA and GA stack in one cell on the line ([8, 2]) and split hard to the two wings ([7, 0] and [7, 4]). Each marker has to guess which way her player will split. She guesses wrong as often as the drilled stack beats her read (outfox of execution against marking and denying the front), and is then STACK (1 m) behind. Either of the two is the receiver. |
+| Overload double drive | The WA drives away from the ball and is no option. Her marker goes with her, and so does the nearest helper unless she reads the switch (0.5 + execution − her switching). The GA leads into the space. |
+| Clear and drive | The clearing player (the GA, then the GS) runs to the far end of her ground, taking her marker out of the lanes. |
+| Screen and free | The GA stands in the GK's path. The GK goes round, losing up to SCREEN (1 s) as the screen's execution beats her read. The GA is no option while she screens. |
+| Feed the pocket | The receiver runs to the corner by the goal line on the ball's side, where the feed is short and flat. |
+
+A play called in the wrong picture does the same things, to less effect, and its decoys are still not options.
+
+### What it does to the centre pass
+
+Share of first centre passes (strength 18, 24 matches):
+
+| | Bonuses (spot fixed) | Court actions |
+|---|---|---|
+| WA | 58% | 30% |
+| Centre pass to goal | 68% | 71% |
+| Passes lost | 6.1% | 5.9% |
+| First centre passes kept | 99.0% | 98.6% |
+
+At strength 16: WA 32%, centre pass to goal 66%, 6.7% of passes lost.
+
+The split line now helps the girl whose marker guessed wrong, as it should. On the split-line centre passes the WA's race margin at the first look is +0.17 s (−0.04 without the stack). The GA's is worse, because she splits to the far wing. Centre passes on the split line went to goal 73% of the time, against 69% with no play.
+
+The WA's share is now below the evidence (47%). The bonuses had been making up for something the court does not have yet. A catch anywhere in the centre third is worth the same (value of band 2). So the WA catching on the attacking line, one pass from the circle edge, is worth no more than the WD catching on the defending line. The attacking third already values a catch by the best feed from that cell (edge play). The centre third has no such look-ahead.

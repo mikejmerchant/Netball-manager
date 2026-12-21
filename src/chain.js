@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, swingOf, outfox, centre, RACE } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -655,8 +655,8 @@ export const K_INFO = {
   MOMENT_TIGHT: info('The defence\'s picture (fronted, held, one-on-one, packed) tightens the bibs it names by this much.', ['READ', ...SCANS]),
   DEFENCE_FRONT: info('A defence that understands fronting (denyFront above average) tightens fronted bibs further; the right play takes most of it away.', SCANS),
   LAPSE_SEP: info('A bad habit showing on separation: ball_lead, drifts lose it; loses_mark, ball_watch give it away.', ['READ', ...SCANS]),
-  PLAY_SUITED: info('The called play frees its next receiver by this much × execution, if the play suits the picture.', ['READ', ...SCANS]),
-  PLAY_UNSUITED: info('The wrong play, run faithfully: everyone except its receiver is in the wrong shape and loses this much.', ['READ', ...SCANS]),
+  PLAY_SUITED: info('The called play frees its next receiver by this much × execution, if the play suits the picture. Off the court only: on the court (GEO) a play is what its players do (PLAY_ACTS).', ['READ', ...SCANS]),
+  PLAY_UNSUITED: info('The wrong play, run faithfully: everyone except its receiver is in the wrong shape and loses this much. Off the court only: on the court (GEO) a play is what its players do (PLAY_ACTS).', ['READ', ...SCANS]),
   HABIT: info('A player habit (the_hold, front_cut, roll_off) in a picture it suits.', SCANS),
   TEAM_TACTIC: info('A team tactic (channelling outside the circle, circle rotation in it) in a picture it suits.', SCANS),
   GIVE_GO: info('Give and go: the passer is freer for her next lead.', SCANS),
@@ -700,8 +700,8 @@ export const K_INFO = {
   PATIENCE_T1: info('ballChoice tier 1: added to her threshold.', CHOOSES),
   PATIENCE_T2: info('ballChoice tier 2 ("waits an extra second"): added to her threshold.', CHOOSES),
   PATIENCE_T3: info('ballChoice tier 3: added to her threshold.', CHOOSES),
-  PLAY_LANE: info('A suited play\'s scripted pass is choreographed: the passer\'s marker and the help defenders read it this share less (× execution).', [...PASS_ODDS, 'FEED', 'TIPPED', 'LANE_INT']),
-  PLAY_SHOT: info('A suited play run to its end gives the shooter the look it was built for: P(goal) up by this × execution (the live engine\'s 0.10 × tactic edge).', SHOT),
+  PLAY_LANE: info('A suited play\'s scripted pass is choreographed: the passer\'s marker and the help defenders read it this share less (× execution). Off the court only: on the court (GEO) a play is what its players do (PLAY_ACTS).', [...PASS_ODDS, 'FEED', 'TIPPED', 'LANE_INT']),
+  PLAY_SHOT: info('A suited play run to its end gives the shooter the look it was built for: P(goal) up by this × execution (the live engine\'s 0.10 × tactic edge). Off the court only: on the court (GEO) a play is what its players do (PLAY_ACTS).', SHOT),
   PLAY_FADE: info('A play runs through the possession: each later step of its script frees its receiver this share of the step before (×execution each time).', [...SCANS, 'CIRCLE']),
   COH_SEP: info('Cohesion (attack): a side that knows its plan knows each other\'s runs. Every receiver\'s separation moves by this × cohesion (logit). Cohesion is plan familiarity centred on average: +0.78 at 90, 0 at 55, −1 at 10.', SCANS),
   COH_ERR: info('Cohesion (attack): wayward passes, drops, stepping, offside and contact are cut (or, below average, raised) by this share × cohesion: the ball goes where she is running.', [...PASS_ODDS, 'CAUGHT', 'FEED', 'WAYWARD', 'DROPPED', 'INFRINGE']),
@@ -709,7 +709,7 @@ export const K_INFO = {
   DCOH_SEP: info('Cohesion (defence): a drilled defence switches and talks. Every marker\'s denial is worth this × its cohesion (logit) against her player.', SCANS),
   DCOH_LANE: info('Cohesion (defence): help defenders read the lanes this share better × cohesion: rotations they have drilled.', [...PASS_ODDS, 'FEED', 'LANE_INT']),
   DCOH_PLAY: info('Cohesion (defence): a drilled defence recognises a set play. A suited play frees its receiver this share less × cohesion.', SCANS),
-  PLAY_PULL: info('A drilled side looks for the play\'s receiver: this × familiarity on her perceived value.', CHOOSES),
+  PLAY_PULL: info('A drilled side looks for the play\'s receiver: this × familiarity on her perceived value. Off the court only: on the court (GEO) a play is what its players do (PLAY_ACTS).', CHOOSES),
   SHOOT_BIAS: info('Shooters are told to shoot: a pass inside the circle must be clearly better.', ['CIRCLE']),
   MAX_HELD: info('The three-second rule.', [...HOLDS, 'HELD_BALL']),
   HALF: info('Seconds per scan: how long each hold lasts.', HOLDS),
@@ -1133,6 +1133,33 @@ export const PLAY_SCRIPTS = {
 /* Drilling, made concrete: is this pass the suited play's next scripted
    pass, and has the suited play been run to its end? */
 const onScript = (S, bib) => !S.noDrill && !!(S.sel?.suited && PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === bib);
+/* SET PLAYS ON THE COURT (GEO): each step of a play is what its players do
+   (content.js describes each one). Every step: the receiver's lead is
+   drilled to the passer's first look (her timing error × 1 − execution),
+   the passer knows where she will be (no misjudging her), and her
+   team-mates keep her space. And what each play has its other players do:
+     stack   the split line: WA and GA stacked on the line, so their markers
+             have to guess the way they will split (either is the receiver);
+     decoy   she runs away from the ball and is no option, taking her marker
+             (and, drag, the nearest helper, unless the defence switches);
+     screen  she stands in the GK's path: the GK goes the long way round;
+     pocket  the receiver runs to the corner by the goal line.
+   A play run in the wrong picture does the same things, to less effect. */
+const PLAY_ACTS = {
+  split_line: [{ stack: true, alt: 'GA' }],
+  overload_double_drive: [{ decoy: 'WA', drag: true }],
+  clear_and_drive: [{ decoy: 'GA' }, { decoy: 'GS' }],
+  screen_and_free: [{}, { decoy: 'GA', screen: true }],
+  feed_the_pocket: [{ pocket: true }],
+};
+function playActOf(S) {
+  if (!geoOn(S) || S.noDrill || !S.sel?.tactic) return null;
+  const step = PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep];
+  if (!step) return null;
+  const act = PLAY_ACTS[S.sel.tactic]?.[S.playStep] || {};
+  const alt = act.alt && (!act.stack || S.centreFirst) ? [act.alt] : [];
+  return { ...act, bibs: [step.bib, ...alt], exec: S.execution || 0, step: S.playStep, claim: null };
+}
 const playDone = (S) => !S.noDrill && !!(S.sel?.suited && PLAY_SCRIPTS[S.sel.tactic] && S.playStep >= PLAY_SCRIPTS[S.sel.tactic].length);
 
 /* Cohesion: plan familiarity centred on an average side, so an average side
@@ -1306,7 +1333,7 @@ export function separation(rng, S, bib, band, opts = {}) {
     terms.push([`moment: ${moment}`, -K.MOMENT_TIGHT]);
     if (TIGHT_MOMENTS.has(moment)) {
       const f = (defU.denyFront ?? 0.55) - 0.55;
-      if (f) terms.push(['defence fronts', -K.DEFENCE_FRONT * f * (sel.suited ? 0.35 : 1)]);
+      if (f) terms.push(['defence fronts', -K.DEFENCE_FRONT * f * (sel.suited && !geoOn(S) ? 0.35 : 1)]);
     }
   }
   /* The attacking plan: a fast side's runners ahead of the ball. (A patient
@@ -1361,7 +1388,8 @@ export function separation(rng, S, bib, band, opts = {}) {
   /* The play: its receiver is freed if it suits the picture; if it does not,
      four girls are in the wrong shape and everyone else pays. A defender
      told to switch takes some of it off. */
-  if (sel.tactic && PLAY_SCRIPTS[sel.tactic] && !S.noDrill) {
+  /* On the court a play is what its players do (PLAY_ACTS), not a term. */
+  if (sel.tactic && PLAY_SCRIPTS[sel.tactic] && !S.noDrill && !geoOn(S)) {
     const step = PLAY_SCRIPTS[sel.tactic][S.playStep];
     if (step && step.bib === bib) {
       /* Her marker swaps with a team-mate as the play crosses them, as well
@@ -1569,7 +1597,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   let base = K.RELEASE_BASE;
   if (kind === 'clear') base = K.CLEAR_PRESS;
   if (kind === 'feed') base = K.FEED_TIP * (S.defPlan?.defenceStyle === 'pressureFeed' ? 1 + K.PRESS_FEED * S.defPull * (1 + S.held / K.HALF) : 1);
-  const choreo = onScript(S, bib) ? 1 - K.PLAY_LANE * (S.execution || 0) : 1;
+  const choreo = onScript(S, bib) && !geoOn(S) ? 1 - K.PLAY_LANE * (S.execution || 0) : 1;
   const throwSal = handSalience(passer, 'accuracy', S.carrier, situation);
   const handTip = K.HAND_TIP * handDuel(pMark, passer, (throwSal + handSalience(pMark, 'marking', pMarkBib, dSit)) / 2);
   const deepOff = kind === 'feed' && pMarkBib === 'GD' && S.defEmphasis === 'defence' ? 1 - K.DEEP_FEEDER : 1;
@@ -1707,7 +1735,7 @@ export function shotOdds(S, bib, sep, range = 'mid') {
   }
   const tired = K.SHOT_TIRED * (sh.fatigue || 0);
   const r = range === 'close' ? K.SHOT_CLOSE : range === 'long' ? -K.SHOT_LONG : 0;
-  const play = (playDone(S) ? K.PLAY_SHOT * (S.execution || 0) : 0) + (S.atVenue ? K.VENUE_EDGE : 0);
+  const play = (playDone(S) && !geoOn(S) ? K.PLAY_SHOT * (S.execution || 0) : 0) + (S.atVenue ? K.VENUE_EDGE : 0);
   const pGoal = clamp(K.SHOT_BASE + K.SHOT_SLOPE * (acc - 10) + K.SHOT_SEP * (sep - 0.5) - press - tired + r + play, 0.15, 0.95);
   return { pGoal, acc, press, tired, range, play };
 }
@@ -1809,13 +1837,56 @@ function contactOdds(S, best) {
      of her run (the race's `late`);
    - more than LEAD_PAST past its best, she is spent and resets.
    Returns the timing cost in seconds, or null if she is not on a lead. */
+/* What a set play's other players do at this step, on the board: a decoy
+   runs to the cell of her ground furthest from the ball and her marker goes
+   with her (S.shadow); with drag, the defender nearest that cell follows
+   too, unless she reads the switch (her switching against the play's
+   execution). A screen holds the GK (court.wait) for as long as going round
+   takes her, once per step. */
+function playMoves(rng, S, grid) {
+  const act = S.playAct, dec = act.decoy;
+  if (dec && grid.atk[dec]) {
+    const ball = grid.atk[S.carrier] || grid.ball;
+    let far = null, fd = -1;
+    for (let r = 0; r < 12; r++) for (let c = 0; c < 5; c++) {
+      const q = [r, c];
+      if (!groundOf('atk', dec).includes(bandOfCell(q))) continue;
+      const d = cellDist(q, ball) - 0.5 * cellDist(q, grid.atk[dec]);
+      if (d > fd) { fd = d; far = q; }
+    }
+    if (!act.screen && far) {
+      grid.leadTo = { ...(grid.leadTo || {}), [dec]: far };
+      const dm = OPPOSITE[dec];
+      if (S.defence[dm]) S.shadow[dm] = far;
+      if (act.drag && S.dragStep !== act.step) {
+        S.dragStep = act.step;
+        const skip = new Set([dm, OPPOSITE[S.carrier], ...act.bibs.map((b) => OPPOSITE[b])]);
+        let h = null, hd = Infinity;
+        for (const db of ATTACK_BIBS) if (!skip.has(db) && grid.def[db] && S.defence[db]) { const d = cellDist(grid.def[db], far); if (d < hd) { hd = d; h = db; } }
+        S.playDragged = h && rng() < clamp(0.5 + act.exec - grasp(S.defence[h], 'switching'), 0, 1) ? h : '';
+      }
+      if (S.playDragged) S.shadow[S.playDragged] = far;
+    }
+  }
+  if (act.screen && S.screenStep !== act.step) {
+    S.screenStep = act.step;
+    const gk = 'GK', d = S.defence[gk];
+    if (d) {
+      const read = avg([clamp(eff(d, 'marking', gk, mirror(S.situation)), 0, 1), grasp(d, 'helpCover')]);
+      (grid.wait.def ||= {})[gk] = Math.max(grid.wait.def[gk] || 0, RACE.SCREEN * outfox(0.5, act.exec, read));
+    }
+  }
+}
+
 function leadPhase(rng, S, grid, bib) {
   const cy = (grid.cycle ||= {});
   const c = (cy[bib] ||= { readyAt: -Infinity, leadAt: null });
   const a = S.attack[bib], t = S.clock;
   for (let i = 0; i < 3; i++) {
     if (c.leadAt == null) {
-      const sd = K.LEAD_ERR_MIN + K.LEAD_ERR_SPAN * (1 - grasp(a, 'leadTiming') * Math.min(1, attentionOf(a, S.situation)));
+      let sd = K.LEAD_ERR_MIN + K.LEAD_ERR_SPAN * (1 - grasp(a, 'leadTiming') * Math.min(1, attentionOf(a, S.situation)));
+      /* A set play's receiver: her lead drilled to the passer's look. */
+      if (S.playAct?.bibs.includes(bib)) sd *= 1 - S.playAct.exec;
       c.leadAt = Math.max(c.readyAt, S.anchor - (RACE.LEAD - K.LEAD_FLIGHT) + gauss(rng) * sd);
     }
     if (t < c.leadAt) return null;
@@ -2009,7 +2080,18 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
   let centreFirst = start.type === 'centre';
   S.centreFirst = centreFirst;
   if (centreFirst) for (const b of ['GA', 'WA', 'WD', 'GD']) S.bands[b] = 2;
-  if (withCourt || K.GEO) { grid = newCourt(S, start.type, start.court); S.grid = grid; }
+  if (withCourt || K.GEO) { S.stack = !!(K.GEO && start.type === 'centre' && S.sel?.tactic === 'split_line' && !S.noDrill); grid = newCourt(S, start.type, start.court); S.grid = grid; }
+  /* The split line: each stacked girl's marker guesses which way she will
+     split, wrong as often as the drilled stack beats her read (outfox). */
+  if (S.stack) {
+    S.stackGuess = {};
+    for (const b of ['WA', 'GA']) {
+      const db = OPPOSITE[b], d = defence[db];
+      if (!d) continue;
+      const read = avg([clamp(eff(d, 'marking', db, mirror(situation)), 0, 1), grasp(d, 'denyFront')]) * attentionOf(d, mirror(situation));
+      S.stackGuess[db] = rng() < outfox(0.5, S.execution || 0, read);
+    }
+  }
   /* On the court (GEO) the chain's clock is in real seconds. */
   S.realTime = !!K.GEO;
   let firstChoice = true;
@@ -2039,8 +2121,14 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
        to it. */
     if (S.held === 0) S.anchor = S.clock;
     const cycleOn = geoOn(S) && grid;
-    for (const bib of ATTACK_BIBS) {
+    S.playAct = grid ? playActOf(S) : null;
+    if (S.playAct) playMoves(rng, S, grid);
+    /* The play's receivers lead first: their team-mates keep their space. */
+    const scanOrder = S.playAct ? [...S.playAct.bibs, ...ATTACK_BIBS.filter((b) => !S.playAct.bibs.includes(b))] : ATTACK_BIBS;
+    for (const bib of scanOrder) {
       if (bib === S.carrier || !attack[bib]) continue;
+      /* A decoy is running away from the ball, or screening: no option. */
+      if (S.playAct?.decoy === bib) continue;
       let band = S.bands[bib];
       if (!legalPass(S.ball, band)) continue;
       if (centreFirst && band !== 2) continue;
@@ -2065,6 +2153,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const du = S.duel[bib];
       const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: (du?.late || 0) + timing }) : null;
       /* Her marker goes with her lead: she is not in the lanes she has left (the stretch). */
+      if (race && S.playAct?.bibs[0] === bib && !S.playAct.claim) S.playAct.claim = race.target;
       if (race) { (S.race ||= {})[bib] = race; S.leadClaims.push(race.target); if (defence[OPPOSITE[bib]]) S.shadow[OPPOSITE[bib]] = race.target; }
       const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
@@ -2165,10 +2254,11 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         const ev = oTrue.caught * worth(oTrue.sepArrive) - (1 - oTrue.caught) * value(4 - c.band);
         const pev = oSeen.perceivedCaught * (worth(oSeen.sepArrive) + fwd) - (1 - oSeen.perceivedCaught) * loss;
         let pull = 0;
-        if (!Sx.noDrill && Sx.sel.tactic && PLAY_SCRIPTS[Sx.sel.tactic]?.[Sx.playStep]?.bib === c.bib) pull = K.PLAY_PULL * familiarity;
+        if (!geoOn(Sx) && !Sx.noDrill && Sx.sel.tactic && PLAY_SCRIPTS[Sx.sel.tactic]?.[Sx.playStep]?.bib === c.bib) pull = K.PLAY_PULL * familiarity;
         const unsure = frozen ? 0 : K.PERCEIVE_NOISE * (Math.max(0, K.JUDGE_TOP - clamp(vis, 0, 1.2)) / (K.JUDGE_TOP - 0.5)) ** K.JUDGE_POW * (1 - K.COH_READ * coh(Sx)) * readOf(Sx);
         /* A girl showing for the ball is the obvious option: no misjudgement. */
-        if (!noises.has(c.bib)) noises.set(c.bib, frozen || c.duel?.shows ? 0 : firstLook(c.bib) * unsure);
+        /* Nor the play's receiver: she knows where she will be (on the court). */
+        if (!noises.has(c.bib)) noises.set(c.bib, frozen || c.duel?.shows || Sx.playAct?.bibs.includes(c.bib) ? 0 : firstLook(c.bib) * unsure);
         const keep = protect && c.band < 4 ? K.MANAGE_KEEP * protect : 0;
         options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + keep + noises.get(c.bib), unsure });
         /* On the court (GEO) the safe ball is a pass she has: slower, to
@@ -2462,7 +2552,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     const caughtRace = best.oddsOpts?.race || S.race?.[best.bib];
     S.held = 0; S.landT = geoOn(S) ? settleOf(attack[best.bib], best.bib, caughtRace?.catchV || 0, situation) : 0; S.penaltyOff = null; centreFirst = false; S.centreFirst = false;
     S.transitionEdge *= 0.4;
-    if (S.sel.tactic && PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === best.bib) S.playStep++;
+    if (S.sel.tactic && (PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === best.bib || S.playAct?.bibs.includes(best.bib))) S.playStep++;
     placeAttack();
     if (defContact) {
       S.penaltyOff = OPPOSITE[S.carrier];
