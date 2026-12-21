@@ -1773,12 +1773,27 @@ The engine was measured the same way at strength 18: centre possessions that rea
 
 | | Engine (12 matches, n 750) | Wits |
 |---|---|---|
-| Mean | 6.2 s | about 17 s |
-| SD | 2.4 s | about 9 s |
-| Median | 5.7 s | below 17 s (skewed) |
-| In 10–14 s | 6% | 30% |
+| Mean | 6.9 s | about 17 s |
+| Median | 6.5 s | below 17 s (skewed) |
+| q10 / q90 | 4.0 / 10.0 s | |
+| In 10–14 s | 8% | 30% |
 | Passes | 4.5 | 5 |
 
-At strength 16 the figures are the same (n 680: mean 6.0 s, 6% in 10–14 s, 4.5 passes).
+The first measurement (6.2 s) started the clock after the first pass had landed. The trace stamps a release once its flight has been added, so the start has to be the look before it.
 
-The pass count is close. The time per pass is not: about 1.3 s in the engine against about 3.4 s in the study. Each catch, land, look and release is about 2 s too short, and the long tail is missing.
+### Where the time goes (Fox et al.)
+
+Fox et al. timed how long each position holds the ball, ball flight excluded: 1–2 s on average by position. A shooter took about 3.5 s to release a shot. The engine at strength 18 (12 matches) is below both:
+
+| Holder | Catch to release, flight excluded (includes the 0.4 s landing) |
+|---|---|
+| C, taking the centre pass | 0.44 s |
+| C, in play | 0.71 s |
+| WA | 1.01 s |
+| GA, passing | 0.93 s |
+| WD / GD | 0.80 / 0.76 s |
+| Shooter, catch to shot (with the 1 s set-up) | 1.40 s, always |
+
+Ball flight averages 0.54 s per pass (q10 0.2, q90 0.9).
+
+So the engine's holds run about 0.3–1 s below the bottom of Fox's range, and the shot takes about 2 s too little. Shots are a fixed 1.4 s: landing, then the clock's 1 s set-up, with nothing in between. Bringing both up to the evidence adds about 3–5 s, which would put the mean near 10–12 s. The pass count is already close to the study's.
