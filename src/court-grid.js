@@ -309,7 +309,11 @@ export const RACE = {
   GUARD: 1.0, TRAIL: 1.0, AROUND: 1.5, SEAL: 1.0, DEEP_GUARD: 2.0, DEEP_GAP: 2.0,
   /* Shaded across to her strong hand: how far her guard turns that way. */
   SHADE: 0.5,
-  PASS_SPEED: 12, LOB_SPEED: 8, LOB_LOW: 0.2,
+  /* A flat pass's pace: PASS_SPEED for a passer at the calibration's anchor
+     (strength 16, accuracy 0.8), PASS_SPAN more per unit of accuracy: a
+     better passer throws a harder, flatter ball. A lob is slower whoever
+     throws it. */
+  PASS_SPEED: 12, PASS_SPAN: 5, PASS_AT: 0.8, LOB_SPEED: 8, LOB_LOW: 0.2,
   /* The safe ball (a brief: take the safe ball): thrown at this pace, so
      it is placed better (RACE.AIM_*) and gives the defence longer. */
   SAFE_SPEED: 9,
@@ -340,6 +344,20 @@ export const RACE = {
      stands LOB_CLEAR (on the height scale, about 12 cm) above the passer and
      the receiver. */
   SWING_MIN: 0.1, SWING_SPAN: 0.1,
+  /* A dummy or a fake against the read of it is a contest of the two: what
+     it buys (DISGUISE seconds at most) is the share outfox gives, the even
+     share plus the gap between the skills. Between equals it buys the same
+     at every level (an even contest of two elite players is still even).
+     The even shares are set where the old products stood at strength 16,
+     the calibration's anchor: a lead's dummy against her marker's read
+     (DUMMY_EVEN), the passer's fake against her marker's hands (FAKE_EVEN),
+     and the read of a passer who has one pass on against her fake
+     (ANT_EVEN, chain.js anticipate). */
+  DUMMY_EVEN: 0.18, FAKE_EVEN: 0.16, ANT_EVEN: 0.7,
+  /* A reaction is a contest too: REACT_SPAN × the share of it the read
+     loses to what it reads (a lead's quality, a pass's disguise), the even
+     share REACT_EVEN set where 1 − read stood at strength 16. */
+  REACT_EVEN: 0.24,
   TIP_BASE: 0.02, TIP_OPEN: 0.3, TIP_WEAK: 0.1, PASSER_GAP: 0.9, LOB_CLEAR: 0.35,
 };
 
@@ -414,13 +432,24 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   lead ||= inCircle ? 'hold' : 'across';
   const holds = lead === 'hold';
   const lob = !!opts.lob;
-  const pace = lob ? RACE.LOB_SPEED : opts.speed || RACE.PASS_SPEED;
+  const own = paceOf(S.attack[S.carrier], S.carrier, sit);
+  const pace = lob ? RACE.LOB_SPEED : opts.speed || own;
   const late = court.wait?.atk?.[bib] || 0;
   /* Her dummy: it costs her its time (FEINT) and holds her marker for as
      long as she is taken in by it. A plain lead sells nothing; the double
      move is its own dummy. */
-  const disguise = opts.plain || opts.double ? 0 : (inCircle ? grasp(a, 'circleWork') : grasp(a, 'leadTiming')) * attentionOf(a, sit);
-  const cut = late + (opts.late || 0) + RACE.FEINT * disguise + RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(a, holds ? 'holding' : 'leading', bib, sit), 0, 1));
+  const disguise = opts.plain || opts.double ? 0 : (inCircle
+    ? avg2(grasp(a, 'circleWork'), clamp(eff(a, 'holding', bib, sit), 0, 1))
+    : avg2(grasp(a, 'leadTiming'), clamp(eff(a, 'leading', bib, sit), 0, 1))) * attentionOf(a, sit);
+  /* She starts once she is on time (late) and has sold her dummy (s0),
+     and is running once she has planted and turned (her cut). */
+  const leadQ = clamp(eff(a, holds ? 'holding' : 'leading', bib, sit), 0, 1);
+  const s0 = late + (opts.late || 0) + RACE.FEINT * disguise;
+  const cut = s0 + RACE.CUT_MIN + RACE.CUT_SPAN * (1 - leadQ);
+  /* The passer's disguise of her pass: what the defence reads the release
+     against. */
+  const passer = S.attack[S.carrier];
+  const fakeP = passer ? avg2(clamp(eff(passer, 'vision', S.carrier, sit), 0, 1), clamp(eff(passer, 'decisions', S.carrier, sit), 0, 1)) * attentionOf(passer, sit) : 0.5;
   const vA = runSpeed(a, bib, sit) * RACE.BURST;
   /* The cells this kind of lead can take her to: she goes to the one with
      the most room, as far as she can see it (the first defender to the
@@ -453,7 +482,11 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      then further off, carried on while she reacts to the cut. */
   let tA = cut + dA / vA, extra = 0, t0 = 0;
   const readM = dm ? avg2(clamp(eff(dm, 'marking', dBib, dSit), 0, 1), grasp(dm, 'denyFront')) * attentionOf(dm, dSit) : 0.5;
-  const reactBall = (court.wait?.def?.[dBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - readM);
+  /* Her reaction to the ball: her read against the passer's disguise of the
+     release, a contest (outfox). */
+  const reactBall = (court.wait?.def?.[dBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, readM);
+  /* Her own plant and turn to go with a lead. */
+  const cutM = dm ? RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(dm, 'marking', dBib, dSit), 0, 1)) : RACE.CUT_MIN;
   const vM = runSpeed(dm, dBib, dSit) * RACE.BURST;
   if (opts.double && dm) {
     const back = vA * RACE.DOUBLE;
@@ -483,7 +516,10 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   let marker = Infinity, why = null;
   if (dm && M && OPPOSITE[S.carrier] !== dBib) {
     const r = Math.max(0, release);
-    const reactLead = reactBall + RACE.DISGUISE * disguise * (1 - clamp(readM, 0, 1));
+    /* Her reaction to the lead: her read against the lead's quality, and
+       against the dummy if she sells one; from when the lead starts. */
+    const reactLead = (court.wait?.def?.[dBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, leadQ * attentionOf(a, sit), readM)
+      + (disguise ? RACE.DISGUISE * outfox(RACE.DUMMY_EVEN, disguise, readM) : 0);
     let left, turnM = 0;
     if (same(M, A)) {
       /* The side the ball comes in on: toward the passer for a flat ball;
@@ -496,7 +532,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
       const run = c >= 0 ? -(deep ? RACE.DEEP_GUARD : RACE.GUARD) * c : -c * (deep ? RACE.DEEP_GAP : RACE.TRAIL);
       const round = (g[0] || g[1] ? (1 - dot(b, g)) / 2 : 0.5) * (RACE.AROUND + RACE.SEAL * push);
       const xA = clamp(vA * (r - cut), 0, dA);
-      const xM = clamp(vM * (r - t0 - reactLead), 0, xA);
+      const xM = clamp(vM * (r - t0 - s0 - reactLead - cutM), 0, xA);
       /* A ball that lands behind her (the far side from the one she
          guards) she has to turn round to chase. */
       turnM = (g[0] || g[1]) && dot(b, g) < -0.3 ? RACE.TURN : 0;
@@ -505,7 +541,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     } else { left = Math.max(0, cellDist(M, C) + extra - RACE.COVER); why = { apart: +cellDist(M, C).toFixed(2) }; }
     const tM = r + reactBall + turnM + left / vM;
     marker = Math.min(RACE.CAP, tM - tBall);
-    Object.assign(why, { r: +r.toFixed(2), react: +reactBall.toFixed(2), left: +left.toFixed(2), vM: +vM.toFixed(2), tBall: +tBall.toFixed(2), tA: +tA.toFixed(2) });
+    Object.assign(why, { cut: +cut.toFixed(2), dummy: +(reactLead - reactBall).toFixed(2), r: +r.toFixed(2), react: +reactBall.toFixed(2), left: +left.toFixed(2), vM: +vM.toFixed(2), tBall: +tBall.toFixed(2), tA: +tA.toFixed(2) });
   }
 
   /* The help: from her cell to the cells the ball crosses, once it is
@@ -519,7 +555,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     if (OPPOSITE[S.carrier] === db) continue; // on the passer: the tip, in the chain
     if (opts.gone?.includes(db)) continue;    // broke early, out of the lane
     const read = avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attentionOf(d, dSit);
-    const react = (court.wait?.def?.[db] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read);
+    const react = (court.wait?.def?.[db] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, read);
     const v = runSpeed(d, db, dSit) * RACE.BURST;
     const toBall = sub(centre(P), centre(D));
     let bestCatch = Infinity, bestLane = Infinity;
@@ -545,7 +581,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   const weakSide = u[1] * strong < 0 ? Math.abs(u[1]) : 0;
   const take = RACE.CATCH_R * (1 - RACE.WEAK_REACH * weakSide * handSalience(a, 'leading', bib, sit));
   return { why, catchAt: C, target: C, from: [...A], flight, lead, lob, marker, sep, first, lanes,
-    dist: Math.max(RACE.AIM_NEAR, cellDist(P, C)), pace,
+    dist: Math.max(RACE.AIM_NEAR, cellDist(P, C)), pace, own,
     reach: take + Math.min(RACE.ADJUST, vA * Math.max(0, flight - RACE.REACT_MIN - RACE.REACT_SPAN * (1 - clamp(attentionOf(a, sit), 0, 1)))) };
   }
 }
@@ -555,7 +591,8 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
    she reacts to the release in time: her reaction (slowed by the passer's
    fake, less the better she reads it), and the move of her hands to a pass
    at an angle (TIP_OPEN at square), against the arm's swing and the ball's
-   short flight to her. A pass square or back goes away from her: null. On
+   short flight to her. The fake is a contest of the passer's fake and her
+   read (outfox). A pass square or back goes away from her: null. On
    her weak hand the passer can take the ball less far from her. A lob goes
    over her unless she stands well above the passer and the receiver.
    Returns her margin in seconds (below zero, her hand gets there first),
@@ -576,10 +613,17 @@ export function tipRace(court, S, target, opts = {}) {
   const open = Math.max(0, RACE.TIP_BASE + RACE.TIP_OPEN * Math.sqrt(1 - c * c) - weak);
   const read = avg2(clamp(eff(d, 'marking', mBib, dSit), 0, 1), clamp(eff(d, 'intercepting', mBib, dSit), 0, 1)) * attentionOf(d, dSit);
   const fake = avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit);
-  const react = (court.wait?.def?.[mBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * (1 - read) + RACE.DISGUISE * fake * (1 - clamp(read, 0, 1));
-  const ball = swingOf(p, pBib, sit) + RACE.PASSER_GAP / (opts.pace || RACE.PASS_SPEED);
+  const react = (court.wait?.def?.[mBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fake, read) + RACE.DISGUISE * outfox(RACE.FAKE_EVEN, fake, read);
+  const ball = swingOf(p, pBib, sit) + RACE.PASSER_GAP / (opts.pace || paceOf(p, pBib, sit));
   return react + open - ball;
 }
+
+/* Her flat pass's pace (m/s). */
+export const paceOf = (p, bib, sit) => RACE.PASS_SPEED + RACE.PASS_SPAN * (clamp(p ? eff(p, 'accuracy', bib, sit) : RACE.PASS_AT, 0, 1) - RACE.PASS_AT);
+
+/* The share a dummy or fake (skill) gets past a read of it (read): the
+   even share plus the gap between them. */
+export const outfox = (even, skill, read) => clamp(even + skill - read, 0, 1);
 
 /* How long her throwing arm takes to let it go: a quick release is a skill. */
 export const swingOf = (p, bib, sit) => RACE.SWING_MIN + RACE.SWING_SPAN * (1 - clamp(p ? eff(p, 'accuracy', bib, sit) : 0.5, 0, 1));

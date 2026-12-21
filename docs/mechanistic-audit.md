@@ -1311,3 +1311,66 @@ The open gaps are the same as before:
 
 Help interceptions are rare (0.2% of passes). Losses are mostly contests
 at the catch and misplaced passes.
+
+## Strength 18 losses (21 Dec 2026)
+
+On the board, matched teams lost more passes the stronger they were: 5.2%
+of passes at strength 16, 7.4% at 18 and 10.9% at 20. The extra losses were
+all contested catches (1.2%, 3.2% and 4.8% of passes). The skills on each
+side were matched at every strength. For example, a lead's dummy measured
+0.76 against the marker's read of 0.76 at strength 16. So the trend came
+from the formulas, not the players. Four places tilted toward the defence:
+
+1. **Skill × (1 − read).** The dummy, the passer's fake against the tip,
+   and anticipation were all products in which the defender's read
+   discounts the attacker's skill. As the read approaches 1, an elite dummy
+   buys nothing. Understanding also tops out at tier 3 by strength 16, while
+   the read keeps rising with the marking attribute. The dummy's effect
+   halved from 16 to 20, and the fake's fell by three quarters.
+2. **Reactions.** The marker's reaction shrank with her read alone. Nothing
+   she reads entered it: not the lead's quality, not the passer's disguise
+   of the release.
+3. **The shadow's start.** The marker began shadowing at time zero, before
+   the receiver started her lead, and paid nothing for her own plant and
+   turn.
+4. **The ball's pace.** Every flat pass flew at 12 m/s, so a faster
+   defender gained against the ball, while the attacker's matching gains
+   cancelled out of the margin.
+
+**Changes:**
+- Each reading of an opponent is now a contest of the two skills
+  (court-grid `outfox`): an even share plus the gap between them, so equals
+  get the same at every level. This covers:
+  - the marker's reaction to a lead (the lead's quality against her read);
+  - her reaction to the ball, and the help defenders' (the passer's
+    disguise against their read);
+  - the dummy (lead timing together with leading, mirroring the read's
+    understanding together with marking);
+  - the passer's fake against the tip;
+  - anticipation.
+
+  The even shares are set where the old products stood at strength 16, the
+  calibration's anchor.
+- The marker shadows from when the lead starts, after the receiver's timing
+  and dummy, and pays her own plant and turn (CUT, from her marking).
+- A flat pass's pace rises with the passer's accuracy: 12 m/s at the anchor,
+  13 m/s for a perfect passer. The aim is judged against her own pace.
+- The margins' spread, GEO_SIGMA, is refitted from 0.06 to 0.09 s against
+  the pro evidence.
+
+**Measured** (GEO on, 16 matches per strength):
+
+| Strength | 10 | 13 | 16 | 18 | 20 | Evidence (pro) |
+|---|---|---|---|---|---|---|
+| Centre passes kept | 95.7% | 97.0% | 98.5% | 98.9% | 98.7% | 98.5% |
+| Passes lost | 8.5% | 6.9% | 5.5% | 5.6% | 5.1% | about 5.6% |
+| Turnovers per possession | 36.7% | 26.5% | 18.5% | 18.0% | 16.3% | about 29% |
+
+Contested catches are now flat across strengths, at about 2% of passes.
+Losses fall with strength only through the absolute skills (aim, catching).
+
+**A regression.** At club strength a shut feed now looks riskier, so the
+ball goes round more. Possessions over 20 passes rose to about 1 in 670 in
+whole matches at strength 8-11 (it was about 1 in 1100). The court-grid
+test's bound is widened, with the reason, until the possession-structure
+work fixes it.

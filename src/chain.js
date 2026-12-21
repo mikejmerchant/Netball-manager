@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, swingOf, RACE } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, swingOf, outfox, RACE } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -488,7 +488,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.06, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
+  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.09, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -575,7 +575,7 @@ export const K_INFO = {
   SEP_FORWARD: info('Harder to get free the further up the court: more defenders goal-side. Logit per band beyond the centre.', SCANS),
   GEO: info('Mechanistic step 3, on trial: 1 puts the court grid in charge of space (court-grid.js raceFor). Her separation is her race to the catch, her lead and her marker\'s stance are chosen by it, the lanes are the help defenders\' races, and positions carry from one possession to the next. It replaces freeing − denial, the duel\'s z, up the court, in the circle, height v her keeper, the hold terms, the turnover moment, the marker closing in flight, her marker in the path and the band lanes. 0 records the race only.', ['A_SCAN', 'A_CHOOSE']),
   GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale: 6 treats a margin as good to about 0.3 s (the logistic\'s spread), the noise of real reactions and timing. Fitted with GEO_BIAS to pro passing: 98.5% of first centre passes kept (Pulling et al.), about 5.6% of passes lost (Super Netball).', ['A_SCAN']),
-  GEO_SIGMA: info('With GEO: the spread (seconds, a normal) of a race margin: the scatter of real reactions and timing. A contest at the catch goes to the marker with the odds that she gets her hand there first; a help defender is in the lane with the odds that she gets there in time. A global scale, fitted to pro passing (98.5% of first centre passes kept, about 5.6% of passes lost).', [...PASS_ODDS, 'FEED']),
+  GEO_SIGMA: info('With GEO: the spread (seconds, a normal) of a race margin: the scatter of real reactions and timing. A contest at the catch goes to the marker with the odds that she gets her hand there first; a help defender is in the lane with the odds that she gets there in time. A global scale, fitted to pro passing (98.5% of first centre passes kept, about 5.6% of passes lost): 0.09 since reactions and fakes became contests of matched skills (docs/mechanistic-audit.md, strength 18 losses).', [...PASS_ODDS, 'FEED']),
   CONTEST_PROBIT: info('With GEO: the contest at the catch (CONTEST_SLOPE, a logit) in the normal\'s units (about 1/1.7).', [...PASS_ODDS, 'FEED']),
   GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),
   GO_JUDGE: info('With GEO: how far off (seconds) a WA or GA told to go the moment they win it reads whether a team-mate gets to the ball before it arrives, at no transition understanding and full attention. She goes if she reads that one does.', [...PASS_ODDS, 'FEED']),
@@ -1435,9 +1435,9 @@ export function passKind(from, to) {
    release, as far as she reads the game (her read in the race). A passer
    with one pass on is easy to read; one with several, or with none, is not.
    So a possession that goes round and round because the feed is shut gets
-   read, and the ball round the edge gets riskier. The passer's fake hides
-   her swing, so a quick-thinking passer is read less. Seconds off her
-   margin. */
+   read, and the ball round the edge gets riskier. How far she reads it is a
+   contest of her read and the passer's fake (court-grid outfox), the same
+   between equals at every level. Seconds off her margin. */
 function anticipate(S, dBib, bib, role) {
   const c = S.certainty?.[bib];
   const d = S.defence[dBib];
@@ -1449,7 +1449,7 @@ function anticipate(S, dBib, bib, role) {
   /* The passer's fake hides her swing, as it slows the tip (DISGUISE). */
   const p = S.attack[S.carrier];
   const fake = p ? ((clamp(eff(p, 'vision', S.carrier, S.situation), 0, 1) + clamp(eff(p, 'decisions', S.carrier, S.situation), 0, 1)) / 2) * attentionOf(p, S.situation) : 0;
-  return c * Math.max(0, swingOf(p, S.carrier, S.situation) * read * attentionOf(d, dSit) - RACE.DISGUISE * fake * (1 - clamp(read, 0, 1)));
+  return c * swingOf(p, S.carrier, S.situation) * outfox(RACE.ANT_EVEN, read * attentionOf(d, dSit), fake);
 }
 
 export function passOdds(S, bib, sep, opts = {}) {
@@ -1512,7 +1512,7 @@ export function passOdds(S, bib, sep, opts = {}) {
      places it no better. A lob is placed as a flat pass, however slowly it
      flies. */
   const aimWild = () => {
-    const pace = race.lob || opts.flounder ? 1 : race.pace / RACE.PASS_SPEED;
+    const pace = race.lob || opts.flounder ? 1 : race.pace / (race.own || RACE.PASS_SPEED);
     const sigma = race.dist * (RACE.AIM_MIN + RACE.AIM_SPAN * (1 - clamp(acc, 0, 1))) * pace;
     return Math.exp(-(race.reach ** 2) / (2 * sigma * sigma + 1e-9));
   };
