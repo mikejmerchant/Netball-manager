@@ -308,15 +308,26 @@ export function duelOf(rng, S, bib, band) {
       /* Showing for the ball, she comes towards it: no run away. */
       if ((geoOn(S) ? plain : shows) && sideP && dir === -sideP) continue;
       if ((only === 'own' && plain) || (only === 'brief' && !plain)) continue;
-      const back = dir === -1 && LEGAL[bib].includes(band - 1) && legalPass(S.ball, band - 1) ? -1 : 0;
+      let back = dir === -1 && LEGAL[bib].includes(band - 1) && legalPass(S.ball, band - 1) ? -1 : 0;
       const contest = contestOf(dir);
       const path = pathOf(dir);
       /* On the court (GEO) she runs the lead that wins her the race to the
-         catch; where her marker stands is in the race. */
+         catch; where her marker stands is in the race. On the board a lead
+         goes to a neighbouring cell, over a band's line if she may stand
+         there: back a band, or forward one short of the circle (the circle
+         is the circle duel's), never out of the centre third on a centre
+         pass's first catch. */
+      let geoRace = null;
+      if (geoOn(S)) {
+        const fwd = dir === 1 && !S.centreFirst && band + 1 <= 3 && LEGAL[bib].includes(band + 1) && legalPass(S.ball, band + 1);
+        const bands = S.centreFirst ? [band] : [band + back, ...(fwd ? [band + 1] : []), ...(back ? [band] : [])];
+        geoRace = raceFor(S.grid, S, bib, band + back, lead, { bands, markerAt: S.markAt, lob: stance === 'front' && path === 'behind', plain: plain || !!ab?.mistimed, late: plain ? ab.late : 0 });
+        back = geoRace.band - band;
+      }
       const z = geoOn(S)
-        ? K.GEO_SCALE * raceFor(S.grid, S, bib, band + back, lead, { markerAt: S.markAt, lob: stance === 'front' && path === 'behind', plain: plain || !!ab?.mistimed, late: plain ? ab.late : 0 }).sep
+        ? K.GEO_SCALE * geoRace.sep
         : K.DUEL_SLOPE * gap(contest, ['leading', 'driving', 'speed'], disguise, m);
-      let score = z + K.GROUND_PULL * back + (geoOn(S) ? 0 : K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0));
+      let score = z + K.GROUND_PULL * Math.min(0, back) + (geoOn(S) ? 0 : K.PATH_FEAR * (path === 'behind' ? 1 : path === 'path' ? -1 : 0));
       if (style === 'patient' && dir === sideP) score += K.PATIENT_LEAD * S.atkPull;
       if (style === 'fast' && dir === 1) score += K.FAST_LEAD * S.atkPull;
       if (rng && noisy) score += gauss(rng) * noise;
@@ -1438,8 +1449,12 @@ export function passKind(from, to) {
    read, and the ball round the edge gets riskier. How far she reads it is a
    contest of her read and the passer's fake (court-grid outfox), the same
    between equals at every level. Seconds off her margin. */
-function anticipate(S, dBib, bib, role) {
-  const c = S.certainty?.[bib];
+function anticipate(S, dBib, bib, role, round = false) {
+  /* A pass that goes round (sideways or back) is the one the defence is
+     waiting for, the more so the staler the possession: she reads it as if
+     it were that much nearer the only pass on. */
+  const c0 = S.certainty?.[bib] || 0;
+  const c = round ? c0 + (1 - c0) * (1 - (S.stale ?? 1)) : c0;
   const d = S.defence[dBib];
   if (!c || !d) return 0;
   const dSit = mirror(S.situation);
@@ -1536,7 +1551,7 @@ export function passOdds(S, bib, sep, opts = {}) {
        time, by her race, and takes it cleanly in her hands. */
     for (const [h, m] of Object.entries(race.lanes)) {
       if (opts.gone?.includes(h)) continue;
-      const p = clamp(phi(-(m - anticipate(S, h, bib, 'help')) / K.GEO_SIGMA) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
+      const p = clamp(phi(-(m - anticipate(S, h, bib, 'help', to < 4 && to <= from)) / K.GEO_SIGMA) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
       if (p > 1e-4) { lane.push([h, p]); pLaneClear *= 1 - p; }
     }
   } else if (kind === 'feed') {
@@ -1575,7 +1590,7 @@ export function passOdds(S, bib, sep, opts = {}) {
      spread (GEO_SIGMA, the scatter of real reactions and timing), shifted by
      the contest of bodies, hands and height when both get there. A dead
      heat between equals is an even contest. */
-  const pContest = race ? phi(-(race.sep - anticipate(S, rMarkBib, bib, 'mark')) / K.GEO_SIGMA + K.CONTEST_PROBIT * K.CONTEST_SLOPE * (contestD - contestA))
+  const pContest = race ? phi(-(race.sep - anticipate(S, rMarkBib, bib, 'mark', to < 4 && to <= from)) / K.GEO_SIGMA + K.CONTEST_PROBIT * K.CONTEST_SLOPE * (contestD - contestA))
     : (1 - sepA) ** 2 * pContestWin;
   const errs = 1 - K.COH_ERR * coh(S);
   const pDrop = clamp(K.MATURITY * K.DROP_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * errs, 0, 0.3);
@@ -1808,6 +1823,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
   /* A centre pass must be caught in the centre third, so the four who may
      take it (GA, WA, WD, GD) break into it from the line. */
   let centreFirst = start.type === 'centre';
+  S.centreFirst = centreFirst;
   if (centreFirst) for (const b of ['GA', 'WA', 'WD', 'GD']) S.bands[b] = 2;
   if (withCourt || K.GEO) { grid = newCourt(S, start.type, start.court); S.grid = grid; }
   /* On the court (GEO) the chain's clock is in real seconds. */
@@ -2232,7 +2248,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.odds.sepArrive ?? best.sep;
     /* On the board she has it in the cell she led to. */
     if (grid) { const rc = best.oddsOpts?.race || S.race?.[best.bib]; if (rc?.target) { grid.atk[best.bib] = [...rc.target]; if (grid.prog?.atk) grid.prog.atk[best.bib] = 0; } grid.leadTo = null; }
-    S.held = 0; S.landT = geoOn(S) ? K.LAND : 0; S.penaltyOff = null; centreFirst = false;
+    S.held = 0; S.landT = geoOn(S) ? K.LAND : 0; S.penaltyOff = null; centreFirst = false; S.centreFirst = false;
     S.transitionEdge *= 0.4;
     if (S.sel.tactic && PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === best.bib) S.playStep++;
     placeAttack();

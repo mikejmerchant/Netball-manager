@@ -1374,3 +1374,36 @@ ball goes round more. Possessions over 20 passes rose to about 1 in 670 in
 whole matches at strength 8-11 (it was about 1 in 1100). The court-grid
 test's bound is widened, with the reason, until the possession-structure
 work fixes it.
+
+## Possession length (21 Dec 2026)
+
+Pro target: about 5 passes and about 29% turnovers per possession. The board gave
+about 3.6 passes. Four physical changes, each a state transition, not a fitted bonus:
+
+- **Forward band leads.** A lead may step into the next band forward (never into
+  the circle, and not on a centre pass's first catch) as well as back.
+- **A lead toward a front marker.** When a marker fronts, a lead that runs across
+  her line closes on her by sin θ of the angle between the lead and her line. The
+  first version used the whole distance. That made passes 5.2 per possession,
+  but back courts went round for over 20 passes about 1 time in 110. The geometric
+  version keeps the effect only for leads that really cross her.
+- **The cost of switching stance.** A marker who must change the side she guards
+  pays angle × SIDE_R / speed in reaction time. Her current side is kept on the
+  court and turns with each pass.
+- **Anticipation when play settles.** A pass sideways or back is easier to read:
+  certainty rises by (1 − certainty)·(1 − stale).
+
+GEO_SIGMA is 0.09, the same value as before: 0.06 to 0.08 lost too few passes.
+
+| Strength | CP kept | CP→goal | Lost/pass | TO/poss | Passes/poss |
+|---|---|---|---|---|---|
+| 16 | 98.4% | 71% | 5.9% | 22% | 3.7 |
+| 18 | 97.8% | 75% | 5.4% | 20% | 3.7 |
+
+There are 11 possessions over 20 passes in 3200 from the test mix (the bound is 24).
+
+**Still open.** Possessions are about 1.3 passes short and turnovers are about 8
+points low. Most possessions are 2–4 passes: a centre pass to the WA, then a feed.
+Passes before the feed average 2.7 and passes after it 0.1. Feeds are too easy.
+The next physical piece is circle defence: a GK/GD who holds or fronts a shooter
+denies the feed, and the attack has to recycle on the circle edge.
