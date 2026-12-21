@@ -2086,3 +2086,15 @@ Shots that come from the real distance on the court made the circle a little har
 Chosen: 0.066. Centre passes kept 97.2–97.8% (the small gap to 98.5% already accepted). Live game at str 18: 176 possessions, 114 goals, 5.4 passes a possession, shots 87% made. Long possessions: 16 of 3200 (bound 24).
 
 Open tension: the possession-level tests sit just outside their bands. CP→goal is 61–62% (evidence 69–75%) and passes per possession 5.6–5.9 in fixed-possession runs (evidence about 5). Both point at the same place: the ball is passed around the circle too often before a shot, and some of those extra passes are lost. This is a structure question, not one for a global constant.
+
+## Circle passing (study)
+
+The refit above guessed that extra passes in the circle were behind the low CP→goal rate. Measured over 12 matches at strength 18, 1344 possessions, the guess is wrong.
+
+- **Circle passes are cheap.** 0.41 GS↔GA passes and 0.07 passes back out per possession, lost 1.1%. Of the circle decisions, 47% are shots, 32% passes and 20% holds. 48% of first looks in the circle are shots. Removing every circle pass would lift CP→goal by under a point, and would lower passes per possession by about 0.5 (from 5.2).
+- **Passes per CP possession are close to the evidence.** 5.3, against about 5 (Wits).
+- **The gap is turnovers before the shot.** CP possessions: 30% turnovers, 9% end in a miss the defence rebounds, 62% goals. Turnovers as a share of CPs: contested passes 14.7%, feeds lost 6.8%, footwork infringements 2.5%, wayward 1.8%, tipped 1.5%, dropped 1.4%, lane interceptions 0.7%. Only 25 of 416 turnovers come after the ball reaches the circle.
+- **Loss by pass number in a CP possession:** pass 1 2.9%, pass 2 5.6%, pass 3 4.5%, pass 4 6.5%, pass 5 3.6%, later passes 6–8%. Feeds are lost 7.9% each, and 2→3 passes 7.5%.
+- **CP ball converts no better than broken play.** Goal rate by start: centre pass 62%, turnover ball 59–60%, defensive rebound 56%.
+
+The arithmetic behind the tension: with about 5.5% of passes lost and about 5 passes, 25% of possessions are lost to passes alone; footwork and misses take CP→goal to the low 60s. CP→goal of 69–75% with 5.6% of passes lost overall is only possible if passes in set centre-pass play are safer than the average and passes in broken play are riskier. In the engine they are nearly the same (CP 30% turnovers, turnover ball 33–38%).
