@@ -1940,7 +1940,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       if (race) (S.race ||= {})[bib] = race;
       const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
-      if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, why: race.why, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };
+      if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, at: [...race.target], why: race.why, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };
       /* What drilling added to her separation: every term it owns. */
       cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
       if (explain) {
