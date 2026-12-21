@@ -2068,3 +2068,21 @@ Knock-on effects:
 - **Live game (strength 18):** 177 possessions and 116 goals a match (evidence about 180 and 125); 5.34 passes per possession.
 - **Pass-level fit (strength 18 / 16):** passes per possession rose to 5.7 with the passes in the circle, so passes lost per pass are 4.7% / 5.1% and turnovers per possession 26.7% / 29.1%. First centre passes kept 97.9%; centre pass to goal 68% / 65% (69–75%); WA 43% / 47%.
 - **Long possessions:** 17 of 3200 over 20 passes, all strengths (bound 24).
+
+## Refit after shot distance
+
+Shots that come from the real distance on the court made the circle a little harder to finish, so passes were lost less often than the pro evidence. The single global constant, GEO_SIGMA, was refit to the pass-level target (about 5.6% of passes lost). Sweep of 48 matches:
+
+| GEO_SIGMA | str | lost/pass | TO/poss | CP→goal |
+|---|---|---|---|---|
+| 0.062 | 18 | 4.8% | 27.6% | 66% |
+| 0.062 | 16 | 5.5% | 31.7% | 62% |
+| 0.066 | 18 | 5.4% | 30.6% | 62% |
+| 0.066 | 17 | 5.3% | 31.5% | 61% |
+| 0.066 | 16 | 5.7% | 33.2% | 62% |
+| 0.068 | 18 | 5.3% | 30.4% | 64% |
+| 0.068 | 16 | 6.1% | 34.9% | 59% |
+
+Chosen: 0.066. Centre passes kept 97.2–97.8% (the small gap to 98.5% already accepted). Live game at str 18: 176 possessions, 114 goals, 5.4 passes a possession, shots 87% made. Long possessions: 16 of 3200 (bound 24).
+
+Open tension: the possession-level tests sit just outside their bands. CP→goal is 61–62% (evidence 69–75%) and passes per possession 5.6–5.9 in fixed-possession runs (evidence about 5). Both point at the same place: the ball is passed around the circle too often before a shot, and some of those extra passes are lost. This is a structure question, not one for a global constant.
