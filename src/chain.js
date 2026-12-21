@@ -88,11 +88,54 @@ export function bandOf(bib, ball, ahead = AHEAD[bib]) {
    passing chain gives her time for and a counter-attack does not.
    Balanced, nothing moves. */
 const INTENT_AHEAD = { defence: { WA: 0 } };
+
+/* THE GA'S ROLE (a team tactic, on the court). How a side uses its GA, as
+   three levers, each low, mid or high, and each a thing she physically
+   does:
+     scoring     who works the post in the circle: low, the GS always (the
+                 GA at the top of the circle); mid, the pair rotate: each
+                 time the ball comes into the attacking third the post goes
+                 to whichever wins it against her marker; high, the GA (the
+                 GS holds at the top, the rebound option).
+     creative    where she waits once the ball is in the attacking third
+                 (in the centre third she is on the edge, a pass ahead):
+                 low, in the circle at once; mid, on the edge for the ball's
+                 first pass in the third, then in; high, on the edge, a
+                 feeder, cutting in only once a shooter has it in the
+                 circle.
+     transition  her part in the centre pass and the first two passes: low,
+                 she does not break for the first pass (she goes to the
+                 attacking third for the second); mid, one of the four who
+                 break for it; high, she starts the centre pass on the
+                 centre's stronger side (the WA takes the other) and stays
+                 out of the circle, a link, for the first two passes.
+   And the decoy: outside the circle she runs away from the ball and is no
+   option, and her GD goes with her unless she reads the run (outfox).
+   Her share of the shots, feeds and centre passes follows from the role;
+   nothing is fitted to it. 'secondary' is the engine without a role. */
+export const GA_ROLES = {
+  scorer: { label: 'Primary scorer', scoring: 'high', creative: 'low', transition: 'mid' },
+  dual: { label: 'Dual shooters, rotating', scoring: 'mid', creative: 'low', transition: 'mid' },
+  playmaker: { label: 'Playmaker and feeder', scoring: 'low', creative: 'high', transition: 'mid' },
+  link: { label: 'Transition link', scoring: 'low', creative: 'mid', transition: 'high' },
+  secondary: { label: 'Secondary shooter', scoring: 'low', creative: 'low', transition: 'mid' },
+  decoy: { label: 'Space creator, decoy', scoring: 'low', creative: 'low', transition: 'low', decoy: true },
+};
+/* The first and second phases of an attack: its first two passes. */
+const LINK_PASSES = 2;
 export function placeOf(S, bib) {
   const intent = S.atkEmphasis;
   /* Her brief without the ball: go, on the break. */
   const shift = !K.GEO && offA(S, bib, 'go_at_once') && onBreak(S) ? 1 : 0;
-  const b = bandOf(bib, S.ball, (INTENT_AHEAD[intent]?.[bib] ?? AHEAD[bib]) + shift);
+  let b = bandOf(bib, S.ball, (INTENT_AHEAD[intent]?.[bib] ?? AHEAD[bib]) + shift);
+  /* The GA's role (on the court): where she waits. */
+  if (bib === 'GA' && S.ga) {
+    const early = (S.passes || 0) < LINK_PASSES;
+    b = bandOf(bib, S.ball, 1);
+    if (S.ga.transition === 'high' && early) b = Math.min(b, 3);
+    if (S.ga.transition === 'low' && early && S.ball <= 2) b = 3;
+    if (S.ball === 3 && (S.ga.creative === 'high' || (S.ga.creative === 'mid' && !(S.thirdPasses > 0)))) b = Math.min(b, 3);
+  }
   if (intent === 'defence' && bib === 'GA' && !S.gaIn) return Math.min(b, 3);
   /* Attacking, the GA hangs high: across the attacking transverse line while
      the ball is in the defensive third, in the circle once it is out. The WA
@@ -1974,6 +2017,35 @@ function playMoves(rng, S, grid) {
   }
 }
 
+/* The GA's decoy run (her role): to the cell furthest from the ball that
+   she may stand in (as a set play's decoy). Her GD reads it once a pass:
+   her marking and her help cover against the GA's leading and timing
+   (outfox). Taken in, she goes with her and helps from there (S.shadow);
+   reading it, she stays where she is, free to help. */
+function gaDecoyRun(rng, S, grid) {
+  const ball = grid.atk[S.carrier] || grid.ball, A = grid.atk.GA;
+  if (!A || !ball) return;
+  let far = null, fd = -1;
+  for (let r = 0; r < 12; r++) for (let c = 0; c < 5; c++) {
+    const q = [r, c];
+    if (!groundOf('atk', 'GA').includes(bandOfCell(q))) continue;
+    const d = cellDist(q, ball) - 0.5 * cellDist(q, A);
+    if (d > fd) { fd = d; far = q; }
+  }
+  if (!far) return;
+  grid.leadTo = { ...(grid.leadTo || {}), GA: far };
+  const g = S.attack.GA, d = S.defence.GD;
+  if (!d) return;
+  if (S.gaDecoyAt !== S.passes) {
+    S.gaDecoyAt = S.passes;
+    const sit = S.situation, dSit = mirror(sit);
+    const sell = avg([clamp(eff(g, 'leading', 'GA', sit), 0, 1), grasp(g, 'leadTiming')]) * attentionOf(g, sit);
+    const read = avg([clamp(eff(d, 'marking', 'GD', dSit), 0, 1), grasp(d, 'helpCover')]) * attentionOf(d, dSit);
+    S.gaDecoyTaken = rng() < outfox(0.5, sell, read);
+  }
+  if (S.gaDecoyTaken) S.shadow.GD = far;
+}
+
 function leadPhase(rng, S, grid, bib) {
   const cy = (grid.cycle ||= {});
   const c = (cy[bib] ||= { readyAt: -Infinity, leadAt: null });
@@ -2078,6 +2150,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
   const S = {
     attack, defence, situation, defU, habits, team, sharpness,
     atkPlan, defPlan, atkEmphasis, defEmphasis,
+    /* The GA's role (on the court only): its levers, or null. */
+    ga: K.GEO ? GA_ROLES[atkPlan?.gaRole] || null : null,
     atkPull: pullOf(familiarity), defPull: pullOf(defFamiliarity),
     /* A side muddled by a change of plan (or playing away from the plan it
        knows best) plays as a less familiar one until it settles. */
@@ -2182,7 +2256,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
      take it (GA, WA, WD, GD) break into it from the line. */
   let centreFirst = start.type === 'centre';
   S.centreFirst = centreFirst;
-  if (centreFirst) for (const b of ['GA', 'WA', 'WD', 'GD']) S.bands[b] = 2;
+  if (centreFirst) for (const b of ['GA', 'WA', 'WD', 'GD']) if (!(b === 'GA' && S.ga?.transition === 'low')) S.bands[b] = 2;
   if (withCourt || K.GEO) { S.stack = !!(K.GEO && start.type === 'centre' && S.sel?.tactic === 'split_line' && !S.noDrill); grid = newCourt(S, start.type, start.court); S.grid = grid; }
   /* The split line: each stacked girl's marker guesses which way she will
      split, wrong as often as the drilled stack beats her read (outfox). */
@@ -2232,12 +2306,28 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     const cycleOn = geoOn(S) && grid;
     S.playAct = grid ? playActOf(S) : null;
     if (S.playAct) playMoves(rng, S, grid);
+    /* The GA as a decoy (her role): outside the circle, unless a set play
+       has its own part for her. */
+    S.gaDecoy = !!(cycleOn && S.ga?.decoy && S.carrier !== 'GA' && S.ball <= 3 && attack.GA
+      && !(S.playAct && (S.playAct.bibs.includes('GA') || S.playAct.decoy === 'GA')));
+    if (S.gaDecoy) gaDecoyRun(rng, S, grid);
+    /* Dual shooters (the GA's role, scoring mid): each time the ball comes
+       into the attacking third the post goes to whichever shooter wins it,
+       her holding and speed against her keeper's marking (outfox): even
+       shooters share it. */
+    if (S.ga?.scoring === 'mid' && S.ball >= 3 && S.postGA === undefined && attack.GA && attack.GS) {
+      const sit = situation, dSit = mirror(sit);
+      const q = (b, db) => avg([clamp(eff(attack[b], 'holding', b, sit), 0, 1), clamp(eff(attack[b], 'speed', b, sit), 0, 1)])
+        - (defence[db] ? clamp(eff(defence[db], 'marking', db, dSit), 0, 1) : 0.5);
+      S.postGA = rng() < outfox(0.5, q('GA', 'GD'), q('GS', 'GK'));
+    }
     /* The play's receivers lead first: their team-mates keep their space. */
     const scanOrder = S.playAct ? [...S.playAct.bibs, ...ATTACK_BIBS.filter((b) => !S.playAct.bibs.includes(b))] : ATTACK_BIBS;
     for (const bib of scanOrder) {
       if (bib === S.carrier || !attack[bib]) continue;
       /* A decoy is running away from the ball, or screening: no option. */
       if (S.playAct?.decoy === bib) continue;
+      if (S.gaDecoy && bib === 'GA') continue;
       let band = S.bands[bib];
       if (!legalPass(S.ball, band)) continue;
       if (centreFirst && band !== 2) continue;
@@ -2653,6 +2743,10 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
        worth less. A side protecting a lead feels it less, never not at all. */
     if (best.band < 4 && best.band <= S.ball) S.stale *= 1 - K.STALE * (1 - K.STALE_KEEP * protecting(S));
     S.catchDuel = S.duel?.[best.bib] || null;
+    /* Passes made within the attacking third since the ball came into it. */
+    S.thirdPasses = best.band === 3 && S.ball === 3 ? (S.thirdPasses || 0) + 1 : 0;
+    /* Into the attacking third: a rotating pair contest the post afresh. */
+    if (best.band >= 3 && S.ball < 3) S.postGA = undefined;
     S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.odds.sepArrive ?? best.sep;
     /* On the board she has it in the cell she led to. */
     if (grid) { const rc = best.oddsOpts?.race || S.race?.[best.bib]; if (rc?.target) { grid.atk[best.bib] = [...rc.target]; if (grid.prog?.atk) grid.prog.atk[best.bib] = 0; } grid.leadTo = null; }

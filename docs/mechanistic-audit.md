@@ -2140,3 +2140,39 @@ The designer accepted every remaining gap and declared the engine fitted to the 
 | Possessions over 20 passes | rare | 7 of 3200 | — |
 
 These figures are the baseline for later builds: a change that moves them should be checked against this table.
+
+## The GA's role (team tactic)
+
+The designer: a GA's share of shots is never fitted; it depends on how a team uses her. Six roles, set by three levers (scoring, creative and transition responsibility), each low, mid or high. On the court only, read from the attacking plan (`atkPlan.gaRole`). Each lever is something she physically does (chain.js `GA_ROLES`):
+
+| Lever | low | mid | high |
+|---|---|---|---|
+| Scoring: who works the post | the GS; the GA at the top of the circle | they rotate: each time the ball comes into the attacking third, the post goes to whichever shooter wins it against her keeper (outfox) | the GA, in the post's cell; the GS holds at the top |
+| Creative: where she waits once the ball is in the attacking third | in the circle at once | on the edge for the ball's first pass in the third, then in | on the edge, a feeder; in only once a shooter has it in the circle |
+| Transition: the centre pass and first two passes | not a breaker for the first pass; waits in the attacking third | one of the four breakers | starts on the centre's stronger side and stays out of the circle, a link, for the first two passes |
+
+Decoy: outside the circle she runs to the cell furthest from the ball and is no option; her GD goes with her unless she reads the run (her marking and help cover against the GA's leading and timing).
+
+| Role | Scoring | Creative | Transition |
+|---|---|---|---|
+| scorer | high | low | mid |
+| dual | mid | low | mid |
+| playmaker | low | high | mid |
+| link | low | mid | high |
+| secondary | low | low | mid (= the engine without a role; traces identical) |
+| decoy | low | low | low, plus the decoy run |
+
+Home side with the role, 16 matches, same squads and seeds:
+
+| Role | GA shots str 18 / 16 | GA share of feeds | Goals per possession str 18 / 16 | Turnovers str 18 / 16 |
+|---|---|---|---|---|
+| none / secondary | 14% / 9% | 24% / 16% | 63.6% / 56.9% | 29.9% / 35.5% |
+| scorer | 54% / 59% | 31% / 23% | 61.5% / 61.6% | 30.7% / 32.3% |
+| dual | 33% / 30% | 23% / 19% | 61.4% / 60.0% | 32.9% / 30.9% |
+| playmaker | 9% / 4% | 38% / 38% | 63.4% / 57.8% | 30.5% / 36.0% |
+| link | 12% / 10% | 35% / 27% | 60.4% / 55.6% | 34.0% / 37.4% |
+| decoy | 13% / 8% | 11% / 9% | 57.7% / 53.0% | 36.0% / 41.2% |
+
+What each role is worth depends on the players: a scoring GA or a rotating pair gains at strength 16 and costs a little at 18, with these squads. The link and the decoy cost in every matchup tried here, because they take the GA out of the options; a matchup where they pay (a dominant help GD, a GA who is the better passer than shooter) is still to be checked.
+
+Found on the way: the GA rarely receives the first centre pass (13%). Her GD's deny stance wins that duel: the chance the ball reaches her lead is 6%, against 53% for the WA. Not changed here.

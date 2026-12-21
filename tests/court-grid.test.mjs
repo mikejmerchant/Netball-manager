@@ -148,3 +148,30 @@ test('the aim (GEO): a weak passer misplaces several times as many passes as a p
     assert.ok(weak > 3 * pro, `weak ${weak} v pro ${pro}`);
   } finally { K.GEO = was; }
 });
+
+test('the GA\'s role (GEO): secondary is the engine without a role; a scoring GA shoots more, a playmaker less and feeds more', async () => {
+  const { GA_ROLES } = await import('../src/chain.js');
+  const was = K.GEO;
+  K.GEO = 1;
+  try {
+    const run = (role) => {
+      const rng = mulberry32(17); const out = { shots: 0, ga: 0, feeds: 0, gaFeeds: 0, traces: [] };
+      for (let i = 0; i < 160; i++) {
+        const c = { ...ctx(i % 4, false), atkPlan: role ? { gaRole: role } : null };
+        const p = resolveChain(rng, c, STARTS[i % 4]);
+        out.traces.push(strip(p));
+        for (const st of p.chain) {
+          if (st.to === 'SHOOT') { out.shots++; if (st.shooter === 'GA') out.ga++; }
+          if (st.to === 'FEED') { out.feeds++; if (st.carrier === 'GA') out.gaFeeds++; }
+        }
+      }
+      return out;
+    };
+    assert.deepEqual(Object.keys(GA_ROLES).sort(), ['decoy', 'dual', 'link', 'playmaker', 'scorer', 'secondary']);
+    const none = run(null), secondary = run('secondary'), scorer = run('scorer'), playmaker = run('playmaker');
+    assert.deepEqual(secondary.traces, none.traces, 'secondary plays exactly as no role');
+    assert.ok(scorer.ga / scorer.shots > none.ga / none.shots + 0.1, `scorer ${scorer.ga}/${scorer.shots} v none ${none.ga}/${none.shots}`);
+    assert.ok(playmaker.ga / playmaker.shots <= none.ga / none.shots, 'a playmaker shoots no more');
+    assert.ok(playmaker.gaFeeds / playmaker.feeds > none.gaFeeds / none.feeds, 'a playmaker feeds more');
+  } finally { K.GEO = was; }
+});

@@ -136,8 +136,20 @@ function attackTarget(S, bib, court = null) {
   const band = S.duel?.[bib]?.band ?? S.bands?.[bib] ?? LEGAL[bib][0];
   const ballRow = court?.ball ? court.ball[0] : 6;
   const ahead = bib === 'WA' || bib === 'GA' ? SUPPORT.FRONT : SUPPORT.AHEAD;
+  /* The GA's role (S.ga, scoring): who works the post in the circle; the
+     other shooter holds at the top of it. */
+  if (S.ga && band === 4 && (bib === 'GS' || bib === 'GA') && postHolder(S) === 'GA') {
+    return keepLegal('atk', bib, bib === 'GA' ? [...POST] : [GRID.ROWS - 2, LANE[bib]], band);
+  }
   const want = bib === 'GS' ? GRID.ROWS - 1 : clamp(ballRow + ahead, 0, GRID.ROWS - 1);
   return keepLegal('atk', bib, [want, LANE[bib]], band);
+}
+/* Who has the post: the GS (scoring low), the GA (high), or whichever won
+   it this time into the attacking third (mid: the pair rotate, S.postGA). */
+function postHolder(S) {
+  const lv = S.ga?.scoring;
+  if (lv === 'high') return 'GA';
+  return lv === 'mid' && S.postGA ? 'GA' : 'GS';
 }
 
 /* Where a marker means to be: in her player's cell. Which side of her she
@@ -169,7 +181,13 @@ export function newCourt(S, startType, from = null) {
   for (const bib of ATTACK_BIBS) {
     if (!S.attack[bib]) continue;
     /* The split line: WA and GA stacked together on the line (S.stack). */
-    const at = startType === 'centre' && S.stack && (bib === 'WA' || bib === 'GA') ? [8, 2] : CENTRE_START[bib];
+    let at = startType === 'centre' && S.stack && (bib === 'WA' || bib === 'GA') ? [8, 2] : CENTRE_START[bib];
+    /* A transition GA (her role) starts on the centre's stronger side, the
+       WA on the other. */
+    if (startType === 'centre' && !S.stack && S.ga?.transition === 'high' && (bib === 'WA' || bib === 'GA')) {
+      const strong = handOf(S.attack.C?.player) === 'L' ? 1 : GRID.CHANNELS - 2;
+      at = [8, bib === 'GA' ? strong : GRID.CHANNELS - 1 - strong];
+    }
     court.atk[bib] = startType === 'centre' ? keepLegal('atk', bib, at)
       : carried && from.atk[bib] ? keepLegal('atk', bib, from.atk[bib]) : null;
   }
