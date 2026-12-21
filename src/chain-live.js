@@ -90,8 +90,9 @@ export const CLOCK_JUNIOR = { LIVE: 2.5, SHOT: 4, FREE: 8, CENTRE: 35, OUT: 12, 
    of the ~90 centre passes. No study times the restarts themselves; these
    share that budget out by the rules (the centre pass is released within 3 s
    of the whistle, a free pass once the offender stands out). The shot's own
-   set-up is a second. Docs: mechanistic-audit.md, real-second timing. */
-export const CLOCK_GEO = { LIVE: 1, SHOT: 1, FREE: 3, CENTRE: 6, OUT: 4, STOP: 0.5 };
+   set-up is in the chain's own seconds (K.SHOT_SETUP, the turn to the post).
+   Docs: mechanistic-audit.md, real-second timing; the shot set-up. */
+export const CLOCK_GEO = { LIVE: 1, SHOT: 0, FREE: 3, CENTRE: 6, OUT: 4, STOP: 0.5 };
 /* The clock in use: the adult one on the court. Read at each call, so K.GEO
    can be switched at run time. */
 export const CLOCK = new Proxy({}, { get: (_, k) => (K.GEO ? CLOCK_GEO : CLOCK_JUNIOR)[k] });

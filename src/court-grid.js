@@ -453,6 +453,16 @@ function laneCells(P, C) {
 
 /* How long a pass to her would fly from where she stands (the lead cycle's
    timing, chain.js leadPhase). */
+/* THE SHOOTER'S TURN: she catches facing the ball and shoots facing the
+   post. The share of a half-turn (0 to 1) between the two, from her cell:
+   the way the ball came (from `from`) against the way to the post. */
+export function turnToPost(cell, from) {
+  if (!cell || !from) return 0;
+  const toBall = unit(sub(centre(from), centre(cell))), toPost = unit(sub(POST_AT, centre(cell)));
+  if ((!toBall[0] && !toBall[1]) || (!toPost[0] && !toPost[1])) return 0;
+  return Math.acos(clamp(dot(toBall, toPost), -1, 1)) / Math.PI;
+}
+
 export function flightGuess(court, S, bib) {
   const A = court.atk[bib], P = court.atk[S.carrier] || court.ball;
   return A && P ? Math.max(0.2, cellDist(A, P) / RACE.PASS_SPEED) : 0.55;

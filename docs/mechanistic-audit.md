@@ -1826,3 +1826,18 @@ The live game (playChainLive) now has 253 possessions per match, down from 278 (
 The pass-level fit holds without refitting (24 matches): 98.9% of first centre passes kept (evidence 98.5%) and 5.8% of passes lost (evidence 5.6%), against 98.1% and 5.3% before. Runs of 6 matches scatter by about ±0.5 points, too much to fit on. Held-ball calls fell from 0.6% to almost none of passes, and interceptions rose: she is ready later, but she is ready to pass, and the defence has had longer to set.
 
 The shooter's catch to shot is still about 1.5 s, against about 3.5 s in Fox et al. That is the shot set-up, not built yet.
+
+## The shot set-up
+
+Fox et al. found that a shooter takes about 3.5 s from catch to release. The engine took about 1.5 s: the landing, plus a fixed clock second added outside the chain (CLOCK_GEO.SHOT). On the court the set-up is now part of the chain's own time, and CLOCK_GEO.SHOT is 0:
+
+- **The turn.** She catches facing the ball and shoots facing the post. Pivoting between the two takes SHOT_TURN, 0.8 s for a half-turn, in proportion to the angle (`turnToPost` in src/court-grid.js, from her cell and the cell the ball came from).
+- **The set-up.** Balance, ball up, aim: SHOT_SETUP, 2.3 s, a global constant fitted to Fox et al. on pro squads. A shooter with the rush-shot lapse skips half of it, which is where her lost accuracy (RUSH_HIT) comes from.
+- **The count.** Once she has decided to shoot, the three-second count no longer applies to the set-up. The evidence's 3.5 s is longer than the rule's 3 s, so umpires evidently let a shooter finish her action.
+
+Results at strength 18:
+
+- **Shooter, catch to release:** 3.56 s on average (q10 3.1, median 3.7, q90 3.9). Evidence: about 3.5 s.
+- **Centre possessions to a shot (Wits definition):** mean 10.4 s, median 10.0 s, q90 14.3 s, 38% in 10–14 s. Evidence: mean about 17 s, SD 9, 30% in 10–14 s. The bulk now sits where the study's does. What is missing is the study's long tail of long possessions.
+- **Live game:** 231 possessions a match (was 253; evidence about 180), 161 goals (evidence about 125), 2.65 s per pass.
+- **Pass-level fit (24 matches):** 98.7% of first centre passes kept and 6.1% of passes lost (evidence 98.5% and 5.6%). The set-up does not touch passing, so the move from 5.8% is within the scatter of these runs.

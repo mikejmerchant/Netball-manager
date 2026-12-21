@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, swingOf, outfox, centre, RACE } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, swingOf, outfox, centre, RACE } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -582,7 +582,7 @@ export const K = {
   V_D_CIRCLE: 0.24, V_D_THIRD: 0.32, V_CENTRE: 0.40, V_A_THIRD: 0.50, V_CIRCLE: 0.56,
   PERCEIVE_NOISE: 0.075, JUDGE_TOP: 1.0, JUDGE_POW: 2, DECIDE_W: 1.0, DECIDE_LOOK: 0.6, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
   PATIENCE_T0: -0.08, PATIENCE_T1: 0.0, PATIENCE_T2: 0.03, PATIENCE_T3: 0.05,
-  VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, STALE_KEEP: 0.5, SETTLE: 2.0, URGE: 0.8, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9, LAND: 0.4, SETTLE_DECEL: 6, SETTLE_LOOK: 0.4, SETTLE_LOOK_SPAN: 0.8,
+  VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, STALE_KEEP: 0.5, SETTLE: 2.0, URGE: 0.8, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9, LAND: 0.4, SETTLE_DECEL: 6, SETTLE_LOOK: 0.4, SETTLE_LOOK_SPAN: 0.8, SHOT_SETUP: 2.3, SHOT_TURN: 0.8,
   LEAD_ERR_MIN: 0.1, LEAD_ERR_SPAN: 0.4, LEAD_FLIGHT: 0.55, LEAD_PAST: 0.5, RESET_MIN: 0.6, RESET_SPAN: 0.6, AFTER_PASS: 0.3,
   /* The shot. */
   SHOT_BASE: 0.675, SHOT_SLOPE: 0.045, SHOT_SEP: 0.12, SHOT_PRESSURE: 0.22, SHOT_TIRED: 0.20,
@@ -725,6 +725,8 @@ export const K_INFO = {
   SETTLE_DECEL: info('m/s²: how hard she brakes from a lead to a stop at the catch (on the court). A ball taken on the run takes speed ÷ this to stop.', [...HOLDS, 'HELD_BALL']),
   SETTLE_LOOK: info('Seconds from the catch until a top decider has read the court (on the court). She reads while she stops.', [...HOLDS]),
   SETTLE_LOOK_SPAN: info('Seconds more to read the court for the slowest decider (decisions 0), on the court.', [...HOLDS]),
+  SHOT_SETUP: info('Seconds a shooter takes, once settled, to balance, bring the ball up and aim (on the court); a rushed shot half of it. A global constant, fitted on pro squads to about 3.5 s from catch to release (Fox et al.).', ['SHOOT']),
+  SHOT_TURN: info('Seconds for a shooter to pivot a half-turn from the way the ball came to face the post (on the court).', ['SHOOT']),
   VENUE_EDGE: info('Home advantage: the side at its own venue (cfg.venue) scores this much more often. Small on purpose: it matters little in junior netball. The live engine\'s is worth about 1.5 goals; this about half a goal.', SHOT),
   SHOT_BASE: info('Chance an average shooter scores, all else even.', SHOT),
   SHOT_SLOPE: info('Per point of shooting/accuracy mix above 10.', SHOT),
@@ -2296,6 +2298,14 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const rushDraw = rng();
       rushed = (attack[shooter].player.lapses || []).includes('rush_shot') && rushDraw < K.RUSH_RATE;
       if (rushed) pGoal = Math.max(0.1, pGoal - K.RUSH_HIT);
+      /* The set-up (on the court): she turns from the way the ball came to
+         face the post (SHOT_TURN for a half-turn), then balances, brings the
+         ball up and aims (SHOT_SETUP); a rushed shot skips half of that.
+         Once she has decided to shoot the count no longer matters: she is
+         shooting. */
+      const turn = geoOn(S) && grid ? turnToPost(grid.atk[shooter], S.catchFrom) : 0;
+      const setup = geoOn(S) ? K.SHOT_SETUP * (rushed ? 0.5 : 1) + K.SHOT_TURN * turn : 0;
+      S.clock += setup;
       const so0 = explain ? shotOdds({ ...S, situation: null }, shooter, S.sepAtCatch, range) : null;
       const soD = explain ? shotOdds({ ...S, noDrill: true }, shooter, S.sepAtCatch, range) : null;
       go('SHOOT', {
@@ -2303,7 +2313,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         mood: +moodOf(attack[shooter].player, situation).toFixed(3), keeperMood: +moodOf(defence[OPPOSITE[shooter]]?.player, mirror(situation)).toFixed(3),
         ...(so0 ? { pGoal0: +Math.max(rushed ? 0.1 : 0, so0.pGoal - (rushed ? K.RUSH_HIT : 0)).toFixed(3) } : {}),
         ...(soD ? { pGoalD0: +Math.max(rushed ? 0.1 : 0, soD.pGoal - (rushed ? K.RUSH_HIT : 0)).toFixed(3) } : {}),
-        playBonus: +(so.play || 0).toFixed(3), venue: !!S.atVenue,
+        playBonus: +(so.play || 0).toFixed(3), venue: !!S.atVenue, setup: +setup.toFixed(2), turn: +turn.toFixed(2),
       });
       if (rng() < pGoal) { go('GOAL', { shooter }); made = true; result = 'goal'; break; }
       const gs = eff(attack.GS, 'rebounding', 'GS', situation) * 20;
@@ -2434,6 +2444,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     S.clogged = !!(L && !L.shown && L.side === 'atk' && L.key === 'no_clear' && L.pos === passer);
     if (S.clogged) L.shown = true;
     S.lastPasser = passer;
+    /* Where the ball came from: she catches facing it. */
+    S.catchFrom = grid?.atk?.[passer] ? [...grid.atk[passer]] : null;
     /* Going round instead of forward: a pass sideways or back lets the
        defence settle, and keeping the ball where it is, or further back, is
        worth less. A side protecting a lead feels it less, never not at all. */
