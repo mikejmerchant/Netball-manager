@@ -516,7 +516,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.075, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
+  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.075, CONTACT_WINDOW: 0.11, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -604,6 +604,7 @@ export const K_INFO = {
   GEO: info('Mechanistic step 3, on trial: 1 puts the court grid in charge of space (court-grid.js raceFor). Her separation is her race to the catch, her lead and her marker\'s stance are chosen by it, the lanes are the help defenders\' races, and positions carry from one possession to the next. It replaces freeing − denial, the duel\'s z, up the court, in the circle, height v her keeper, the hold terms, the turnover moment, the marker closing in flight, her marker in the path and the band lanes. 0 records the race only.', ['A_SCAN', 'A_CHOOSE']),
   GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale: 6 treats a margin as good to about 0.3 s (the logistic\'s spread), the noise of real reactions and timing. Fitted with GEO_BIAS to pro passing: 98.5% of first centre passes kept (Pulling et al.), about 5.6% of passes lost (Super Netball).', ['A_SCAN']),
   GEO_SIGMA: info('With GEO: the spread (seconds, a normal) of a race margin: the scatter of real reactions and timing. A contest at the catch goes to the marker with the odds that she gets her hand there first; a help defender is in the lane with the odds that she gets there in time. A global scale, fitted to pro passing (98.5% of first centre passes kept, about 5.6% of passes lost): 0.075 since keepers read the circle (docs/mechanistic-audit.md, circle defence).', [...PASS_ODDS, 'FEED']),
+  CONTACT_WINDOW: info('With GEO: contact at the catch. A defender who gets there within this many seconds after the ball is too late for it but not for the girl: a penalty. A global constant, fitted to elite penalty counts (about 100-128 a game in Super Netball, both sides, docs/mechanistic-audit.md).', ['ARRIVE', 'FEED', 'PENALTY']),
   CONTEST_PROBIT: info('With GEO: the contest at the catch (CONTEST_SLOPE, a logit) in the normal\'s units (about 1/1.7).', [...PASS_ODDS, 'FEED']),
   GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),
   GO_JUDGE: info('With GEO: how far off (seconds) a WA or GA told to go the moment they win it reads whether a team-mate gets to the ball before it arrives, at no transition understanding and full attention. She goes if she reads that one does.', [...PASS_ODDS, 'FEED']),
@@ -1703,6 +1704,19 @@ function feedFrom(S, bib, cell) {
   return best;
 }
 
+/* CONTACT (on the court, GEO). A defender who gets to the catch just after
+   the ball, too late for it but in time for the girl catching it, makes
+   contact: a penalty. Her arrival is the race's margin at the catch spread
+   as the contest's is (GEO_SIGMA); contact is the chance it falls in the
+   CONTACT_WINDOW seconds after the ball. Given that the ball was caught. */
+function contactOdds(S, best) {
+  const rc = best.oddsOpts?.race || S.race?.[best.bib];
+  if (!rc || !isFinite(rc.sep)) return 0;
+  const won = phi(-rc.sep / K.GEO_SIGMA);
+  if (won >= 1 - 1e-9) return 0;
+  return clamp((phi(-(rc.sep - K.CONTACT_WINDOW) / K.GEO_SIGMA) - won) / (1 - won), 0, 1);
+}
+
 /* ---- ONE POSSESSION ----------------------------------------------------- */
 
 /* `ctx` is resolvePossession's context, plus `instructions` and
@@ -2259,7 +2273,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped) lost = ['bad_pass', 'dropped', OPPOSITE[best.bib], 4];
       else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped + o.stepped) lost = ['footwork', 'stepped', OPPOSITE[best.bib], 4];
       if (lost) { turnover(lost[0], 'FEED_LOST', lost[3], lost[2], { how: lost[1] }); break; }
-      defContact = rng() < K.CIRCLE_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6);
+      defContact = rng() < (geoOn(S) ? contactOdds(S, best) : K.CIRCLE_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6));
     } else {
       /* A CLEAR out of defence, or an ordinary pass. */
       const relState = o.kind === 'clear' ? 'CLEAR' : 'RELEASE';
@@ -2284,7 +2298,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       if (rng() < o.pDrop) { turnover('bad_pass', 'DROPPED', best.band, OPPOSITE[best.bib]); break; }
       /* Channelling her to the line, the marker drifts into her path as she turns inside. */
       const chan = S.duel?.[best.bib]?.channel;
-      defContact = rng() < K.DEF_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6) * (chan ? 1 + K.CHAN_CONTACT * chan.tight : 1);
+      defContact = rng() < (geoOn(S) ? contactOdds(S, best) : K.DEF_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6)) * (chan ? 1 + K.CHAN_CONTACT * chan.tight : 1);
     }
 
     /* CAUGHT (by way of a penalty, if the defender made contact). */

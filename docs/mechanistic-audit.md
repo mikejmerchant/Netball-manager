@@ -1512,3 +1512,44 @@ the designer). These are what still differ:
   passes a game in Super Netball 2018, plus turnovers). The match clock spends
   too long on each possession, or on the stoppages between them. Every count
   per match (goals, turnovers) is short by about a third as a result.
+
+## Possessions per match (21 Dec 2026)
+
+The designer set the 53% centre-pass-to-goal target aside: the evidence is 69–75%.
+
+`playChainMatch` (the comparison harness) plays a fixed 14 possessions a quarter
+per side, so its 112 a match is not a result. The live game (`playChainLive`) runs
+on the match clock, and it played far too many:
+
+| Strength 18, live | Before | Now | Elite evidence |
+|---|---|---|---|
+| Possessions per match | 309 | 286 | about 180 |
+| Goals per match | 226 | 217 | about 125 |
+| Passes per match | 1311 | 1204 | about 930 |
+| Penalties per match (both sides) | 31 + 7 by the attack | 104 + 7 by the attack | 98–128 (Super Netball, 2017–2022) |
+| Seconds in play per possession | 6.5 | 7.3 | about 17 |
+| Seconds per pass | 1.53 | 1.72 | about 3.4 |
+
+**Penalties (contactOdds, GEO).** Contact at the catch was a fitted base rate
+(DEF_CONTACT, CIRCLE_CONTACT). It is now the near-miss of the race: a defender
+who gets to the catch within CONTACT_WINDOW seconds after the ball is too late
+for it but not for the girl. The chance comes from the same spread
+(GEO_SIGMA) as the contest. CONTACT_WINDOW (0.11 s) is one global constant,
+fitted to the penalty count. The free pass costs its set-up time (CLOCK.FREE),
+so the game has fewer possessions. Turnovers and passes per possession are
+unchanged.
+
+**Still open: the hold.** 62% of passes go on the first look, and at that
+look an average of 3.2 team-mates are on a lead: every receiver times her
+first lead to the passer landing. Two things were tried and dropped:
+
+- **Leads only from a set space.** A receiver could not lead before she reached
+  her support cell. That barely changed the time per pass (1.6 s), and the
+  centre pass became too safe (100% kept, 86% to the WA).
+- **A longer landing (LAND 0.8–1.2 s).** This gives time, but the settled
+  defence makes passes too risky (6.3–7.2% lost), and possessions only fall to
+  234 at 1.2 s.
+
+No study times a hold, so the next mechanism is the designer's call:
+receivers leading in turn (one lead, the next timed off it), or a gather after
+a catch at speed.
