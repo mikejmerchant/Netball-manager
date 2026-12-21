@@ -435,15 +435,29 @@ function shuffled(rng, xs) {
   return a;
 }
 
+/* Adult heights (cm), one distribution for every level for now. Elite:
+   Super Netball and international squads put shooters and keepers about
+   185-190, GA and GD about 182, the mid-court about 172-175; the adult
+   female population is about 165. A player's mean is the population's plus
+   ADULT_PULL of her position's elite margin: an adult netballer's, between
+   the two. (Height rising with the level would make strength count for more
+   in the balanced engine; not done.) Spread about 5 cm either way. */
+const ADULT_POP = 165, ADULT_PULL = 0.6;
+const ADULT_HEIGHT = { GS: 189, GK: 188, GA: 182, GD: 182, WA: 172, C: 172, WD: 175 };
+function adultHeight(u, pos) {
+  const mean = ADULT_POP + ((ADULT_HEIGHT[pos] ?? 172) - ADULT_POP) * ADULT_PULL;
+  return Math.round(mean + (u - 0.5) * 18);
+}
+
 function makePlayer(rng, pos, strength, idx) {
   const base = strength; // 0-20 centre of gravity
   // Spread of 3 (not 4) keeps individual rolls closer to team strength, so a
   // "weak" team does not accidentally field a shooting-16 star or a shooting-5 GS.
   const r = (spread = 3) => Math.max(1, Math.min(20, Math.round(base + (rng() - 0.5) * spread * 2)));
 
-  // Height: U13 girls, roughly 145-172cm, shooters/keepers taller
-  const tallPos = ['GS', 'GK', 'GD', 'GA'].includes(pos);
-  const heightCm = Math.round(150 + rng() * 16 + (tallPos ? 6 : 0));
+  // Height: an adult's by position (adultHeight), set once and constant: she
+  // does not grow. One draw.
+  const heightCm = adultHeight(rng(), pos);
 
   // (c) Lapses — weaker players carry more of them
   const nLapse = strength < 10 ? 2 + Math.floor(rng() * 2) : 1 + Math.floor(rng() * 2);
@@ -2852,7 +2866,7 @@ function processMatchEnd(rng, match, club) {
    player means two extra rng draws during generation, so every squad in every
    existing career regenerates. There is no migration that avoids this: the
    alternative is players who can never learn either concept. */
-const SAVE_VERSION = 19;  // v19: 'Give her room' removed. v18: six weak instructions removed. v17: 'Force her onto her weak side' replaces 'Front her and force her wide'. v16: 'Watch for trouble' dropped. v15: instructions reviewed (13 removed). v14: decision speed. v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
+const SAVE_VERSION = 20;  // v20: adult heights. v19: 'Give her room' removed. v18: six weak instructions removed. v17: 'Force her onto her weak side' replaces 'Front her and force her wide'. v16: 'Watch for trouble' dropped. v15: instructions reviewed (13 removed). v14: decision speed. v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
 
 const SAVE_PREFIX = 'netball-manager:save:';
 
@@ -3119,6 +3133,23 @@ function migrateSave(raw) {
     for (const [pos, key] of Object.entries(raw.week.instructions)) {
       if (key && !INSTRUCTIONS[key]) delete raw.week.instructions[pos];
     }
+  }
+  /* v20: the players are adults, with constant heights (21 Dec 2026). Every
+     player in the save gets an adult height for her position, from a stream
+     of her own id, so the same save always migrates the same way. */
+  if (from < 20) {
+    const seen = new Set();
+    const walk = (x) => {
+      if (!x || typeof x !== 'object' || seen.has(x)) return;
+      seen.add(x);
+      if (typeof x.heightCm === 'number' && x.attr && typeof x.attr === 'object') {
+        let h = 0;
+        for (const ch of `${x.id || x.name || ''}:height`) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+        x.heightCm = adultHeight((h % 1000003) / 1000003, x.pos);
+      }
+      for (const v of Array.isArray(x) ? x : Object.values(x)) walk(v);
+    };
+    walk(raw.league);
   }
   raw.version = SAVE_VERSION;
   // Was written after `version` was overwritten, so it recorded the new one.
@@ -7116,11 +7147,10 @@ function heightVelocity(age) {
    curve above, and a spread that widens as early and late developers pull
    apart. `z` is how many spreads above typical she is, for sorting. */
 const HEIGHT_TYPICAL_AT_12 = 161;
-function typicalHeight(age) {
-  let h = HEIGHT_TYPICAL_AT_12;
-  for (let a = 12; a < age; a++) h += heightVelocity(a) + (a >= 15 ? 0.45 : 0);
-  for (let a = 11; a >= age; a--) h -= heightVelocity(a);
-  return h;
+/* Adults: judged against adult netballers, whatever her age. */
+const HEIGHT_TYPICAL_ADULT = 175;
+function typicalHeight() {
+  return HEIGHT_TYPICAL_ADULT;
 }
 const HEIGHT_BANDS = [
   [1.4, 'Very tall'], [0.5, 'Tall'], [-0.5, 'Medium'], [-1.4, 'Short'], [-Infinity, 'Very short'],
@@ -7129,7 +7159,7 @@ const HEIGHT_BANDS = [
 function heightBand(p, age = (p && p.age) ?? 12) {
   const cm = p && typeof p === 'object' ? p.heightCm : p;
   const typical = typicalHeight(age);
-  const spread = 5.5 + Math.max(0, typical - HEIGHT_TYPICAL_AT_12) * 0.1;
+  const spread = 8;
   const z = (cm - typical) / spread;
   return { word: HEIGHT_BANDS.find(([min]) => z >= min)[1], z };
 }
@@ -7163,10 +7193,9 @@ function agePlayer(rng, player, years) {
 
   for (let y = 0; y < years; y++) {
     const age = player.age ?? 12;
-    let vel = heightVelocity(age) * g.rate;
-    // Late developers get a little extra once the others have stopped
-    if (age >= 15) vel += g.tail * 0.35;
-    player.heightCm = Math.round(player.heightCm + vel + (rng() - 0.5) * 1.2);
+    // Adults: her height is constant. The draw is kept so that nothing
+    // after it changes.
+    rng();
     player.age = age + 1;
   }
   changes.heightAfter = player.heightCm;
@@ -7346,8 +7375,6 @@ function setAge(rng, player, age) {
   const now = player.age ?? 12;
   if (age > now) { agePlayer(rng, player, age - now); return; }
   if (age < now) {
-    const g = player.hidden && player.hidden.growth ? player.hidden.growth : { rate: 1 };
-    for (let a = now - 1; a >= age; a--) player.heightCm = Math.round(player.heightCm - heightVelocity(a) * g.rate);
     player.age = age;
   }
 }

@@ -32,8 +32,22 @@ function playManaged(home, away, seed, trust = null) {
   return { m, breaks };
 }
 
-test('save version is 19', () => {
-  assert.equal(E.SAVE_VERSION, 19);
+test('save version is 20', () => {
+  assert.equal(E.SAVE_VERSION, 20);
+});
+
+test('an old save\'s players become adults, the same way every time', () => {
+  const raw = JSON.parse(JSON.stringify(E.serialiseLeague(E.makeLeague(123))));
+  const shrink = (x) => { if (x && typeof x === 'object') { if (typeof x.heightCm === 'number' && x.attr) x.heightCm = 158; for (const v of Object.values(x)) shrink(v); } };
+  const old = { version: 19, league: raw };
+  shrink(old.league);
+  const a = E.migrateSave(JSON.parse(JSON.stringify(old)));
+  const b = E.migrateSave(JSON.parse(JSON.stringify(old)));
+  assert.equal(JSON.stringify(a), JSON.stringify(b));
+  const hs = [];
+  const walk = (x) => { if (x && typeof x === 'object') { if (typeof x.heightCm === 'number' && x.attr) hs.push(x.heightCm); for (const v of Object.values(x)) walk(v); } };
+  walk(a.league);
+  assert.ok(hs.length > 50 && hs.every((h) => h >= 160 && h <= 195), `adult heights ${Math.min(...hs)}-${Math.max(...hs)}`);
 });
 
 test('league generation is deterministic', () => {
@@ -311,12 +325,15 @@ const FINGERPRINT = {
    court, not only in the attacking third (STALE): the pass sideways or
    back is easier to read (SETTLE) and she risks more to go forward (URGE).
    A possession of 40 to 70 passes was about one in 1,000; the longest in
-   41,000 is now 16. Possessions lost 34.3%. */
+   41,000 is now 16. Possessions lost 34.3%.
+   Updated 21 Dec 2026: adult heights, constant, by position (career.js
+   adultHeight), and height measured over the adult range (heightOf: 160 to
+   195 cm). Possessions lost 34.1% -> 33.7% over 24 AI matches. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 24, away: 21 },
-  bc7: { home: 19, away: 25 },
-  managed7: { home: 13, away: 30 },
-  wary10: { home: 19, away: 18 },
+  ab42: { home: 21, away: 19 },
+  bc7: { home: 17, away: 27 },
+  managed7: { home: 17, away: 18 },
+  wary10: { home: 9, away: 25 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
@@ -330,12 +347,12 @@ test('centre court tires fastest, and stamina matters most there', () => {
   assert.ok(E.workloadAcross({ C: 2, GK: 2 }) === (w.C + w.GK) / 2);
 });
 
-test('height is shown as a word for her age', () => {
-  assert.equal(E.heightWord(161, 12), 'Medium');
-  assert.equal(E.heightWord(150, 12), 'Very short');
-  assert.equal(E.heightWord(172, 12), 'Very tall');
-  // The same height reads differently at different ages.
-  assert.notEqual(E.heightWord(162, 11), E.heightWord(162, 16));
+test('height is shown as a word, against adult netballers', () => {
+  assert.equal(E.heightWord(175, 25), 'Medium');
+  assert.equal(E.heightWord(160, 25), 'Very short');
+  assert.equal(E.heightWord(190, 25), 'Very tall');
+  // Adults: her age does not change the word.
+  assert.equal(E.heightWord(183, 19), E.heightWord(183, 31));
 });
 
 /* DOUBLING UP IS DELIBERATE (decided 3 Dec 2026, plan item G3). When a girl's
@@ -404,24 +421,19 @@ test('a girl at a brief\'s tier carries it out in a live match', () => {
   assert.ok(!text.includes(`${p.name} could not carry out`), 'not reported as floundering');
 });
 
-/* G2 (fixed). Growth used to be clamped to the old ceiling before graduation
-   opened it, so a girl already at her ceiling gained nothing from a spurt. */
-test('a girl at her speed ceiling still gains from growing', () => {
+/* Adults (21 Dec 2026): her height is her own and constant. Ageing her
+   changes neither her height nor, through growth, her speed. */
+test('an adult does not grow: her height is constant as she ages', () => {
   const L = E.makeLeague(123);
-  let checked = 0;
   for (const club of L.clubs) {
     for (const src of club.team.players) {
       const p = structuredClone(src);
-      p.age = 12;
-      p.hidden.potential.byAttr.speed = p.attr.speed; // at her ceiling
-      const before = p.attr.speed;
-      const ch = E.agePlayer(E.makeSeededRng(7), p, 2);
-      const expected = Math.min(20, before + Math.round(ch.grew * 0.28));
-      assert.equal(p.attr.speed, expected, `${p.name}: grew ${ch.grew} cm`);
-      if (expected > before) checked++;
+      const h = p.heightCm;
+      const ch = E.agePlayer(E.makeSeededRng(7), p, 3);
+      assert.equal(p.heightCm, h, `${p.name} kept her height`);
+      assert.equal(ch.grew, 0);
     }
   }
-  assert.ok(checked > 10, `enough girls actually grew (${checked})`);
 });
 
 /* G4 (fixed). Every quarter used to be credited to the bib she wore most, so

@@ -898,7 +898,8 @@ const BRIEF_STANCE = { stay_goalside: 'deep', force_her_weak_side: 'shade' };
 /* Which way across the court her strong hand is, in the attacking frame
    (y grows to her right as she faces the post). */
 const strongY = (a) => (handOf(a?.player) === 'L' ? -1 : 1);
-export const heightOf = (a) => (a ? clamp((a.player.heightCm - 145) / 30, 0, 1) : 0.5);
+/* Height, 0..1 over the adult range: 160 cm to 195 cm. */
+export const heightOf = (a) => (a ? clamp((a.player.heightCm - 160) / 35, 0, 1) : 0.5);
 
 /* ---- HANDEDNESS --------------------------------------------------------
 
