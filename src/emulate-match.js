@@ -45,6 +45,7 @@ const OPPOSITE = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK:
 const emptyLineup = () => Object.fromEntries(POS_ORDER.map((p) => [p, null]));
 import { playMatch, notability } from './emulate.js';
 import { playChainLive } from './chain-live.js';
+import { K as CHAIN_K } from './chain.js';
 import {
   buildPicture, selectHighlights, COURT, POST, toWorld, breakdownBibs, BLAME, SHOT_TICKS, passPlan,
 } from './picture.js';
@@ -1617,7 +1618,7 @@ function awardMatchAwards(m) {
     if (!entries.length) continue;
     let pp = null;
     for (const e of entries) {
-      const sc = playersPlayerScore(e.stats, e.quarters, e.positions, m.engine);
+      const sc = playersPlayerScore(e.stats, e.quarters, e.positions, m.engine, !!CHAIN_K.GEO);
       if (!pp || sc > pp.sc) pp = { e, sc };
     }
     m.awards[side].ppom = award(side, pp.e, teamOf(other).name);

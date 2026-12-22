@@ -2176,3 +2176,31 @@ Home side with the role, 16 matches, same squads and seeds:
 What each role is worth depends on the players: a scoring GA or a rotating pair gains at strength 16 and costs a little at 18, with these squads. The link and the decoy cost in every matchup tried here, because they take the GA out of the options. The designer (21 Dec 2026): not to be tested or tuned; where they pay is left to emerge when the situation is right. The concept is enabled as built.
 
 Found on the way: the GA rarely receives the first centre pass (13%). Her GD's deny stance wins that duel: the chance the ball reaches her lead is 6%, against 53% for the WA. Not changed here.
+
+## The court is the default engine (22 Dec 2026)
+
+`K.GEO` is 1. The band engine (`K.GEO` 0) stays as the reference the court was built from: tests/chain.test.mjs runs on it, and its court versions of the engine-independent rules (declared edges only, legal bands, probabilities, the same trace for a seed, the record) are in tests/court-grid.test.mjs.
+
+Making it the default turned up two bugs, both fixed:
+
+- **A NaN separation.** In `raceTo` (court-grid.js) the cosine of two unit vectors could round past 1, and `Math.sqrt(1 - c*c)` gave NaN. It reached about one race in a hundred, mostly the safe ball's, and steered some choices. Clamped.
+- **A C in the circle.** A feed picked off by a help defender in its lane was recorded as won in the circle, so a C or WD could start the next possession where she may not stand. Only the GK and GD take it in the circle now; anyone else picks it off on the way in, from the feeder's band.
+
+After them the fitted table moves a little (24 matches each): turnovers per possession 29.4% / 33.6% (fitted 28.5 / 32.3), first centre pass kept 96.6% (97.6), centre pass to goal 63% / 60% (65 / 61).
+
+Presentation scaled to the adult game:
+
+- **Quarter-break notes** (observations.js `SIDELINE`): on the court shooters score nearly nine in ten and each side turns the ball over about twice as often per quarter, so "she has 5 from 6" or "she has given it away 3 times" was every break and crowded out the rest (the trust note among them). The thresholds are the same remarks at the same rarity.
+- **Players' player** (content.js `BIB_DAY_COURT`): each bib's ordinary match on the court, measured over 240 AI matches. With the junior chain's table the C won it 79% of the times; now every bib wins it 8–25%. The GA has no floor in the test: how often she wins follows from her role.
+
+Tests changed: the engine fingerprints; a marker may lose her player on a rare snap (under 1 in 1,000 frames); possessions past 20 passes must be rare (under 1 in 200; about 2 in 1,000 on the court, accepted with the fit) rather than absent; the clock test allows rounding.
+
+**Still failing: the team priority on the court.** tests/sideline.test.mjs expects an attack priority to give a higher-scoring match than a defence priority. On the court it does the opposite (16 matches at strength 17, the home side's priority):
+
+| Home priority | Home goals / possession | Away goals / possession | Home turnovers / possession |
+|---|---|---|---|
+| none | 59.4% | 64.2% | 33.7% |
+| attack | 52.9% | 61.0% | 40.2% |
+| defence | 58.6% | 70.2% | 34.4% |
+
+The causes are two band-engine rules that apply every time on the court, whatever the situation: with a defence priority the circle defenders are always goal-side (without that rule: 64.5% against, the same as none), and with an attack priority the GA holds her place in the circle, a passing option the third loses. The GD pushing up with an attack priority does what it should (without it: 67.3% against). The lane-help rules of the priority do nothing on the court, whose lanes are its own races.

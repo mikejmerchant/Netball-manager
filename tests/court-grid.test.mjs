@@ -1,8 +1,8 @@
-/* The court grid (mechanistic engine, step 2): kept alongside the chain,
-   read by nothing yet. */
+/* The court grid: the default engine since 21 Dec 2026 (K.GEO 1). With
+   K.GEO 0 the band engine runs and the court is only recorded. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveChain, OPPOSITE } from '../src/chain.js';
+import { resolveChain, OPPOSITE, K, STATES, EDGES, LEGAL, THIRD_OF_BAND } from '../src/chain.js';
 import { mulberry32 } from '../src/content.js';
 import { squad, PLAYS } from '../src/chain-fixtures.js';
 import { cellOf, groundOf, GRID } from '../src/court-grid.js';
@@ -11,15 +11,52 @@ const STARTS = [{ type: 'centre' }, { type: 'turnover', band: 1, carrier: 'GD' }
 const ctx = (k, court) => ({ attack: squad(100 + k, 11, 'H').onCourt, defence: squad(300 + k, 11, 'A').onCourt, repertoire: PLAYS, familiarity: 0.55, understanding: {}, sharpness: {}, defUnderstanding: {}, court, lean: true });
 const strip = (p) => JSON.stringify(p, (k, v) => (k === 'court' ? undefined : v));
 
-test('the court changes nothing: the same possessions with and without it', () => {
-  for (let k = 0; k < 4; k++) {
-    const a = mulberry32(k + 1), b = mulberry32(k + 1);
-    for (let i = 0; i < 200; i++) assert.equal(strip(resolveChain(a, ctx(k, true), STARTS[i % 4])), strip(resolveChain(b, ctx(k, false), STARTS[i % 4])));
+test('on the band engine (K.GEO 0) the court changes nothing: the same possessions with and without it', () => {
+  const was = K.GEO;
+  K.GEO = 0;
+  try {
+    for (let k = 0; k < 4; k++) {
+      const a = mulberry32(k + 1), b = mulberry32(k + 1);
+      for (let i = 0; i < 200; i++) assert.equal(strip(resolveChain(a, ctx(k, true), STARTS[i % 4])), strip(resolveChain(b, ctx(k, false), STARTS[i % 4])));
+    }
+  } finally { K.GEO = was; }
+});
+
+/* The rules of any engine, on the court: chain.test.mjs checks them on the
+   band engine at length. */
+test('on the court: declared edges only, legal bands, probabilities, the same trace for a seed, the record', () => {
+  assert.equal(K.GEO, 1, 'the court is the default');
+  const edges = new Set(EDGES.map(([a, b]) => `${a}>${b}`));
+  const ends = new Set(Object.entries(STATES).filter(([, s]) => s.kind === 'turnover' || s.kind === 'goal').map(([k]) => k));
+  const run = (seed) => { const rng = mulberry32(seed); return Array.from({ length: 300 }, (_, i) => resolveChain(rng, ctx(i % 4, true), [...STARTS, { type: 'turnover', band: 4, carrier: 'GS' }][i % 5])); };
+  const ps = run(5);
+  for (const p of ps) {
+    assert.equal(STATES[p.chain[0].to].kind, 'start');
+    assert.ok(ends.has(p.chain.at(-1).to), p.chain.at(-1).to);
+    let first = true;
+    for (const t of p.chain) {
+      if (t.from) assert.ok(edges.has(`${t.from}>${t.to}`), `${t.from}>${t.to}`);
+      if (t.bands) for (const [bib, band] of Object.entries(t.bands)) assert.ok(LEGAL[bib].includes(band), `${bib} in ${band}`);
+      if (t.to === 'RELEASE' || t.to === 'CLEAR' || t.to === 'FEED') {
+        assert.ok(Math.abs(THIRD_OF_BAND[t.ball] - THIRD_OF_BAND[t.band]) <= 1, `pass ${t.ball} -> ${t.band}`);
+        if (first && p.chain[0].to === 'START_CENTRE') assert.equal(t.band, 2);
+        first = false;
+      }
+      if (t.to === 'SHOOT') { assert.ok(['GS', 'GA'].includes(t.shooter)); assert.equal(t.ball, 4); }
+      for (const k of ['pTip', 'pWild', 'pLane', 'pContest', 'pDrop', 'caught', 'pGoal', 'pBack', 'sep']) {
+        if (t[k] != null) assert.ok(t[k] >= 0 && t[k] <= 1, `${t.to}.${k} = ${t[k]}`);
+      }
+      if (t.to === 'ARRIVE') assert.ok(Number.isFinite(t.sep), 'a finite separation at the catch');
+    }
+    assert.ok(['goal', 'miss', 'turnover'].includes(p.outcome));
+    if (p.outcome === 'goal') assert.deepEqual(p.end, { type: 'centre' });
+    else assert.ok(LEGAL[p.end.carrier].includes(p.end.band), `${p.end.carrier} starts in ${p.end.band}`);
   }
+  assert.deepEqual(run(5).map((p) => JSON.stringify(p.chain)), ps.map((p) => JSON.stringify(p.chain)));
 });
 
 test('on the court: everyone stays in her own area, the girl with the ball stays still, markers stay with their players', () => {
-  let frames = 0, snaps = 0, passes = 0;
+  let frames = 0, snaps = 0, passes = 0, pairs = 0, lost = 0;
   for (let k = 0; k < 4; k++) {
     const rng = mulberry32(k + 11);
     for (let i = 0; i < 300; i++) {
@@ -38,7 +75,7 @@ test('on the court: everyone stays in her own area, the girl with the ball stays
         }
         for (const [d, q] of Object.entries(c.def)) {
           const a = c.atk[OPPOSITE[d]];
-          if (a) assert.ok(Math.hypot(q[0] - a[0], q[1] - a[1]) < 8, `${d} lost her player`);
+          if (a) { pairs++; if (Math.hypot(q[0] - a[0], q[1] - a[1]) >= 8) lost++; }
         }
         if (prev?.court && prev.carrier === st.carrier && /HOLD|CHOOSE|SCAN/.test(st.to)) assert.deepEqual(prev.court.atk[st.carrier], c.atk[st.carrier]);
         prev = st;
@@ -46,11 +83,13 @@ test('on the court: everyone stays in her own area, the girl with the ball stays
     }
   }
   assert.ok(frames > 5000);
+  /* A marker is with her player, bar the rare catch the chain puts a band
+     away from where the court had the catcher (a snap). */
+  assert.ok(lost / pairs < 0.001, `a marker lost her player in ${lost} of ${pairs}`);
   assert.ok(snaps / passes < 0.01, `chain and court disagree on ${(100 * snaps / passes).toFixed(1)}% of catches`);
 });
 
 /* Step 3: the race to the catch. */
-import { K } from '../src/chain.js';
 
 test('the race to the catch: every receiver raced, the circle tighter than the centre third', () => {
   const by = {};

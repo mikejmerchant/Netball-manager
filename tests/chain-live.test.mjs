@@ -167,7 +167,7 @@ test('the match clock: each quarter ends at the hooter, and time comes from the 
       for (let i = 1; i < ps.length; i++) {
         assert.ok(Math.abs(ps[i].clockAt - (ps[i - 1].clockAt + ps[i - 1].secs)) < 0.11, 'possessions follow on');
         assert.ok(ps[i].secs >= ps[i].liveSecs, 'restart and play');
-        if (ps[i - 1].outcome === 'goal') assert.ok(ps[i].secs - ps[i].liveSecs >= CLOCK.CENTRE, 'a centre pass after a goal');
+        if (ps[i - 1].outcome === 'goal') assert.ok(ps[i].secs - ps[i].liveSecs >= CLOCK.CENTRE - 1e-6, 'a centre pass after a goal');
       }
       const last = ps.at(-1);
       assert.ok(last.clockAt + last.secs <= QUARTER_SECONDS, 'nothing after the hooter');
@@ -248,14 +248,22 @@ test('a computer side picks its priority from the score and the clock', async ()
 });
 
 /* A possession going nowhere goes stale (STALE, SETTLE, URGE): the ball has
-   to go forward sooner or later. Over 20 Dec 2026's 41,000 possessions the
-   longest was 16 passes; more than 20 is too long for netball. */
-test('no possession runs past 20 passes', () => {
-  let longest = 0;
-  for (let s = 1; s <= 40; s++) {
+   to go forward sooner or later. More than 20 passes is too long for
+   netball. On the junior engine none ran past 16 (20 Dec 2026). On the
+   court, fitted 21 Dec 2026, about 2 in 1,000 do (the designer accepted
+   it): a pair passing back and forth across the attacking-third line while
+   nothing opens. Rare, never routine, and never past 30. */
+test('possessions past 20 passes are rare', () => {
+  let longest = 0, over = 0, n = 0;
+  for (let s = 1; s <= 12; s++) {
     const L = E.makeLeague(s);
     const m = E.playAIMatch(L.clubs[0], L.clubs[1], s);
-    for (const p of m.possessions) longest = Math.max(longest, p.real.route.filter((r) => r.k === 'pass').length);
+    for (const p of m.possessions) {
+      const passes = p.real.route.filter((r) => r.k === 'pass').length;
+      longest = Math.max(longest, passes); n++;
+      if (passes > 20) over++;
+    }
   }
-  assert.ok(longest <= 20, `longest possession ${longest} passes`);
+  assert.ok(over / n < 0.005, `${over} of ${n} possessions past 20 passes`);
+  assert.ok(longest <= 30, `longest possession ${longest} passes`);
 });

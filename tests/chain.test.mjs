@@ -11,6 +11,13 @@ import {
 import { INSTRUCTIONS } from '../src/content.js';
 import { squad, cfgFor, drillOpts, PLAYS } from '../src/chain-fixtures.js';
 
+/* These tests are the chain's own mechanics on the band engine (K.GEO 0):
+   the reference the court was built from, with its junior-era numbers.
+   The court is the default (21 Dec 2026); its versions of the rules that
+   hold on any engine (declared edges, legal bands, probabilities,
+   determinism, the record) are in court-grid.test.mjs. */
+K.GEO = 0;
+
 const H = squad(11, 11), A = squad(22, 11);
 const ctx = (extra = {}) => ({
   ...extra,

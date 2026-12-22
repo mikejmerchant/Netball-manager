@@ -610,7 +610,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 0, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.066, CONTACT_WINDOW: 0.11, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
+  GEO: 1, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.066, CONTACT_WINDOW: 0.11, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -695,7 +695,7 @@ export const K_INFO = {
   HOLD_CLOSE: info('What every half-second the ball is held costs every receiver (logit): the defence settles. Quick ball movement beats a defence; holding lets it set.', [...SCANS, ...HOLDS]),
   SEP_DRIVE: info('What every half-second of driving is worth while the ball is held, per unit of driving − marking.', [...SCANS, ...HOLDS]),
   SEP_FORWARD: info('Harder to get free the further up the court: more defenders goal-side. Logit per band beyond the centre.', SCANS),
-  GEO: info('Mechanistic step 3, on trial: 1 puts the court grid in charge of space (court-grid.js raceFor). Her separation is her race to the catch, her lead and her marker\'s stance are chosen by it, the lanes are the help defenders\' races, and positions carry from one possession to the next. It replaces freeing − denial, the duel\'s z, up the court, in the circle, height v her keeper, the hold terms, the turnover moment, the marker closing in flight, her marker in the path and the band lanes. 0 records the race only.', ['A_SCAN', 'A_CHOOSE']),
+  GEO: info('The court engine, the default since 22 Dec 2026 (0 runs the band engine it was built from): 1 puts the court grid in charge of space (court-grid.js raceFor). Her separation is her race to the catch, her lead and her marker\'s stance are chosen by it, the lanes are the help defenders\' races, and positions carry from one possession to the next. It replaces freeing − denial, the duel\'s z, up the court, in the circle, height v her keeper, the hold terms, the turnover moment, the marker closing in flight, her marker in the path and the band lanes. 0 records the race only.', ['A_SCAN', 'A_CHOOSE']),
   GEO_SCALE: info('With GEO: logit per second of margin in the race to the catch (how long after the ball the first defender would get there). A global scale: 6 treats a margin as good to about 0.3 s (the logistic\'s spread), the noise of real reactions and timing. Fitted with GEO_BIAS to pro passing: 98.5% of first centre passes kept (Pulling et al.), about 5.6% of passes lost (Super Netball).', ['A_SCAN']),
   GEO_SIGMA: info('With GEO: the spread (seconds, a normal) of a race margin: the scatter of real reactions and timing. A contest at the catch goes to the marker with the odds that she gets her hand there first; a help defender is in the lane with the odds that she gets there in time. A global scale, fitted to pro passing (98.5% of first centre passes kept, about 5.6% of passes lost): 0.066 since shots come from the distance on the court (docs/mechanistic-audit.md, refit after shot distance); 0.056 since the centre third looks ahead; 0.048 since markers deny the space (docs/mechanistic-audit.md, space denial).', [...PASS_ODDS, 'FEED']),
   CONTACT_WINDOW: info('With GEO: contact at the catch. A defender who gets there within this many seconds after the ball is too late for it but not for the girl: a penalty. A global constant, fitted to elite penalty counts (about 100-128 a game in Super Netball, both sides, docs/mechanistic-audit.md).', ['ARRIVE', 'FEED', 'PENALTY']),
@@ -2699,7 +2699,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         let acc = o.tipped + o.wayward;
         let who = o.helpers[0]?.[0] || OPPOSITE[best.bib];
         for (const [h, p] of o.helpers) { acc += (o.laneInt) * (p / Math.max(1e-9, o.pLane)); if (r < acc) { who = h; break; } }
-        lost = ['intercept', 'picked off in the circle', who, 4];
+        /* Only the circle defenders take it in the circle; anyone else
+           picks it off in the lane on its way in, from the feeder's band. */
+        lost = who === 'GK' || who === 'GD' ? ['intercept', 'picked off in the circle', who, 4] : ['intercept', 'picked off on the way in', who, S.ball];
       } else if (r < o.tipped + o.wayward + o.laneInt + o.contested) lost = ['intercept', 'contested', OPPOSITE[best.bib], 4];
       else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped) lost = ['bad_pass', 'dropped', OPPOSITE[best.bib], 4];
       else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped + o.stepped) lost = ['footwork', 'stepped', OPPOSITE[best.bib], 4];

@@ -704,7 +704,8 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
       /* The side the ball comes in on: toward the passer for a flat ball;
          a lob drops where she runs, or behind a marker on the ball side. */
       const b = lob ? u : unit(sub(passFrom(S, P), centre(C)));
-      const c = holds ? 0 : dot(u, g);
+      /* The cosine of two unit vectors: clamped, as rounding can take it past 1. */
+      const c = holds ? 0 : clamp(dot(u, g), -1, 1);
       const push = holds ? clamp(0.5 + (clamp(eff(a, 'holding', bib, sit), 0, 1) + heightOf(a)) / 2
         - (clamp(eff(dm, 'marking', dBib, dSit), 0, 1) + heightOf(dm)) / 2, 0, 1) : 0;
       const deep = stance === 'deep';

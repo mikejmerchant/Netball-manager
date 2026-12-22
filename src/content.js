@@ -1582,13 +1582,22 @@ const BIB_DAY_CHAIN = {
   C: { mean: 6.32, sd: 4.32 }, WD: { mean: 7.09, sd: 4.92 }, GD: { mean: 12.06, sd: 5.80 },
   GK: { mean: 12.41, sd: 5.12 },
 };
+/* The same, for the court (K.GEO, the default since 22 Dec 2026): an adult
+   match of about 180 possessions, in which the C is in every move. Measured
+   over 240 AI matches, 22 Dec 2026, the same way. */
+const BIB_DAY_COURT = {
+  GS: { mean: 19.03, sd: 6.06 }, GA: { mean: 25.02, sd: 12.44 }, WA: { mean: 17.66, sd: 10.14 },
+  C: { mean: 35.01, sd: 17.28 }, WD: { mean: 13.53, sd: 8.79 }, GD: { mean: 11.74, sd: 6.19 },
+  GK: { mean: 15.33, sd: 6.9 },
+};
 const BIB_DAY_ALL = Object.values(BIB_DAY).reduce((t, b) => t + b.mean, 0) / 7;
 const PPOM_RAW_SHARE = 0.3;
 /* `positions` is { bib: quarters }: a girl who moved is judged against the
    bibs she wore, in proportion. A girl who played a quarter or two counts
-   for less, as she was seen for less. */
-function playersPlayerScore(st, quarters, positions, engine) {
-  const day = engine === 'chain' ? BIB_DAY_CHAIN : BIB_DAY;
+   for less, as she was seen for less. `court` is a match played on the
+   court engine. */
+function playersPlayerScore(st, quarters, positions, engine, court = false) {
+  const day = engine === 'chain' ? (court ? BIB_DAY_COURT : BIB_DAY_CHAIN) : BIB_DAY;
   const bibs = Object.entries(positions || {}).filter(([p, q]) => day[p] && q > 0);
   const total = bibs.reduce((t, [, q]) => t + q, 0);
   const mean = total ? bibs.reduce((t, [p, q]) => t + q * day[p].mean, 0) / total : BIB_DAY_ALL;
