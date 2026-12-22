@@ -160,6 +160,7 @@ function defendTarget(S, court, dBib) {
   return a ? keepLegal('def', dBib, a) : court.def[dBib];
 }
 
+
 /* A marker's stance on her player, for the race to weigh: her cell (her
    player's), and the side she guards. */
 export function markSpot(cell, stance, ball, shadeY = 0, dir = null) {

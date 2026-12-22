@@ -136,6 +136,20 @@ export function placeOf(S, bib) {
     if (S.ga.transition === 'low' && early && S.ball <= 2) b = 3;
     if (S.ball === 3 && (S.ga.creative === 'high' || (S.ga.creative === 'mid' && !(S.thirdPasses > 0)))) b = Math.min(b, 3);
   }
+  /* Attacking first, the WD and GD step up level with the ball once it is
+     out of the defensive third: two more options to keep it moving, and
+     two fewer girls behind it when it is lost. */
+  if (K.GEO && intent === 'attack' && (bib === 'WD' || bib === 'GD') && S.ball >= 2) return Math.max(b, bandOf(bib, S.ball, 0));
+  /* On the court the GA reads whether she is needed near the ball
+     (S.gaSpare: two team-mates are already options level with it or
+     ahead). Defending first, she stays on the edge to recycle the ball only
+     when she is needed; attacking first, she goes on ahead only when she is
+     not. */
+  if (K.GEO && intent && bib === 'GA') {
+    if (intent === 'defence') return S.ball === 3 && !S.gaSpare && !S.gaIn ? 3 : b;
+    if (intent === 'attack' && S.gaSpare && S.ball <= 2) return 3;
+    return b;
+  }
   if (intent === 'defence' && bib === 'GA' && !S.gaIn) return Math.min(b, 3);
   /* Attacking, the GA hangs high: across the attacking transverse line while
      the ball is in the defensive third, in the circle once it is out. The WA
@@ -144,7 +158,7 @@ export function placeOf(S, bib) {
   if (intent === 'attack' && bib === 'GA') return S.ball <= 1 || S.gaHold === false ? 3 : 4;
   /* Their attacking intent: their GA hangs high and pins this side's GD in
      her own defensive third, so she cannot step up to help clear. */
-  if (S.defEmphasis === 'attack' && bib === 'GD') return Math.min(b, 1);
+  if (!K.GEO && S.defEmphasis === 'attack' && bib === 'GD') return Math.min(b, 1);
   return b;
 }
 
@@ -287,7 +301,10 @@ function stanceOf(rng, S, bib, d, inCircle) {
   if (sets && db.key === 'stay_goalside') return { stance: 'goal', brief: db };
   /* On the court (GEO) a marker caught out by the turnover is simply not there yet. */
   if (!geoOn(S) && S.counter && (S.clock || 0) < K.STANCE_SET) return { stance: 'none', brief: weak };
-  if (inCircle && S.defEmphasis === 'defence') return { stance: 'goal', brief: weak };
+  /* Defending first, the keepers sit goal-side (the band engine). On the
+     court they read the circle as ever: every marker already stands where
+     her player's lead is worth least to the attack. */
+  if (!geoOn(S) && inCircle && S.defEmphasis === 'defence') return { stance: 'goal', brief: weak };
   if (inCircle && S.moment === 'fronted' && bib === 'GS') return { stance: 'front', brief: weak };
   if (!inCircle && S.defPlan?.defenceStyle === 'zone') return { stance: 'goal', brief: weak };
   if (!inCircle) return { stance: 'read', brief: weak };
@@ -1407,7 +1424,7 @@ export function separation(rng, S, bib, band, opts = {}) {
     if (band > S.ball) terms.push(['their zone: sits deep', -K.ZONE_DEEP * S.defPull * holds]);
   }
   /* Defensive intent: the GA, deep already, is the outlet when the ball is won. */
-  if (S.atkEmphasis === 'defence' && S.counter && bib === 'GA' && band === 2 && S.passes < 2) terms.push(['intent: defence, GA the outlet', K.INTENT_OUTLET]);
+  if (!geo && S.atkEmphasis === 'defence' && S.counter && bib === 'GA' && band === 2 && S.passes < 2) terms.push(['intent: defence, GA the outlet', K.INTENT_OUTLET]);
   /* The duel outside the circle: her marker's stance, her lead. */
   const du = S.duel?.[bib];
   /* The duel, centred: an even contest adds nothing. */
@@ -1415,13 +1432,14 @@ export function separation(rng, S, bib, band, opts = {}) {
   /* A GA who is no threat lets her GD double the GS. */
   if (bib === 'GS' && inCircle && gdFree(S)) terms.push(['their GD doubling: GA no threat', -K.GD_SAG_SEP]);
   /* Attacking intent on the break: the WA cuts to the pocket, the GA is
-     one move from the circle. */
-  if (S.atkEmphasis === 'attack' && S.counter && S.passes < 3) {
+     one move from the circle. The intent terms are the band engine's: on
+     the court a priority is what the players do (placeOf), not a term. */
+  if (!geo && S.atkEmphasis === 'attack' && S.counter && S.passes < 3) {
     if (bib === 'WA' && band === 3) terms.push(['intent: attack, WA cuts to the pocket', K.HIGH_CUT]);
     if (bib === 'GA' && band === 4) terms.push(['intent: attack, GA one move from goal', K.HIGH_LEAD]);
   }
   /* Their attacking intent: their WA and GA hang high. */
-  if (S.defEmphasis === 'attack') {
+  if (!geo && S.defEmphasis === 'attack') {
     if (band === 2) terms.push(['their WA and GA hanging high: no screen', K.HIGH_GAP]);
     if (bib === 'WD') terms.push(['their WA not containing', K.HIGH_WD_FREE]);
     if (bib === 'GD') terms.push(['pinned by their high GA', -K.HIGH_PIN]);
@@ -1429,7 +1447,7 @@ export function separation(rng, S, bib, band, opts = {}) {
     if (band >= 3 && caught) terms.push(['their WA and GA caught high: defence not set', K.UNSET_SEP * caught]);
   }
   /* Their defensive intent: the GA screens the centre third, leaving the GD. */
-  if (S.defEmphasis === 'defence' && S.defence.GA) {
+  if (!geo && S.defEmphasis === 'defence' && S.defence.GA) {
     const set = screenSet(S);
     if (band === 2 && set) terms.push([`their midfield screen (${Math.round(100 * set)}% set)`, -K.SCREEN_SEP * set]);
     /* Leading across the wall into the final third: her legs against the
@@ -1660,7 +1678,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   const choreo = onScript(S, bib) && !geoOn(S) ? 1 - K.PLAY_LANE * (S.execution || 0) : 1;
   const throwSal = handSalience(passer, 'accuracy', S.carrier, situation);
   const handTip = K.HAND_TIP * handDuel(pMark, passer, (throwSal + handSalience(pMark, 'marking', pMarkBib, dSit)) / 2);
-  const deepOff = kind === 'feed' && pMarkBib === 'GD' && S.defEmphasis === 'defence' ? 1 - K.DEEP_FEEDER : 1;
+  const deepOff = kind === 'feed' && pMarkBib === 'GD' && S.defEmphasis === 'defence' && !geoOn(S) ? 1 - K.DEEP_FEEDER : 1;
   /* Pinned on the sideline, her passing angles halve: easier to read. */
   const pinned = S.catchDuel?.channel && !S.catchDuel.channel.split ? 1 + K.CHAN_ANGLE * S.catchDuel.channel.tight : 1;
   /* A ball that goes round instead of forward: the defence has read the
@@ -1689,7 +1707,7 @@ export function passOdds(S, bib, sep, opts = {}) {
     * (lob ? K.LOB_WILD : 1) * (feedType === 'bounce' ? K.BOUNCE_WILD : 1)
     * (S.atkPlan?.attackStyle === 'fast' ? 1 + K.FAST_WILD * S.atkPull : 1) * (1 - K.COH_ERR * coh(S))
     /* Defensive intent: the short ball to close support, thrown with care. */
-    * (S.atkEmphasis === 'defence' && dist <= 1 ? 1 - K.INTENT_CARE : 1)
+    * (S.atkEmphasis === 'defence' && dist <= 1 && !geoOn(S) ? 1 - K.INTENT_CARE : 1)
     /* Caught on her weak side, she passes off her weaker hand. */
     * (S.catchDuel?.weak === 'on' ? 1 + K.WEAK_THROW * handSalience(passer, 'accuracy', S.carrier, situation) : 1), 0, 0.4);
 
@@ -1783,7 +1801,7 @@ function rangeOf(S, bib, sep) {
   const a = S.attack[bib];
   const du = bib === S.carrier ? S.catchDuel : S.duel?.[bib];
   const z = (du?.range || 0) + K.CLOSE_BIAS + 3 * (sep - 0.5) + 1.5 * (eff(a, 'holding', bib, S.situation) - 0.5) + (bib === 'GS' ? 0.5 : -0.5)
-    + (bib === 'GA' && S.atkEmphasis === 'attack' ? K.INTENT_GA_RANGE : 0);
+    + (bib === 'GA' && S.atkEmphasis === 'attack' && !geoOn(S) ? K.INTENT_GA_RANGE : 0);
   return z > 0.8 ? 'close' : z < -0.6 ? 'long' : 'mid';
 }
 
@@ -2245,12 +2263,23 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
      speed, marking and stamina. One sharp move on the break. */
   const holdPlace = () => {
     if (atkEmphasis !== 'attack' || !attack.GA || S.carrier === 'GA' || S.ball < 2) return;
+    /* On the court she is in the circle with the ball in the third anyway:
+       there is no place to hold. (K.GEO: she is placed before the court is
+       laid out.) */
+    if (K.GEO) return;
     const g = attack.GA, d = defence.GD;
     const mine = avg(['speed', 'driving', 'holding'].map((k) => eff(g, k, 'GA', situation)));
     const hers = d ? avg(['speed', 'marking', 'stamina'].map((k) => eff(d, k, 'GD', mirror(situation)))) : 0.3;
     S.gaHold = rng() < sig(K.HOLD_BIAS + K.HOLD_SLOPE * (mine - hers) + (S.counter && S.passes < 3 ? K.HOLD_COUNTER : 0));
   };
-  const placeAttack = () => { doubleLead(); holdPlace(); for (const b of ATTACK_BIBS) S.bands[b] = placeOf(S, b); S.bands[S.carrier] = S.ball; };
+  /* Is the GA needed near the ball (the court)? Not when two of her
+     team-mates are already options level with it or ahead, as they stood. */
+  const gaSpare = () => {
+    if (!K.GEO || !S.bands) return false;
+    if (S.ball === 4) return true;
+    return ['WA', 'C', 'WD', 'GD'].filter((b) => b !== S.carrier && attack[b] && S.bands[b] != null && S.bands[b] >= S.ball && legalPass(S.ball, S.bands[b])).length >= 2;
+  };
+  const placeAttack = () => { S.gaSpare = gaSpare(); doubleLead(); holdPlace(); for (const b of ATTACK_BIBS) S.bands[b] = placeOf(S, b); S.bands[S.carrier] = S.ball; };
   placeAttack();
   /* A centre pass must be caught in the centre third, so the four who may
      take it (GA, WA, WD, GD) break into it from the line. */

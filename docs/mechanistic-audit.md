@@ -2195,12 +2195,33 @@ Presentation scaled to the adult game:
 
 Tests changed: the engine fingerprints; a marker may lose her player on a rare snap (under 1 in 1,000 frames); possessions past 20 passes must be rare (under 1 in 200; about 2 in 1,000 on the court, accepted with the fit) rather than absent; the clock test allows rounding.
 
-**Still failing: the team priority on the court.** tests/sideline.test.mjs expects an attack priority to give a higher-scoring match than a defence priority. On the court it does the opposite (16 matches at strength 17, the home side's priority):
+**The team priority on the court** worked backwards at first (an attack priority gave the lower-scoring match): reworked in the next section.
 
-| Home priority | Home goals / possession | Away goals / possession | Home turnovers / possession |
-|---|---|---|---|
-| none | 59.4% | 64.2% | 33.7% |
-| attack | 52.9% | 61.0% | 40.2% |
-| defence | 58.6% | 70.2% | 34.4% |
+## The team priority on the court (22 Dec 2026)
 
-The causes are two band-engine rules that apply every time on the court, whatever the situation: with a defence priority the circle defenders are always goal-side (without that rule: 64.5% against, the same as none), and with an attack priority the GA holds her place in the circle, a passing option the third loses. The GD pushing up with an attack priority does what it should (without it: 67.3% against). The lane-help rules of the priority do nothing on the court, whose lanes are its own races.
+Making the court the default showed the team priority (attack, defence) working backwards on it. Its band-engine rules applied every time, whatever the situation: a defence priority forced the circle defenders goal-side (the other side then scored 70% of its possessions, against 64% with no priority), and an attack priority sent the GA high and into the circle however she was needed (our turnovers 40%, against 34%). Several more were abstract terms on top of the court's race, as set plays were before.
+
+The designer's rule for instructions holds for a priority too: a player applies it only when she thinks it benefits the situation, through what she does. On the court now:
+
+- **Terms off.** The intent terms on separation (the break's cut and lead, the high WA and GA, the midfield screen, the deep keepers, the GA outlet), the GA's shot range, the careful short pass and the deep feeder's marker are the band engine's only. So is the pin on the GD by a high GA: on the court that GA is marking her.
+- **Attack priority.** Once the ball is out of the defensive third, the WD and GD step up level with it: two more options to keep it moving, and two fewer girls behind it when it is lost. The GA runs on ahead early (to the top of the attacking third with the ball in the back two thirds) only when two team-mates are already options level with the ball or ahead (`S.gaSpare`). The hold-your-place contest is gone on the court: she is in the circle with the ball in the third anyway. Players still value the long ball more (INTENT_LONG, a choice).
+- **Defence priority.** Restriction, one-on-one: every marker already stands where her player's lead is worth least to the attack. The keepers read the circle as ever. The GA stays on the edge to recycle the ball only when she is needed (not spare). Players value the short ball more (INTENT_SHORT).
+
+A bug on the way: the first placement of a possession runs before the court is laid out, when `geoOn(S)` is false, so the band engine's placement and its hold contest ran there on the court. Placement now reads `K.GEO`.
+
+Result, 96 matches each at strength 17, the home side's priority:
+
+| Home priority | Home goals / possession | Away goals / possession |
+|---|---|---|
+| none | 61.2% | 61.8% |
+| attack | 60.3% | 63.0% |
+| defence | 59.7% | 62.3% |
+
+The spread of each figure is about ±0.7. Neither priority is a free win: the attack concedes more, the defence scores a little less. Small, because on the court markers go with their players: a priority moves a few girls, it does not hand over space.
+
+Tried and left out (notes):
+
+- **A midfield screen** (defence): the WA and GA leaving a player behind the ball to sit in front of it, or in the lane at the next transverse line. A row in front of the ball it stood where the carrier's own marker already was (goals against up); in the lane, about level with no priority. Against one-on-one marking it bought nothing.
+- **Overloading the WA's second phase at the centre pass** (defence), after Manchester Thunder's semi-final against London Pulse (June 2026, Jenni Monger's analysis, given by the designer): the GD leaving the GA to sit in the WA's space for the first two phases when she reads the WA as the bigger threat. It conceded more on average (63.3% against) and more even against a side whose WA was much quicker than its GA (63.2% against 61.6% with no priority; one-on-one 60.1%): the free GA cost more than the doubled WA saved. The article's other points are the court's already: one-on-one pressure, the marker denying the lead worth most, the GD dropping into the circle when the GA is out of it (`gdFree`).
+
+tests/sideline.test.mjs: the scoring trade is checked on the band engine (K.GEO 0), where it is a set of terms; on the court the test checks what the priority makes players do (the GD steps up attacking first; the keepers still read the circle defending first; no intent term in any trace).

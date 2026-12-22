@@ -332,12 +332,15 @@ const FINGERPRINT = {
    Updated 22 Dec 2026: the court is the default engine (K.GEO 1), fitted to
    the adult evidence on 21 Dec 2026: an adult match, about 180 possessions
    and 80 goals. (The managed side in these matches has no playbook, no
-   drilling and no briefs, so it trails the AI side on either engine.) */
+   drilling and no briefs, so it trails the AI side on either engine.)
+   Updated 22 Dec 2026: the team priority on the court is what the players
+   do, each when it suits (placeOf), with no intent terms; AI coaches set
+   one when chasing or protecting late, so every match here moves. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 40, away: 43 },
-  bc7: { home: 31, away: 53 },
-  managed7: { home: 28, away: 58 },
-  wary10: { home: 26, away: 57 },
+  ab42: { home: 39, away: 47 },
+  bc7: { home: 19, away: 50 },
+  managed7: { home: 42, away: 48 },
+  wary10: { home: 31, away: 54 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
