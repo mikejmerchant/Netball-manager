@@ -306,7 +306,10 @@ function stanceOf(rng, S, bib, d, inCircle) {
      her player's lead is worth least to the attack. */
   if (!geoOn(S) && inCircle && S.defEmphasis === 'defence') return { stance: 'goal', brief: weak };
   if (inCircle && S.moment === 'fronted' && bib === 'GS') return { stance: 'front', brief: weak };
-  if (!inCircle && S.defPlan?.defenceStyle === 'zone') return { stance: 'goal', brief: weak };
+  /* A zone guards space: on the band engine, goal-side of whoever comes
+     into it. On the court (zoneSpot) she stands in her place in the shape
+     and picks up whoever comes into her area, reading her as any marker. */
+  if (!geoOn(S) && !inCircle && S.defPlan?.defenceStyle === 'zone') return { stance: 'goal', brief: weak };
   if (!inCircle) return { stance: 'read', brief: weak };
   /* On the court (GEO) a keeper reads the circle as any marker reads her
      duel: where the ball is, where her shooter is (circleDuel). */
@@ -826,7 +829,7 @@ export const K_INFO = {
   FAST_TRANSITION: info('Team plan "fast": the turnover moment is worth this much more.', ['READ']),
   FAST_WILD: info('Team plan "fast": balls thrown on the run go astray this share more often: the price of speed.', PASS_ODDS),
   ONE_ON_ONE_DENY: info('Defence plan "one-on-one": every marker\'s denial up by this (0..1 units).', SCANS),
-  ZONE_DEEP: info('Defence plan "zone": it sits deep, so receivers ahead of the ball are this much tighter (logit)...', SCANS),
+  ZONE_DEEP: info('Defence plan "zone" (band engine; on the court the zone is where its girls stand: court-grid.js zoneSpot): it sits deep, so receivers ahead of the ball are this much tighter (logit)...', SCANS),
   ZONE_LANE: info('...but the lanes are covered: help-defender reads up by this share (a third of it for a short ball within a band)...', PASS_ODDS),
   ZONE_DECAY: info('...the lanes and the deep line fading by this share with each pass the attack makes: a patient attack pulls a zone apart.', [...SCANS, ...PASS_ODDS]),
   PRESS_FEED: info('Defence plan "pressure on the feed": the feed tip goes up by this share per half-second the feeder holds it. A quick feeder is through it.', FEED_ODDS),
@@ -1419,7 +1422,7 @@ export function separation(rng, S, bib, band, opts = {}) {
   if (aStyle === 'fast' && band > S.ball) terms.push(['plan: fast, running', K.FAST_RUN * S.atkPull]);
   /* A zone guards space, not players: it sits deep, so runners ahead of the
      ball find no room. (Its markers all play goal-side: the duel.) */
-  if (dStyle === 'zone') {
+  if (dStyle === 'zone' && !geo) {
     const holds = Math.max(0, 1 - K.ZONE_DECAY * S.passes);
     if (band > S.ball) terms.push(['their zone: sits deep', -K.ZONE_DEEP * S.defPull * holds]);
   }
@@ -1593,7 +1596,7 @@ function laneRead(S, h, to) {
   if (S.moment === 'packed_circle' && to === 4) read *= 1.5;
   /* A zone sits in the lanes: it punishes the long ball most, and a patient
      side's short passes pull it apart. */
-  if (S.defPlan?.defenceStyle === 'zone') read *= 1 + K.ZONE_LANE * S.defPull * Math.max(0, 1 - K.ZONE_DECAY * S.passes) * (dist >= 1 ? 1 : 0.35);
+  if (!geoOn(S) && S.defPlan?.defenceStyle === 'zone') read *= 1 + K.ZONE_LANE * S.defPull * Math.max(0, 1 - K.ZONE_DECAY * S.passes) * (dist >= 1 ? 1 : 0.35);
   read *= 1 + K.DCOH_LANE * dcoh(S);
   return read;
 }
@@ -1644,7 +1647,8 @@ export function passOdds(S, bib, sep, opts = {}) {
   const from = S.ball, to = S.duel?.[bib]?.band ?? S.bands[bib];
   const dist = Math.abs(to - from);
   const kind = passKind(from, to);
-  const pMarkBib = OPPOSITE[S.carrier], rMarkBib = OPPOSITE[bib];
+  /* Her marker: in a zone on the court, whoever in the shape picked her up (raceFor). */
+  const pMarkBib = OPPOSITE[S.carrier], rMarkBib = opts.race?.markerBib || S.race?.[bib]?.markerBib || OPPOSITE[bib];
   const pMark = defence[pMarkBib];
   const rMark = defence[rMarkBib];
   /* While the ball is in the air her marker closes the gap: more for a long
@@ -2382,10 +2386,10 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: (du?.late || 0) + timing, worthAt: geoOn(S) ? (r, room) => leadWorth(S, bib, r, K.GEO_SCALE * room) : null }) : null;
       /* Her marker goes with her lead: she is not in the lanes she has left (the stretch). */
       if (race && S.playAct?.bibs[0] === bib && !S.playAct.claim) S.playAct.claim = race.target;
-      if (race) { (S.race ||= {})[bib] = race; S.leadClaims.push(race.target); if (defence[OPPOSITE[bib]]) S.shadow[OPPOSITE[bib]] = race.target; }
+      if (race) { (S.race ||= {})[bib] = race; S.leadClaims.push(race.target); const mk = race.markerBib || OPPOSITE[bib]; if (defence[mk]) S.shadow[mk] = race.target; }
       const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
-      if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, at: [...race.target], why: race.why, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };
+      if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, at: [...race.target], why: race.why, mk: race.markerBib, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };
       /* What drilling added to her separation: every term it owns. */
       cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
       if (explain) {

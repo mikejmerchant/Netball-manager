@@ -2225,3 +2225,47 @@ Tried and left out (notes):
 - **Overloading the WA's second phase at the centre pass** (defence), after Manchester Thunder's semi-final against London Pulse (June 2026, Jenni Monger's analysis, given by the designer): the GD leaving the GA to sit in the WA's space for the first two phases when she reads the WA as the bigger threat. It conceded more on average (63.3% against) and more even against a side whose WA was much quicker than its GA (63.2% against 61.6% with no priority; one-on-one 60.1%): the free GA cost more than the doubled WA saved. The article's other points are the court's already: one-on-one pressure, the marker denying the lead worth most, the GD dropping into the circle when the GA is out of it (`gdFree`).
 
 tests/sideline.test.mjs: the scoring trade is checked on the band engine (K.GEO 0), where it is a set of terms; on the court the test checks what the priority makes players do (the GD steps up attacking first; the keepers still read the circle defending first; no intent term in any trace).
+
+## Zone defence on the court (22 Dec 2026)
+
+The first of the plans made physical (the order agreed: zone, pressure on
+the feed, patient and fast, familiarity as execution, habits, the plan
+matrix, then the plan screen and AI coaches). Before this, "zone" on the
+court was the band engine's rules: every outfield marker forced goal-side,
+and abstract separation and lane terms (ZONE_DEEP, ZONE_LANE, ZONE_DECAY).
+
+**Now (court-grid.js zoneSpot, zonePicks, markerOf).** Their GA, WA, C, WD
+and GD guard space. The girl on the carrier stays on her. The rest take
+the places of a shape goal-side of the ball: its two forward diagonals, a
+back line across the court level with the deepest attacker they guard (two
+to five rows ahead), and with a fifth girl the straight ball. Each picks up
+whoever comes into her area (her cell and the ones next to it), the more
+advanced if two; an attacker in a gap is raced by the nearest girl in the
+shape. The circle is not zoned (a girl whose player is in it marks her),
+nor is a girl who may not stand goal-side of the ball (her ground ends
+behind it): both mark their players. Their GK stays on our GS. The shape
+moves when the zone has read that the ball has (ZONE.LAG, shorter the better
+drilled the plan and the better they understand cover), then each girl runs
+there at her own speed. At a centre pass they start on their players.
+Stances inside the zone are read as any marker's; the forced goal-side
+stance and the three abstract terms are band-engine only.
+
+Fixed on the way: a lead now takes its actual marker with her (S.shadow),
+not her opposite number, when someone else has picked her up.
+
+**Where it stands (96 matches at strength 17, the attack one on one v zone):**
+
+| Attack | v one on one | v zone (old rules) | v zone (physical) |
+|---|---|---|---|
+| fast | 60.2% | about 72% | 67.4% |
+| patient | 60.1% | — | 67.6% |
+
+Goals per possession conceded. The physical zone is better than the rules
+it replaced, but still dominated: it halves contested catches (a receiver
+in a gap is free) and the lanes win back only a little (lane interceptions
+1.6% of forward passes against 0.4%). A star WA or a weak WD does not
+change the gap. Levers measured: a back line at most three rows deep (no
+change); eyes on the ball for a girl with nobody in her area (about a point
+and a half, ZONE.EYES, left at 0). Wider areas made it worse. Not yet a
+genuine choice: the next step is the zone's way of winning the ball (the
+trap on the carrier, the held ball, the forced lob), not a tuning constant.

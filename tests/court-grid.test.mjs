@@ -89,6 +89,47 @@ test('on the court: everyone stays in her own area, the girl with the ball stays
   assert.ok(snaps / passes < 0.01, `chain and court disagree on ${(100 * snaps / passes).toFixed(1)}% of catches`);
 });
 
+/* The defence plan "zone" on the court is where its girls stand
+   (court-grid.js zoneSpot): a shape goal-side of the ball, guarding space
+   rather than following players, the circle still marked. */
+test('a zone on the court: the shape sits goal-side of the ball, off its players, legal; their GK stays on our GS', () => {
+  const pool = ['GA', 'WA', 'C', 'WD', 'GD'];
+  const run = (style) => {
+    let frames = 0, ahead = 0, gap = 0, gapN = 0, gsGap = 0, gsN = 0;
+    for (let k = 0; k < 3; k++) {
+      const rng = mulberry32(k + 41);
+      for (let i = 0; i < 150; i++) {
+        /* Not from a centre pass: they start on their players there (the
+           rules hold them behind their lines) and form after the whistle. */
+        const p = resolveChain(rng, { ...ctx(k, true), defPlan: { defenceStyle: style } }, STARTS[1 + (i % 3)]);
+        for (const st of p.chain) {
+          const c = st.court;
+          if (!c || !/_SCAN$/.test(st.to)) continue;
+          for (const [side, o] of [['atk', c.atk], ['def', c.def]]) {
+            for (const [bib, q] of Object.entries(o)) assert.ok(groundOf(side, bib).includes(cellOf(q)[0]), `${style}: ${side} ${bib} at ${q}`);
+          }
+          /* In the shape: not on the carrier, her player not in the circle,
+             and she may stand goal-side of the ball. */
+          const shape = pool.filter((d) => c.def[d] && OPPOSITE[st.carrier] !== d && c.atk[OPPOSITE[d]] && cellOf(c.atk[OPPOSITE[d]])[0] !== 4
+            && groundOf('def', d).some((b) => b >= cellOf(c.ball)[0]));
+          if (shape.length) {
+            frames++;
+            if (shape.reduce((t, d) => t + c.def[d][0], 0) / shape.length > c.ball[0]) ahead++;
+            for (const d of shape) { gapN++; gap += Math.hypot(c.def[d][0] - c.atk[OPPOSITE[d]][0], c.def[d][1] - c.atk[OPPOSITE[d]][1]); }
+          }
+          if (c.def.GK && c.atk.GS) { gsN++; gsGap += Math.hypot(c.def.GK[0] - c.atk.GS[0], c.def.GK[1] - c.atk.GS[1]); }
+        }
+      }
+    }
+    return { ahead: ahead / frames, gap: gap / gapN, gs: gsGap / gsN, frames };
+  };
+  const zone = run('zone'), man = run('oneOnOne');
+  assert.ok(zone.frames > 500);
+  assert.ok(zone.ahead > 0.8, `the shape goal-side of the ball in ${(100 * zone.ahead).toFixed(0)}% of scans`);
+  assert.ok(zone.gap > 1.5 * man.gap, `off their players: ${zone.gap.toFixed(1)} m in the zone, ${man.gap.toFixed(1)} m one on one`);
+  assert.ok(zone.gs < 2 * man.gs + 1, `their GK on our GS: ${zone.gs.toFixed(1)} m in the zone, ${man.gs.toFixed(1)} m one on one`);
+});
+
 /* Step 3: the race to the catch. */
 
 test('the race to the catch: every receiver raced, the circle tighter than the centre third', () => {
