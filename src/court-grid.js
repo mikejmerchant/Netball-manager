@@ -172,7 +172,12 @@ function defendTarget(S, court, dBib) {
    forward, then the middle channels): each stands on the line from the
    ball to that option, ZONE.LANE of the way along (on the option herself,
    ball side, if she is next to the ball), the nearest girl who may stand
-   there taking it. A girl left over holds the front of the circle; if she
+   there taking it. The first girl left over sets the trap: she stands
+   where, by her own race, the pass the zone shows (the nearest one round
+   the side or back) looks open at the release but she gets there first if
+   she goes on the wind-up (the gamble). Most often she is the shown
+   girl's own marker, sagging off her so she looks free. The next holds the front of the
+   circle; if she
    may not stand there, or a team-mate does, she marks her own player. Passes
    round the side and back are left open (covering them pulls the shape
    back and opens the space ahead: measured): that is where the zone shows
@@ -198,6 +203,9 @@ function defendTarget(S, court, dBib) {
 /* Their GA, WA, C, WD and GD (the defence is keyed by each girl's own bib;
    OPPOSITE is her player). */
 const ZONE_POOL = ['GA', 'WA', 'C', 'WD', 'GD'];
+/* Next to: a neighbouring cell, diagonals included (cellDist is metres
+   between cell centres). */
+const NEXT = Math.hypot(GRID.ROW_L, GRID.CH_W) + 1e-6;
 export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, LANE: 0.6, EYES: 0, JUDGE: 0.2 };
 export const zoneOn = (S) => !!(K.GEO && S.defPlan?.defenceStyle === 'zone');
 export function zoneLag(S) {
@@ -228,7 +236,7 @@ function zoneOptions(S, B, atk, pool) {
   return out.sort((x, y) => y[2] - x[2]);
 }
 function laneCell(B, A) {
-  if (cellDist(A, B) <= 1.5) return [Math.round(A[0]), Math.round(A[1])];
+  if (cellDist(A, B) <= NEXT) return [Math.round(A[0]), Math.round(A[1])];
   return [Math.round(B[0] + ZONE.LANE * (A[0] - B[0])), Math.round(B[1] + ZONE.LANE * (A[1] - B[1]))];
 }
 /* The shape, as the zone last read the court (court.zoneBall, court.zoneAtk):
@@ -248,18 +256,50 @@ function zoneShape(S, court) {
     let best = null, bs = Infinity;
     for (const b of free) {
       const q = keepLegal('def', b, L);
-      if (cellDist(q, L) > 1.5) continue;
+      if (cellDist(q, L) > NEXT) continue;
       const sc = cellDist(court.def[b], q);
       if (sc < bs) { bs = sc; best = [b, q]; }
     }
     if (best) { map[best[0]] = { at: best[1], on: aBib }; free.delete(best[0]); }
+  }
+  /* The trap (the induced interception). The pass the zone shows is the
+     nearest one round the side or back. A girl left over stands where, by
+     her own race, she is not in its lane at the release (it looks open) but
+     gets there first if she goes on the passer's wind-up (her reaction and
+     the swing: the gamble, at the release). The cells next to the lane,
+     the nearest such for her. */
+  court.zone = { key, map };
+  const shown = ATTACK_BIBS.filter((aBib) => atk[aBib] && court.atk[aBib] && aBib !== S.carrier && atk[aBib][0] <= B[0]
+    && pool.includes(OPPOSITE[aBib]) && bandOfCell(court.atk[aBib]) !== 4)
+    .sort((x, y) => cellDist(atk[x], B) - cellDist(atk[y], B))[0];
+  if (shown && free.size) {
+    const start = RACE.REACT_MIN + swingOf(S.attack[S.carrier], S.carrier, S.situation);
+    const L = laneCell(B, atk[shown]);
+    let best = null, bs = Infinity;
+    for (const b of free) {
+      const was = court.def[b];
+      for (const q of CELLS) {
+        if (cellDist(q, L) > NEXT || same(q, L) || !same(keepLegal('def', b, q), q)) continue;
+        if (Object.values(map).some((z) => same(z.at, q))) continue;
+        const sc = cellDist(was, q);
+        if (sc >= bs) continue;
+        court.def[b] = q;
+        /* Her own player's marker sags off her (her race to the catch);
+           anyone else lurks by the lane (her race to the ball's line). */
+        const r = raceFor(court, S, shown, bandOfCell(court.atk[shown]));
+        const m = b === OPPOSITE[shown] ? r?.marker : r?.lanes?.[b];
+        court.def[b] = was;
+        if (m != null && m > 0 && m < start) { bs = sc; best = [b, q]; }
+      }
+    }
+    if (best) { map[best[0]] = { at: best[1], on: null, trap: shown }; free.delete(best[0]); }
   }
   /* Left over: the front of the circle, in the ball's channel, if she may
      stand there and nobody holds it; otherwise she marks her own player. */
   const front = [Math.min(GRID.ROWS - 4, Math.max(Math.round(B[0]) + 2, 7)), clamp(Math.round(B[1]), 1, GRID.CHANNELS - 2)];
   for (const b of free) {
     const q = keepLegal('def', b, front);
-    if (cellDist(q, front) > 1.5 || Object.values(map).some((z) => same(z.at, q))) continue;
+    if (cellDist(q, front) > NEXT || Object.values(map).some((z) => same(z.at, q))) continue;
     map[b] = { at: q, on: null };
   }
   court.zone = { key, map };
@@ -277,7 +317,7 @@ export function markerOf(S, court, bib) {
   const own = OPPOSITE[bib];
   if (!zoneOn(S) || !court.zone || !court.zone.map[own]) return own;
   const shape = zoneShape(S, court) || {};
-  for (const [d, z] of Object.entries(shape)) if (z.on === bib) return d;
+  for (const [d, z] of Object.entries(shape)) if (z.on === bib || z.trap === bib) return d;
   const A = court.atk[bib];
   let best = own, bd = Infinity;
   for (const d of Object.keys(shape)) {

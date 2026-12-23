@@ -1764,7 +1764,7 @@ export function passOdds(S, bib, sep, opts = {}) {
      spread (GEO_SIGMA, the scatter of real reactions and timing), shifted by
      the contest of bodies, hands and height when both get there. A dead
      heat between equals is an even contest. */
-  const pContest = race ? phi(-(race.sep - anticipate(S, rMarkBib, bib, 'mark', to < 4 && to <= from)) / K.GEO_SIGMA + K.CONTEST_PROBIT * K.CONTEST_SLOPE * (contestD - contestA))
+  const pContest = race ? phi(-(race.sep - (opts.jump?.[rMarkBib] || 0) - anticipate(S, rMarkBib, bib, 'mark', to < 4 && to <= from)) / K.GEO_SIGMA + K.CONTEST_PROBIT * K.CONTEST_SLOPE * (contestD - contestA))
     : (1 - sepA) ** 2 * pContestWin;
   const errs = 1 - K.COH_ERR * coh(S);
   const pDrop = clamp(K.MATURITY * K.DROP_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * errs, 0, 0.3);
@@ -2693,8 +2693,12 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
          another lane: out of this one. The passer chose without seeing it. */
       const jump = {};
       const rcz = zoneOn(S) && best.kind === 'pass' ? (best.oddsOpts?.race || S.race?.[best.bib]) : null;
-      for (const [h, m] of Object.entries(rcz?.lanes || {})) {
-        if (gone.includes(h) || h === rcz.markerBib || h === OPPOSITE[S.carrier] || !grid?.zone?.map?.[h] || !defence[h]) continue;
+      /* The trap: her marker sagging off her so she looks free goes for the
+         catch the same way; misread, she has gone the wrong way first. */
+      const trapper = rcz && grid?.zone?.map?.[rcz.markerBib]?.trap === best.bib ? [[rcz.markerBib, rcz.marker]] : [];
+      for (const [h, m] of [...Object.entries(rcz?.lanes || {}), ...trapper]) {
+        const marks = h === rcz.markerBib;
+        if (gone.includes(h) || (marks && !trapper.length) || h === OPPOSITE[S.carrier] || !grid?.zone?.map?.[h] || !defence[h]) continue;
         const dh = defence[h], dSit = mirror(situation);
         const start = RACE.REACT_MIN + swingOf(attack[S.carrier], S.carrier, situation);
         if (m - start >= 0) continue;
@@ -2705,7 +2709,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         const right = c + (1 - c) * read * (1 - fake);
         const judge = ZONE.JUDGE * (1 - grasp(dh, 'helpCover'));
         if (right + gauss(rng) * judge < 0.5) continue;
-        if (rng() < right) jump[h] = start; else gone.push(h);
+        if (rng() < right) jump[h] = start; else if (marks) jump[h] = -start; else gone.push(h);
         (S.gambles ||= []).push({ h, right: h in jump });
       }
       if (gone.length || Object.keys(jump).length) o = passOdds(S, best.bib, best.sep, { ...(best.oddsOpts || {}), gone, jump });

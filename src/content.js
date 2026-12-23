@@ -1584,11 +1584,13 @@ const BIB_DAY_CHAIN = {
 };
 /* The same, for the court (K.GEO, the default since 22 Dec 2026): an adult
    match of about 180 possessions, in which the C is in every move. Measured
-   over 240 AI matches, 22 Dec 2026, the same way. */
+   over 240 AI matches, 22 Dec 2026, the same way; again 23 Dec 2026 after
+   the zone was rebuilt (a zone concedes the ball round the side, and the C
+   takes it: her mean day rose from 35.0). */
 const BIB_DAY_COURT = {
-  GS: { mean: 19.03, sd: 6.06 }, GA: { mean: 25.02, sd: 12.44 }, WA: { mean: 17.66, sd: 10.14 },
-  C: { mean: 35.01, sd: 17.28 }, WD: { mean: 13.53, sd: 8.79 }, GD: { mean: 11.74, sd: 6.19 },
-  GK: { mean: 15.33, sd: 6.9 },
+  GS: { mean: 18.83, sd: 5.71 }, GA: { mean: 27.02, sd: 13.3 }, WA: { mean: 18.68, sd: 10.91 },
+  C: { mean: 39.57, sd: 17.66 }, WD: { mean: 12.58, sd: 8.08 }, GD: { mean: 11.9, sd: 7.07 },
+  GK: { mean: 14.44, sd: 7.03 },
 };
 const BIB_DAY_ALL = Object.values(BIB_DAY).reduce((t, b) => t + b.mean, 0) / 7;
 const PPOM_RAW_SHARE = 0.3;

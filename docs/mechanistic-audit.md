@@ -2333,3 +2333,32 @@ lane.
 back: midcourt 71.6%, rebounds 66.7%); a trap girl a cell off the shown
 lane (rarely in reach; 74.0%); wider or narrower lane points (0.85: 64.7%;
 0.4: 65.8%).
+
+### The trap (23 Dec 2026)
+
+The induced interception, as the designer described it: the zone shows a
+pass that looks open and attacks it. The shown pass is the nearest one
+round the side or back. The first spare girl in the shape stands where, by
+her own race (raceFor from each cell next to the pass's lane), she is not in
+it at the release, so it looks open, but gets there first with the gamble's
+head start (her reaction and the passer's swing). Most often she is the
+shown girl's own marker, sagging off her; then her race is to the catch,
+the gamble's start applies to the contest, and a misread costs her the
+same time the other way.
+
+Fixed on the way: `cellDist` is metres between cell centres, so the zone's
+"within 1.5" tests meant the same cell only. Neighbouring cells are now
+NEXT (the diagonal between centres). This also let girls take lanes they
+could stand next to.
+
+**Measured.** Goals per possession conceded (48 matches): patient v zone
+63.2% (64.8% before), fast 65.0% (67.4%); one on one about 60%. By match-up
+(1200 possessions): equal 68.9% (one on one 65.3%); marking −5 74.8%
+(74.1%); speed −5 76.3% (74.8%); attack vision and decisions −5 45.8%
+(34.2%).
+
+The trap is set on most reads (4649 of 7311 in 200 midcourt possessions)
+and its gambles come off (3 of 3), but the shown pass is taken only 47
+times: the passer seldom needs it, because the zone makes the forward
+options no harder than one on one does. The zone still does not constrain
+the ball enough to steer it into the trap.
