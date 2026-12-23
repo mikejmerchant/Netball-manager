@@ -2535,3 +2535,59 @@ placed where the lanes she holds (by her own race to the line) cover the
 most dangerous forward spaces, as cones from the ball, so that the spaces
 left clear are the sideways and backward ones (and the switch). Placement
 on attackers, however refined, leaves the forward space open. Not built.
+
+### Guarding space (23 Dec 2026, on)
+
+**ZONE.SPACE.** The zone guards space, not attackers. Every cell forward of
+the ball is a space worth the rows it gains. A girl holds a space's lane if,
+by her own reaction (her read against the passer's disguise) and speed, she
+reaches some point of the ball's path to it before the ball does: the
+race's own help test. She is judged from where she will be when the zone
+next reads the court (heading for her spot at her speed), not from the spot.
+Girls are placed one at a time where each adds the most unheld forward
+space; a girl with nothing to add is spare (the trap, the front of the
+circle). A shooter in the circle is stood on first; with the overload the
+far side is left out (the switch). The attacker-by-attacker placement
+(DENY, the doubling) is skipped.
+
+**Space girls in the race.** In a zone an attacker's "marker" is the
+nearest shape girl, and the race left its marker out of the helpers. A
+space girl in front of the ball was then counted as chasing the catch, not
+holding the lane (30% of zone races). Now a space girl who is the
+receiver's marker takes the lane if she gets there before she could contest
+the catch, and then not the catch. One on one is unchanged seed for seed.
+
+**The handover (ZONE.HANDOVER, off).** Each lead's marker goes with her
+(S.shadow); in a zone that drags the nearest shape girl out of her space at
+every lead. Letting a lead out of her area go (staying in her space) was
+measured worse in both the denial and the space builds, so it is off.
+
+| hybrid zone, 600 possessions | goals: overload / space | fwd on: one on one / overload / space |
+|---|---|---|
+| base | 67.3 / 68.8 | 58.7 / 61.6 / 59.9 |
+| weak passing | 33.3 / 34.5 | 33.1 / 41.2 / 37.2 |
+| good movement | 72.2 / 74.2 | 60.0 / 66.0 / 63.4 |
+| poor movement | 64.0 / 68.2 | 51.6 / 58.2 / 54.8 |
+| strong passing | 83.7 / 83.8 | 72.4 / 74.5 / 72.3 |
+| strong circle | 71.3 / 72.7 | 57.6 / 64.6 / 59.7 |
+
+With the handover as well: goals 72.2 / 39.3 / 74.3 / 69.5 / 79.8 / 77.3 (in
+the table's order), forward options on 57.1 / 38.6 / 61.9 / 52.7 / 71.6 /
+59.1.
+
+At the passer's look (600 possessions, all three changes on): options with
+a lane held 15.5% (one on one 11.7%), forward races won 65.1% (63.2%);
+per 100 passes, lost in the lane 1.17 (0.27), on the catch 1.12 (3.21).
+
+**Finding.** The zone now constrains the forward pass: forward options on
+fall in every profile, to within a point or two of one on one, and with the
+handover below it. Goals conceded do not fall with them; against poor
+movement they rise. Constraining one look does not cut goals: the attack is
+not pushed backward (backward passes 10%, one on one 16%), and passes on
+the catch are hardly contested. Where the possession goes instead (the
+re-lead on the next look, the lob over the lanes) is the next question.
+
+**Tests at space guarding.** All six test files pass, players' player
+included (its fixed seeds moved with the engine: the noise reading of the
+failure at the overload). A zone match costs about 1.9 times a one-on-one
+match (1.6 before).

@@ -1,5 +1,5 @@
 /* Zone report: how a defensive system shapes the attack, on the court.
-   node tools/zone-report.mjs [possessions per cell] [attack profile] [--no-header] [--defence=name]
+   [ZSET=KEY=VALUE,...] node tools/zone-report.mjs [possessions per cell] [attack profile] [--no-header] [--defence=name]
 
    Each cell is one defence system against one attack profile, the same
    squads and seeds throughout. Starts: a third each of centre passes,
@@ -48,6 +48,8 @@ const ch = (q) => Math.floor(q[1] / 3.05);
 function cell(attack, defence) {
   const saved = { ...ZONE };
   Object.assign(ZONE, defence.zone || {});
+  /* ZSET=KEY=VALUE,... overrides the zone's switches (experiments). */
+  for (const kv of (process.env.ZSET || '').split(',').filter(Boolean)) { const [k, v] = kv.split('='); ZONE[k] = +v; }
   const m = { poss: 0, goals: 0, circle: 0, held: 0, passes: 0, ints: 0, back: 0, wide: 0, trap: 0, long: 0, fwd: 0, fwdOn: 0, mid: 0, midOn: 0 };
   const per = Math.ceil(N / 6);
   for (let k = 0; k < 6; k++) {
