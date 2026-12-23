@@ -2426,7 +2426,7 @@ stands inside it.
 | good movement | 71.0 / 69.8 / 74.0 | 60.0 / 65.6 / 65.9 | 61.5 / 70.2 / 69.7 |
 | poor movement | 57.5 / 69.5 / 68.7 | 51.6 / 61.4 / 59.2 | 52.8 / 61.8 / 61.9 |
 
-**Finding.** No version of the zone yet leaves fewer forward or central
+**Finding (corrected below).** No version of the zone yet leaves fewer forward or central
 options on than one on one. The harness shows why: a one-on-one marker
 follows her player to whichever space she picks; a zone girl denies one
 space and the attacker takes the next. One girl per option cannot
@@ -2434,3 +2434,57 @@ constrain an attacker with several lead spaces. A zone constrains by
 numbers where the ball is: two girls on the ball-side options, the far
 side left open (the switch is the long ball the lanes and the trap are
 for), and the ball defender forcing the direction. That is the next step.
+
+### Ball-side overload (23 Dec 2026, on)
+
+ZONE.OVERLOAD: with the ball off the middle channel, an option two or more
+channels away on the far side is left open (the switch), and the girls that
+frees double the ball-side options: each takes the next space her
+attacker's lead race picks with the first girl already standing in the
+first.
+
+| hybrid zone, 600 possessions | goals: one on one / denial / overload | fwd on: denial / overload |
+|---|---|---|
+| base | 65.5 / 70.8 / 67.3 | 62.1 / 61.6 |
+| weak passing | 17.7 / 33.8 / 33.3 | 40.5 / 41.2 |
+| good movement | 71.0 / 74.0 / 72.2 | 65.9 / 66.0 |
+| poor movement | 57.5 / 68.7 / 64.0 | 59.2 / 58.2 |
+| strong passing | 84.2 / 86.7 / 83.7 | 76.0 / 74.5 |
+| strong circle | 65.3 / 76.3 / 71.3 | 65.8 / 64.6 |
+
+(The denial column for strong passing and strong circle is from the first
+denial build, before the sideline rule.)
+
+Goals conceded fall 2 to 5 points in every profile, and against strong
+passing the hybrid zone is now level with one on one. Forward options on
+hardly move.
+
+**Diagnosis (450 possessions, counted per zone read).** The earlier
+finding was wrong: the zone is not short of girls. After the options are
+covered about 1.4 girls per read are spare (they go to the trap or the
+front of the circle), with or without the overload. The far side is left
+open on about a fifth of reads; a doubling is placed on 40% of the
+attempts (the rest: the next space is the wing, which the zone gives, or
+the cell is taken). Switch passes are lost 4.1% (3.8% without the
+overload): nobody punishes them.
+
+**Tried and dropped: the trap on the switch.** Showing the far-side option
+instead of the nearest backward one: goals 72.3 / 72.8 / 67.2 / 34.7 (base,
+good movement, poor movement, weak passing), all worse, and switch passes
+still lost only 4.4%.
+
+**What this points at.** A one-on-one marker starts beside her player,
+the best place to chase any lead she makes. A zone girl starts in one
+space, good for that space only, so the lead goes elsewhere and she
+chases from further away. The zone's forward options are on as often as
+one on one's because the catch is a chase either way. What a zone has
+instead is its helpers: the lanes it holds, and the shape the pass must
+travel through. That is the hypothesis for the next step, not yet tested.
+
+**Tests at the overload.** Five test files pass. In tests/engine.test.mjs,
+players' player fails: the C wins 31.3% on the test's 240 fixed-seed awards
+against a 30% limit. On 960 fresh awards the C wins 25.4% (GA 17.0, WA
+16.0, GK 12.3, WD 10.5, GD 10.3, GS 8.4), so the failure is the small fixed
+sample, not the engine; BIB_DAY_COURT re-measured (480 matches) barely
+moves (C 39.6 to 38.9). Left failing pending the designer's call on the
+test's sample.

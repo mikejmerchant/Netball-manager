@@ -175,7 +175,12 @@ function defendTarget(S, court, dBib) {
    lead's best space, by her race against the zone as it stands (the girls
    already placed included); on a sideline the space is left her and the
    girl stands on its inside, between her and the middle. Without it, she
-   stands in the ball's lane to her, ZONE.LANE of the way along. The first girl left over sets the trap: she stands
+   stands in the ball's lane to her, ZONE.LANE of the way along.
+   With ZONE.OVERLOAD (the default) and the ball off the middle channel,
+   the far side is left open (an option two or more channels away across
+   the court: the switch) and the girls that frees double the ball-side
+   options, each taking the next space her attacker's lead race picks with
+   the first girl in place. The first girl left over sets the trap: she stands
    where, by her own race, the pass the zone shows (the nearest one round
    the side or back) looks open at the release but she gets there first if
    she goes on the wind-up (the gamble). Most often she is the shown
@@ -217,7 +222,7 @@ const ZONE_POOL = ['GA', 'WA', 'C', 'WD', 'GD', 'GK'];
 /* Next to: a neighbouring cell, diagonals included (cellDist is metres
    between cell centres). */
 const NEXT = Math.hypot(GRID.ROW_L, GRID.CH_W) + 1e-6;
-export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, LANE: 0.6, EYES: 0, JUDGE: 0.2, LIVE: 0, CIRCLE: 0, DENY: 1 };
+export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, LANE: 0.6, EYES: 0, JUDGE: 0.2, LIVE: 0, CIRCLE: 0, DENY: 1, OVERLOAD: 1 };
 export const zoneOn = (S) => !!(K.GEO && S.defPlan?.defenceStyle === 'zone');
 export function zoneLag(S) {
   const drilled = clamp(((S.defPull ?? 0.65) - 0.3) / 0.7, 0, 1);
@@ -270,8 +275,28 @@ function zoneShape(S, court) {
      option's race; put back afterwards. */
   const home = {};
   const plan = (b, q) => { if (!(b in home)) home[b] = court.def[b]; court.def[b] = q; };
-  for (const [aBib, A] of zoneOptions(S, B, atk, pool)) {
+  /* Ball-side overload (ZONE.OVERLOAD): with the ball off the middle
+     channel, an option two or more channels away on the far side is left
+     open (the switch, the long ball across the court); the girls that
+     frees double the ball-side options below. */
+  const mid = (GRID.CHANNELS - 1) / 2, side = Math.sign(Math.round(B[1]) - mid);
+  const far = (A) => ZONE.OVERLOAD && side && Math.sign(Math.round(A[1]) - mid) === -side && Math.abs(Math.round(A[1]) - Math.round(B[1])) >= 2;
+  const opts = zoneOptions(S, B, atk, pool);
+  const inside = (t) => (t[1] === 0 ? [t[0], 1] : t[1] === GRID.CHANNELS - 1 ? [t[0], GRID.CHANNELS - 2] : [...t]);
+  const take = (L, extra) => {
+    let best = null, bs = Infinity;
+    for (const b of free) {
+      const q = keepLegal('def', b, L);
+      if (cellDist(q, L) > NEXT || Object.values(map).some((z) => same(z.at, q))) continue;
+      const sc = cellDist(home[b] || court.def[b], q);
+      if (sc < bs) { bs = sc; best = [b, q]; }
+    }
+    if (best) { map[best[0]] = { at: best[1], ...extra }; free.delete(best[0]); plan(best[0], best[1]); }
+    return !!best;
+  };
+  for (const [aBib, A] of opts) {
     if (!free.size) break;
+    if (bandOfCell(A) !== 4 && far(A)) continue;
     /* A shooter in the circle: depth, not the lane. She stands on her,
        her stance read as any marker's (a ball over a front is a free shot
        under the post). Anyone else: deny where she is trying to go (her
@@ -285,16 +310,21 @@ function zoneShape(S, court) {
       /* Deny by danger to the defence, not by what she wants: a space on a
          sideline is left her (the zone shows the wing); the girl stands on
          its inside, between her and the middle. */
-      if (r?.target) L = r.target[1] === 0 ? [r.target[0], 1] : r.target[1] === GRID.CHANNELS - 1 ? [r.target[0], GRID.CHANNELS - 2] : [...r.target];
+      if (r?.target) L = inside(r.target);
     }
-    let best = null, bs = Infinity;
-    for (const b of free) {
-      const q = keepLegal('def', b, L);
-      if (cellDist(q, L) > NEXT) continue;
-      const sc = cellDist(home[b] || court.def[b], q);
-      if (sc < bs) { bs = sc; best = [b, q]; }
+    take(L, { on: aBib });
+  }
+  /* The doubling: a girl freed by the overload takes a ball-side option's
+     next space, the one her lead race picks with the first girl standing
+     where she stands (a zone player denies a space; numbers deny the
+     next). Most dangerous first, one each. */
+  if (ZONE.OVERLOAD && side) {
+    for (const [aBib, A] of opts) {
+      if (!free.size) break;
+      if (bandOfCell(A) === 4 || far(A) || !court.atk[aBib]) continue;
+      const r = raceFor(court, S, aBib, S.duel?.[aBib]?.band ?? bandOfCell(court.atk[aBib]));
+      if (r?.target) take(inside(r.target), { on: aBib, double: true });
     }
-    if (best) { map[best[0]] = { at: best[1], on: aBib }; free.delete(best[0]); plan(best[0], best[1]); }
   }
   /* The trap (the induced interception). The pass the zone shows is the
      nearest one round the side or back. A girl left over stands where, by
