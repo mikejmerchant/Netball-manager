@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, ZONE, zoneLetsGo } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, ZONE, zoneLetsGo, onBall } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -1648,7 +1648,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   const dist = Math.abs(to - from);
   const kind = passKind(from, to);
   /* Her marker: in a zone on the court, whoever in the shape picked her up (raceFor). */
-  const pMarkBib = OPPOSITE[S.carrier], rMarkBib = opts.race?.markerBib || S.race?.[bib]?.markerBib || OPPOSITE[bib];
+  const pMarkBib = onBall(S, S.grid), rMarkBib = opts.race?.markerBib || S.race?.[bib]?.markerBib || OPPOSITE[bib];
   const pMark = defence[pMarkBib];
   const rMark = defence[rMarkBib];
   /* While the ball is in the air her marker closes the gap: more for a long
@@ -2021,7 +2021,7 @@ function playMoves(rng, S, grid) {
       if (S.defence[dm]) S.shadow[dm] = far;
       if (act.drag && S.dragStep !== act.step) {
         S.dragStep = act.step;
-        const skip = new Set([dm, OPPOSITE[S.carrier], ...act.bibs.map((b) => OPPOSITE[b])]);
+        const skip = new Set([dm, onBall(S, grid), ...act.bibs.map((b) => OPPOSITE[b])]);
         let h = null, hd = Infinity;
         for (const db of ATTACK_BIBS) if (!skip.has(db) && grid.def[db] && S.defence[db]) { const d = cellDist(grid.def[db], far); if (d < hd) { hd = d; h = db; } }
         S.playDragged = h && rng() < clamp(0.5 + act.exec - grasp(S.defence[h], 'switching'), 0, 1) ? h : '';
@@ -2698,7 +2698,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const trapper = rcz && grid?.zone?.map?.[rcz.markerBib]?.trap === best.bib ? [[rcz.markerBib, rcz.marker]] : [];
       for (const [h, m] of [...Object.entries(rcz?.lanes || {}), ...trapper]) {
         const marks = h === rcz.markerBib;
-        if (gone.includes(h) || (marks && !trapper.length) || h === OPPOSITE[S.carrier] || !grid?.zone?.map?.[h] || !defence[h]) continue;
+        if (gone.includes(h) || (marks && !trapper.length) || h === onBall(S, grid) || !grid?.zone?.map?.[h] || !defence[h]) continue;
         const dh = defence[h], dSit = mirror(situation);
         const start = RACE.REACT_MIN + swingOf(attack[S.carrier], S.carrier, situation);
         if (m - start >= 0) continue;

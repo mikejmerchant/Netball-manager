@@ -2591,3 +2591,54 @@ re-lead on the next look, the lob over the lanes) is the next question.
 included (its fixed seeds moved with the engine: the noise reading of the
 failure at the overload). A zone match costs about 1.9 times a one-on-one
 match (1.6 before).
+
+### Where possessions escape the zone, and the ball defender (23 Dec 2026)
+
+**The trace** (600 possessions, 4 squads, a third each of centre passes,
+midcourt turnovers, rebounds; rows gained by the receiver's lead target):
+
+| | one on one | zone |
+|---|---|---|
+| passes per possession | 4.27 | 4.00 |
+| looks per pass | 2.07 | 1.88 |
+| released on the first look | 47.3% | 52.0% |
+| passes back 2 or 3 rows (a reset) | 14.3% | 4.9% |
+| passes gaining no rows | 23.5% | 32.3% |
+| passes back 1 row | 15.5% | 21.3% |
+| receiver first by (race) | 0.27 s | 0.38 s |
+| feeds per 100 possessions | 82 | 91 |
+| feed: receiver first by / lost | 0.23 s / 5.6% | 0.23 s / 5.2% |
+| nearest defender to the carrier: first look / release | 0.69 / 0.60 m | 1.07 / 0.70 m |
+| lobs | 16.9% | 15.0% |
+| held balls | 0 | 0 |
+
+One on one sends the attack back: one pass in seven is a reset of two or
+three rows. The zone never does; the attack recycles sideways or one row
+back to a receiver clear by 0.38 s, and the next look finds the forward
+ball. The feed is no harder against the zone than one on one, and there
+are more of them. Held balls are rare by design (on the last call she is
+forced into her best pass), so pressure would show as forced bad passes,
+of which there are none either way.
+
+**The ball defender (ZONE.BALL, off).** In the zone the girl on the ball
+was always the carrier's opposite number, wherever she stood in the shape.
+ZONE.BALL makes it a role: at each catch the girl who gets to the catcher
+first closes her, and the opposite number takes her place in the shape.
+The nearest defender at the first look came in from 1.07 to 0.96 m, lobs
+rose to 20%, passes per possession to 4.26.
+
+| hybrid, goals | base | weak passing | good movement | poor movement | strong passing | strong circle |
+|---|---|---|---|---|---|---|
+| space (9eeac3c) | 68.8 | 34.5 | 74.2 | 68.2 | 83.8 | 72.7 |
+| + ZONE.BALL | 67.3 | 43.3 | 75.5 | 68.3 | 82.8 | 71.5 |
+
+Neutral but for weak passing (interceptions 7.2 to 5.5 per 100 passes: the
+closing girl leaves a lane open), so off; the engine is as at 9eeac3c, seed
+for seed. Tips did not rise (0.25% to 0.26%).
+
+**Why pressure does little.** On the court the passer's marker acts only
+through the tip, and only on balls toward the post from her own cell
+(tipRace). Nothing makes a pressured pass less accurate, slower to
+release, or harder to the side or back, in any defence. A zone that
+closes the ball has nothing to press with. Adding that mechanism would
+change one on one too, which is fitted: the designer's call.
