@@ -167,12 +167,15 @@ function defendTarget(S, court, dBib) {
    passer's options, not players: it stands in the lanes the ball would
    have to travel through.
 
-   Constrain: the girl on the carrier stays on her. The rest take the lanes
-   of the carrier's forward options, most dangerous first (the furthest
-   forward, then the middle channels): each stands on the line from the
-   ball to that option, ZONE.LANE of the way along (on the option herself,
-   ball side, if she is next to the ball), the nearest girl who may stand
-   there taking it. The first girl left over sets the trap: she stands
+   Constrain: the girl on the carrier stays on her. The rest take the
+   carrier's forward options, most dangerous first (a shooter in the circle,
+   then the furthest forward, then the middle channels), the nearest girl
+   who may stand there taking each. With ZONE.DENY (the default) she denies
+   where that attacker is trying to go before she gets there: her own
+   lead's best space, by her race against the zone as it stands (the girls
+   already placed included); on a sideline the space is left her and the
+   girl stands on its inside, between her and the middle. Without it, she
+   stands in the ball's lane to her, ZONE.LANE of the way along. The first girl left over sets the trap: she stands
    where, by her own race, the pass the zone shows (the nearest one round
    the side or back) looks open at the release but she gets there first if
    she goes on the wind-up (the gamble). Most often she is the shown
@@ -214,7 +217,7 @@ const ZONE_POOL = ['GA', 'WA', 'C', 'WD', 'GD', 'GK'];
 /* Next to: a neighbouring cell, diagonals included (cellDist is metres
    between cell centres). */
 const NEXT = Math.hypot(GRID.ROW_L, GRID.CH_W) + 1e-6;
-export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, LANE: 0.6, EYES: 0, JUDGE: 0.2, LIVE: 0, CIRCLE: 0 };
+export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, LANE: 0.6, EYES: 0, JUDGE: 0.2, LIVE: 0, CIRCLE: 0, DENY: 1 };
 export const zoneOn = (S) => !!(K.GEO && S.defPlan?.defenceStyle === 'zone');
 export function zoneLag(S) {
   const drilled = clamp(((S.defPull ?? 0.65) - 0.3) / 0.7, 0, 1);
@@ -262,20 +265,36 @@ function zoneShape(S, court) {
   if (court.zone?.key === key) return court.zone.map;
   const map = {};
   const free = new Set(pool);
+  court.zone = { key, map };
+  /* Planning: each girl placed stands where she will be for the next
+     option's race; put back afterwards. */
+  const home = {};
+  const plan = (b, q) => { if (!(b in home)) home[b] = court.def[b]; court.def[b] = q; };
   for (const [aBib, A] of zoneOptions(S, B, atk, pool)) {
     if (!free.size) break;
     /* A shooter in the circle: depth, not the lane. She stands on her,
        her stance read as any marker's (a ball over a front is a free shot
-       under the post). */
-    const L = bandOfCell(A) === 4 ? [Math.round(A[0]), Math.round(A[1])] : laneCell(B, A);
+       under the post). Anyone else: deny where she is trying to go (her
+       own lead's best space, by her race against the zone as it stands,
+       the girls already placed included), before she gets there; without
+       ZONE.DENY, the ball's lane to her. */
+    let L = bandOfCell(A) === 4 ? [Math.round(A[0]), Math.round(A[1])] : laneCell(B, A);
+    if (ZONE.DENY && bandOfCell(A) !== 4 && court.atk[aBib]) {
+      const band = S.duel?.[aBib]?.band ?? bandOfCell(court.atk[aBib]);
+      const r = raceFor(court, S, aBib, band);
+      /* Deny by danger to the defence, not by what she wants: a space on a
+         sideline is left her (the zone shows the wing); the girl stands on
+         its inside, between her and the middle. */
+      if (r?.target) L = r.target[1] === 0 ? [r.target[0], 1] : r.target[1] === GRID.CHANNELS - 1 ? [r.target[0], GRID.CHANNELS - 2] : [...r.target];
+    }
     let best = null, bs = Infinity;
     for (const b of free) {
       const q = keepLegal('def', b, L);
       if (cellDist(q, L) > NEXT) continue;
-      const sc = cellDist(court.def[b], q);
+      const sc = cellDist(home[b] || court.def[b], q);
       if (sc < bs) { bs = sc; best = [b, q]; }
     }
-    if (best) { map[best[0]] = { at: best[1], on: aBib }; free.delete(best[0]); }
+    if (best) { map[best[0]] = { at: best[1], on: aBib }; free.delete(best[0]); plan(best[0], best[1]); }
   }
   /* The trap (the induced interception). The pass the zone shows is the
      nearest one round the side or back. A girl left over stands where, by
@@ -317,6 +336,7 @@ function zoneShape(S, court) {
     if (cellDist(q, front) > NEXT || Object.values(map).some((z) => same(z.at, q))) continue;
     map[b] = { at: q, on: null };
   }
+  for (const [b, q] of Object.entries(home)) court.def[b] = q;
   court.zone = { key, map };
   return map;
 }

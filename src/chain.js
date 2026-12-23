@@ -2726,6 +2726,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     S.passes++; S.clock += flightT;
     const oddsView = {
       receiver: best.bib, band: best.band, lob: o.lob, kind: o.kind, feedType: o.feedType,
+      /* A zone's trap was set on her (the pass it showed). */
+      ...(grid?.zone && Object.values(grid.zone.map).some((z) => z.trap === best.bib) ? { trap: true } : {}),
       pTip: +o.pTip.toFixed(3), pWild: +o.pWild.toFixed(3), pLane: +o.pLane.toFixed(3),
       helpers: o.helpers.map(([h, p]) => [h, +p.toFixed(3)]),
       pContest: +o.pContest.toFixed(3), pDrop: +o.pDrop.toFixed(3), pFoot: +o.pFootFeed.toFixed(3), caught: +o.caught.toFixed(3),

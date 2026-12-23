@@ -2386,3 +2386,51 @@ Their GD and GK in the shape cost about 3 points against keeping them on
 the shooters; ZONE.LIVE is neutral at nearly twice the run time. Both are
 off by default (the engine is then as at c4794fd: 69.6%, the same seed for
 seed).
+
+## The zone report, and denying the lead (23 Dec 2026)
+
+After the designer's review ("the zone doesn't manipulate the attack";
+the sequence Constrain, Influence, Predict, Intercept; measure the shaping
+before goals), two steps.
+
+**The backward-pass check.** One on one does not win backward passes too
+easily: over 48 matches it loses 3.6% of them, against 5.7% of passes two or
+more rows forward (the 19% quoted before came from about 50 passes). Against
+the zone, forward passes were slightly safer than against one on one.
+
+**The harness: tools/zone-report.mjs.** One defence system against one
+attack profile per cell, the same squads and seeds (starts: a third each of
+centre passes, midcourt turnovers, rebounds in the attack's defensive
+third). It reports forward and central options on at a scan (one minus
+"denied"), passes backward, to a sideline, into a trap, interceptions per
+100 passes, held balls, long balls, circle entries and goals. Systems: one
+on one; hybrid (the zone with their GD and GK on the shooters,
+ZONE.CIRCLE 0); full zone (ZONE.CIRCLE 1). Profiles: base, strong and weak
+passing (vision, decisions, accuracy, feed ±4), good and poor movement
+(outfield speed, leading, driving ±4), strong circle (the shooters'
+shooting, holding, leading +4). The release now records `trap` when the
+receiver was the zone's shown pass.
+
+**Denying the lead (ZONE.DENY, on).** Each covering girl stands where her
+attacker is trying to go, before she gets there: the attacker's own lead
+race against the zone as it stands picks the space. Denying her preference
+first pushed the attack into the middle (her best space is usually the
+wing: passes caught on a sideline fell from 34% to 26%), so the zone denies
+by danger to itself: on a sideline the space is left her and the girl
+stands inside it.
+
+| hybrid zone, 600 possessions | goals | fwd on | mid on |
+|---|---|---|---|
+| base: one on one / lanes / denial | 65.5 / 75.3 / 70.8 | 58.7 / 64.2 / 62.1 | 62.6 / 69.7 / 68.5 |
+| weak passing | 17.7 / 30.7 / 33.8 | 33.1 / 43.2 / 40.5 | 37.3 / 50.7 / 50.2 |
+| good movement | 71.0 / 69.8 / 74.0 | 60.0 / 65.6 / 65.9 | 61.5 / 70.2 / 69.7 |
+| poor movement | 57.5 / 69.5 / 68.7 | 51.6 / 61.4 / 59.2 | 52.8 / 61.8 / 61.9 |
+
+**Finding.** No version of the zone yet leaves fewer forward or central
+options on than one on one. The harness shows why: a one-on-one marker
+follows her player to whichever space she picks; a zone girl denies one
+space and the attacker takes the next. One girl per option cannot
+constrain an attacker with several lead spaces. A zone constrains by
+numbers where the ball is: two girls on the ball-side options, the far
+side left open (the switch is the long ball the lanes and the trap are
+for), and the ball defender forcing the direction. That is the next step.
