@@ -2488,3 +2488,50 @@ against a 30% limit. On 960 fresh awards the C wins 25.4% (GA 17.0, WA
 sample, not the engine; BIB_DAY_COURT re-measured (480 matches) barely
 moves (C 39.6 to 38.9). The designer chose to leave it failing (23 Dec
 2026): don't change its seeds, limit or sample to turn it green.
+
+### Is the zone's weapon the lanes? (23 Dec 2026, tested, no engine change)
+
+The hypothesis after the overload: a zone girl rarely beats a one-on-one
+marker to the catch (the marker starts beside her player), so a zone must
+win the ball in the lanes. Measured on 600 possessions (4 squads, a third
+each of centre passes, midcourt turnovers, rebounds), per 100 passes:
+
+| | one on one | zone |
+|---|---|---|
+| passes lost | 4.56 | 3.77 |
+| in the lane (a helper) | 0.27 | 0.79 |
+| on the catch (the marker's contest) | 3.21 | 1.91 |
+| tips / drops / wild | 0.18 / 0.37 / 0.65 | 0.10 / 0.38 / 0.66 |
+| passes with any helper in the lane | 8.2 | 11.4 |
+
+Lane losses treble, but the zone gives up more on the catch than it gains,
+so it loses fewer passes than one on one.
+
+At each scan (the passer's look):
+
+| | one on one | zone |
+|---|---|---|
+| options with a lane held against them | 11.7% | 11.1% |
+| scans with no option clear | 8.0% | 4.3% |
+| passes into a held lane | 2.0% | 2.9% |
+| held balls | 0 | 0 |
+
+The zone holds no more lanes at the passer's look than one on one. That
+is not the zone's lag (a read every 0.05 s: 11.1%) nor denial (the girls in
+the ball's lanes instead: 11.3%). Nor is it the race: a helper within 1.5 m
+of a lane holds it 92% of the time (her reaction about 0.1 s against the
+ball's 0.4 s to reach her), zone or not.
+
+**Why.** The attacker's lead picks the space where she is first, lanes
+included: she leads to a space whose lane is clear. Four zone girls,
+placed on attackers (their positions, their lanes or their best spaces),
+leave a clear forward space somewhere, so the lane never constrains the
+pass; it only moves the lead. One on one constrains every space a little
+(the marker beside her); the zone constrains a few spaces completely and
+the attacker uses the others.
+
+**What follows.** A zone has to guard space, not attackers: each girl
+placed where the lanes she holds (by her own race to the line) cover the
+most dangerous forward spaces, as cones from the ball, so that the spaces
+left clear are the sideways and backward ones (and the switch). Placement
+on attackers, however refined, leaves the forward space open. Not built.
