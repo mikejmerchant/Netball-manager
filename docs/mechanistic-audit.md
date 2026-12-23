@@ -2362,3 +2362,27 @@ and its gambles come off (3 of 3), but the shown pass is taken only 47
 times: the passer seldom needs it, because the zone makes the forward
 options no harder than one on one does. The zone still does not constrain
 the ball enough to steer it into the trap.
+
+### Their GD and GK in the zone (23 Dec 2026, switched off)
+
+As in the designer's example (the GD in the central channel, the GK keeping
+depth), ZONE.CIRCLE 1 puts their GD and GK in the shape throughout. A
+shooter in the circle comes before every other option. Against her, the
+girl who takes her stands on her, her stance read as any marker's (a lane
+holder fronting her gave free shots under the post off a ball over the top:
+93% of shots scored). Outside the circle they hold lanes like the rest.
+
+| Midcourt turnover / rebound in our defensive third (1200 possessions) | goals |
+|---|---|
+| one on one | 64.7% / 58.3% |
+| zone, GD home and GK on GS (c4794fd) | 69.6% / 62.3% |
+| GD and GK in the shape, lanes on shooters | 79.8% / 67.9% |
+| + a shooter in the circle first | 79.1% / 68.4% |
+| + depth on a shooter in the circle | 75.4% / 63.8% |
+| + the shape re-forming as attackers move (ZONE.LIVE) | 72.4% / 64.9% |
+| ZONE.LIVE alone (GD home, GK on GS) | 69.3% / 64.5% |
+
+Their GD and GK in the shape cost about 3 points against keeping them on
+the shooters; ZONE.LIVE is neutral at nearly twice the run time. Both are
+off by default (the engine is then as at c4794fd: 69.6%, the same seed for
+seed).

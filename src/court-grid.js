@@ -195,18 +195,26 @@ function defendTarget(S, court, dBib) {
    players (the rules hold them behind their lines) and form after the
    whistle.
 
-   Not zoned: the circle (a girl whose own player is in it marks her; their
-   GD joins the shape only while the ball is in our defensive third, then
-   goes home to our GA), a
-   girl who may not stand goal-side of the ball (she marks her player),
-   and their GK, who stays on our GS. */
-/* Their GA, WA, C, WD and GD (the defence is keyed by each girl's own bib;
-   OPPOSITE is her player). */
-const ZONE_POOL = ['GA', 'WA', 'C', 'WD', 'GD'];
+   Not zoned: a girl who may not stand goal-side of the ball marks her
+   player; the circle (a girl whose own player is in it marks her); their
+   GD once the ball has left our defensive third (she goes home to our GA);
+   their GK (she stays on our GS).
+
+   ZONE.CIRCLE 1 puts their GD and GK in the shape throughout, as in a zone
+   that protects the front of the circle: outside the circle they hold
+   lanes like the rest; against a shooter in the circle (the most dangerous
+   option) the girl who takes her stands on her, her stance read as any
+   marker's, for depth. Measured about 3 points worse (23 Dec 2026), so
+   off. ZONE.LIVE 1 re-forms the shape as the attackers move (a lead into
+   her area seen as any marker sees it; the ball's shift still lags):
+   measured neutral, at nearly twice the cost, so off. */
+/* Their GA, WA, C, WD, GD and GK (the defence is keyed by each girl's own
+   bib; OPPOSITE is her player). Their GS stays on our GK. */
+const ZONE_POOL = ['GA', 'WA', 'C', 'WD', 'GD', 'GK'];
 /* Next to: a neighbouring cell, diagonals included (cellDist is metres
    between cell centres). */
 const NEXT = Math.hypot(GRID.ROW_L, GRID.CH_W) + 1e-6;
-export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, LANE: 0.6, EYES: 0, JUDGE: 0.2 };
+export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, LANE: 0.6, EYES: 0, JUDGE: 0.2, LIVE: 0, CIRCLE: 0 };
 export const zoneOn = (S) => !!(K.GEO && S.defPlan?.defenceStyle === 'zone');
 export function zoneLag(S) {
   const drilled = clamp(((S.defPull ?? 0.65) - 0.3) / 0.7, 0, 1);
@@ -216,22 +224,23 @@ export function zoneLag(S) {
 /* Who is in the shape. */
 function zonePool(S, court, B) {
   return ZONE_POOL.filter((b) => S.defence[b] && court.def[b] && OPPOSITE[S.carrier] !== b
-    && !(court.atk[OPPOSITE[b]] && bandOfCell(court.atk[OPPOSITE[b]]) === 4)
-    && !(b === 'GD' && bandOfCell(B) >= 2)
+    && (ZONE.CIRCLE || (b !== 'GK' && !(court.atk[OPPOSITE[b]] && bandOfCell(court.atk[OPPOSITE[b]]) === 4) && !(b === 'GD' && bandOfCell(B) >= 2)))
     && CELLS.some((q) => q[0] > B[0] && groundOf('def', b).includes(bandOfCell(q))));
 }
 /* The carrier's forward options as the zone last read them, most dangerous
-   first: the furthest forward, then the middle channels. Those whose own
-   marker is not in the shape are marked player to player (our GS; a
-   shooter in the circle; our GA once their GD has gone home): not the
-   zone's. */
+   first: a shooter in the circle, then the furthest forward, then the
+   middle channels.
+   Those whose own marker is not in the shape are marked player to player:
+   not the zone's. */
 function zoneOptions(S, B, atk, pool) {
   const out = [];
   for (const aBib of ATTACK_BIBS) {
     const A = atk[aBib];
     if (!A || aBib === S.carrier || A[0] <= B[0]) continue;
     if (!pool.includes(OPPOSITE[aBib])) continue; // marked player to player by her own
-    out.push([aBib, A, A[0] + (A[1] >= 1 && A[1] <= GRID.CHANNELS - 2 ? 0.5 : 0)]);
+    /* A shooter in the circle can score: she comes before anyone. */
+    const shoots = (aBib === 'GS' || aBib === 'GA') && bandOfCell(A) === 4;
+    out.push([aBib, A, (shoots ? 100 : 0) + A[0] + (A[1] >= 1 && A[1] <= GRID.CHANNELS - 2 ? 0.5 : 0)]);
   }
   return out.sort((x, y) => y[2] - x[2]);
 }
@@ -244,15 +253,21 @@ function laneCell(B, A) {
 function zoneShape(S, court) {
   const B = court.zoneBall || court.ball;
   if (!B) return null;
-  const atk = court.zoneAtk || court.atk;
+  /* The attackers as they stand now (she sees a lead into her area as any
+     marker does); the ball as the zone last read it (the shift lags). */
+  const atk = ZONE.LIVE ? court.atk : court.zoneAtk || court.atk;
   const pool = zonePool(S, court, B);
-  const key = `${court.zoneRead || 0},${S.carrier},${pool.join('')}`;
+  const cells = ZONE.LIVE ? ATTACK_BIBS.map((b) => (atk[b] ? `${Math.round(atk[b][0])}.${Math.round(atk[b][1])}` : '')).join(',') : '';
+  const key = `${court.zoneRead || 0},${S.carrier},${pool.join('')},${cells}`;
   if (court.zone?.key === key) return court.zone.map;
   const map = {};
   const free = new Set(pool);
   for (const [aBib, A] of zoneOptions(S, B, atk, pool)) {
     if (!free.size) break;
-    const L = laneCell(B, A);
+    /* A shooter in the circle: depth, not the lane. She stands on her,
+       her stance read as any marker's (a ball over a front is a free shot
+       under the post). */
+    const L = bandOfCell(A) === 4 ? [Math.round(A[0]), Math.round(A[1])] : laneCell(B, A);
     let best = null, bs = Infinity;
     for (const b of free) {
       const q = keepLegal('def', b, L);
