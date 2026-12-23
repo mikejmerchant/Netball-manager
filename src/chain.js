@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, ZONE } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -1725,7 +1725,7 @@ export function passOdds(S, bib, sep, opts = {}) {
        time, by her race, and takes it cleanly in her hands. */
     for (const [h, m] of Object.entries(race.lanes)) {
       if (opts.gone?.includes(h)) continue;
-      const p = clamp(phi(-(m - anticipate(S, h, bib, 'help', to < 4 && to <= from)) / K.GEO_SIGMA) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
+      const p = clamp(phi(-(m - (opts.jump?.[h] || 0) - anticipate(S, h, bib, 'help', to < 4 && to <= from)) / K.GEO_SIGMA) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
       if (p > 1e-4) { lane.push([h, p]); pLaneClear *= 1 - p; }
     }
   } else if (kind === 'feed') {
@@ -2683,7 +2683,32 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         if (went) { gone.push(h); breakEarly(grid, h, !gb.mistimed); }
         if (BRIEF_LOG.on) { const row = { key: 'go_at_once', bib: h, band: S.ball, used: went, pLost: 1 - o.caught, others, lost: false, grade: gb.grade }; logBrief(row); (S.goRows ||= []).push(row); }
       }
-      if (gone.length) o = passOdds(S, best.bib, best.sep, { ...(best.oddsOpts || {}), gone });
+      /* A zone's gamble (the induced interception): a girl in the shape
+         who reads where this ball is going goes for its lane on the
+         passer's wind-up, not on the release: her reaction and the swing
+         are her head start. She reads it surer the fewer passes are on
+         (S.certainty) and the better she reads against the passer's
+         disguise; she goes if she judges she is more likely right than not
+         and could get there with the start. Wrong, she has gone for
+         another lane: out of this one. The passer chose without seeing it. */
+      const jump = {};
+      const rcz = zoneOn(S) && best.kind === 'pass' ? (best.oddsOpts?.race || S.race?.[best.bib]) : null;
+      for (const [h, m] of Object.entries(rcz?.lanes || {})) {
+        if (gone.includes(h) || h === rcz.markerBib || h === OPPOSITE[S.carrier] || !grid?.zone?.map?.[h] || !defence[h]) continue;
+        const dh = defence[h], dSit = mirror(situation);
+        const start = RACE.REACT_MIN + swingOf(attack[S.carrier], S.carrier, situation);
+        if (m - start >= 0) continue;
+        const c = S.certainty?.[best.bib] || 0;
+        const read = avg([clamp(eff(dh, 'intercepting', h, dSit), 0, 1), grasp(dh, 'helpCover')]) * attentionOf(dh, dSit);
+        const p = attack[S.carrier];
+        const fake = p ? avg([clamp(eff(p, 'vision', S.carrier, situation), 0, 1), clamp(eff(p, 'decisions', S.carrier, situation), 0, 1)]) * attentionOf(p, situation) : 0.5;
+        const right = c + (1 - c) * read * (1 - fake);
+        const judge = ZONE.JUDGE * (1 - grasp(dh, 'helpCover'));
+        if (right + gauss(rng) * judge < 0.5) continue;
+        if (rng() < right) jump[h] = start; else gone.push(h);
+        (S.gambles ||= []).push({ h, right: h in jump });
+      }
+      if (gone.length || Object.keys(jump).length) o = passOdds(S, best.bib, best.sep, { ...(best.oddsOpts || {}), gone, jump });
       if (gone.length) S.gone = gone;
     }
     /* On the court the clock runs in real seconds: the ball is in the air for

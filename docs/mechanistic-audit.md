@@ -2269,3 +2269,67 @@ change); eyes on the ball for a girl with nobody in her area (about a point
 and a half, ZONE.EYES, left at 0). Wider areas made it worse. Not yet a
 genuine choice: the next step is the zone's way of winning the ball (the
 trap on the carrier, the held ball, the forced lob), not a tuning constant.
+
+### The zone rebuilt: lanes and the gamble (23 Dec 2026)
+
+After the designer's account of how a zone wins the ball (constrain,
+predict, intercept; passive, reactive and induced interceptions), the shape
+was rebuilt to defend the passer's options rather than areas.
+
+**Now.** The girl on the carrier stays on her. The rest take the lanes of
+the carrier's forward options, most dangerous first: ZONE.LANE (0.6) of the
+way from the ball to the option, on the option if she is next to the ball.
+A spare girl holds the front of the circle if she may stand there, or marks
+her own player. Options marked player to player are not the zone's: our GS,
+a shooter in the circle, and our GA once their GD has gone home (their GD
+is in the shape only while the ball is in our defensive third). The zone
+reads the court (ball and attackers) every ZONE.LAG seconds, shorter the
+better drilled and the better the cover. The three tiers:
+
+- passive: a girl in the lane at the release is in the ball's line already
+  (the race's helpers);
+- reactive: she reads the release, sooner the fewer passes are on
+  (S.certainty, anticipate: existing);
+- induced (the gamble, at the release): a girl in the shape who reads where
+  the ball is going (certainty, then her read against the passer's
+  disguise) goes on the wind-up: her reaction and the passer's swing are
+  her head start. She goes if she judges herself more likely right than not
+  (ZONE.JUDGE, her error, less with cover understanding) and could get there
+  with the start. Wrong, she is out of that lane. Decided after the
+  passer's choice, so the passer never sees it.
+
+**Measured (goals per possession conceded; 48 matches, strength 17):**
+
+| | v one on one | zone (91b906b) | zone (now) |
+|---|---|---|---|
+| patient | 60.6% | 67.6% | 64.8% |
+| fast | 59.9% | 67.4% | 67.4% |
+
+Lane interceptions rose from 1.2% to 3.5–5% of possessions. By match-up
+(1200 possessions each, half centre passes, half midcourt turnovers):
+
+| Defence (outfield) | one on one | zone |
+|---|---|---|
+| equal | 65.3% | 72.2% |
+| marking −5 | 74.1% | 75.3% |
+| speed −5 | 74.8% | 74.4% |
+| attack vision and decisions −5 | 34.2% | 47.7% |
+| from a rebound in our defensive third | 58.3% | 59.6% |
+
+A partial trade-off: the zone hides slow or poor-marking defenders, and is
+level from deep. It never wins at equal strength, and it is much worse
+against poor passers (one on one gives them only denied receivers; the zone
+gives them an obvious free outlet).
+
+**Why it still loses.** The zone concedes the ball round the side and back
+(our C level with the ball: 26% of passes, 4% lost, against 18% and 7% one
+on one; back to our GD 8% lost against 19%), and nothing makes the forward
+pass harder than one on one (to the WA 3.3% lost either way). In midcourt
+the area rules leave the shape short: their WA and GA may not stand in our
+attacking third and their GD goes home, so often only their WD holds a
+lane.
+
+**Tried and left out:** covering the backward options too (pulls the shape
+back: midcourt 71.6%, rebounds 66.7%); a trap girl a cell off the shown
+lane (rarely in reach; 74.0%); wider or narrower lane points (0.85: 64.7%;
+0.4: 65.8%).

@@ -163,126 +163,125 @@ function defendTarget(S, court, dBib) {
 }
 
 
-/* A ZONE (the defence plan "zone", on the court). The five outfield
-   defenders guard space, not players: a shape that moves with the ball.
-   The girl on the ball's carrier stays on her (the pressure on the ball).
-   The rest take the places of the shape, nearest first, each as near it as
-   she may stand: two either side of the ball a row ahead (its forward
-   diagonals), two across the court level with the deepest attacker they
-   guard (the long ball; two to DEEP rows ahead) and, with a fifth girl,
-   one two rows ahead in its line (the straight ball). In her area she picks up whoever
-   comes into it, goal-side, and lets her go when she leaves it: a lead
-   out of it is raced from where she stands (raceFor), and every one of
-   them is in the lanes (raceFor's helpers).
+/* A ZONE (the defence plan "zone", on the court). The defence guards the
+   passer's options, not players: it stands in the lanes the ball would
+   have to travel through.
 
-   The shape moves when the zone has read that the ball has (court.zoneBall,
-   ZONE.LAG: quicker the better drilled the plan and the better the girls
-   understand cover), then each girl runs to her new place at her own speed.
-   So a quick switch of play finds the far side of a zone not there yet, and
-   a raw zone shifts late. At a centre pass they start on their players (the
-   rules hold them behind their lines) and form after the whistle. Their GK
-   stays on our GS throughout.
+   Constrain: the girl on the carrier stays on her. The rest take the lanes
+   of the carrier's forward options, most dangerous first (the furthest
+   forward, then the middle channels): each stands on the line from the
+   ball to that option, ZONE.LANE of the way along (on the option herself,
+   ball side, if she is next to the ball), the nearest girl who may stand
+   there taking it. A girl left over holds the front of the circle; if she
+   may not stand there, or a team-mate does, she marks her own player. Passes
+   round the side and back are left open (covering them pulls the shape
+   back and opens the space ahead: measured): that is where the zone shows
+   the ball, and the fewer passes are on, the surer the defence is of the
+   one that comes (S.certainty, anticipate).
 
-   A girl in the shape with nobody in her area may have her eyes on the
-   ball (ZONE.EYES, seconds off her reaction to the release as a help
-   defender; 0 by default: measured at about a point and a half, left as a
-   lever). */
+   Intercept: a girl in a lane at the release is in the ball's line before
+   it leaves (the race's helpers, raceFor); a lead into a cell a girl
+   stands in starts with her already there, so leads go elsewhere or wait.
+
+   The zone reads the court every ZONE.LAG seconds (shorter the better
+   drilled the plan and the better the girls understand cover) and each
+   girl then runs to her new place at her own speed: a quick switch of play
+   or a sharp lead beats a raw zone. At a centre pass they start on their
+   players (the rules hold them behind their lines) and form after the
+   whistle.
+
+   Not zoned: the circle (a girl whose own player is in it marks her; their
+   GD joins the shape only while the ball is in our defensive third, then
+   goes home to our GA), a
+   girl who may not stand goal-side of the ball (she marks her player),
+   and their GK, who stays on our GS. */
 /* Their GA, WA, C, WD and GD (the defence is keyed by each girl's own bib;
-   OPPOSITE is her player). Their GK stays on our GS, their GS on our GK. */
+   OPPOSITE is her player). */
 const ZONE_POOL = ['GA', 'WA', 'C', 'WD', 'GD'];
-export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, AREA: 1.5, DEEP: 5, EYES: 0 }; // AREA in cells: her cell and the ones next to it
+export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, LANE: 0.6, EYES: 0, JUDGE: 0.2 };
 export const zoneOn = (S) => !!(K.GEO && S.defPlan?.defenceStyle === 'zone');
 export function zoneLag(S) {
   const drilled = clamp(((S.defPull ?? 0.65) - 0.3) / 0.7, 0, 1);
   const cover = clamp(S.defU?.helpCover ?? 0.55, 0, 1);
   return ZONE.LAG * (1 - ZONE.DRILL * drilled - ZONE.COVER * cover * (1 - ZONE.DRILL));
 }
-function zoneSlots(B, deep) {
-  const [r, c] = B;
-  const at = (row, ch) => [Math.min(GRID.ROWS - 1, row), clamp(ch, 0, GRID.CHANNELS - 1)];
-  return [at(r + 1, c - 1), at(r + 1, c + 1), at(deep, 1), at(deep, GRID.CHANNELS - 2), at(r + 2, c)];
-}
-/* The back line drops to the deepest attacker in front of the ball it has
-   to guard (two to five rows ahead): nobody is left behind the zone. */
-function zoneDepth(S, court, B, pool) {
-  let deep = B[0] + 2;
-  for (const aBib of ATTACK_BIBS) {
-    const A = court.atk[aBib];
-    if (A && pool.includes(OPPOSITE[aBib]) && aBib !== S.carrier) deep = Math.max(deep, A[0]);
-  }
-  return Math.min(deep, B[0] + ZONE.DEEP);
-}
-/* Who is in the shape: the circle is not zoned (a girl whose own player is
-   in it marks her), and a girl who may not stand goal-side of the ball
-   (her ground ends behind it) marks her player too. */
+/* Who is in the shape. */
 function zonePool(S, court, B) {
   return ZONE_POOL.filter((b) => S.defence[b] && court.def[b] && OPPOSITE[S.carrier] !== b
     && !(court.atk[OPPOSITE[b]] && bandOfCell(court.atk[OPPOSITE[b]]) === 4)
+    && !(b === 'GD' && bandOfCell(B) >= 2)
     && CELLS.some((q) => q[0] > B[0] && groundOf('def', b).includes(bandOfCell(q))));
 }
-function zoneHomes(S, court) {
+/* The carrier's forward options as the zone last read them, most dangerous
+   first: the furthest forward, then the middle channels. Those whose own
+   marker is not in the shape are marked player to player (our GS; a
+   shooter in the circle; our GA once their GD has gone home): not the
+   zone's. */
+function zoneOptions(S, B, atk, pool) {
+  const out = [];
+  for (const aBib of ATTACK_BIBS) {
+    const A = atk[aBib];
+    if (!A || aBib === S.carrier || A[0] <= B[0]) continue;
+    if (!pool.includes(OPPOSITE[aBib])) continue; // marked player to player by her own
+    out.push([aBib, A, A[0] + (A[1] >= 1 && A[1] <= GRID.CHANNELS - 2 ? 0.5 : 0)]);
+  }
+  return out.sort((x, y) => y[2] - x[2]);
+}
+function laneCell(B, A) {
+  if (cellDist(A, B) <= 1.5) return [Math.round(A[0]), Math.round(A[1])];
+  return [Math.round(B[0] + ZONE.LANE * (A[0] - B[0])), Math.round(B[1] + ZONE.LANE * (A[1] - B[1]))];
+}
+/* The shape, as the zone last read the court (court.zoneBall, court.zoneAtk):
+   for each girl in it, her place and the option whose lane she holds. */
+function zoneShape(S, court) {
   const B = court.zoneBall || court.ball;
   if (!B) return null;
+  const atk = court.zoneAtk || court.atk;
   const pool = zonePool(S, court, B);
-  const deep = zoneDepth(S, court, B, pool);
-  const key = `${B[0]},${B[1]},${S.carrier},${deep},${pool.join('')}`;
-  if (court.zone?.key !== key) {
-    const map = {};
-    for (const slot of zoneSlots(B, deep)) {
-      let best = null, bs = Infinity;
-      for (const b of pool) {
-        if (map[b]) continue;
-        const q = keepLegal('def', b, slot);
-        const sc = 10 * cellDist(q, slot) + cellDist(court.def[b], q);
-        if (sc < bs) { bs = sc; best = [b, q]; }
-      }
-      if (best) map[best[0]] = best[1];
+  const key = `${court.zoneRead || 0},${S.carrier},${pool.join('')}`;
+  if (court.zone?.key === key) return court.zone.map;
+  const map = {};
+  const free = new Set(pool);
+  for (const [aBib, A] of zoneOptions(S, B, atk, pool)) {
+    if (!free.size) break;
+    const L = laneCell(B, A);
+    let best = null, bs = Infinity;
+    for (const b of free) {
+      const q = keepLegal('def', b, L);
+      if (cellDist(q, L) > 1.5) continue;
+      const sc = cellDist(court.def[b], q);
+      if (sc < bs) { bs = sc; best = [b, q]; }
     }
-    court.zone = { key, map };
+    if (best) { map[best[0]] = { at: best[1], on: aBib }; free.delete(best[0]); }
   }
-  return court.zone.map;
-}
-/* Whoever comes into her area she picks up, goal-side: each attacker (but
-   the carrier) belongs to the place in the shape nearest her, if she is
-   within AREA of it; a girl with two in her area takes the more advanced.
-   Two in one area is an overload: she can take only one. Returns, for each
-   girl in the shape, her place and who she has picked up. */
-function zonePicks(S, court) {
-  const homes = zoneHomes(S, court);
-  if (!homes) return null;
-  const pick = {};
-  for (const aBib of ATTACK_BIBS) {
-    const A = court.atk[aBib];
-    if (!A || aBib === S.carrier || !homes[OPPOSITE[aBib]]) continue; // her own marker is not in the shape: marked
-    let best = null, bd = Infinity;
-    for (const [b, q] of Object.entries(homes)) {
-      const d = cellDist(A, q);
-      if (d < bd - 1e-9) { bd = d; best = b; }
-    }
-    if (best && bd <= ZONE.AREA && (!pick[best] || A[0] > court.atk[pick[best]][0])) pick[best] = aBib;
+  /* Left over: the front of the circle, in the ball's channel, if she may
+     stand there and nobody holds it; otherwise she marks her own player. */
+  const front = [Math.min(GRID.ROWS - 4, Math.max(Math.round(B[0]) + 2, 7)), clamp(Math.round(B[1]), 1, GRID.CHANNELS - 2)];
+  for (const b of free) {
+    const q = keepLegal('def', b, front);
+    if (cellDist(q, front) > 1.5 || Object.values(map).some((z) => same(z.at, q))) continue;
+    map[b] = { at: q, on: null };
   }
-  const out = {};
-  for (const [b, q] of Object.entries(homes)) out[b] = { at: pick[b] ? keepLegal('def', b, court.atk[pick[b]]) : q, on: pick[b] || null };
-  return out;
+  court.zone = { key, map };
+  return map;
 }
-const zoneOf = (S, court, dBib) => zonePicks(S, court)?.[dBib] || null;
+const zoneOf = (S, court, dBib) => zoneShape(S, court)?.[dBib] || null;
 function zoneSpot(S, court, dBib) {
   if (!zoneOn(S) || !ZONE_POOL.includes(dBib) || OPPOSITE[S.carrier] === dBib) return null;
   return zoneOf(S, court, dBib)?.at || null;
 }
-/* Her marker: in a zone, the girl in the shape who has picked her up; in a
-   gap between them, whichever of the shape is nearest her (she is the one
-   who comes). A girl marked player to player (her own marker is not in the
-   shape) keeps her opposite number. */
+/* Her marker: in a zone, the girl holding her lane; else whichever of the
+   shape stands nearest her. A girl marked player to player keeps her
+   opposite number. */
 export function markerOf(S, court, bib) {
   const own = OPPOSITE[bib];
   if (!zoneOn(S) || !court.zone || !court.zone.map[own]) return own;
-  const picks = zonePicks(S, court);
-  for (const [d, z] of Object.entries(picks || {})) if (z.on === bib) return d;
+  const shape = zoneShape(S, court) || {};
+  for (const [d, z] of Object.entries(shape)) if (z.on === bib) return d;
   const A = court.atk[bib];
   let best = own, bd = Infinity;
-  for (const d of Object.keys(picks || {})) {
-    if (picks[d].on || !court.def[d]) continue;
+  for (const d of Object.keys(shape)) {
+    if (!court.def[d]) continue;
     const dd = cellDist(court.def[d], A);
     if (dd < bd - 1e-9) { bd = dd; best = d; }
   }
@@ -328,6 +327,9 @@ export function newCourt(S, startType, from = null) {
   if (court.atk[S.carrier] && S.ball != null && bandOfCell(court.atk[S.carrier]) !== S.ball) court.atk[S.carrier] = keepLegal('atk', S.carrier, court.atk[S.carrier], S.ball);
   court.ball = court.atk[S.carrier] ? [...court.atk[S.carrier]] : [6, 2];
   court.zoneBall = court.ball ? [...court.ball] : null;
+  court.zoneRead = (from?.zoneRead || 0) + 1;
+  court.zoneAtk = Object.fromEntries(Object.entries(court.atk).filter(([, q]) => q).map(([b, q]) => [b, [...q]]));
+  court.zoneT = 0;
   for (const bib of ATTACK_BIBS) {
     if (!S.defence[bib]) continue;
     court.def[bib] = carried && from.def[bib] ? keepLegal('def', bib, from.def[bib])
@@ -426,12 +428,15 @@ export function advanceCourt(court, S) {
     if (!court.atk[bib] || bib === carrier) continue;
     go('atk', bib, court.leadTo?.[bib] || attackTarget(S, bib, court), runSpeed(S.attack[bib], bib, S.situation));
   }
+  /* The zone reads the court (the ball and the attackers) every lag. */
   if (zoneOn(S)) {
-    const B = court.atk[carrier] || court.ball;
-    if (B && court.zoneBall && !same(B, court.zoneBall)) {
-      court.zoneT = (court.zoneT || 0) + dt;
-      if (court.zoneT >= zoneLag(S)) { court.zoneBall = [...B]; court.zoneT = 0; }
-    } else court.zoneT = 0;
+    court.zoneT = (court.zoneT || 0) + dt;
+    if (court.zoneT >= zoneLag(S)) {
+      court.zoneBall = [...(court.atk[carrier] || court.ball)];
+      court.zoneAtk = Object.fromEntries(Object.entries(court.atk).map(([b, q]) => [b, [...q]]));
+      court.zoneRead = (court.zoneRead || 0) + 1;
+      court.zoneT = 0;
+    }
   }
   for (const bib of ATTACK_BIBS) {
     if (!court.def[bib]) continue;
@@ -763,7 +768,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     const read = avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attentionOf(d, dSit);
     /* In a zone, a girl in the shape with nobody in her area has her eyes on
        the ball, not on a player: she sees the release sooner. */
-    const eyes = zoneOn(S) && court.zone?.map?.[db] && !zoneOf(S, court, db)?.on ? ZONE.EYES : 0;
+    const eyes = zoneOn(S) && court.zone?.map?.[db] ? ZONE.EYES : 0;
     const react = (court.wait?.def?.[db] || 0) - eyes + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, read) - swingOf(passer, S.carrier, sit) * (1 - outfox(RACE.REACT_EVEN, fakeP, read));
     const v = runSpeed(d, db, dSit) * RACE.BURST;
     helpers.push({ db, D, react, v, toBall: sub(passFrom(S, P), centre(D)) });
