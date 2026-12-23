@@ -2486,5 +2486,5 @@ players' player fails: the C wins 31.3% on the test's 240 fixed-seed awards
 against a 30% limit. On 960 fresh awards the C wins 25.4% (GA 17.0, WA
 16.0, GK 12.3, WD 10.5, GD 10.3, GS 8.4), so the failure is the small fixed
 sample, not the engine; BIB_DAY_COURT re-measured (480 matches) barely
-moves (C 39.6 to 38.9). Left failing pending the designer's call on the
-test's sample.
+moves (C 39.6 to 38.9). The designer chose to leave it failing (23 Dec
+2026): don't change its seeds, limit or sample to turn it green.
