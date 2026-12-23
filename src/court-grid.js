@@ -230,7 +230,7 @@ const ZONE_POOL = ['GA', 'WA', 'C', 'WD', 'GD', 'GK'];
 /* Next to: a neighbouring cell, diagonals included (cellDist is metres
    between cell centres). */
 const NEXT = Math.hypot(GRID.ROW_L, GRID.CH_W) + 1e-6;
-export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, LANE: 0.6, EYES: 0, JUDGE: 0.2, LIVE: 0, CIRCLE: 0, DENY: 1, OVERLOAD: 1, SPACE: 1, HANDOVER: 0, BALL: 0 };
+export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, LANE: 0.6, EYES: 0, JUDGE: 0.2, LIVE: 0, CIRCLE: 0, DENY: 1, OVERLOAD: 1, SPACE: 1, HANDOVER: 0, BALL: 0, FORCE: 0 };
 export const zoneOn = (S) => !!(K.GEO && S.defPlan?.defenceStyle === 'zone');
 export function zoneLag(S) {
   const drilled = clamp(((S.defPull ?? 0.65) - 0.3) / 0.7, 0, 1);
@@ -310,7 +310,7 @@ function zoneSpace(S, court, B, opts, far, free, map, take, plan, home) {
   const passer = S.attack[S.carrier], sit = S.situation, dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
   const pace = paceOf(passer, S.carrier, sit);
   const fakeP = passer ? avg2(clamp(eff(passer, 'vision', S.carrier, sit), 0, 1), clamp(eff(passer, 'decisions', S.carrier, sit), 0, 1)) * attentionOf(passer, sit) : 0.5;
-  const swing = swingOf(passer, S.carrier, sit);
+  const swing = releaseOf(S, court);
   const spaces = [];
   for (const X of CELLS) {
     if (X[0] <= P[0] || far(X)) continue;
@@ -433,7 +433,7 @@ function zoneShape(S, court) {
     && pool.includes(OPPOSITE[aBib]) && bandOfCell(court.atk[aBib]) !== 4)
     .sort((x, y) => cellDist(atk[x], B) - cellDist(atk[y], B))[0];
   if (shown && free.size) {
-    const start = RACE.REACT_MIN + swingOf(S.attack[S.carrier], S.carrier, S.situation);
+    const start = RACE.REACT_MIN + releaseOf(S, court);
     const L = laneCell(B, atk[shown]);
     let best = null, bs = Infinity;
     for (const b of free) {
@@ -779,6 +779,9 @@ export const RACE = {
      stands LOB_CLEAR (on the height scale, about 12 cm) above the passer and
      the receiver. */
   SWING_MIN: 0.1, SWING_SPAN: 0.1,
+  /* Pressure on the passer (releaseOf): the most her release slows with a
+     girl's arms over the ball (seconds). */
+  PRESS: 0,
   /* A dummy or a fake against the read of it is a contest of the two: what
      it buys (DISGUISE seconds at most) is the share outfox gives, the even
      share plus the gap between the skills. Between equals it buys the same
@@ -961,7 +964,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   const cur = same(M, A) ? court.side?.[dBib] : null;
   const readM = dm ? avg2(clamp(eff(dm, 'marking', dBib, dSit), 0, 1), grasp(dm, 'denyFront')) * attentionOf(dm, dSit) : 0.5;
   const switchT = cur && (g[0] || g[1]) ? Math.acos(clamp(dot(cur, g), -1, 1)) * RACE.SIDE_R / runSpeed(dm, dBib, dSit) : 0;
-  const swingP = swingOf(passer, S.carrier, sit);
+  const swingP = releaseOf(S, court);
   const reactBall = switchT + (court.wait?.def?.[dBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, readM) - swingP * (1 - outfox(RACE.REACT_EVEN, fakeP, readM));
   const cutM = dm ? RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(dm, 'marking', dBib, dSit), 0, 1)) : RACE.CUT_MIN;
   const vM = runSpeed(dm, dBib, dSit) * RACE.BURST;
@@ -983,7 +986,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     /* In a zone, a girl in the shape with nobody in her area has her eyes on
        the ball, not on a player: she sees the release sooner. */
     const eyes = zoneOn(S) && court.zone?.map?.[db] ? ZONE.EYES : 0;
-    const react = (court.wait?.def?.[db] || 0) - eyes + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, read) - swingOf(passer, S.carrier, sit) * (1 - outfox(RACE.REACT_EVEN, fakeP, read));
+    const react = (court.wait?.def?.[db] || 0) - eyes + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, read) - swingP * (1 - outfox(RACE.REACT_EVEN, fakeP, read));
     const v = runSpeed(d, db, dSit) * RACE.BURST;
     helpers.push({ db, D, react, v, toBall: sub(passFrom(S, P), centre(D)) });
   }
@@ -1155,6 +1158,12 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
    over her unless she stands well above the passer and the receiver.
    Returns her margin in seconds (below zero, her hand gets there first),
    or null. */
+function guardArc(S, P) {
+  const tp = unit(sub(POST_AT, passFrom(S, P)));
+  if (!ZONE.FORCE || !zoneOn(S)) return tp;
+  const side = clamp((POST_AT[1] - passFrom(S, P)[1]) / GRID.CH_W, -1, 1);
+  return unit([tp[0], tp[1] + side]);
+}
 export function tipRace(court, S, target, opts = {}) {
   const pBib = S.carrier, mBib = onBall(S, court);
   const P = court.atk[pBib], M = court.def[mBib];
@@ -1162,7 +1171,11 @@ export function tipRace(court, S, target, opts = {}) {
   if (!P || !M || !p || !d || !target || !same(M, P)) return null;
   const u = unit(sub(centre(target), passFrom(S, P)));
   if (!u[0] && !u[1]) return null;
-  const c = dot(u, unit(sub(POST_AT, passFrom(S, P))));
+  /* Her arms cover the arc on the side she stands: goal-side, toward the
+     post (one on one). In a zone (ZONE.FORCE) the girl on the ball stands
+     on the inside, toward the middle and the post, and forces the ball to
+     the sideline: the pass back inside is under her arms. */
+  const c = dot(u, guardArc(S, P));
   if (c <= 0) return null;
   const sit = S.situation, dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
   if (opts.lob && heightOf(d) - (heightOf(p) + heightOf(opts.receiver)) / 2 < RACE.LOB_CLEAR) return null;
@@ -1172,7 +1185,7 @@ export function tipRace(court, S, target, opts = {}) {
   const read = avg2(clamp(eff(d, 'marking', mBib, dSit), 0, 1), clamp(eff(d, 'intercepting', mBib, dSit), 0, 1)) * attentionOf(d, dSit);
   const fake = avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit);
   const react = (court.wait?.def?.[mBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fake, read) + RACE.DISGUISE * outfox(RACE.FAKE_EVEN, fake, read);
-  const ball = swingOf(p, pBib, sit) + RACE.PASSER_GAP / (opts.pace || paceOf(p, pBib, sit));
+  const ball = releaseOf(S, court) + RACE.PASSER_GAP / (opts.pace || paceOf(p, pBib, sit));
   return react + open - ball;
 }
 
@@ -1183,5 +1196,22 @@ export const paceOf = (p, bib, sit) => RACE.PASS_SPEED + RACE.PASS_SPAN * (clamp
    even share plus the gap between them. */
 export const outfox = (even, skill, read) => clamp(even + skill - read, 0, 1);
 
+/* PRESSURE ON THE PASSER. A girl on the ball in the passer's own cell has
+   her arms over it: the passer has to find a way round them (a step, a
+   fake), and her release takes longer by RACE.PRESS times the share the
+   defender's marking gets past the passer's poise (outfox). Every defender
+   reads the release, so a slower one helps all of them: the girl on the
+   ball (the tip), the helpers in the lanes, the receiver's marker. */
+export function releaseOf(S, court) {
+  const pBib = S.carrier, p = S.attack[pBib], sit = S.situation;
+  const base = swingOf(p, pBib, sit);
+  if (!RACE.PRESS || !court) return base;
+  const mBib = onBall(S, court), d = S.defence[mBib], P = court.atk[pBib], M = court.def[mBib];
+  if (!d || !P || !M || !same(M, P)) return base;
+  const dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
+  const press = avg2(clamp(eff(d, 'marking', mBib, dSit), 0, 1), clamp(eff(d, 'intercepting', mBib, dSit), 0, 1)) * attentionOf(d, dSit);
+  const poise = p ? avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit) : 0.5;
+  return base + RACE.PRESS * outfox(RACE.REACT_EVEN, press, poise);
+}
 /* How long her throwing arm takes to let it go: a quick release is a skill. */
 export const swingOf = (p, bib, sit) => RACE.SWING_MIN + RACE.SWING_SPAN * (1 - clamp(p ? eff(p, 'accuracy', bib, sit) : 0.5, 0, 1));

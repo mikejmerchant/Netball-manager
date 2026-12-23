@@ -2642,3 +2642,56 @@ through the tip, and only on balls toward the post from her own cell
 release, or harder to the side or back, in any defence. A zone that
 closes the ball has nothing to press with. Adding that mechanism would
 change one on one too, which is fitted: the designer's call.
+
+### Pressure on the passer (23 Dec 2026, built, off)
+
+The designer agreed to a pressure mechanism, with one on one checked
+against the fitted table. Two were built.
+
+**The arc (ZONE.FORCE, zone only).** The tip covers the arc on the side
+the girl on the ball stands: goal-side for a one-on-one marker (as
+before), the inside (toward the middle and the post) for a zone, so the
+pass back inside is under her arms and the ball is forced wide. Tips went
+from 0.25 to 0.27 per 100 passes: the tip is small in the fitted engine
+(0.18 per 100 one on one, against 3.21 on the catch), so turning its arc
+changes little. At 1800 possessions: strong passing 81.7 / 80.6, weak
+passing 36.3 / 36.3 (off / on). Off.
+
+**The release (RACE.PRESS, every defence).** A girl on the ball in the
+passer's cell has her arms over it: the release takes longer by
+RACE.PRESS times outfox(her marking and intercepting, the passer's vision
+and decisions). Every defender reads the release (the tip, the helpers,
+the receiver's marker). At RACE.PRESS 0.1 s:
+
+| per 100 passes (600 possessions) | one on one: off / on | zone: off / on |
+|---|---|---|
+| lost | 4.56 / 4.67 | 3.79 / 3.84 |
+| goals per possession | 66.8 / 67.3 | 70.0 / 69.7 |
+
+| zone report, goals | one on one: off / on | hybrid: off / on |
+|---|---|---|
+| base | 65.5 / 65.8 | 68.8 / 69.2 |
+| weak passing | 17.7 / 6.0 | 34.5 / 27.0 |
+| poor movement | 57.5 / 53.0 | 68.2 / 64.3 |
+| strong passing | 84.2 / 80.8 | 83.8 / 81.5 |
+
+Full matches, one on one, 40 per cell (this script's counting, so compare
+the changes):
+
+| | passes lost | turnovers | centre pass to goal |
+|---|---|---|---|
+| strength 18: off / on | 3.83 / 5.07% | 27.7 / 34.7% | 66.0 / 58.2% |
+| strength 16: off / on | 4.59 / 5.63% | 32.6 / 38.8% | 60.7 / 55.5% |
+
+It takes the engine off the fitted table (turnovers up 6 to 7 points;
+back only by refitting the race), and helps one on one as much as the zone
+(the base gap stays 3.4 points: at the release the zone's girl on the ball
+is nearly as close, 0.70 against 0.60 m). Weak passers are punished hard
+(held balls appear: 2.2 per 100 possessions). Off (RACE.PRESS 0); the
+engine is as at 9eeac3c, seed for seed.
+
+**Sample size.** Any change re-draws everything after it, so a cell of
+600 possessions moves by up to about 7 points on chaos alone (the arc's
+"7 better against strong passing" vanished at 1800). Earlier verdicts at
+600 are open to this, the ball defender's 9 points against weak passing
+most of all. Decide at 1800 or more.

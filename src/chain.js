@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, ZONE, zoneLetsGo, onBall } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, ZONE, zoneLetsGo, onBall, releaseOf } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -1637,7 +1637,7 @@ function anticipate(S, dBib, bib, role, round = false) {
   /* The passer's fake hides her swing, as it slows the tip (DISGUISE). */
   const p = S.attack[S.carrier];
   const fake = p ? ((clamp(eff(p, 'vision', S.carrier, S.situation), 0, 1) + clamp(eff(p, 'decisions', S.carrier, S.situation), 0, 1)) / 2) * attentionOf(p, S.situation) : 0;
-  return c * swingOf(p, S.carrier, S.situation) * outfox(RACE.ANT_EVEN, read * attentionOf(d, dSit), fake);
+  return c * (geoOn(S) && S.grid ? releaseOf(S, S.grid) : swingOf(p, S.carrier, S.situation)) * outfox(RACE.ANT_EVEN, read * attentionOf(d, dSit), fake);
 }
 
 export function passOdds(S, bib, sep, opts = {}) {
@@ -2700,7 +2700,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         const marks = h === rcz.markerBib;
         if (gone.includes(h) || (marks && !trapper.length) || h === onBall(S, grid) || !grid?.zone?.map?.[h] || !defence[h]) continue;
         const dh = defence[h], dSit = mirror(situation);
-        const start = RACE.REACT_MIN + swingOf(attack[S.carrier], S.carrier, situation);
+        const start = RACE.REACT_MIN + releaseOf(S, grid);
         if (m - start >= 0) continue;
         const c = S.certainty?.[best.bib] || 0;
         const read = avg([clamp(eff(dh, 'intercepting', h, dSit), 0, 1), grasp(dh, 'helpCover')]) * attentionOf(dh, dSit);
