@@ -380,7 +380,8 @@ try {
     // worker) and come back in the line under the score.
     if (q === 3 && await p.locator('[data-emphasis]').count()) {
       await p.locator('[data-emphasis] button', { hasText: 'Prioritise attack' }).first().click();
-      await p.waitForTimeout(400);
+      // The rest of the match is played again first, which takes a second or two.
+      await p.locator('text=/prioritising attack/').first().waitFor({ timeout: 30000 }).catch(() => {});
       const said = await p.locator('h2', { hasText: /End of Q|Half time/ }).first().locator('xpath=../..').innerText();
       if (!/prioritising attack/.test(said)) throw new Error('Choosing Prioritise attack did not reach the match.');
       console.log('priority: reached the match');
