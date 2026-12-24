@@ -2356,14 +2356,18 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       || (stateName === 'FEED_LOST' && (detail.how === 'astray' || kind === 'footwork'));
   };
 
-  /* WHO CAME AWAY WITH IT, and in which band. One on one, the opposite
-     number of the girl who lost it (`opp`). In a zone nobody is anybody's
-     opposite number: it is the defender who did it (`who`: on the ball for a
-     tip, first to the catch, in the lane). She has it where it was, if the
-     rules let her be there; if not, a ball in play she takes where she
-     stands (the edge of the circle), and a dead one is another's to take. */
+  /* WHO CAME AWAY WITH IT, and in which band. A ball a defender won is hers
+     (`who`: on the ball for a tip, first to the catch, in the lane), her
+     own player's or not. She has it where it was, if the rules let her be
+     there; if not, a ball in play she takes where she stands (the edge of
+     the circle), and a dead one is another's to take.
+       A ball the attack threw away (astray, dropped, a whistle) nobody won.
+     One on one it goes to the opposite number of the girl who lost it
+     (`opp`); in a zone nobody has one, and it goes to whoever was there
+     (`shape`). */
+  const shape = (who) => (grid && zoneOn(S) ? who : null);
   const cameAway = (who, opp, band, dead = false) => {
-    if (!grid || !zoneOn(S) || !who || !defence[who]) return [band, opp];
+    if (!grid || !who || !defence[who]) return [band, opp];
     if (LEGAL[who].includes(4 - band)) return [band, who];
     return dead || !grid.def[who] ? [band, opp] : [bandOfCell(grid.def[who]), who];
   };
@@ -2437,7 +2441,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
       if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, at: [...race.target], why: raceWhy(race), mk: race.markerBib, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])),
         /* Against a zone: the pass's class (zone.js classify), from the same margins. */
-        ...(zoneOn(S) ? { cls: classify(Math.min(Infinity, ...Object.values(race.lanes)), race.sep, K.GEO_SIGMA), by: race.sepBib,
+        by: race.sepBib,
+        ...(zoneOn(S) ? { cls: classify(Math.min(Infinity, ...Object.values(race.lanes)), race.sep, K.GEO_SIGMA),
           ...(lean ? {} : { ready: Object.fromEntries(Object.entries(race.lanes).filter(([, v]) => v < 0).map(([k, v]) => [k, +laneReady(S, grid, k, -v).toFixed(3)])) }) } : {}) };
       /* What drilling added to her separation: every term it owns. */
       cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
@@ -2662,7 +2667,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       /* While she holds it, the defence turns round. */
       if (S.counter) S.transitionEdge *= K.TRANSITION_FADE;
       go(holdState, { held: S.held });
-      if (S.held + (S.landT || 0) >= K.MAX_HELD) { turnover('held_ball', 'HELD_BALL', ...cameAway(grid && onBall(S, grid), OPPOSITE[S.carrier], S.ball, true)); break; }
+      if (S.held + (S.landT || 0) >= K.MAX_HELD) { turnover('held_ball', 'HELD_BALL', ...cameAway(shape(grid && onBall(S, grid)), OPPOSITE[S.carrier], S.ball, true)); break; }
       continue;
     }
 
@@ -2781,7 +2786,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const r = rng();
       let lost = null;
       if (r < o.tipped) lost = ['intercept', 'tipped by the feeder\'s marker', ...cameAway(o.tipBy, OPPOSITE[passer], S.ball)];
-      else if (r < o.tipped + o.wayward) lost = ['bad_pass', 'astray', ...cameAway(o.takeBy, OPPOSITE[best.bib], 4, true)];
+      else if (r < o.tipped + o.wayward) lost = ['bad_pass', 'astray', ...cameAway(shape(o.takeBy), OPPOSITE[best.bib], 4, true)];
       else if (r < o.tipped + o.wayward + o.laneInt) {
         let acc = o.tipped + o.wayward;
         let who = o.helpers[0]?.[0] || OPPOSITE[best.bib];
@@ -2790,8 +2795,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
            picks it off in the lane on its way in, from the feeder's band. */
         lost = who === 'GK' || who === 'GD' ? ['intercept', 'picked off in the circle', 4, who] : ['intercept', 'picked off on the way in', S.ball, who];
       } else if (r < o.tipped + o.wayward + o.laneInt + o.contested) lost = ['intercept', 'contested', ...cameAway(o.takeBy, OPPOSITE[best.bib], 4)];
-      else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped) lost = ['bad_pass', 'dropped', ...cameAway(o.takeBy, OPPOSITE[best.bib], 4)];
-      else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped + o.stepped) lost = ['footwork', 'stepped', ...cameAway(o.takeBy, OPPOSITE[best.bib], 4, true)];
+      else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped) lost = ['bad_pass', 'dropped', ...cameAway(shape(o.takeBy), OPPOSITE[best.bib], 4)];
+      else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped + o.stepped) lost = ['footwork', 'stepped', ...cameAway(shape(o.takeBy), OPPOSITE[best.bib], 4, true)];
       if (lost) { turnover(lost[0], 'FEED_LOST', lost[2], lost[3], { how: lost[1] }); break; }
       defContact = rng() < (geoOn(S) ? contactOdds(S, best) : K.CIRCLE_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6));
     } else {
@@ -2802,7 +2807,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         turnover('intercept', o.kind === 'clear' ? 'PRESSED' : 'TIPPED', ...cameAway(o.tipBy, OPPOSITE[passer], S.ball));
         break;
       }
-      if (rng() < o.pWild) { go('FLIGHT', {}); turnover('bad_pass', 'WAYWARD', ...cameAway(o.takeBy, OPPOSITE[best.bib], best.band, true)); break; }
+      if (rng() < o.pWild) { go('FLIGHT', {}); turnover('bad_pass', 'WAYWARD', ...cameAway(shape(o.takeBy), OPPOSITE[best.bib], best.band, true)); break; }
       let picked = null;
       for (const [h, p] of o.helpers) if (!picked && rng() < p) picked = h;
       if (picked) {
@@ -2817,7 +2822,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       /* In a zone: the marker she got free of, if she had one. */
       go('ARRIVE', { sep: +best.sep.toFixed(3), ...(hand ? { hand: +hand.toFixed(3) } : {}), ...(grid && zoneOn(S) ? { mk: (best.oddsOpts?.race || S.race?.[best.bib])?.goes || null } : {}) });
       if (rng() < o.pContest) { turnover('intercept', 'CONTESTED', ...cameAway(o.takeBy, OPPOSITE[best.bib], best.band)); break; }
-      if (rng() < o.pDrop) { turnover('bad_pass', 'DROPPED', ...cameAway(o.takeBy, OPPOSITE[best.bib], best.band)); break; }
+      if (rng() < o.pDrop) { turnover('bad_pass', 'DROPPED', ...cameAway(shape(o.takeBy), OPPOSITE[best.bib], best.band)); break; }
       /* Channelling her to the line, the marker drifts into her path as she turns inside. */
       const chan = S.duel?.[best.bib]?.channel;
       defContact = rng() < (geoOn(S) ? contactOdds(S, best) : K.DEF_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6)) * (chan ? 1 + K.CHAN_CONTACT * chan.tight : 1);
@@ -2871,7 +2876,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (rng() < pFoot + pOff + pCon) {
       const r = rng() * (pFoot + pOff + pCon);
       const kind = r < pFoot ? 'footwork' : r < pFoot + pOff ? 'offside' : 'contact';
-      turnover(kind, 'INFRINGE', ...cameAway(caughtRace?.sepBib, OPPOSITE[S.carrier], S.ball, true));
+      turnover(kind, 'INFRINGE', ...cameAway(shape(caughtRace?.sepBib), OPPOSITE[S.carrier], S.ball, true));
       break;
     }
     S.clock += S.landT || K.LAND;

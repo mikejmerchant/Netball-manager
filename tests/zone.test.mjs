@@ -636,12 +636,30 @@ test('who won it: the defender who did, not the opposite number; and she may pla
     }
   }
   assert.ok(tips > 0 && catches > 20 && others > 0, `${tips} tips, ${catches} at the catch, ${others} not by the opposite number`);
-  /* One on one it is the opposite number, as it was. */
-  for (const p of play('oneOnOne', 150)) {
-    const last = p.chain.at(-1), thrown = p.chain.findLast((t) => /^(RELEASE|CLEAR|FEED)$/.test(t.to));
-    if (last.to === 'CONTESTED') assert.equal(last.winner, OPPOSITE[thrown.receiver]);
-    if (last.to === 'TIPPED') assert.equal(last.winner, OPPOSITE[thrown.carrier]);
+});
+
+test('who won it, one on one: the tip is the passer\'s marker\'s, the catch whoever got there first, a ball thrown away the marker\'s', () => {
+  const at = squad(700, 11).onCourt, de = squad(800, 11).onCourt;
+  let markers = 0, helpers = 0, away = 0;
+  for (let i = 0; i < 700; i++) {
+    const p = resolveChain(mulberry32(3000 + i), {
+      attack: at, defence: de, repertoire: PLAYS, familiarity: 0.55, understanding: {}, sharpness: {}, defUnderstanding: {}, court: true, defPlan: { defenceStyle: 'oneOnOne' },
+    }, [{ type: 'centre' }, { type: 'turnover', band: 2, carrier: 'C' }, { type: 'rebound', band: 0, carrier: 'GK' }][i % 3]);
+    if (p.outcome !== 'turnover') continue;
+    const last = p.chain.at(-1), j = p.chain.findLastIndex((t) => /^(RELEASE|CLEAR|FEED)$/.test(t.to));
+    assert.ok(LEGAL[p.end.carrier].includes(p.end.band), `${p.end.carrier} may start in band ${p.end.band}`);
+    assert.equal(p.end.carrier, last.winner);
+    if (j < 0) continue;
+    const thrown = p.chain[j], marker = OPPOSITE[thrown.receiver];
+    if (/^(TIPPED|PRESSED)$/.test(last.to) || /^tipped/.test(last.how || '')) assert.equal(last.winner, OPPOSITE[thrown.carrier]);
+    if (/^(WAYWARD|DROPPED)$/.test(last.to) || /^(astray|dropped|stepped)$/.test(last.how || '')) { away++; assert.equal(last.winner, marker, 'nobody won it: her marker takes it'); }
+    if (last.to === 'CONTESTED' || last.how === 'contested') {
+      const { by } = p.chain.slice(0, j).findLast((t) => t.candidates).candidates.find((c) => c.bib === thrown.receiver).race;
+      assert.equal(last.winner, by, 'first to the catch');
+      if (by === marker) markers++; else helpers++;
+    }
   }
+  assert.ok(markers > helpers && helpers > 0 && away > 0, `${markers} by the marker, ${helpers} by a help defender, ${away} thrown away`);
 });
 
 test('nobody is blamed for a free catch by a player she was not marking', () => {

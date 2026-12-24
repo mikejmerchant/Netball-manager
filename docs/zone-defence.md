@@ -24,7 +24,8 @@ zone, whose write-up is in the history of this file (commit 3bc4806).
   and strong-circle attacks, better against strong passers (−3.8 points)
   and worse against poor movers (+7.6) and, by a long way, weak passers
   (+25.9).
-- One on one is unchanged, seed for seed.
+- One on one was unchanged, seed for seed, by the zone. (On 24 Dec 2026 it
+  took the same correction to who won the ball; its figures did not move.)
 - A possession takes about half the time it did one on one, and about a
   tenth of the time it did against a zone.
 
@@ -119,6 +120,9 @@ and the report. The engine does not use it.
 - **One number belongs to the zone:** `ZONE.DRILL` (0.5), the share of the
   delay a perfectly drilled plan removes. It was in the old zone. It has not
   been fitted, and nothing else has been tuned.
+- **A new job doubles the wait.** That was a choice too, without evidence:
+  it costs the zone 2.8 ± 1.5 goals per 100 at strength 11 and nothing
+  measurable at 17.
 
 ## Removed with the old zone
 
@@ -215,7 +219,8 @@ The report prints the rest, by where the ball is and by state.
    more at 17), against a patient attack and a fast one alike. It gives up
    far more balls at the catch than it wins in the lanes. Winning more in the
    lanes does not mend it by itself: see "Lanes and credit" in
-   `docs/mechanistic-audit.md`. The game's advice (a zone stops a fast break,
+   `docs/mechanistic-audit.md`; nor does any one other cause ("Why going
+   round a zone costs so little", same file). The game's advice (a zone stops a fast break,
    patient play pulls it apart) is not what the engine does.
 3. **Who won the ball** is now the defender who did (`cameAway`, chain.js).
    One figure still goes by opposite number under a zone: the feeds

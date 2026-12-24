@@ -2847,8 +2847,55 @@ Over 14 whole matches at strength 11, both sides in a zone, the share of
 interceptions moved from the WD (23 to 16%) to the WA and GA (3 to 7% and 7 to
 10%); no possession starts with a player where she may not be.
 
-**Left alone:** one on one has a smaller version. 123 of 725 balls won at the
-catch (17%) were reached first by a help defender and are credited to the
-marker. Putting it right changes who starts the next possession, so every
-one-on-one match would play out differently from the same seed, though no odds
-change. The designer's call.
+**One on one too** (the designer's call). 123 of 725 balls won at the catch
+(17%) were reached first by a help defender and credited to the marker. They
+are now hers. A ball the attack threw away (astray, dropped, a whistle) still
+goes to the marker: nobody won it. No odds changed, but another girl can start
+the next possession, so matches play out differently from the same seed. Over
+80 matches at each strength, none of the fitted figures moved beyond its
+noise:
+
+| | strength 18, before / after | strength 16, before / after |
+|---|---|---|
+| passes lost | 4.25 / 4.30% (+0.1 ± 0.2) | 4.64 / 4.78% (+0.2 ± 0.2) |
+| turnovers per possession | 26.4 / 26.9% (+0.5 ± 1.2) | 30.3 / 30.7% (+0.4 ± 1.1) |
+| passes per possession | 5.46 / 5.47 | 5.78 / 5.71 |
+| goals from a centre pass | 67.6 / 67.3% (−0.2 ± 1.5) | 63.6 / 63.1% (−0.9 ± 1.5) |
+| goals a match | 74.3 / 74.4 (+0.1 ± 1.4) | 69.9 / 69.4 (−0.5 ± 1.3) |
+
+## Why going round a zone costs so little (24 Dec 2026, diagnosis only)
+
+Nothing below is in the engine; each trial was run in a copy. Strength 11:
+
+| | one on one | zone |
+|---|---|---|
+| a pass sideways or back is lost | 5.7% | 1.9% |
+| its receiver has 0.3 s or more on every defender | 55% | 88% |
+| somebody is on the passer | 87% | 39% |
+| it takes | 1.8 s | 1.3 s |
+| a clear way forward, when she went round / at the next look | 19 / 68% | 16 / 54% |
+
+So it is safe, quick, and opens the way forward. A possession that has gone
+round four times is no less likely to score than one that has not (69% and
+67%). Balls won per 100 possessions, one on one against zone: at the catch 24
+and 11, in the lane 2 and 7, tipped 4 and 2.
+
+Goals per 100 possessions, 3600 paired a cell, change against the zone as it
+is:
+
+| Trial | strength 11 | strength 17 |
+|---|---|---|
+| zone as it is (one on one: 49.5, 65.8) | 59.5 | 70.0 |
+| passers often miss the defender in the lane | −1.4 ± 0.7 | −0.5 ± 0.4 |
+| `LANE_SET` 0.5 | −3.1 ± 1.4 | +1.7 ± 1.1 |
+| both of those | −5.7 ± 1.4 | −0.1 ± 1.2 |
+| the shape steps up on a ball played back (the specification says hold) | −2.3 ± 1.3 | −0.9 ± 1.1 |
+| no doubled wait for a new job | −2.8 ± 1.5 | −0.3 ± 1.3 |
+| defenders keep their jobs as the shape slides | +0.6 ± 1.6 | +0.6 ± 1.5 |
+| nobody waits at all | −4.5 ± 2.0 | −1.1 ± 1.8 |
+| nobody waits, and the shape steps up | −7.7 ± 2.0 | −3.5 ± 1.8 |
+
+There is no single fault to find. Several choices that cannot be checked
+without match data are each worth a point to six at strength 11, and between
+them they put the zone anywhere from 52 to 60 goals per 100. What is missing
+is a figure for what a zone should concede.

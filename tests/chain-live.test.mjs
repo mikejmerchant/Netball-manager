@@ -87,17 +87,21 @@ test('a re-roll starts from what really happened', () => {
   const lu = (c) => Object.fromEntries(Object.entries(E.aiLineup(c.team, c.avail, null)).map(([pos, id]) => [pos, { player: c.team.players.find((p) => p.id === id), fatigue: 0 }]));
   const cfg = { home: { onCourt: lu(a) }, away: { onCourt: lu(b) } };
   const first = playChainLive({ ...cfg, seed: 11 });
-  const past = first.possessions.slice(0, 40);
+  /* Twenty possessions into the second quarter: inside a quarter, whatever
+     the first one came to. */
+  const cut = first.possessions.findIndex((p) => p.quarter === 2) + 20;
+  const past = first.possessions.slice(0, cut);
   const q = past.at(-1).quarter;
   const again = playChainLive({ ...cfg, seed: 99, past, fromQuarter: q });
   // A quarter already over is not extended, and the new play starts where
   // the real play stopped.
   const inQ = (ps, n) => ps.filter((p) => p.quarter === n).length;
   for (let n = 1; n < q; n++) assert.equal(inQ(again.possessions, n), inQ(first.possessions, n));
-  const next = again.possessions[40];
+  const next = again.possessions[cut];
   assert.equal(next.quarter, q);
-  assert.ok(Math.abs(next.clockAt - (past[39].clockAt + past[39].secs)) < 0.11, `${next.clockAt} after ${past[39].clockAt} + ${past[39].secs}`);
-  for (let i = 0; i < 40; i++) {
+  const last = past.at(-1);
+  assert.ok(Math.abs(next.clockAt - (last.clockAt + last.secs)) < 0.11, `${next.clockAt} after ${last.clockAt} + ${last.secs}`);
+  for (let i = 0; i < cut; i++) {
     assert.equal(again.possessions[i].outcome, past[i].outcome);
     assert.equal(again.possessions[i].side, past[i].side);
   }

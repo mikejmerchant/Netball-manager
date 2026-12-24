@@ -335,12 +335,16 @@ const FINGERPRINT = {
    drilling and no briefs, so it trails the AI side on either engine.)
    Updated 22 Dec 2026: the team priority on the court is what the players
    do, each when it suits (placeOf), with no intent terms; AI coaches set
-   one when chasing or protecting late, so every match here moves. */
+   one when chasing or protecting late, so every match here moves.
+   Updated 24 Dec 2026: a ball won at the catch belongs to the defender who
+   got there first, not always to the receiver's marker, so another girl can
+   start the next possession. No odds changed: over 160 matches no fitted
+   figure moved beyond its noise (docs/mechanistic-audit.md). */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 39, away: 47 },
-  bc7: { home: 19, away: 50 },
-  managed7: { home: 42, away: 48 },
-  wary10: { home: 31, away: 54 },
+  ab42: { home: 43, away: 46 },
+  bc7: { home: 19, away: 47 },
+  managed7: { home: 45, away: 47 },
+  wary10: { home: 30, away: 58 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
