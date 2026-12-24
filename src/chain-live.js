@@ -317,7 +317,7 @@ export function digest(p) {
     }
     if (s === 'ARRIVE' && pending) {
       pending.sep = st.sep;
-      if (st.sep >= FREE_SEP) { tell('atk', pending.to, 'free'); tell('def', OPPOSITE[pending.to], 'left_behind'); }
+      if (st.sep >= FREE_SEP) { tell('atk', pending.to, 'free'); const mk = st.mk === undefined ? OPPOSITE[pending.to] : st.mk; if (mk) tell('def', mk, 'left_behind'); }
       if (st.sep >= 0.6 && (st.hand || 0) >= HAND_SHOWS) tell('atk', pending.to, 'lefty');
       continue;
     }

@@ -369,6 +369,21 @@ export function markerOf(S, court, bib) {
   return null;
 }
 
+/* HOW READY a help defender is for the ball in her lane (0-1), when she
+   gets to its line `early` seconds before it does. Two things, both read off
+   the board:
+     - her eyes. A defender with a player to mark has one eye on her: 0. One
+       with nobody to mark is watching the ball, square to it. One on one
+       everybody has a player; in a zone, a defender of the shape has one
+       only while an attacker stands where she stands;
+     - her feet. There as the ball is, she is lunging at it; there with the
+       time it takes to turn and plant (RACE.TURN), she is set, hands up. */
+export function laneReady(S, court, dBib, early) {
+  if (early <= 0 || !court) return 0;
+  for (const b of ATTACK_BIBS) if (S.attack[b] && markerOf(S, court, b) === dBib) return 0;
+  return Math.min(1, early / RACE.TURN);
+}
+
 /* A marker's stance on her player, for the race to weigh: her cell (her
    player's), and the side she guards. */
 export function markSpot(cell, stance, ball, shadeY = 0, dir = null) {
@@ -1117,10 +1132,11 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      run; one that flies longer than her lead she waits for, standing. */
   const catchV = holds || dA === 0 || flight > tA ? 0 : vA;
   if (w) { w.cut = cut; w.reactBall = reactBall; w.vM = vM; w.tBall = tBall; w.tA = tA; w.switchT = switchT; w.stance = stance; w.dA = dA; w.s0 = s0; w.cutM = cutM; }
-  /* Who contests the catch (markerBib): her marker; in a zone that has no
+  /* Who gets there first (sepBib), marker or help.
+     Who contests the catch (markerBib): her marker; in a zone that has no
      marker on her, the first defender there. Who goes with her lead
      (goes): her marker, but not a defender holding a place in a zone. */
-  return { w, band: bandOfCell(C), catchAt: C, target: C, from: [...A], flight, lead, lob, marker, markerBib: handed ? sepBib || dBib || OPPOSITE[bib] : dBib, sep, first, lanes, catchV,
+  return { w, band: bandOfCell(C), catchAt: C, target: C, from: [...A], flight, lead, lob, marker, markerBib: handed ? sepBib || dBib || OPPOSITE[bib] : dBib, sepBib, sep, first, lanes, catchV,
     goes: handed ? null : dBib,
     dist: throwD, pace, own,
     reach: take + Math.min(RACE.ADJUST, vA * Math.max(0, flight - RACE.REACT_MIN - RACE.REACT_SPAN * (1 - attnA))) };

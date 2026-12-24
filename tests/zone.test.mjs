@@ -5,10 +5,11 @@
    then gives each defender. Possession outcomes are for tools/zone-report.mjs. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveChain, K, OPPOSITE, ATTACK_BIBS } from '../src/chain.js';
+import { resolveChain, passOdds, K, OPPOSITE, ATTACK_BIBS, LEGAL } from '../src/chain.js';
+import { digest } from '../src/chain-live.js';
 import { mulberry32, handOf } from '../src/content.js';
 import { squad, PLAYS } from '../src/chain-fixtures.js';
-import { newCourt, advanceCourt, raceFor, tipRace, zoneRelease, zoneCatch, zoneDelay, onBall, markerOf, markSpot, bandOfCell, cellDist, GRID, RACE } from '../src/court-grid.js';
+import { newCourt, advanceCourt, raceFor, tipRace, zoneRelease, zoneCatch, zoneDelay, onBall, markerOf, markSpot, laneReady, bandOfCell, cellDist, GRID, RACE } from '../src/court-grid.js';
 import {
   AREAS, ADJACENT, REACH, areaOf, areaIndex, reachOf, ROLES, RESPONSIBILITIES, STATES, TRANSITIONS, EVENTS, step,
   passOf, onRelease, onCatch, shapeOf, stationsOf, priorityOf, allocate, influence, classify, inShape,
@@ -564,4 +565,90 @@ test('one on one is still there, untouched: no zone in its trace, markers on the
       for (const c of t.candidates || []) if (c.race) { assert.equal(c.race.cls, undefined); assert.equal(c.race.mk, OPPOSITE[c.bib]); }
     }
   }
+});
+
+/* ---- WINNING THE BALL IN THE LANE ----------------------------------------- */
+
+/* The middle channel, C on the ball, and a pass up it past the screen. */
+const MIDDLE = {
+  atk: { GK: [1, 2], GD: [3, 1], WD: [4, 3], C: [5, 2], WA: [8, 2], GA: [8, 0], GS: [11, 2] },
+  def: { GS: [3, 2], GA: [4, 1], WA: [5, 2], C: [6, 2], WD: [7, 3], GD: [8, 1], GK: [11, 2] },
+};
+
+test('ready in the lane: nobody to mark and time to be set; a defender with a player is not, zone or one on one', () => {
+  const r = rig({ carrier: 'C', ...MIDDLE });
+  const free = Object.keys(r.court.zone.jobs).filter((b) => r.zone().jobs[b].station && !ATTACK_BIBS.some((a) => same(r.court.atk[a], r.court.def[b])));
+  assert.ok(free.length, 'somebody in the shape stands alone');
+  for (const b of free) {
+    assert.equal(laneReady(r.S, r.court, b, 0), 0, 'there as the ball is: lunging');
+    assert.ok(laneReady(r.S, r.court, b, 0.1) > 0);
+    assert.ok(laneReady(r.S, r.court, b, 0.2) > laneReady(r.S, r.court, b, 0.1), 'the earlier the readier');
+    assert.equal(laneReady(r.S, r.court, b, 1), 1, 'set');
+  }
+  assert.equal(laneReady(r.S, r.court, 'GK', 1), 0, 'their GK has our GS to watch');
+  const one = rig({ carrier: 'C', ...MIDDLE, style: 'oneOnOne' });
+  for (const b of ATTACK_BIBS) assert.equal(laneReady(one.S, one.court, b, 1), 0, `one on one ${b} has a player`);
+});
+
+test('what being ready is worth is 0 as shipped; switched on it wins the ball in the lane more often, and one on one does not move', () => {
+  assert.equal(K.LANE_SET, 0);
+  const lane = (style, size) => {
+    const was = K.LANE_SET;
+    K.LANE_SET = size;
+    try {
+      const r = rig({ carrier: 'C', ...MIDDLE, style });
+      Object.assign(r.S, { grid: r.court, race: {}, sel: {}, defU: {}, habits: {}, team: {}, sharpness: {}, stale: 1, held: 0 });
+      const race = raceFor(r.court, r.S, 'WA', 3, 'hold');
+      return passOdds(r.S, 'WA', 0.6, { race }).pLane;
+    } finally { K.LANE_SET = was; }
+  };
+  assert.ok(lane('zone', 0) > 0);
+  assert.ok(lane('zone', 0.5) > lane('zone', 0));
+  assert.ok(lane('zone', 1) > lane('zone', 0.5));
+  assert.equal(lane('oneOnOne', 1), lane('oneOnOne', 0));
+});
+
+/* ---- WHO WON IT ----------------------------------------------------------- */
+
+test('who won it: the defender who did, not the opposite number; and she may play where she has it', () => {
+  const at = squad(700, 11).onCourt, de = squad(800, 11).onCourt;
+  const play = (style, n) => Array.from({ length: n }, (_, i) => resolveChain(mulberry32(3000 + i), {
+    attack: at, defence: de, repertoire: PLAYS, familiarity: 0.55, understanding: {}, sharpness: {}, defUnderstanding: {}, court: true, defPlan: { defenceStyle: style },
+  }, [{ type: 'centre' }, { type: 'turnover', band: 2, carrier: 'C' }, { type: 'rebound', band: 0, carrier: 'GK' }][i % 3]));
+  let tips = 0, catches = 0, others = 0;
+  for (const p of play('zone', 700)) {
+    if (p.outcome !== 'turnover') continue;
+    const last = p.chain.at(-1);
+    assert.ok(LEGAL[p.end.carrier].includes(p.end.band), `${p.end.carrier} may start in band ${p.end.band}`);
+    assert.equal(p.end.carrier, last.winner);
+    const i = p.chain.findLastIndex((t) => /^(RELEASE|CLEAR|FEED)$/.test(t.to));
+    if (i < 0) continue;
+    const thrown = p.chain[i], before = p.chain[i - 1].court.cells;
+    if (/^(TIPPED|PRESSED)$/.test(last.to) || /^tipped/.test(last.how || '')) {
+      tips++;
+      assert.deepEqual(before.def[last.winner], before.atk[thrown.carrier], 'she stood on the passer');
+    }
+    if (last.to === 'CONTESTED' || last.how === 'contested') {
+      const scan = p.chain.slice(0, i).findLast((t) => t.candidates);
+      catches++;
+      assert.equal(last.winner, scan.candidates.find((c) => c.bib === thrown.receiver).race.by, 'first to the catch');
+      if (last.winner !== OPPOSITE[thrown.receiver]) others++;
+    }
+  }
+  assert.ok(tips > 0 && catches > 20 && others > 0, `${tips} tips, ${catches} at the catch, ${others} not by the opposite number`);
+  /* One on one it is the opposite number, as it was. */
+  for (const p of play('oneOnOne', 150)) {
+    const last = p.chain.at(-1), thrown = p.chain.findLast((t) => /^(RELEASE|CLEAR|FEED)$/.test(t.to));
+    if (last.to === 'CONTESTED') assert.equal(last.winner, OPPOSITE[thrown.receiver]);
+    if (last.to === 'TIPPED') assert.equal(last.winner, OPPOSITE[thrown.carrier]);
+  }
+});
+
+test('nobody is blamed for a free catch by a player she was not marking', () => {
+  const catchOf = (mk) => digest({ outcome: 'goal', chain: [
+    { to: 'RELEASE', carrier: 'C', receiver: 'WA', ball: 2, band: 3 }, { to: 'FLIGHT', carrier: 'C' },
+    { to: 'ARRIVE', carrier: 'C', sep: 0.99, ...mk }, { to: 'CAUGHT', carrier: 'WA', by: 'WA', band: 3 }] }).tells.filter(([, , t]) => t === 'left_behind');
+  assert.deepEqual(catchOf({}), [['def', 'WD', 'left_behind']], 'one on one: her marker');
+  assert.deepEqual(catchOf({ mk: null }), [], 'in a zone, nobody\'s player');
+  assert.deepEqual(catchOf({ mk: 'WD' }), [['def', 'WD', 'left_behind']], 'in a zone, still marked');
 });

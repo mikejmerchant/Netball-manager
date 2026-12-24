@@ -210,14 +210,16 @@ The report prints the rest, by where the ball is and by state.
    it (`ARMS_VISION`, `ARMS_THROW`; see "Pressure on the passer, rebuilt" in
    `docs/mechanistic-audit.md`). It replaces `RACE.PRESS`, a fixed delay on
    the release, which has gone.
-2. **Weak passers.** If a zone should trouble them, the missing mechanism is
-   probably that they find it harder to see the free player in a crowded
-   shape. That needs evidence before it is built.
-3. **A ball won by a tip or at the catch** is credited to the opposite
-   number of the passer or receiver, not to the zone defender who won it.
-   Balls taken in the lane are credited to whoever took them. The next
-   possession starts from a legal player either way, but match statistics
-   under a zone are slightly off.
+2. **Club strength.** With an attacking plan set, a zone concedes 9 to 11
+   more goals per 100 possessions than one on one at strength 11 (about 5
+   more at 17), against a patient attack and a fast one alike. It gives up
+   far more balls at the catch than it wins in the lanes. Winning more in the
+   lanes does not mend it by itself: see "Lanes and credit" in
+   `docs/mechanistic-audit.md`. The game's advice (a zone stops a fast break,
+   patient play pulls it apart) is not what the engine does.
+3. **Who won the ball** is now the defender who did (`cameAway`, chain.js).
+   One figure still goes by opposite number under a zone: the feeds
+   "against" a defender, though she was not marking the feeder.
 4. **The players' player baseline** (`BIB_DAY_COURT` in `content.js`) was
    measured with the old zone. Over 240 fresh AI matches just before the
    last fix here, the C's mean day was 31.6 against the 39.6 stored, because

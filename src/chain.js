@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, zoneRelease, zoneCatch, markerOf, onBall, pressureOf } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, laneReady, zoneOn, zoneRelease, zoneCatch, markerOf, onBall, pressureOf } from './court-grid.js';
 import { classify } from './zone.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
@@ -639,7 +639,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 1, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.066, CONTACT_WINDOW: 0.11, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, GO_JUDGE: 0.3,
+  GEO: 1, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.066, CONTACT_WINDOW: 0.11, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, LANE_SET: 0, GO_JUDGE: 0.3,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -730,6 +730,7 @@ export const K_INFO = {
   CONTACT_WINDOW: info('With GEO: contact at the catch. A defender who gets there within this many seconds after the ball is too late for it but not for the girl: a penalty. A global constant, fitted to elite penalty counts (about 100-128 a game in Super Netball, both sides, docs/mechanistic-audit.md).', ['ARRIVE', 'FEED', 'PENALTY']),
   CONTEST_PROBIT: info('With GEO: the contest at the catch (CONTEST_SLOPE, a logit) in the normal\'s units (about 1/1.7).', [...PASS_ODDS, 'FEED']),
   GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),
+  LANE_SET: info('With GEO: how much of what GEO_PICK leaves over a help defender takes when she is ready for the ball in her lane: there in time to be set, watching it, with nobody to mark (court-grid.js laneReady). 1: she wins it as often as her intercepting says. 0 is off: no netball data yet says how much.', ['A_SCAN']),
   GO_JUDGE: info('With GEO: how far off (seconds) a WA or GA told to go the moment they win it reads whether a team-mate gets to the ball before it arrives, at no transition understanding and full attention. She goes if she reads that one does.', [...PASS_ODDS, 'FEED']),
   GEO_BIAS: info('With GEO: added to the race term: a global base rate, fitted with GEO_SCALE on pro squads (strength 16-18) to the pass-level evidence: 98.5% of first centre passes kept and about 5.6% of passes lost (docs/mechanistic-audit.md, why passes were so risky). Turnovers per possession then follow from how many passes a possession takes.', ['A_SCAN']),
   SEP_CIRCLE: info('Extra difficulty of getting free inside the circle.', ['A_SCAN', 'CIRCLE']),
@@ -1751,7 +1752,11 @@ export function passOdds(S, bib, sep, opts = {}) {
        time, by her race, and takes it cleanly in her hands. */
     for (const [h, m] of Object.entries(race.lanes)) {
       if (opts.gone?.includes(h)) continue;
-      const p = clamp(phi(-(m - anticipate(S, h, bib, 'help', to < 4 && to <= from)) / K.GEO_SIGMA) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
+      const early = -(m - anticipate(S, h, bib, 'help', to < 4 && to <= from));
+      /* Taking it: as any help defender does, one eye on her own player and
+         arriving with the ball (GEO_PICK); more of it the readier she is. */
+      const pick = K.GEO_PICK + (K.LANE_SET ? K.LANE_SET * (1 - K.GEO_PICK) * laneReady(S, S.grid, h, early) : 0);
+      const p = clamp(phi(early / K.GEO_SIGMA) * pick * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
       if (p > 1e-4) { lane.push([h, p]); pLaneClear *= 1 - p; }
     }
   } else if (kind === 'feed') {
@@ -1809,6 +1814,9 @@ export function passOdds(S, bib, sep, opts = {}) {
     kind, feedType, to, dist, lob, helpers: lane, handTip, sepArrive: sepA,
     pTip, pWild, pLane, pContest, pContestWin, pDrop, pFootFeed,
     tipped, wayward, laneInt, contested, dropped, stepped, caught, perceivedCaught,
+    /* Who is on the passer, who marks the receiver, and (on the court) who
+       is first to the catch. */
+    tipBy: pMarkBib, markBy: rMarkBib, takeBy: race?.sepBib || null,
   };
 }
 
@@ -2348,6 +2356,18 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       || (stateName === 'FEED_LOST' && (detail.how === 'astray' || kind === 'footwork'));
   };
 
+  /* WHO CAME AWAY WITH IT, and in which band. One on one, the opposite
+     number of the girl who lost it (`opp`). In a zone nobody is anybody's
+     opposite number: it is the defender who did it (`who`: on the ball for a
+     tip, first to the catch, in the lane). She has it where it was, if the
+     rules let her be there; if not, a ball in play she takes where she
+     stands (the edge of the circle), and a dead one is another's to take. */
+  const cameAway = (who, opp, band, dead = false) => {
+    if (!grid || !zoneOn(S) || !who || !defence[who]) return [band, opp];
+    if (LEGAL[who].includes(4 - band)) return [band, who];
+    return dead || !grid.def[who] ? [band, opp] : [bandOfCell(grid.def[who]), who];
+  };
+
   for (let guard = 0; guard < 200 && !result; guard++) {
     const zone = ZONE_OF_BAND[S.ball];
     const inCircle = zone === 'CIRCLE';
@@ -2417,7 +2437,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
       if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, at: [...race.target], why: raceWhy(race), mk: race.markerBib, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])),
         /* Against a zone: the pass's class (zone.js classify), from the same margins. */
-        ...(zoneOn(S) ? { cls: classify(Math.min(Infinity, ...Object.values(race.lanes)), race.sep, K.GEO_SIGMA) } : {}) };
+        ...(zoneOn(S) ? { cls: classify(Math.min(Infinity, ...Object.values(race.lanes)), race.sep, K.GEO_SIGMA), by: race.sepBib,
+          ...(lean ? {} : { ready: Object.fromEntries(Object.entries(race.lanes).filter(([, v]) => v < 0).map(([k, v]) => [k, +laneReady(S, grid, k, -v).toFixed(3)])) }) } : {}) };
       /* What drilling added to her separation: every term it owns. */
       cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
       if (explain) {
@@ -2641,7 +2662,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       /* While she holds it, the defence turns round. */
       if (S.counter) S.transitionEdge *= K.TRANSITION_FADE;
       go(holdState, { held: S.held });
-      if (S.held + (S.landT || 0) >= K.MAX_HELD) { turnover('held_ball', 'HELD_BALL', S.ball, OPPOSITE[S.carrier]); break; }
+      if (S.held + (S.landT || 0) >= K.MAX_HELD) { turnover('held_ball', 'HELD_BALL', ...cameAway(grid && onBall(S, grid), OPPOSITE[S.carrier], S.ball, true)); break; }
       continue;
     }
 
@@ -2735,8 +2756,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       pContest: +o.pContest.toFixed(3), pDrop: +o.pDrop.toFixed(3), pFoot: +o.pFootFeed.toFixed(3), caught: +o.caught.toFixed(3),
       moods: {
         passer: +moodOf(attack[S.carrier]?.player, situation).toFixed(3), receiver: +moodOf(attack[best.bib]?.player, situation).toFixed(3),
-        passerMarker: +moodOf(defence[OPPOSITE[S.carrier]]?.player, mirror(situation)).toFixed(3),
-        receiverMarker: +moodOf(defence[OPPOSITE[best.bib]]?.player, mirror(situation)).toFixed(3),
+        passerMarker: +moodOf(defence[o.tipBy]?.player, mirror(situation)).toFixed(3),
+        receiverMarker: +moodOf(defence[o.markBy]?.player, mirror(situation)).toFixed(3),
       },
     };
     if (explain) {
@@ -2759,42 +2780,44 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       go('FEED', oddsView);
       const r = rng();
       let lost = null;
-      if (r < o.tipped) lost = ['intercept', 'tipped by the feeder\'s marker', OPPOSITE[passer], S.ball];
-      else if (r < o.tipped + o.wayward) lost = ['bad_pass', 'astray', OPPOSITE[best.bib], 4];
+      if (r < o.tipped) lost = ['intercept', 'tipped by the feeder\'s marker', ...cameAway(o.tipBy, OPPOSITE[passer], S.ball)];
+      else if (r < o.tipped + o.wayward) lost = ['bad_pass', 'astray', ...cameAway(o.takeBy, OPPOSITE[best.bib], 4, true)];
       else if (r < o.tipped + o.wayward + o.laneInt) {
         let acc = o.tipped + o.wayward;
         let who = o.helpers[0]?.[0] || OPPOSITE[best.bib];
         for (const [h, p] of o.helpers) { acc += (o.laneInt) * (p / Math.max(1e-9, o.pLane)); if (r < acc) { who = h; break; } }
         /* Only the circle defenders take it in the circle; anyone else
            picks it off in the lane on its way in, from the feeder's band. */
-        lost = who === 'GK' || who === 'GD' ? ['intercept', 'picked off in the circle', who, 4] : ['intercept', 'picked off on the way in', who, S.ball];
-      } else if (r < o.tipped + o.wayward + o.laneInt + o.contested) lost = ['intercept', 'contested', OPPOSITE[best.bib], 4];
-      else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped) lost = ['bad_pass', 'dropped', OPPOSITE[best.bib], 4];
-      else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped + o.stepped) lost = ['footwork', 'stepped', OPPOSITE[best.bib], 4];
-      if (lost) { turnover(lost[0], 'FEED_LOST', lost[3], lost[2], { how: lost[1] }); break; }
+        lost = who === 'GK' || who === 'GD' ? ['intercept', 'picked off in the circle', 4, who] : ['intercept', 'picked off on the way in', S.ball, who];
+      } else if (r < o.tipped + o.wayward + o.laneInt + o.contested) lost = ['intercept', 'contested', ...cameAway(o.takeBy, OPPOSITE[best.bib], 4)];
+      else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped) lost = ['bad_pass', 'dropped', ...cameAway(o.takeBy, OPPOSITE[best.bib], 4)];
+      else if (r < o.tipped + o.wayward + o.laneInt + o.contested + o.dropped + o.stepped) lost = ['footwork', 'stepped', ...cameAway(o.takeBy, OPPOSITE[best.bib], 4, true)];
+      if (lost) { turnover(lost[0], 'FEED_LOST', lost[2], lost[3], { how: lost[1] }); break; }
       defContact = rng() < (geoOn(S) ? contactOdds(S, best) : K.CIRCLE_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6));
     } else {
       /* A CLEAR out of defence, or an ordinary pass. */
       const relState = o.kind === 'clear' ? 'CLEAR' : 'RELEASE';
       go(relState, oddsView);
       if (rng() < o.pTip) {
-        turnover('intercept', o.kind === 'clear' ? 'PRESSED' : 'TIPPED', S.ball, OPPOSITE[passer]);
+        turnover('intercept', o.kind === 'clear' ? 'PRESSED' : 'TIPPED', ...cameAway(o.tipBy, OPPOSITE[passer], S.ball));
         break;
       }
-      if (rng() < o.pWild) { go('FLIGHT', {}); turnover('bad_pass', 'WAYWARD', best.band, OPPOSITE[best.bib]); break; }
+      if (rng() < o.pWild) { go('FLIGHT', {}); turnover('bad_pass', 'WAYWARD', ...cameAway(o.takeBy, OPPOSITE[best.bib], best.band, true)); break; }
       let picked = null;
       for (const [h, p] of o.helpers) if (!picked && rng() < p) picked = h;
       if (picked) {
         go('FLIGHT', {});
         const atkOf = Object.keys(OPPOSITE).find((k) => OPPOSITE[k] === picked);
-        turnover('intercept', 'LANE_INT', S.bands[atkOf], picked);
+        /* Where she took it: in a zone, where she is. */
+        turnover('intercept', 'LANE_INT', zoneOn(S) && grid?.def[picked] ? bandOfCell(grid.def[picked]) : S.bands[atkOf], picked);
         break;
       }
       go('FLIGHT', {});
       const hand = handLead(S, best.bib);
-      go('ARRIVE', { sep: +best.sep.toFixed(3), ...(hand ? { hand: +hand.toFixed(3) } : {}) });
-      if (rng() < o.pContest) { turnover('intercept', 'CONTESTED', best.band, OPPOSITE[best.bib]); break; }
-      if (rng() < o.pDrop) { turnover('bad_pass', 'DROPPED', best.band, OPPOSITE[best.bib]); break; }
+      /* In a zone: the marker she got free of, if she had one. */
+      go('ARRIVE', { sep: +best.sep.toFixed(3), ...(hand ? { hand: +hand.toFixed(3) } : {}), ...(grid && zoneOn(S) ? { mk: (best.oddsOpts?.race || S.race?.[best.bib])?.goes || null } : {}) });
+      if (rng() < o.pContest) { turnover('intercept', 'CONTESTED', ...cameAway(o.takeBy, OPPOSITE[best.bib], best.band)); break; }
+      if (rng() < o.pDrop) { turnover('bad_pass', 'DROPPED', ...cameAway(o.takeBy, OPPOSITE[best.bib], best.band)); break; }
       /* Channelling her to the line, the marker drifts into her path as she turns inside. */
       const chan = S.duel?.[best.bib]?.channel;
       defContact = rng() < (geoOn(S) ? contactOdds(S, best) : K.DEF_CONTACT * ((best.odds.sepArrive ?? best.sep) < 0.4 ? 1.6 : 0.6)) * (chan ? 1 + K.CHAN_CONTACT * chan.tight : 1);
@@ -2848,7 +2871,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (rng() < pFoot + pOff + pCon) {
       const r = rng() * (pFoot + pOff + pCon);
       const kind = r < pFoot ? 'footwork' : r < pFoot + pOff ? 'offside' : 'contact';
-      turnover(kind, 'INFRINGE', S.ball, OPPOSITE[S.carrier]);
+      turnover(kind, 'INFRINGE', ...cameAway(caughtRace?.sepBib, OPPOSITE[S.carrier], S.ball, true));
       break;
     }
     S.clock += S.landT || K.LAND;

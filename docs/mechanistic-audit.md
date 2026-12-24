@@ -2792,3 +2792,63 @@ video at the catch, not at the release.
 and -0.7 ± 1.5; both at 1, +1.4 ± 1.6 and -0.8 ± 1.9. No change beyond chance,
 even at sizes that are large for the mechanism: a thrown ball that simply goes
 astray is 0.6 to 0.7% of passes in the fitted engine.
+
+## Lanes and credit (24 Dec 2026)
+
+**Winning the ball in the lane.** A help defender who beat the ball to its
+line won it at a flat rate (GEO_PICK 0.15 × her intercepting), whether she was
+lunging at it with an eye on her own player or standing there waiting. Now
+the race also reads how ready she is (`laneReady`, court-grid.js): nobody to
+mark, so watching the ball, and there early enough to turn and plant
+(RACE.TURN). `LANE_SET` says how much of what GEO_PICK leaves over that is
+worth: 1 would win it as often as her intercepting says. It is 0 until there
+is match data, so the play is as it was, one on one and zone. One on one
+everybody has a player, so no size can move it.
+
+`node tools/lane-report.mjs 1800 --set=0.5` (flat passes with a help defender
+on the line before the ball):
+
+| Strength 11 | share of passes | won |
+|---|---|---|
+| one on one, all marking | 4.6% | 8.6% |
+| zone, marking a player | 3.9% | 8.6% |
+| zone, arriving with the ball | 5.1% | 7.6% |
+| zone, set and watching it | 8.3% | 10.8% |
+
+**It does not mend the zone by itself.** Zone only, 1800 possessions a cell,
+goals per 100 against a patient / a fast attack:
+
+| | as shipped | LANE_SET 0.5 | LANE_SET 1 | GEO_PICK 0.6 (every arrival) |
+|---|---|---|---|---|
+| strength 11 | 60.1 / 58.9 | 57.2 / 55.6 | 59.1 / 57.6 | 51.1 / 52.1 |
+| strength 17 | 69.8 / 70.2 | 70.9 / 72.4 | 72.8 / 72.9 | 70.7 / 68.9 |
+
+The passer sees a set defender and does not throw there: passes into a set
+defender's lane fall from 8.3% to 4.0% at 0.5 and 1.6% at 1. She throws
+another short free one instead (5.9 to 6.3 passes a possession) and is no
+worse off; held balls stay at 0.1 to 0.2 per 100. A better passer comes out
+ahead, since she had been taking a risk she now avoids. An earlier rough
+trial (GEO_PICK 0.6) looked better at strength 11 because it also paid the
+defender who arrives with the ball, whose lane the passer still risks. What is
+missing is a cost to going round a shape, or a passer who does not see the
+defender, not a better rate in the lane.
+
+**Who won it.** A tip was credited to the opposite number of the passer, a
+ball won at the catch to the opposite number of the receiver. In a zone that
+was the wrong defender for 24 of 38 tips and 134 of 354 balls at the catch
+(3600 possessions, strengths 11 and 17). Now (`cameAway`, chain.js) the tip is
+the presser's and the catch belongs to whoever got there first; the same goes
+for a pass astray or dropped, a held ball and a whistle. She starts the next
+possession with it, where the rules let her be: a ball won inside the circle
+from its edge is played from the edge, and a ball picked off in the lane from
+where she is, not from her opposite number's band. A free catch is no longer
+noted as a player "left behind" by a defender who was not marking her.
+Over 14 whole matches at strength 11, both sides in a zone, the share of
+interceptions moved from the WD (23 to 16%) to the WA and GA (3 to 7% and 7 to
+10%); no possession starts with a player where she may not be.
+
+**Left alone:** one on one has a smaller version. 123 of 725 balls won at the
+catch (17%) were reached first by a help defender and are credited to the
+marker. Putting it right changes who starts the next possession, so every
+one-on-one match would play out differently from the same seed, though no odds
+change. The designer's call.
