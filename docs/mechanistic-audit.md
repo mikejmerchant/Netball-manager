@@ -2733,3 +2733,62 @@ fitted:
   temperament there reads the attack's scoreline.
 - A lead's final choice in `duelOf` is raced against a goal-side marker,
   before the stance the marker has just chosen is recorded.
+
+## Pressure on the passer, rebuilt (24 Dec 2026)
+
+The designer's evidence review: coaches describe pressure on the ball as
+taking away the passer's view and her options (Coombe 2019), and passing and
+decisions get worse under it (Bruce et al. 2009), but nothing published says
+how many seconds or how much worse. Their instruction: build the mechanism
+with its size at zero until there is match data; pressure shifts the spread of
+release times and outcomes, it is not a fixed delay; do not count it twice.
+
+**What went.** `RACE.PRESS`, a delay added to every release with a defender on
+the ball: the generic delay the instruction rules out. It was off.
+
+**The parts, and where each one is.**
+
+| Asked for | In the engine |
+|---|---|
+| Pressure from proximity and the ability to obstruct | `pressureOf` (court-grid.js, new): 0 unless she is in the passer's cell and in play, then her marking and intercepting against the passer's vision and decisions |
+| Viable options, given the coverage | Already there: every option is raced against its defenders, and the tip shuts the ones under the arms |
+| Release time from a baseline, by pressure and options | Already there, look by look: the landing and first look (`settleOf`), then half a second for each look that finds nothing worth throwing. No second distribution is sampled on top. Pressure reaches it only through what she sees |
+| Pass selection | `ARMS_VISION` (new, 0): arms in her eyeline take a share of her vision, so she sees fewer options and judges them worse |
+| Execution error | `ARMS_THROW` (new, 0): her throw's error grows |
+| Interception | Already there: the tip, the lanes, the catch. A worse choice is thrown into them |
+| Ball flight apart | Already there: a lob is slower and gives defenders longer. Outside the circle the passer still cannot choose a lob to get over the arms |
+
+**Neutral twice over.** Both sizes are 0, and seed for seed the engine is as
+it was, one on one and zone. And both act on the pressure *beyond an even
+contest*: the engine was fitted with a marker on the passer, so ordinary
+marking is in the fitted figures. Whatever size the data gives, an evenly
+matched marker changes nothing, a stronger one makes it worse, and a passer
+with nobody on her does better than the fitted figures.
+
+**What the engine gives with it off** (`node tools/pressure-report.mjs 1800`;
+seconds from catch to release, flight excluded):
+
+| At her first look | One on one | Zone |
+|---|---|---|
+| no option on | 1.73 | 1.33 |
+| 1 on | 1.36 | 1.17 |
+| 2 on | 1.18 | 1.10 |
+| 3 or more on | 1.04 | 0.97 |
+| no pressure | 1.09 | 1.08 |
+| even pressure | 1.19 | 1.10 |
+
+So the options already set the release time, and a delay for pressure on top
+would count the defence twice.
+
+**A trap for the match data.** Sort the zone's passes by whether a defender is
+on the passer *as she throws* and marked passers hold it 0.24 s longer (1.18
+against 0.94 s, one pairing of squads), with no pressure mechanism at all: a
+long hold gives the defender time to arrive. Sort the same passes by pressure
+as she looks up and it goes (1.05 pressed, 1.09 free). Code pressure from
+video at the catch, not at the release.
+
+**How much it could matter** (1800 possessions a system, paired, goals per
+100): vision 0.5, one on one -0.1 ± 0.8, zone +0.2 ± 0.8; throw 0.5, +0.4 ± 1.1
+and -0.7 ± 1.5; both at 1, +1.4 ± 1.6 and -0.8 ± 1.9. No change beyond chance,
+even at sizes that are large for the mechanism: a thrown ball that simply goes
+astray is 0.6 to 0.7% of passes in the fitted engine.

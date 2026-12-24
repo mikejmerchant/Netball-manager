@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, zoneRelease, zoneCatch, markerOf, onBall, releaseOf } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, zoneRelease, zoneCatch, markerOf, onBall, pressureOf } from './court-grid.js';
 import { classify } from './zone.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
@@ -662,7 +662,7 @@ export const K = {
   BOUNCE_WILD: 1.3, CIRCLE_CONTACT: 0.05,
   /* The choice. */
   V_D_CIRCLE: 0.24, V_D_THIRD: 0.32, V_CENTRE: 0.40, V_A_THIRD: 0.50, V_CIRCLE: 0.56,
-  PERCEIVE_NOISE: 0.075, JUDGE_TOP: 1.0, JUDGE_POW: 2, DECIDE_W: 1.0, DECIDE_LOOK: 0.6, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06,
+  PERCEIVE_NOISE: 0.075, JUDGE_TOP: 1.0, JUDGE_POW: 2, DECIDE_W: 1.0, DECIDE_LOOK: 0.6, ACCEPT_START: -0.045, ACCEPT_DROP: 0.06, ARMS_VISION: 0, ARMS_THROW: 0,
   PATIENCE_T0: -0.08, PATIENCE_T1: 0.0, PATIENCE_T2: 0.03, PATIENCE_T3: 0.05,
   VALUE_REL: 1.0, V_REF: 0.63, STALE: 0.15, STALE_KEEP: 0.5, SETTLE: 2.0, URGE: 0.8, PLAY_PULL: 0.12, SHOOT_BIAS: 0.06, MAX_HELD: 3.0, HALF: 0.5, FLIGHT: 0.9, LAND: 0.4, SETTLE_DECEL: 6, SETTLE_LOOK: 0.4, SETTLE_LOOK_SPAN: 0.8, SHOT_SETUP: 2.3, AIM_TOL: 0.08, AIM_FIX: 0.02, AIM_ANG: 0.0147, AIM_SKILL: 0.06, AIM_AT: 15, AIM_PRESS: 0.5, AIM_TIRED: 0.3, SHOT_TURN: 0.8,
   LEAD_ERR_MIN: 0.1, LEAD_ERR_SPAN: 0.4, LEAD_FLIGHT: 0.55, LEAD_PAST: 0.5, RESET_MIN: 0.6, RESET_SPAN: 0.6, AFTER_PASS: 0.3,
@@ -773,6 +773,8 @@ export const K_INFO = {
   V_CIRCLE: info('Value of the ball in the circle, used when no shooter is named (feeds and circle passes are valued by the shot instead).', [...CHOOSES]),
   PERCEIVE_NOISE: info('How wrong an average passer (vision 0.5) is about a pass\'s value (sd). It scales with ((JUDGE_TOP − vision) / (JUDGE_TOP − 0.5))^JUDGE_POW, so good judges are much sharper and poor ones much worse; and with her decision speed (DECIDE_W).', CHOOSES),
   JUDGE_TOP: info('Vision at which a passer misjudges nothing.', CHOOSES),
+  ARMS_VISION: info('With GEO: pressure on the passer. The share of her vision that arms over the ball take, per point of pressure beyond an even contest (court-grid.js pressureOf); with nobody on her she has more of it. 0 is off: no netball data yet says how much.', CHOOSES),
+  ARMS_THROW: info('With GEO: pressure on the passer. How much larger her throw\'s error is, per point of pressure beyond an even contest; with nobody on her it is smaller. 0 is off: no netball data yet says how much.', [...PASS_ODDS, 'FEED']),
   JUDGE_POW: info('How steeply misjudgement grows as vision falls: 1 is a straight line, 2 makes a poor judge much worse and a good one much sharper. Chosen (19 Dec 2026) so the average side plays as before and a side\'s judgement counts for more.', CHOOSES),
   DECIDE_W: info('Decision speed: on her first look, a passer\'s misjudgement is this much larger (or smaller) for every step her decisions are below (or above) average: a quick decider has the picture at once, a slow one has not.', CHOOSES),
   DECIDE_LOOK: info('Each half-second she holds, what is left of her misjudgement is multiplied by this: the picture sharpens while she looks, and the defence closes while she does.', CHOOSES),
@@ -1646,8 +1648,22 @@ function anticipate(S, dBib, bib, role, round = false) {
   /* The passer's fake hides her swing, as it slows the tip (DISGUISE). */
   const p = S.attack[S.carrier];
   const fake = p ? ((clamp(eff(p, 'vision', S.carrier, S.situation), 0, 1) + clamp(eff(p, 'decisions', S.carrier, S.situation), 0, 1)) / 2) * attentionOf(p, S.situation) : 0;
-  return c * (geoOn(S) && S.grid ? releaseOf(S, S.grid) : swingOf(p, S.carrier, S.situation)) * outfox(RACE.ANT_EVEN, read * attentionOf(d, dSit), fake);
+  return c * swingOf(p, S.carrier, S.situation) * outfox(RACE.ANT_EVEN, read * attentionOf(d, dSit), fake);
 }
+
+/* THE GIRL ON THE BALL, in the passer's eyes and arms (on the court). How
+   far the pressure on her (court-grid.js pressureOf) is from an even
+   contest: above 0 for a better marker, below 0 for a more poised passer,
+   and lowest with nobody on her. An even contest changes nothing, because
+   the engine was fitted with a marker on nearly every passer (all but the
+   passes after a penalty): her pressure is in the fitted figures already, and counting it again would be twice.
+     It works in two places. ARMS_VISION: arms in her eyeline take some of
+   her vision, so she sees fewer options and judges them worse; she then
+   throws a poorer one, or finds nothing and holds. ARMS_THROW: hurried or
+   crowded, she misses her target by more. Neither adds seconds to her
+   release: how long she holds it comes from what she sees, look by look.
+   Both are 0 (off) until there is match data to size them. */
+const armsOver = (S) => (geoOn(S) && S.grid ? pressureOf(S, S.grid) - RACE.REACT_EVEN : 0);
 
 export function passOdds(S, bib, sep, opts = {}) {
   const { attack, defence, situation } = S;
@@ -1711,7 +1727,8 @@ export function passOdds(S, bib, sep, opts = {}) {
      flies. */
   const aimWild = () => {
     const pace = race.lob || opts.flounder ? 1 : race.pace / (race.own || RACE.PASS_SPEED);
-    const sigma = race.dist * (RACE.AIM_MIN + RACE.AIM_SPAN * (1 - clamp(acc, 0, 1))) * pace;
+    const arms = K.ARMS_THROW ? Math.max(0, 1 + K.ARMS_THROW * armsOver(S)) : 1;
+    const sigma = race.dist * (RACE.AIM_MIN + RACE.AIM_SPAN * (1 - clamp(acc, 0, 1))) * pace * arms;
     return Math.exp(-(race.reach ** 2) / (2 * sigma * sigma + 1e-9));
   };
   const pWild = race ? clamp(aimWild()
@@ -2470,7 +2487,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
        holding the ball is not another roll of the dice. */
     if (S.held === 0 || !S.looks) S.looks = new Map();
     const firstLook = (bib) => { if (!S.looks.has(bib)) S.looks.set(bib, gauss(rng)); return S.looks.get(bib); };
-    const assess = (Sx, cs, vis, noises, frozen = false) => {
+    const assess = (Sx, cs, vis0, noises, frozen = false) => {
+      /* What the arms over the ball leave her of it. */
+      const vis = K.ARMS_VISION ? vis0 * Math.max(0, 1 - K.ARMS_VISION * armsOver(Sx)) : vis0;
       /* What she looks at first: forward. Told to take the safe ball, she
          does not look at a pass longer than one band at all. */
       const order = [...cs].filter((c) => geoOn(Sx) || !safe || Math.abs(c.band - Sx.ball) <= 1).sort((x, y) => y.band - x.band || y.sep - x.sep);
@@ -2606,7 +2625,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     }));
     if (lapseNow) L.shown = true;
     const chooseView = {
-      vision: +vision.toFixed(2), decide, tier, sees, options: optView, threshold: +threshold.toFixed(3),
+      vision: +vision.toFixed(2), ...(geoOn(S) && grid && !lean ? { press: +pressureOf(S, grid).toFixed(3) } : {}), decide, tier, sees, options: optView, threshold: +threshold.toFixed(3),
       holdValue: +holdValue.toFixed(3), vScale: +S.vScale.toFixed(2), stale: +S.stale.toFixed(2), lossWeight: +lossW.toFixed(2), brief: cb ? `${cb.key} (${cb.grade})` : null,
       lapse: lapseNow, mood: +moodOf(P.player, situation).toFixed(3), noTemper, noDrill,
       script: S.sel.suited && PLAY_SCRIPTS[S.sel.tactic] ? { tactic: S.sel.tactic, step: S.playStep, of: PLAY_SCRIPTS[S.sel.tactic].length, next: PLAY_SCRIPTS[S.sel.tactic][S.playStep]?.bib || null } : null,

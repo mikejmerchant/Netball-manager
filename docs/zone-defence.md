@@ -205,10 +205,11 @@ The report prints the rest, by where the ball is and by state.
 
 ## Open points
 
-1. **Pressure on the passer** is the zone's weakest part. `RACE.PRESS`
-   (arms over the ball slow the release) exists for every defence and is
-   off, because it moves the fitted one-on-one engine. Turning it on is the
-   designer's call.
+1. **Pressure on the passer** is the zone's weakest part. The mechanism is
+   built for every defence and its size is 0 until there is match data for
+   it (`ARMS_VISION`, `ARMS_THROW`; see "Pressure on the passer, rebuilt" in
+   `docs/mechanistic-audit.md`). It replaces `RACE.PRESS`, a fixed delay on
+   the release, which has gone.
 2. **Weak passers.** If a zone should trouble them, the missing mechanism is
    probably that they find it harder to see the free player in a crowded
    shape. That needs evidence before it is built.

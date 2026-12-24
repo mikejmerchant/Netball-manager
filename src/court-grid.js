@@ -645,9 +645,6 @@ export const RACE = {
      stands LOB_CLEAR (on the height scale, about 12 cm) above the passer and
      the receiver. */
   SWING_MIN: 0.1, SWING_SPAN: 0.1,
-  /* Pressure on the passer (releaseOf): the most her release slows with a
-     girl's arms over the ball (seconds). */
-  PRESS: 0,
   /* A dummy or a fake against the read of it is a contest of the two: what
      it buys (DISGUISE seconds at most) is the share outfox gives, the even
      share plus the gap between the skills. Between equals it buys the same
@@ -821,7 +818,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
       /* The passer's disguise of her pass: what the defence reads the
          release against. */
       fakeP: passer ? avg2(clamp(eff(passer, 'vision', S.carrier, sit), 0, 1), clamp(eff(passer, 'decisions', S.carrier, sit), 0, 1)) * attentionOf(passer, sit) : 0.5,
-      swingP: releaseOf(S, court),
+      swingP: swingOf(passer, S.carrier, sit),
       /* Where the ball is thrown from. */
       from: passFrom(S, P),
       /* The defender on the passer (the tip is hers, in the chain). In a
@@ -1186,7 +1183,7 @@ function tipBase(court, S, opts) {
     lobOver: !!opts.lob && heightOf(d) - (heightOf(p) + heightOf(opts.receiver)) / 2 < RACE.LOB_CLEAR,
     strong: handOf(p.player) === 'L' ? -1 : 1, sal: handSalience(p, 'accuracy', pBib, sit),
     react: (court.wait?.def?.[mBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fake, read) + RACE.DISGUISE * outfox(RACE.FAKE_EVEN, fake, read),
-    ball: releaseOf(S, court) + RACE.PASSER_GAP / (opts.pace || paceOf(p, pBib, sit)),
+    ball: swingOf(p, pBib, sit) + RACE.PASSER_GAP / (opts.pace || paceOf(p, pBib, sit)),
   };
 }
 
@@ -1197,22 +1194,25 @@ export const paceOf = (p, bib, sit) => RACE.PASS_SPEED + RACE.PASS_SPAN * (clamp
    even share plus the gap between them. */
 export const outfox = (even, skill, read) => clamp(even + skill - read, 0, 1);
 
-/* PRESSURE ON THE PASSER. A girl on the ball in the passer's own cell has
-   her arms over it: the passer has to find a way round them (a step, a
-   fake), and her release takes longer by RACE.PRESS times the share the
-   defender's marking gets past the passer's poise (outfox). Every defender
-   reads the release, so a slower one helps all of them: the girl on the
-   ball (the tip), the helpers in the lanes, the receiver's marker. */
-export function releaseOf(S, court) {
-  const pBib = S.carrier, p = S.attack[pBib], sit = S.situation;
-  const base = swingOf(p, pBib, sit);
-  if (!RACE.PRESS || !court) return base;
-  const mBib = onBall(S, court), d = S.defence[mBib], P = court.atk[pBib], M = court.def[mBib];
-  if (!d || !P || !M || !same(M, P)) return base;
-  const dSit = dSitOf(sit);
+/* PRESSURE ON THE PASSER (0-1): how much of the passer's view and of her
+   throwing room the girl on the ball takes. Nothing unless she is there, in
+   the passer's own cell and in play (a girl penalised stands out of it);
+   then it is a contest of the two, her marking and intercepting against the
+   passer's poise (vision and decisions): RACE.REACT_EVEN between equals,
+   more for the better marker, less for the more poised passer.
+     It is a reading of the board and nothing else: no seconds are added to
+   anything here. The chain says what it does (ARMS_VISION, ARMS_THROW).
+   What she already does elsewhere is not in it: the ball she can touch is
+   the tip (tipRace), and a pass she shuts is an option worth less, which
+   the passer waits on. */
+export function pressureOf(S, court) {
+  const pBib = S.carrier, mBib = onBall(S, court);
+  const p = S.attack[pBib], d = S.defence[mBib], P = court?.atk[pBib], M = court?.def[mBib];
+  if (!p || !d || !P || !M || !same(M, P) || S.penaltyOff === mBib) return 0;
+  const sit = S.situation, dSit = dSitOf(sit);
   const press = avg2(clamp(eff(d, 'marking', mBib, dSit), 0, 1), clamp(eff(d, 'intercepting', mBib, dSit), 0, 1)) * attentionOf(d, dSit);
-  const poise = p ? avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit) : 0.5;
-  return base + RACE.PRESS * outfox(RACE.REACT_EVEN, press, poise);
+  const poise = avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit);
+  return outfox(RACE.REACT_EVEN, press, poise);
 }
 /* How long her throwing arm takes to let it go: a quick release is a skill. */
 export const swingOf = (p, bib, sit) => RACE.SWING_MIN + RACE.SWING_SPAN * (1 - clamp(p ? eff(p, 'accuracy', bib, sit) : 0.5, 0, 1));
