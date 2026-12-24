@@ -448,7 +448,7 @@ try {
   // Help entries added lately, checked as they read.
   if (AUDIT) {
     await button(p, 'Help').click(); await p.waitForTimeout(300);
-    for (const term of ['Team plan matchups', 'From the sideline', 'Priority', 'Coaching shooting']) {
+    for (const term of ['Coaching a zone', 'From the sideline', 'Priority', 'Coaching shooting']) {
       await p.fill('input[placeholder="Search…"]', term); await p.waitForTimeout(200);
       await p.getByRole('button', { name: term, exact: true }).first().click(); await p.waitForTimeout(250);
       await check(p.locator('body'), `help: ${term}`);

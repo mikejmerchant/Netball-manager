@@ -66,7 +66,6 @@ import {
   emptyLineup,
   familiarityOf,
   planHabit,
-  planFit,
   tacticsKey,
   currentSession,
   sessionBuilds,
@@ -927,7 +926,6 @@ function HelpTab({ S }) {
         {entry.text.map((t, i) => (
           <p key={i} style={{ fontSize: fs(12.5), color: fg('#D8CBB4'), lineHeight: lh(1.6), margin: '0 0 9px', maxWidth: dyslexic() ? '65ch' : 680 }}>{prose(t)}</p>
         ))}
-        {entry.card === 'plan-matchups' && <PlanMatchupCard />}
         {entry.image && (
           <figure style={{ margin: '14px 0 6px' }}>
             <img src={`/help/${entry.image}.webp`} alt={entry.caption || entry.term} loading="lazy"
@@ -1955,109 +1953,6 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
         );
       })}
     </div>
-  );
-}
-
-/* WHAT A PLAN IS GOOD AND BAD AGAINST. Each side attacks into the other's
-   defence, so a plan's edge over another is how its attack fares against
-   their defence, less how their attack fares against its own (planFit). Shown
-   on the plan training page as the opposing plans it beats and loses to. */
-const PLAN_SHORT_ATTACK = { patient: 'Patient', fast: 'Fast' };
-const PLAN_SHORT_DEFENCE = { oneOnOne: 'one on one', zone: 'zone', pressureFeed: 'feed pressure' };
-const planShort = (p) => `${PLAN_SHORT_ATTACK[p.attackStyle]} · ${PLAN_SHORT_DEFENCE[p.defenceStyle]}`;
-function planMatchups(p) {
-  const edge = (q) => planFit(p, q) - planFit(q, p);
-  const others = ALL_PLANS.filter((q) => tacticsKey(q) !== tacticsKey(p));
-  return {
-    strong: others.filter((q) => edge(q) >= 1).sort((a, b) => edge(b) - edge(a)),
-    weak: others.filter((q) => edge(q) <= -1).sort((a, b) => edge(a) - edge(b)),
-  };
-}
-
-/* THE PLAN MATCHUP CARD, for the Help tab. Every team plan against every
-   other, in words rather than numbers: Strong, Good, Even, Poor or Weak for
-   the plan in the row against the plan in the column. Worked out from the
-   match code's own planFit, so it can never drift from the game. */
-const MATCHUP_BANDS = [
-  { min: 1.5, word: 'Strong', back: '#1F4A2E', text: '#9FD8A8', ring: '#4E9B6A', bold: true },
-  { min: 0.5, word: 'Good', back: '#1F4A2E', text: '#C8E6CC' },
-  { min: -0.5, word: 'Even', back: '#2A241C', text: '#B39B78' },
-  { min: -1.5, word: 'Poor', back: '#4A1F1A', text: '#EBC3B8' },
-  { min: -Infinity, word: 'Weak', back: '#4A1F1A', text: '#E5A99B', ring: '#B44A3E', bold: true },
-];
-const matchupBand = (p, q) => {
-  const edge = planFit(p, q) - planFit(q, p);
-  return MATCHUP_BANDS.find((b) => edge >= b.min);
-};
-function PlanMatchupCard() {
-  const head = (p) => (
-    <>
-      <span style={{ display: 'block', color: fg('#E8DCC6'), fontWeight: 700 }}>{ATTACK_STYLES[p.attackStyle].label.replace(' build-up', '')}</span>
-      <span>{DEFENCE_STYLES[p.defenceStyle].label.replace(' defence', '').replace('Pressure the feed', 'Feed pressure')}</span>
-    </>
-  );
-  return (
-    <figure style={{ margin: '14px 0 6px' }} aria-label="Team plan matchups: each plan against each other plan">
-      <div style={{ background: bg('#1E1811'), border: `1px solid ${bd('#3A3125')}`, borderRadius: 8, padding: pick({ desktop: 14, mobile: 10 }), maxWidth: 720 }}>
-        <div style={{ font: ft('700 11px ui-sans-serif'), letterSpacing: ls('1.2px'), textTransform: tt('uppercase'), color: fg('#E3C98A'), marginBottom: 4 }}>
-          Team plan matchups
-        </div>
-        <div style={{ fontSize: fs(11), color: fg('#8A7758'), lineHeight: lh(1.5), marginBottom: 10 }}>
-          Find your plan down the side, and theirs along the top.
-        </div>
-        <div className="nm-scroll-x">
-          <table style={{ borderCollapse: 'separate', borderSpacing: 3, fontSize: fs(10.5), minWidth: 480, width: '100%' }}>
-            <thead>
-              <tr>
-                <th style={{ textAlign: 'right', fontWeight: 400, color: fg('#7A6849'), fontSize: fs(9.5), padding: '0 6px 4px 0', verticalAlign: 'bottom', lineHeight: lh(1.3),
-                             position: 'sticky', left: 0, zIndex: 1, background: bg('#1E1811') }}>
-                  You ↓ · Them →
-                </th>
-                {ALL_PLANS.map((q) => (
-                  <th key={tacticsKey(q)} scope="col" style={{ fontWeight: 400, color: fg('#8A7758'), padding: '0 2px 4px', verticalAlign: 'bottom', lineHeight: lh(1.3), textAlign: 'center' }}>
-                    {head(q)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {ALL_PLANS.map((p) => (
-                <tr key={tacticsKey(p)}>
-                  <th scope="row" style={{ fontWeight: 400, color: fg('#8A7758'), textAlign: 'right', padding: '0 6px 0 0', lineHeight: lh(1.3), whiteSpace: 'nowrap',
-                                           position: 'sticky', left: 0, zIndex: 1, background: bg('#1E1811') }}>
-                    {head(p)}
-                  </th>
-                  {ALL_PLANS.map((q) => {
-                    const same = tacticsKey(p) === tacticsKey(q);
-                    const b = matchupBand(p, q);
-                    return (
-                      <td key={tacticsKey(q)} style={{
-                        textAlign: 'center', padding: '9px 2px', borderRadius: 4,
-                        background: same ? 'transparent' : bg(b.back),
-                        border: same ? `1px dashed ${bd('#3A3125')}` : `${b.ring ? 2 : 1}px solid ${b.ring ? bd(b.ring) : 'transparent'}`,
-                        color: same ? fg('#5C4E3A') : ac(b.text), fontWeight: b.bold ? 800 : 600,
-                      }}>
-                        {same ? '—' : b.word}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', marginTop: 10, fontSize: fs(10), color: fg('#8A7758'), lineHeight: lh(1.45) }}>
-          {MATCHUP_BANDS.map((b) => (
-            <span key={b.word}><strong style={{ color: ac(b.text) }}>{b.word}</strong>{
-              { Strong: ': your plan has much the better of it', Good: ': your plan has the better of it', Even: ': neither has the better of it',
-                Poor: ': their plan has the better of it', Weak: ': their plan has much the better of it' }[b.word]}</span>
-          ))}
-        </div>
-      </div>
-      <figcaption style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginTop: 5 }}>
-        Each team attacks into the other’s defence, so this weighs both halves of the match. It is only the shape of the plans: the players, and how well each team knows its plan, matter too.
-      </figcaption>
-    </figure>
   );
 }
 
@@ -5916,20 +5811,9 @@ export default function NetballManager() {
                         <span style={{ flex: 1, fontSize: fs(11.5), color: chosen ? fg('#F5E9D4') : fg('#C4B49A') }}>
                           {tacticsLabel(p)}
                           {onSheet && <span style={{ fontSize: fs(9.5), color: fg('#7A6849'), marginLeft: 6 }}>on the team sheet</span>}
-                          {(() => {
-                            const mu = planMatchups(p);
-                            return (
-                              <span style={{ display: 'block', fontSize: fs(10.5), lineHeight: lh(1.45), marginTop: 2, color: fg('#8A7758') }}>
-                                {ATTACK_STYLES[p.attackStyle].text} {DEFENCE_STYLES[p.defenceStyle].text}
-                                <span style={{ display: 'block', color: fg('#9FBF9F') }}>
-                                  Strong against: {mu.strong.length ? mu.strong.map(planShort).join(', ') : 'nothing in particular'}
-                                </span>
-                                <span style={{ display: 'block', color: fg('#D8A898') }}>
-                                  Weak against: {mu.weak.length ? mu.weak.map(planShort).join(', ') : 'nothing in particular'}
-                                </span>
-                              </span>
-                            );
-                          })()}
+                          <span style={{ display: 'block', fontSize: fs(10.5), lineHeight: lh(1.45), marginTop: 2, color: fg('#8A7758') }}>
+                            {ATTACK_STYLES[p.attackStyle].text} {DEFENCE_STYLES[p.defenceStyle].text}
+                          </span>
                         </span>
                         <div style={{ width: 90, height: 4, background: bg('#2A241E'), borderRadius: 2 }}>
                           <div style={{ width: `${f}%`, height: '100%', background: ac(col), borderRadius: 2 }} />

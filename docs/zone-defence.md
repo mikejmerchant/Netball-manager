@@ -304,13 +304,16 @@ engine's figure to set beside it; `LANE_SPARE` is the number to change.
    it (`ARMS_VISION`, `ARMS_THROW`; see "Pressure on the passer, rebuilt" in
    `docs/mechanistic-audit.md`). It replaces `RACE.PRESS`, a fixed delay on
    the release, which has gone.
-2. **The plan matchup card is not true of this engine,** for any plan. It is
-   worked out from the older engine's table (`STYLE_FIT`). On the court a fast
-   and a patient attack score the same against every defence (+0.1 ± 1.6 one on
-   one, +0.9 ± 1.7 zone, +0.5 ± 1.6 feed pressure, six pairs at strengths 11,
-   14 and 17), and pressure on the feed is worth nothing over one on one
-   (−0.1 ± 0.1). Left for the designer: correcting only the zone's cells makes
-   the card say that a fast break beats everything.
+2. **Plans do not beat one another on the court.** Over 48 pairs of squads (24
+   at strength 11, 24 at 16) a fast attack is quicker than a patient one (1.7,
+   1.3 and 1.7 s a possession against one on one, a zone and feed pressure)
+   and scores a little less against all three: −2.7 ± 2.6, −2.3 ± 2.4 and
+   −3.0 ± 2.6 goals per 100. Pressure on the feed is worth nothing over one on
+   one (−0.1 ± 0.1, six pairs). The plan matchup card in Help, and the strong
+   and weak lists on the plan training page, came from the older engine's
+   table (`STYLE_FIT`) and were removed; the plan descriptions and scouting
+   notes no longer say one plan beats another. The Coach's handbook gives the
+   coaching principles of each way of defending instead.
 3. **Who won the ball** is now the defender who did (`cameAway`, chain.js).
    One figure still goes by opposite number under a zone: the feeds
    "against" a defender, though she was not marking the feeder.

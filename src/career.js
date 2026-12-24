@@ -2228,12 +2228,12 @@ const ATTACK_STYLES = {
     label: 'Patient build-up',
     text: 'Work the ball up the court, wait for a clean option into the circle.',
     good: 'The safer way to play.',
-    bad: 'Close marking, and pressure on the feed most of all, give it no time.',
+    bad: 'Each attack takes longer.',
   },
   fast: {
     label: 'Fast break',
     text: 'Move it forward at every opportunity, take the early feed.',
-    good: 'Gets the ball in before pressure on the feed can set, and a step ahead of close markers.',
+    good: 'Each attack is quicker.',
     bad: 'Riskier passes, and more of them go astray.',
   },
 };
@@ -2243,9 +2243,8 @@ const DEFENCE_STYLES = {
   oneOnOne: {
     label: 'One on one',
     text: 'Every player marks her opposite number and stays with her.',
-    good: 'Reliable, and it gives patient build-up no time.',
-    bad: 'A quick side can get a step on her, and one player beaten leaves a hole.',
-    beats: 'patient',
+    good: 'Nobody gets a free catch, so it finds out players who pass or choose badly.',
+    bad: 'Every player has to win her own contest, so a weak marker is found out too.',
   },
   zone: {
     label: 'Zone defence',
@@ -2256,9 +2255,8 @@ const DEFENCE_STYLES = {
   pressureFeed: {
     label: 'Pressure the feed',
     text: 'Crowd the circle edge and attack the pass in.',
-    good: 'Strangles a patient side that has to feed the circle.',
-    bad: 'A quick side gets the ball in before the pressure can set.',
-    beats: 'patient',
+    good: 'Hands over the ball at the circle edge, and no easy pass to the shooters.',
+    bad: 'Stepping up to the feeder leaves space behind.',
   },
 };
 
@@ -2390,18 +2388,18 @@ function scoutReport(club, league) {
   if (!t) {
     // Nothing to say about a plan the manager has never seen.
   } else if (t.attackStyle === 'fast') {
-    counters.push('They move it forward quickly. Pressure on the feed is what they would like you to try.');
+    counters.push('They move it forward quickly. Be ready to defend as soon as you lose the ball.');
   } else {
-    counters.push('They build patiently. Pressure on the feed, or close one-on-one marking, gives them no time.');
+    counters.push('They build patiently, and wait for the safe pass.');
   }
   if (!t) {
     // As above.
   } else if (t.defenceStyle === 'zone') {
     counters.push('They defend space rather than players. The short pass is there for you. Take care with the long one: a spare defender may be waiting to step in.');
   } else if (t.defenceStyle === 'pressureFeed') {
-    counters.push('They crowd the circle edge. Moving the ball quickly gets it in before that pressure can set.');
+    counters.push('They crowd the circle edge. Your feeders will have hands up in front of them.');
   } else {
-    counters.push('They mark one-on-one, so a fast break can beat a defender before her cover arrives.');
+    counters.push('They mark one-on-one. Every player has to get free of her own marker.');
   }
 
   return {

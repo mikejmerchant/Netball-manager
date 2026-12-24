@@ -37,6 +37,10 @@ It must never say:
 - what a good manager would do — no tips, no "try rotating", no "this is
   where real progress comes from".
 
+The one exception is the Coach's handbook, written as a coaching manual: which
+session works on each skill, and the coaching principles of each way of
+defending. It never says which plan beats which.
+
 Discovering those things is the game. If in doubt, describe the control and
 leave the consequences out.
 
