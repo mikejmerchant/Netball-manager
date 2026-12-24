@@ -246,11 +246,16 @@ function coachJudgement(team) {
 const HAND_LEFT_RATE = 0.12;
 
 
+/* Derived from her id, so the same every time it is asked: kept by id (the
+   match engine asks on every race). */
+const HAND_BY_ID = new Map();
 function handOf(player) {
   if (!player) return 'R';
   if (player.hand === 'L' || player.hand === 'R') return player.hand;
   if (!player.id) return 'R';
-  return traitHash(player.id, 'hand') < HAND_LEFT_RATE ? 'L' : 'R';
+  let h = HAND_BY_ID.get(player.id);
+  if (!h) { h = traitHash(player.id, 'hand') < HAND_LEFT_RATE ? 'L' : 'R'; if (HAND_BY_ID.size > 20000) HAND_BY_ID.clear(); HAND_BY_ID.set(player.id, h); }
+  return h;
 }
 
 /* ============================================================

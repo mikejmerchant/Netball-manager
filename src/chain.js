@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, ZONE, zoneLetsGo, onBall, releaseOf } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, ZONE, zoneLetsGo, onBall, releaseOf } from './court-grid.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -2389,7 +2389,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       if (race) { (S.race ||= {})[bib] = race; S.leadClaims.push(race.target); const mk = race.markerBib || OPPOSITE[bib]; if (defence[mk] && !zoneLetsGo(S, grid, mk, race.target)) S.shadow[mk] = race.target; }
       const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
-      if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, at: [...race.target], why: race.why, mk: race.markerBib, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };
+      if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, at: [...race.target], why: raceWhy(race), mk: race.markerBib, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };
       /* What drilling added to her separation: every term it owns. */
       cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
       if (explain) {

@@ -54,6 +54,15 @@ export const GRID = {
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const avg2 = (x, y) => (x + y) / 2;
+/* The situation as a defender reads it in the race (the strength gap from
+   her side), made once for each situation. */
+const D_SIT = new WeakMap();
+function dSitOf(sit) {
+  if (!sit) return null;
+  let d = D_SIT.get(sit);
+  if (!d || d.margin !== sit.margin || d.quarter !== sit.quarter || d.gap !== -(sit.gap || 0)) { d = { ...sit, gap: -(sit.gap || 0) }; D_SIT.set(sit, d); }
+  return d;
+}
 
 /* The band of a cell [row, channel]. */
 export function bandOfCell([r, c]) {
@@ -79,13 +88,19 @@ const CELL_D = (() => {
   }
   return t;
 })();
+const N_CELLS = GRID.ROWS * GRID.CHANNELS;
 const cellIdx = (k) => (Number.isInteger(k[0]) && Number.isInteger(k[1]) && k[0] >= 0 && k[0] < GRID.ROWS && k[1] >= 0 && k[1] < GRID.CHANNELS ? k[0] * GRID.CHANNELS + k[1] : -1);
 /* Distance between two cells' centres (a table for the board's cells). */
 export const cellDist = (a, b) => {
   const i = cellIdx(a), j = cellIdx(b);
-  return i < 0 || j < 0 ? dist(centre(a), centre(b)) : CELL_D[i * GRID.ROWS * GRID.CHANNELS + j];
+  return i < 0 || j < 0 ? dist(centre(a), centre(b)) : CELL_D[i * N_CELLS + j];
 };
+/* Each cell's centre by index (the same numbers as centre()), for the
+   race's inner loops. */
+const CX = new Float64Array(N_CELLS), CY = new Float64Array(N_CELLS);
+for (let i = 0; i < N_CELLS; i++) { const q = centre([Math.floor(i / GRID.CHANNELS), i % GRID.CHANNELS]); CX[i] = q[0]; CY[i] = q[1]; }
 const same = (a, b) => !!a && !!b && a[0] === b[0] && a[1] === b[1];
+const f2 = (x) => +x.toFixed(2);
 
 const CELLS = [];
 for (let r = 0; r < GRID.ROWS; r++) for (let c = 0; c < GRID.CHANNELS; c++) CELLS.push([r, c]);
@@ -107,18 +122,40 @@ export const bandAt = (x) => bandOfCell(cellAt([x, GRID.W / 2]));
 /* Where a player may go, as bands in the attacking frame. A defender's own
    bands are seen from the other end. */
 export const groundOf = (side, bib) => (side === 'atk' ? LEGAL[bib] : LEGAL[bib].map((b) => 4 - b));
+/* The same, as a table: may `side`'s `bib` stand in band b? (LEGAL is read
+   when first asked: this module and chain.js import each other.) */
+let GROUND = null;
+function mayStand(side, bib, b) {
+  if (!GROUND) {
+    GROUND = { atk: {}, def: {} };
+    for (const k of Object.keys(LEGAL)) {
+      GROUND.atk[k] = [0, 1, 2, 3, 4].map((x) => LEGAL[k].includes(x));
+      GROUND.def[k] = [0, 1, 2, 3, 4].map((x) => LEGAL[k].includes(4 - x));
+    }
+  }
+  return GROUND[side][bib][b];
+}
 
 /* The nearest cell to `k` that `side`'s `bib` may stand in (and, with
-   `band`, in that band). */
+   `band`, in that band). The search is the same for a cell of the board
+   every time, so it is kept. */
+const KEEP_MEMO = new Map();
 function keepLegal(side, bib, k, band = null) {
-  const g = groundOf(side, bib);
-  const ok = (q) => g.includes(bandOfCell(q)) && (band == null || bandOfCell(q) === band);
-  if (ok(k)) return k;
-  let best = null, bd = Infinity;
-  for (const q of CELLS) {
-    if (!ok(q)) continue;
-    const d = cellDist(q, k);
-    if (d < bd - 1e-9) { bd = d; best = q; }
+  const bk = bandOfCell(k);
+  if (mayStand(side, bib, bk) && (band == null || bk === band)) return k;
+  const i = cellIdx(k);
+  const key = i < 0 ? null : `${side}${bib}${i},${band}`;
+  let best = key ? KEEP_MEMO.get(key) : undefined;
+  if (best === undefined) {
+    best = null;
+    let bd = Infinity;
+    for (const q of CELLS) {
+      const bq = bandOfCell(q);
+      if (!mayStand(side, bib, bq) || (band != null && bq !== band)) continue;
+      const d = cellDist(q, k);
+      if (d < bd - 1e-9) { bd = d; best = q; }
+    }
+    if (key) KEEP_MEMO.set(key, best);
   }
   return best ? [...best] : k;
 }
@@ -307,7 +344,7 @@ function laneCell(B, A) {
 function zoneSpace(S, court, B, opts, far, free, map, take, plan, home) {
   for (const [aBib, A] of opts) if (free.size && bandOfCell(A) === 4) take([Math.round(A[0]), Math.round(A[1])], { on: aBib });
   const P = [Math.round(B[0]), Math.round(B[1])];
-  const passer = S.attack[S.carrier], sit = S.situation, dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
+  const passer = S.attack[S.carrier], sit = S.situation, dSit = dSitOf(sit);
   const pace = paceOf(passer, S.carrier, sit);
   const fakeP = passer ? avg2(clamp(eff(passer, 'vision', S.carrier, sit), 0, 1), clamp(eff(passer, 'decisions', S.carrier, sit), 0, 1)) * attentionOf(passer, sit) : 0.5;
   const swing = releaseOf(S, court);
@@ -592,7 +629,7 @@ function stepToward(side, bib, k, to) {
   for (let dr = -1; dr <= 1; dr++) for (let dc = -1; dc <= 1; dc++) {
     const q = [k[0] + dr, k[1] + dc];
     if ((!dr && !dc) || q[0] < 0 || q[0] >= GRID.ROWS || q[1] < 0 || q[1] >= GRID.CHANNELS) continue;
-    if (!groundOf(side, bib).includes(bandOfCell(q))) continue;
+    if (!mayStand(side, bib, bandOfCell(q))) continue;
     const d = cellDist(q, to);
     if (d < bd - 1e-9) { bd = d; best = q; }
   }
@@ -817,7 +854,7 @@ function leadCells(A, lead, P, bands, bib) {
   const out = [];
   for (const [dr, dc] of leadSteps(A, lead, P)) {
     const q = [clamp(A[0] + dr, 0, GRID.ROWS - 1), clamp(A[1] + dc, 0, GRID.CHANNELS - 1)];
-    const C = groundOf('atk', bib).includes(bandOfCell(q)) && bands.includes(bandOfCell(q)) ? q : keepLegal('atk', bib, q, bands[0]);
+    const C = mayStand('atk', bib, bandOfCell(q)) && bands.includes(bandOfCell(q)) ? q : keepLegal('atk', bib, q, bands[0]);
     if (!out.some((q) => same(q, C))) out.push(C);
   }
   return out;
@@ -839,10 +876,14 @@ function guardOf(stance, A, P, shadeY, dir = null) {
 /* The cells a pass from P to C crosses, each with how far along it its
    centre lies (0 at the passer, 1 at the catch). */
 const LANE_MEMO = new Map();
-function laneCells(P, C, a = centre(P)) {
-  const key = `${P[0]},${P[1]},${C[0]},${C[1]},${a[0]},${a[1]}`;
+function laneCells(P, C, a = null) {
+  /* Thrown from the middle of the passer's cell, or (a centre pass's first
+     ball) from the centre spot: the only two there are. */
+  const i = cellIdx(P), j = cellIdx(C), spot = a === CENTRE_SPOT;
+  if (i < 0 || j < 0 || (a && !spot && (a[0] !== CX[i] || a[1] !== CY[i]))) return laneCellsOf(P, C, a || centre(P));
+  const key = (i * N_CELLS + j) * 2 + (spot ? 1 : 0);
   let hit = LANE_MEMO.get(key);
-  if (!hit) { hit = laneCellsOf(P, C, a); if (LANE_MEMO.size > 50000) LANE_MEMO.clear(); LANE_MEMO.set(key, hit); }
+  if (!hit) { hit = laneCellsOf(P, C, a || centre(P)); LANE_MEMO.set(key, hit); }
   return hit;
 }
 function laneCellsOf(P, C, a) {
@@ -854,7 +895,7 @@ function laneCellsOf(P, C, a) {
     const s = i / n;
     const k = cellAt([a[0] + v[0] * s, a[1] + v[1] * s]);
     const key = k[0] * 10 + k[1];
-    if (!out.has(key)) out.set(key, { cell: k, s: clamp(dot(sub(centre(k), a), v) / (L * L), 0, 1) });
+    if (!out.has(key)) out.set(key, { cell: k, s: clamp(dot(sub(centre(k), a), v) / (L * L), 0, 1), i: cellIdx(k) });
   }
   return [...out.values()].filter((x) => !same(x.cell, P));
 }
@@ -891,6 +932,24 @@ export function flightGuess(court, S, bib) {
   return A && P ? Math.max(0.2, dist(centre(A), passFrom(S, P)) / RACE.PASS_SPEED) : 0.55;
 }
 
+/* ONE LOOK'S WORKINGS. While the passer looks (one scan of the chain:
+   S.lookMemo is made afresh for each) nobody's skills, reactions or speed
+   change, so what the race reads of them is worked out once for the look
+   and kept against the court it was read on. A copy of the court (a pass
+   looked ahead from another cell) is another court and reads its own.
+   Without a look (the tests, the tools) nothing is kept. */
+const LOOKS = new WeakMap();
+function lookOf(court, S) {
+  const memo = S.lookMemo;
+  if (!memo) return null;
+  let L = LOOKS.get(court);
+  if (!L || L.memo !== memo || L.carrier !== S.carrier || L.sit !== S.situation || L.first !== !!S.centreFirst || L.defence !== S.defence || L.attack !== S.attack) {
+    L = { memo, carrier: S.carrier, sit: S.situation, first: !!S.centreFirst, defence: S.defence, attack: S.attack, pass: null, atk: {}, mark: {}, read: {}, help: {} };
+    LOOKS.set(court, L);
+  }
+  return L;
+}
+
 /* The race for receiver `bib` making `lead`, to be caught in `band`.
    `opts.markerAt` (markSpot) puts her marker on another side of her (to
    weigh a stance); `opts.lob` throws it high; `opts.speed` at another pace;
@@ -902,30 +961,52 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   const P = court.atk[S.carrier] || court.ball;
   if (!A || !P) return null;
   const a = S.attack[bib], sit = S.situation;
-  const dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
+  const dSit = dSitOf(sit);
   const inCircle = band === 4;
   lead ||= inCircle ? 'hold' : 'across';
   const holds = lead === 'hold';
   const lob = !!opts.lob;
-  const own = paceOf(S.attack[S.carrier], S.carrier, sit);
+  /* What a look does not change is worked out once for it (lookOf): the
+     passer's part here, the receiver's, her marker's and each help
+     defender's below. */
+  const L = lookOf(court, S);
+  const passer = S.attack[S.carrier];
+  let pb = L?.pass;
+  if (!pb) {
+    pb = {
+      own: paceOf(passer, S.carrier, sit),
+      /* The passer's disguise of her pass: what the defence reads the
+         release against. */
+      fakeP: passer ? avg2(clamp(eff(passer, 'vision', S.carrier, sit), 0, 1), clamp(eff(passer, 'decisions', S.carrier, sit), 0, 1)) * attentionOf(passer, sit) : 0.5,
+      swingP: releaseOf(S, court),
+      /* Where the ball is thrown from. */
+      from: passFrom(S, P),
+      onBallBib: onBall(S, court),
+    };
+    if (L) L.pass = pb;
+  }
+  const { own, fakeP, swingP, from, onBallBib } = pb;
   const pace = lob ? RACE.LOB_SPEED : opts.speed || own;
   const late = court.wait?.atk?.[bib] || 0;
+  let rb = L?.atk[bib];
+  if (!rb) {
+    rb = {
+      hold: clamp(eff(a, 'holding', bib, sit), 0, 1), leadE: clamp(eff(a, 'leading', bib, sit), 0, 1),
+      gCircle: grasp(a, 'circleWork'), gTiming: grasp(a, 'leadTiming'), attn: attentionOf(a, sit),
+      vA: runSpeed(a, bib, sit) * RACE.BURST, strong: handOf(a?.player) === 'L' ? -1 : 1, weakSal: handSalience(a, 'leading', bib, sit),
+    };
+    if (L) L.atk[bib] = rb;
+  }
   /* Her dummy: it costs her its time (FEINT) and holds her marker for as
      long as she is taken in by it. A plain lead sells nothing; the double
      move is its own dummy. */
-  const disguise = opts.plain || opts.double ? 0 : (inCircle
-    ? avg2(grasp(a, 'circleWork'), clamp(eff(a, 'holding', bib, sit), 0, 1))
-    : avg2(grasp(a, 'leadTiming'), clamp(eff(a, 'leading', bib, sit), 0, 1))) * attentionOf(a, sit);
+  const disguise = opts.plain || opts.double ? 0 : (inCircle ? avg2(rb.gCircle, rb.hold) : avg2(rb.gTiming, rb.leadE)) * rb.attn;
   /* She starts once she is on time (late) and has sold her dummy (s0),
      and is running once she has planted and turned (her cut). */
-  const leadQ = clamp(eff(a, holds ? 'holding' : 'leading', bib, sit), 0, 1);
+  const leadQ = holds ? rb.hold : rb.leadE;
   const s0 = late + (opts.late || 0) + RACE.FEINT * disguise;
   const cut = s0 + RACE.CUT_MIN + RACE.CUT_SPAN * (1 - leadQ);
-  /* The passer's disguise of her pass: what the defence reads the release
-     against. */
-  const passer = S.attack[S.carrier];
-  const fakeP = passer ? avg2(clamp(eff(passer, 'vision', S.carrier, sit), 0, 1), clamp(eff(passer, 'decisions', S.carrier, sit), 0, 1)) * attentionOf(passer, sit) : 0.5;
-  const vA = runSpeed(a, bib, sit) * RACE.BURST;
+  const vA = rb.vA;
   /* The cells this kind of lead can take her to: she goes to the one with
      the most room, as far as she can see it (the first defender to the
      ball, her passer's marker's hands among them). */
@@ -962,15 +1043,27 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   const denyDir = opts.markerAt ? opts.markerAt.dir : S.duel?.[bib]?.denyDir;
   const g = guardOf(stance, A, P, shadeY, denyDir);
   const cur = same(M, A) ? court.side?.[dBib] : null;
-  const readM = dm ? avg2(clamp(eff(dm, 'marking', dBib, dSit), 0, 1), grasp(dm, 'denyFront')) * attentionOf(dm, dSit) : 0.5;
-  const switchT = cur && (g[0] || g[1]) ? Math.acos(clamp(dot(cur, g), -1, 1)) * RACE.SIDE_R / runSpeed(dm, dBib, dSit) : 0;
-  const swingP = releaseOf(S, court);
-  const reactBall = switchT + (court.wait?.def?.[dBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, readM) - swingP * (1 - outfox(RACE.REACT_EVEN, fakeP, readM));
-  const cutM = dm ? RACE.CUT_MIN + RACE.CUT_SPAN * (1 - clamp(eff(dm, 'marking', dBib, dSit), 0, 1)) : RACE.CUT_MIN;
-  const vM = runSpeed(dm, dBib, dSit) * RACE.BURST;
+  let mb = L?.mark[dBib];
+  if (!mb) {
+    const mk = dm ? clamp(eff(dm, 'marking', dBib, dSit), 0, 1) : 0;
+    const readM = dm ? avg2(mk, grasp(dm, 'denyFront')) * attentionOf(dm, dSit) : 0.5;
+    const vRun = runSpeed(dm, dBib, dSit);
+    /* Her own plant and turn to go with a lead (cutM); her read of the
+       release against the passer's disguise (oM). */
+    mb = { mk, readM, vRun, vM: vRun * RACE.BURST, cutM: dm ? RACE.CUT_MIN + RACE.CUT_SPAN * (1 - mk) : RACE.CUT_MIN, oM: outfox(RACE.REACT_EVEN, fakeP, readM) };
+    if (L) L.mark[dBib] = mb;
+  }
+  const { readM, cutM, vM } = mb;
+  const switchT = cur && (g[0] || g[1]) ? Math.acos(clamp(dot(cur, g), -1, 1)) * RACE.SIDE_R / mb.vRun : 0;
+  const waitM = court.wait?.def?.[dBib] || 0;
+  const reactBall = switchT + waitM + RACE.REACT_MIN + RACE.REACT_SPAN * mb.oM - swingP * (1 - mb.oM);
+  /* Her reaction to a lead, before any dummy: her read against the lead's
+     quality, from when the lead starts. */
+  const reactLead0 = switchT + waitM + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, leadQ * rb.attn, readM);
   /* The help defenders, as they stand whatever the target: where each
      helps from, her reaction to the release and her speed. */
   const helpers = [];
+  const zoned = zoneOn(S);
   for (const db of ATTACK_BIBS) {
     /* A marker gone with her own player's lead helps from where that lead
        has taken her (S.shadow): leads stretch the defence. */
@@ -978,22 +1071,41 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     /* A girl guarding space in a zone is in the lane even when the
        receiver is hers: she goes for the ball where she gets it first
        (below). */
-    const spaceGirl = db === dBib && zoneOn(S) && court.zone?.map?.[db]?.space;
+    const spaceGirl = db === dBib && zoned && court.zone?.map?.[db]?.space;
     if (!d || !D || (db === dBib && !spaceGirl)) continue;
-    if (onBall(S, court) === db) continue; // on the passer: the tip, in the chain
+    if (onBallBib === db) continue; // on the passer: the tip, in the chain
     if (opts.gone?.includes(db)) continue;    // broke early, out of the lane
-    const read = avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attentionOf(d, dSit);
     /* In a zone, a girl in the shape with nobody in her area has her eyes on
        the ball, not on a player: she sees the release sooner. */
-    const eyes = zoneOn(S) && court.zone?.map?.[db] ? ZONE.EYES : 0;
-    const react = (court.wait?.def?.[db] || 0) - eyes + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fakeP, read) - swingP * (1 - outfox(RACE.REACT_EVEN, fakeP, read));
-    const v = runSpeed(d, db, dSit) * RACE.BURST;
-    helpers.push({ db, D, react, v, toBall: sub(passFrom(S, P), centre(D)) });
+    const eyes = zoned && court.zone?.map?.[db] ? ZONE.EYES : 0;
+    const wait = court.wait?.def?.[db] || 0, hi = cellIdx(D);
+    /* As she stood the last time she was asked this look, if nothing about
+       her has changed. */
+    let h = L?.help[db];
+    if (!h || h.hi !== hi || hi < 0 || h.wait !== wait || h.eyes !== eyes) {
+      let hb = L?.read[db];
+      if (!hb) {
+        const read = avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attentionOf(d, dSit);
+        hb = { o: outfox(RACE.REACT_EVEN, fakeP, read), v: runSpeed(d, db, dSit) * RACE.BURST };
+        if (L) L.read[db] = hb;
+      }
+      const react = wait - eyes + RACE.REACT_MIN + RACE.REACT_SPAN * hb.o - swingP * (1 - hb.o);
+      const hx = hi >= 0 ? CX[hi] : centre(D)[0], hy = hi >= 0 ? CY[hi] : centre(D)[1];
+      h = { db, D, react, v: hb.v, hi, hx, hy, tbx: from[0] - hx, tby: from[1] - hy, wait, eyes };
+      if (L) L.help[db] = h;
+    }
+    helpers.push(h);
   }
+  const ownH = helpers.find((h) => h.db === dBib);
+  /* raceTo's working values for one help defender (chances). */
+  let hCatch = Infinity, hLane = Infinity;
+  const strong = rb.strong, weakSal = rb.weakSal;
+  const attnA = clamp(rb.attn, 0, 1);
   let best = null, bestRoom = -Infinity;
+  const tipOpts = { lob, pace, receiver: a, base: undefined };
   for (const C of targets) {
     const r = raceTo(C);
-    const tip = tipRace(court, S, C, { lob, pace, receiver: a });
+    const tip = tipRace(court, S, C, tipOpts);
     let room = Math.min(r.first, tip == null ? Infinity : tip);
     /* In the circle a shooter leads to where she is worth most (opts.worthAt:
        her odds of the ball there times the shot from there), not only where
@@ -1005,6 +1117,7 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
 
   function raceTo(C) {
   const dA = cellDist(A, C);
+  const cA = centre(A), cC = centre(C);
 
   /* The side she guards, for her stance. If she is not on it yet
      (court.side: where she has got to round her player), getting there
@@ -1013,8 +1126,8 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      chooses one. */
   /* Which way the ball comes to her: along her lead; holding, toward the
      ball, or (a lob) to the side her marker is not on. */
-  let u = unit(sub(centre(C), centre(A)));
-  if (holds || (!u[0] && !u[1])) u = lob && (g[0] || g[1]) ? [-g[0], -g[1]] : unit(sub(passFrom(S, P), centre(A)));
+  let u = unit(sub(cC, cA));
+  if (holds || (!u[0] && !u[1])) u = lob && (g[0] || g[1]) ? [-g[0], -g[1]] : unit(sub(from, cA));
 
   /* The double move: RACE.DOUBLE the other way first, back again, then the
      lead. Her marker goes with the dummy if she reads it in time, and is
@@ -1037,7 +1150,8 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     if (follow > 0) extra = Math.min(follow, back) + vM * reactBall / 2;
     t0 = RACE.DOUBLE;
   }
-  const flight = Math.max(0.2, Math.max(RACE.AIM_NEAR, dist(passFrom(S, P), centre(C))) / pace);
+  const throwD = Math.max(RACE.AIM_NEAR, dist(from, cC));
+  const flight = Math.max(0.2, throwD / pace);
   /* The ball is thrown to arrive as she gets there; a pass that flies
      longer than her lead is thrown at once and she waits for it. */
   const tBall = Math.max(tA, flight);
@@ -1054,23 +1168,22 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      push), none of it if she is already on that side. A ball that lands
      beside her player within COVER of her she can get a hand to. From
      another cell, she goes straight there. */
-  const strong = handOf(a?.player) === 'L' ? -1 : 1;
-  let marker = Infinity, why = null;
-  if (dm && M && onBall(S, court) !== dBib) {
+  /* The trace's account of the marker's race (raceWhy): kept as numbers and
+     written out only when it is asked for. */
+  let marker = Infinity, w = null;
+  if (dm && M && onBallBib !== dBib) {
     const r = Math.max(0, release);
     /* Her reaction to the lead: her read against the lead's quality, and
        against the dummy if she sells one; from when the lead starts. */
-    const reactLead = switchT + (court.wait?.def?.[dBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, leadQ * attentionOf(a, sit), readM)
-      + (disguise ? RACE.DISGUISE * outfox(RACE.DUMMY_EVEN, disguise, readM) : 0);
+    const reactLead = reactLead0 + (disguise ? RACE.DISGUISE * outfox(RACE.DUMMY_EVEN, disguise, readM) : 0);
     let left, turnM = 0;
     if (same(M, A)) {
       /* The side the ball comes in on: toward the passer for a flat ball;
          a lob drops where she runs, or behind a marker on the ball side. */
-      const b = lob ? u : unit(sub(passFrom(S, P), centre(C)));
+      const b = lob ? u : unit(sub(from, cC));
       /* The cosine of two unit vectors: clamped, as rounding can take it past 1. */
       const c = holds ? 0 : clamp(dot(u, g), -1, 1);
-      const push = holds ? clamp(0.5 + (clamp(eff(a, 'holding', bib, sit), 0, 1) + heightOf(a)) / 2
-        - (clamp(eff(dm, 'marking', dBib, dSit), 0, 1) + heightOf(dm)) / 2, 0, 1) : 0;
+      const push = holds ? clamp(0.5 + (rb.hold + heightOf(a)) / 2 - (mb.mk + heightOf(dm)) / 2, 0, 1) : 0;
       const deep = stance === 'deep';
       /* She goes on shadowing while the ball is in the air until she has
          read it (r + reactBall): she does not stop to watch it. */
@@ -1088,63 +1201,77 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
          guards) she has to turn round to chase. */
       turnM = (g[0] || g[1]) && dot(b, g) < -0.3 ? RACE.TURN : 0;
       left = Math.max(0, dA - xM + run + round + extra - RACE.COVER);
-      why = { switch: +switchT.toFixed(2), stance, dA: +dA.toFixed(2), xA: +xA.toFixed(2), xM: +xM.toFixed(2), reactLead: +reactLead.toFixed(2), s0: +s0.toFixed(2), cutM: +cutM.toFixed(2), run: +run.toFixed(2), round: +round.toFixed(2) };
-    } else { left = Math.max(0, cellDist(M, C) + extra - RACE.COVER); why = { apart: +cellDist(M, C).toFixed(2) }; }
+      w = { on: true, xA, xM, reactLead, run, round };
+    } else { const apart = cellDist(M, C); left = Math.max(0, apart + extra - RACE.COVER); w = { on: false, apart, reactLead }; }
     const tM = r + reactBall + turnM + left / vM;
     marker = Math.min(RACE.CAP, tM - tBall);
-    Object.assign(why, { cut: +cut.toFixed(2), dummy: +(reactLead - reactBall).toFixed(2), r: +r.toFixed(2), react: +reactBall.toFixed(2), left: +left.toFixed(2), vM: +vM.toFixed(2), tBall: +tBall.toFixed(2), tA: +tA.toFixed(2) });
+    w.r = r; w.left = left;
   }
 
   /* The help: from her cell to the cells the ball crosses, once it is
      thrown. */
   const lanes = {};
-  const cells = laneCells(P, C, passFrom(S, P));
-  const laneOf = ({ D, react, v, toBall }) => {
-    let bestLane = Infinity;
-    for (const { cell, s } of cells) {
-      if (s >= RACE.CATCH_PART || (lob && s > RACE.LOB_LOW && s < 1 - RACE.LOB_LOW)) continue;
-      const turn = !same(cell, D) && dot(sub(centre(cell), centre(D)), toBall) < 0 ? RACE.TURN : 0;
-      const m = react + turn + Math.max(0, cellDist(D, cell) - RACE.COVER) / v - s * flight;
-      if (m < bestLane) bestLane = m;
+  const cells = laneCells(P, C, from), nCells = cells.length;
+  /* One help defender's best chances: on the way (the lane) and at the
+     catch, where she has the receiver to get round as well, from whichever
+     side (half of AROUND). */
+  const chances = (h) => {
+    hCatch = Infinity; hLane = Infinity;
+    const { react, v, hi, hx, hy, tbx, tby, D } = h;
+    for (let n = 0; n < nCells; n++) {
+      const ln = cells[n], s = ln.s;
+      if (lob && s > RACE.LOB_LOW && s < 1 - RACE.LOB_LOW) continue;
+      const ci = ln.i;
+      const there = hi >= 0 ? ci === hi : same(ln.cell, D);
+      const turn = !there && (CX[ci] - hx) * tbx + (CY[ci] - hy) * tby < 0 ? RACE.TURN : 0;
+      const d = hi >= 0 ? CELL_D[hi * N_CELLS + ci] : cellDist(D, ln.cell);
+      if (s >= RACE.CATCH_PART) {
+        const m = react + turn + Math.max(0, d + RACE.AROUND / 2 - RACE.COVER) / v - s * flight;
+        if (m < hCatch) hCatch = m;
+      } else {
+        const m = react + turn + Math.max(0, d + 0 - RACE.COVER) / v - s * flight;
+        if (m < hLane) hLane = m;
+      }
     }
-    return bestLane;
   };
   /* The receiver's own, a girl guarding space in a zone: the lane if she
      gets there before she could contest the catch, and then not the catch. */
-  const ownH = helpers.find((h) => h.db === dBib);
-  if (ownH) { const l = laneOf(ownH); if (l < marker) { lanes[dBib] = l; marker = RACE.CAP; } }
+  if (ownH) { chances(ownH); if (hLane < marker) { lanes[dBib] = hLane; marker = RACE.CAP; } }
   let sep = marker;
-  for (const { db, D, react, v, toBall } of helpers) {
-    let bestCatch = Infinity, bestLane = Infinity;
-    for (const { cell, s } of cells) {
-      if (lob && s > RACE.LOB_LOW && s < 1 - RACE.LOB_LOW) continue;
-      const w = sub(centre(cell), centre(D));
-      const turn = !same(cell, D) && dot(w, toBall) < 0 ? RACE.TURN : 0;
-      /* At the catch she has the receiver to get round as well, from
-         whichever side (half of AROUND). */
-      const body = s >= RACE.CATCH_PART ? RACE.AROUND / 2 : 0;
-      const m = react + turn + Math.max(0, cellDist(D, cell) + body - RACE.COVER) / v - s * flight;
-      if (s >= RACE.CATCH_PART) { if (m < bestCatch) bestCatch = m; }
-      else if (m < bestLane) bestLane = m;
-    }
-    if (db === dBib) continue; // decided above
-    sep = Math.min(sep, bestCatch);
-    if (bestLane < RACE.CAP) lanes[db] = bestLane;
+  for (let n = 0; n < helpers.length; n++) {
+    const h = helpers[n];
+    if (h === ownH) continue; // decided above
+    chances(h);
+    sep = Math.min(sep, hCatch);
+    if (hLane < RACE.CAP) lanes[h.db] = hLane;
   }
   sep = Math.min(sep, RACE.CAP);
-  const first = Math.min(sep, ...Object.values(lanes));
+  let first = sep;
+  for (const k in lanes) if (lanes[k] < first) first = lanes[k];
   /* What she can take: a ball within CATCH_R of her, less on her weak hand
      (the side the ball comes to her across the court), and as far again as
      she can move to it while it flies once she has read it. */
   const weakSide = u[1] * strong < 0 ? Math.abs(u[1]) : 0;
-  const take = RACE.CATCH_R * (1 - RACE.WEAK_REACH * weakSide * handSalience(a, 'leading', bib, sit));
+  const take = RACE.CATCH_R * (1 - RACE.WEAK_REACH * weakSide * weakSal);
   /* Her speed at the catch: a ball timed to her arrival she takes on the
      run; one that flies longer than her lead she waits for, standing. */
   const catchV = holds || dA === 0 || flight > tA ? 0 : vA;
-  return { why, band: bandOfCell(C), catchAt: C, target: C, from: [...A], flight, lead, lob, marker, markerBib: dBib, sep, first, lanes, catchV,
-    dist: Math.max(RACE.AIM_NEAR, dist(passFrom(S, P), centre(C))), pace, own,
-    reach: take + Math.min(RACE.ADJUST, vA * Math.max(0, flight - RACE.REACT_MIN - RACE.REACT_SPAN * (1 - clamp(attentionOf(a, sit), 0, 1)))) };
+  if (w) { w.cut = cut; w.reactBall = reactBall; w.vM = vM; w.tBall = tBall; w.tA = tA; w.switchT = switchT; w.stance = stance; w.dA = dA; w.s0 = s0; w.cutM = cutM; }
+  return { w, band: bandOfCell(C), catchAt: C, target: C, from: [...A], flight, lead, lob, marker, markerBib: dBib, sep, first, lanes, catchV,
+    dist: throwD, pace, own,
+    reach: take + Math.min(RACE.ADJUST, vA * Math.max(0, flight - RACE.REACT_MIN - RACE.REACT_SPAN * (1 - attnA))) };
   }
+}
+
+/* Why a race's marker came out as she did, for the trace: the race keeps
+   the numbers (race.w) and this writes them out, rounded, when asked. */
+export function raceWhy(race) {
+  const w = race?.w;
+  if (!w) return null;
+  const tail = { cut: f2(w.cut), dummy: f2(w.reactLead - w.reactBall), r: f2(w.r), react: f2(w.reactBall), left: f2(w.left), vM: f2(w.vM), tBall: f2(w.tBall), tA: f2(w.tA) };
+  return w.on
+    ? { switch: f2(w.switchT), stance: w.stance, dA: f2(w.dA), xA: f2(w.xA), xM: f2(w.xM), reactLead: f2(w.reactLead), s0: f2(w.s0), cutM: f2(w.cutM), run: f2(w.run), round: f2(w.round), ...tail }
+    : { apart: f2(w.apart), ...tail };
 }
 
 /* THE TIP. The passer's marker stands goal-side of her with her hands up.
@@ -1165,28 +1292,43 @@ function guardArc(S, P) {
   return unit([tp[0], tp[1] + side]);
 }
 export function tipRace(court, S, target, opts = {}) {
-  const pBib = S.carrier, mBib = onBall(S, court);
-  const P = court.atk[pBib], M = court.def[mBib];
-  const p = S.attack[pBib], d = S.defence[mBib];
-  if (!P || !M || !p || !d || !target || !same(M, P)) return null;
-  const u = unit(sub(centre(target), passFrom(S, P)));
+  /* What does not depend on the target (who is on the ball, her reaction,
+     the ball's time to her) is worked out once and kept on `opts.base` when
+     the caller passes one to fill (raceFor, for each of a lead's cells). */
+  let B = opts.base;
+  if (B === undefined) {
+    B = tipBase(court, S, opts);
+    if ('base' in opts) opts.base = B;
+  }
+  if (!B || !target) return null;
+  const u = unit(sub(centre(target), B.from));
   if (!u[0] && !u[1]) return null;
   /* Her arms cover the arc on the side she stands: goal-side, toward the
      post (one on one). In a zone (ZONE.FORCE) the girl on the ball stands
      on the inside, toward the middle and the post, and forces the ball to
      the sideline: the pass back inside is under her arms. */
-  const c = dot(u, guardArc(S, P));
+  const c = dot(u, B.arc);
   if (c <= 0) return null;
-  const sit = S.situation, dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
-  if (opts.lob && heightOf(d) - (heightOf(p) + heightOf(opts.receiver)) / 2 < RACE.LOB_CLEAR) return null;
-  const strong = handOf(p.player) === 'L' ? -1 : 1;
-  const weak = u[1] * strong < 0 ? RACE.TIP_WEAK * Math.abs(u[1]) * handSalience(p, 'accuracy', pBib, sit) : 0;
+  if (B.lobOver) return null;
+  const weak = u[1] * B.strong < 0 ? RACE.TIP_WEAK * Math.abs(u[1]) * B.sal : 0;
   const open = Math.max(0, RACE.TIP_BASE + RACE.TIP_OPEN * Math.sqrt(1 - c * c) - weak);
+  return B.react + open - B.ball;
+}
+function tipBase(court, S, opts) {
+  const pBib = S.carrier, mBib = onBall(S, court);
+  const P = court.atk[pBib], M = court.def[mBib];
+  const p = S.attack[pBib], d = S.defence[mBib];
+  if (!P || !M || !p || !d || !same(M, P)) return null;
+  const sit = S.situation, dSit = dSitOf(sit);
   const read = avg2(clamp(eff(d, 'marking', mBib, dSit), 0, 1), clamp(eff(d, 'intercepting', mBib, dSit), 0, 1)) * attentionOf(d, dSit);
   const fake = avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit);
-  const react = (court.wait?.def?.[mBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fake, read) + RACE.DISGUISE * outfox(RACE.FAKE_EVEN, fake, read);
-  const ball = releaseOf(S, court) + RACE.PASSER_GAP / (opts.pace || paceOf(p, pBib, sit));
-  return react + open - ball;
+  return {
+    from: passFrom(S, P), arc: guardArc(S, P),
+    lobOver: !!opts.lob && heightOf(d) - (heightOf(p) + heightOf(opts.receiver)) / 2 < RACE.LOB_CLEAR,
+    strong: handOf(p.player) === 'L' ? -1 : 1, sal: handSalience(p, 'accuracy', pBib, sit),
+    react: (court.wait?.def?.[mBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fake, read) + RACE.DISGUISE * outfox(RACE.FAKE_EVEN, fake, read),
+    ball: releaseOf(S, court) + RACE.PASSER_GAP / (opts.pace || paceOf(p, pBib, sit)),
+  };
 }
 
 /* Her flat pass's pace (m/s). */
@@ -1208,7 +1350,7 @@ export function releaseOf(S, court) {
   if (!RACE.PRESS || !court) return base;
   const mBib = onBall(S, court), d = S.defence[mBib], P = court.atk[pBib], M = court.def[mBib];
   if (!d || !P || !M || !same(M, P)) return base;
-  const dSit = sit ? { ...sit, gap: -(sit.gap || 0) } : null;
+  const dSit = dSitOf(sit);
   const press = avg2(clamp(eff(d, 'marking', mBib, dSit), 0, 1), clamp(eff(d, 'intercepting', mBib, dSit), 0, 1)) * attentionOf(d, dSit);
   const poise = p ? avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit) : 0.5;
   return base + RACE.PRESS * outfox(RACE.REACT_EVEN, press, poise);
