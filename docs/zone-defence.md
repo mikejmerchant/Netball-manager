@@ -17,13 +17,16 @@ zone, whose write-up is in the history of this file (commit 3bc4806).
   scenarios pass.
 - It changes what the attack can do. With evenly matched squads it closes
   forward options in all three channels, moves the ball sideways and takes
-  three times as many passes in the lanes.
+  nearly four times as many passes in the lanes.
 - It pays for that at the catch. Fewer catches are contested, and the ball
   reaches the circle about a second sooner.
-- On goals it is level with one on one against evenly matched, good-moving
-  and strong-circle attacks, better against strong passers (−3.8 points)
-  and worse against poor movers (+7.6) and, by a long way, weak passers
-  (+25.9).
+- A spare defender stands off, looks out of it, and goes when the ball is in
+  the air. That was the missing piece (see "Defenders who stand off").
+- **Over whole matches it comes out level with one on one.** It concedes about
+  4 more goals a match and its own side scores about 4 more (96 matches,
+  margin −0.3 ± 3.3). The zone before that was 5.8 ± 3.3 a match worse.
+- It suits a team with weak markers, and one that knows its plan. One on one
+  is much the better defence against players who read the game badly.
 - One on one was unchanged, seed for seed, by the zone. (On 24 Dec 2026 it
   took the same correction to who won the ball; its figures did not move.)
 - A possession takes about half the time it did one on one, and about a
@@ -97,7 +100,10 @@ change of state.
 - **Ball pressure** is the existing tip race. It works only when she is in
   the carrier's cell.
 - **Space protection** is the lane race, for a defender whose
-  responsibility reaches an area the ball crosses.
+  responsibility reaches an area the ball crosses. If she is spare (nobody to
+  mark: `isSpare`, court-grid.js) she wins more of the balls she gets to
+  first (`LANE_SPARE`), and the passer allows for her only if she notices
+  her: the odds are the passer's vision, settled once an option a catch.
 - **Catch defence** is the race to the catch, for a defender whose
   responsibility reaches the area it is caught in.
 
@@ -117,9 +123,14 @@ and the report. The engine does not use it.
   as a switch.
 - **The line is two rows from the ball,** where the attack's support stands
   (`SUPPORT.AHEAD`).
-- **One number belongs to the zone:** `ZONE.DRILL` (0.5), the share of the
-  delay a perfectly drilled plan removes. It was in the old zone. It has not
-  been fitted, and nothing else has been tuned.
+- **`ZONE.DRILL`** (0.5) is the share of the delay a perfectly drilled plan
+  removes. It was in the old zone and has not been fitted.
+- **`LANE_SPARE`** (0.35) is set so that a spare defender who is first to the
+  ball's line wins it about one time in four: the designer's judgement (24 Dec
+  2026), not match data. It measures 21.5 ± 2.4% at strength 11, 27.2 ± 2.9%
+  at 14 and 30.0 ± 3.6% at 17. Goals hardly depend on it between 0.3 and 0.5.
+- **She is noticed with the odds of the passer's vision.** No number, but an
+  assumption.
 - **A new job doubles the wait.** That was a choice too, without evidence:
   it costs the zone 2.8 ± 1.5 goals per 100 at strength 11 and nothing
   measurable at 17.
@@ -158,31 +169,33 @@ few of the smaller differences will be chance.
 
 | Attack | One on one | Zone | Difference |
 |---|---|---|---|
-| Base | 66.8 | 68.7 | +1.8 ± 3.0 |
-| Strong passing | 82.8 | 79.1 | **−3.8 ± 2.5** |
-| Weak passing | 17.7 | 43.6 | **+25.9 ± 2.8** |
-| Good movement | 70.3 | 70.0 | −0.3 ± 3.0 |
-| Poor movement | 59.8 | 67.3 | **+7.6 ± 3.0** |
-| Strong circle | 70.4 | 70.7 | +0.2 ± 2.9 |
+| Base | 66.8 | 65.7 | −1.1 ± 3.0 |
+| Strong passing | 82.8 | 79.2 | **−3.6 ± 2.5** |
+| Weak passing | 17.7 | 34.9 | **+17.2 ± 2.8** |
+| Good movement | 70.3 | 69.1 | −1.2 ± 2.9 |
+| Poor movement | 59.8 | 64.2 | **+4.4 ± 3.1** |
+| Strong circle | 70.4 | 68.3 | −2.1 ± 3.0 |
 
-Bold differences are clear of zero.
+Bold differences are clear of zero for these squads. They are six pairs at
+strength 17, and the intervals do not allow for that: see "Whole matches, and
+more squads" for a wider test.
 
 **Base attack**
 
 | | One on one | Zone | Difference | Out of |
 |---|---|---|---|---|
-| Central forward option open | 10.8% | 9.3% | −1.4 ± 0.8 | looks |
-| Left forward option open | 19.1% | 17.4% | −1.7 ± 1.0 | looks |
+| Central forward option open | 10.8% | 8.4% | −2.4 ± 0.8 | looks |
+| Left forward option open | 19.1% | 16.7% | −2.5 ± 1.0 | looks |
 | Right forward option open | 20.2% | 17.8% | −2.4 ± 1.0 | looks |
-| Backward passes | 15.4% | 12.0% | −3.5 ± 0.8 | passes |
-| Sideways passes | 16.5% | 20.1% | +3.7 ± 1.0 | passes |
-| Defender on the carrier | 97.7% | 61.0% | −36.7 ± 0.9 | looks |
-| Passes taken in the lane | 0.6% | 2.0% | +1.4 ± 0.3 | passes |
-| Contested catches | 11.6% | 7.8% | −3.8 ± 0.7 | passes reaching the receiver |
+| Backward passes | 15.4% | 12.0% | −3.4 ± 0.8 | passes |
+| Sideways passes | 16.5% | 21.4% | +4.9 ± 1.1 | passes |
+| Defender on the carrier | 97.7% | 61.7% | −36.0 ± 0.9 | looks |
+| Passes taken in the lane | 0.6% | 2.3% | +1.7 ± 0.3 | passes |
+| Contested catches | 11.6% | 6.9% | −4.7 ± 0.7 | passes reaching the receiver |
 | Passes lost at the catch | 3.3% | 2.2% | −1.1 ± 0.4 | passes reaching the receiver |
-| Feeds completed | 96.1% | 94.5% | −1.5 ± 1.2 | feeds thrown |
-| Possessions reaching the circle | 73.3% | 73.4% | +0.1 ± 2.8 | possessions |
-| Time to reach the circle | 9.1 s | 8.0 s | −1.1 ± 0.3 s | possessions that get there |
+| Feeds completed | 96.1% | 94.4% | −1.7 ± 1.3 | feeds thrown |
+| Possessions reaching the circle | 73.3% | 70.7% | −2.6 ± 2.8 | possessions |
+| Time to reach the circle | 9.1 s | 8.0 s | −1.2 ± 0.3 s | possessions that get there |
 
 The report prints the rest, by where the ball is and by state.
 
@@ -196,9 +209,9 @@ The report prints the rest, by where the ball is and by state.
 ## Reading the results
 
 - **Weak passers.** One on one beats them at the catch: 8.6% of passes that
-  reach the receiver are lost there, against 3.2% in the zone. The zone
+  reach the receiver are lost there, against 3.3% in the zone. The zone
   gives them the short, free pass they can make, and they reach the circle
-  47.6% of the time against 20.6%.
+  38.7% of the time against 20.6%.
 - **Poor movers.** The same thing. A marker beats a slow attacker to the
   ball; a zone does not ask her to win a duel.
 - **Strong passers.** One on one hardly contests them, so the zone gives up
@@ -207,64 +220,82 @@ The report prints the rest, by where the ball is and by state.
   of looks. She has further to come than a marker who is already there. Even
   when she arrives, the tip is small in the fitted engine.
 
-## Five attacks, and a defender who stands off (24 Dec 2026, trial only)
+## Whole matches, and more squads
 
-Nothing here is in the engine. The question, from advice the designer was
-given: does a zone do its own job, which is to stop dangerous progression
-rather than to win duels? 1,800 paired possessions a cell. The five attacks
-use what the engine has: the fast plan (direct), the patient plan, a passer
-who throws on her first look (rapid), habits, set plays and team tactics
-drilled to 90 (decoy leads), and passers 6 points worse at vision and
-decisions who throw as well as before (poor decisions).
+Six pairs of squads flattered the zone at club strength (level there). Over 48
+pairs it is not, on goals conceded:
 
-**As it is, no.** On the first set of squads, more attacks reached the circle
-against the zone in every case but one (level): 65 against 54 per 100 at
-strength 11 (direct and patient). Shots were no harder. A pass whose line a
-free defender reaches first still gets past her nine times in ten.
+| Strength 11, goals per 100 possessions | one on one | zone | difference |
+|---|---|---|---|
+| ordinary squads | 43.7 | 48.4 | +4.8 ± 3.2 |
+| defenders with weak marking (−5) | 58.5 | 54.5 | −4.1 ± 2.5 |
+| hardly knows its plan (0.1) | 43.6 | 49.4 | +5.8 ± 3.1 |
+| knows it well (0.9) | 43.6 | 45.1 | +1.5 ± 2.9 |
 
-**The trial.** Two rules for a defender of the shape with nobody to mark;
-neither can apply one on one, where everybody has a player:
+Knowing the plan is worth 4.3 ± 2.3 to a zone and nothing to one on one.
 
-1. *She goes in flight.* First to the ball's line, she takes it more often
-   than a marker lunging with an eye on her player: GEO_PICK plus a share
-   (0.5 or 1) of what it leaves over, times her intercepting. Unlike
-   `laneReady`, she need not be there early.
-2. *She looks out of it.* The passer allows for her with the odds of her own
-   vision, drawn once an option a catch; otherwise she judges the pass as if
-   that defender were not coming. No number of its own.
+In whole matches it is worth more than that shows. 96 live matches (48 at
+strength 11, 48 at 14), the same match with the home side one on one or in a
+zone, goals a match for the home side:
 
-Neither is enough alone (goals per 100, change on the zone as it is, first
-squads): rule 2, −1.1 ± 0.7 at strength 11 and −0.7 ± 0.4 at 17; rule 1 at
-0.5, −5.9 ± 1.6 and +2.1 ± 1.5. Together the pass is thrown and she is there.
+| | conceded | scored | margin |
+|---|---|---|---|
+| zone, against one on one | +3.7 ± 2.0 | +3.5 ± 2.1 | −0.3 ± 3.3 |
+| the zone before this change | +7.1 ± 2.1 | +1.4 ± 2.0 | −5.8 ± 3.3 |
 
-**Confirmed on squads and seeds not used to choose it.** Goals per 100:
+## Defenders who stand off (24 Dec 2026)
 
-| | one on one | zone now | both rules, 0.5 | both rules, 1 |
-|---|---|---|---|---|
-| strength 11: direct | 46.6 | 55.1 | 47.7 | 42.2 |
-| patient | 46.5 | 55.7 | 48.0 | 41.8 |
-| rapid | 14.4 | 22.9 | 19.7 | 17.5 |
-| decoy leads | 50.3 | 55.5 | 49.2 | 44.2 |
-| poor decisions | 12.4 | 31.2 | 23.7 | 18.0 |
-| strength 17: direct | 61.9 | 65.3 | 60.9 | 60.4 |
-| patient | 62.1 | 64.6 | 61.8 | 61.2 |
-| rapid | 31.4 | 40.6 | 38.9 | 37.6 |
-| decoy leads | 59.9 | 66.6 | 64.0 | 61.9 |
-| poor decisions | 29.4 | 51.1 | 39.6 | 32.4 |
+From advice the designer was given: judge a zone by whether it stops dangerous
+progression, not by duels won; and World Netball's idea that a space marker
+stands off so that the pass looks safe, then goes for it in flight.
 
-Each difference is good to about ± 3. Direct and patient together, against one
-on one: +1.3 ± 2.2 and −0.6 ± 2.2 at 0.5; −4.6 ± 2.2 and −1.2 ± 2.2 at 1.
-Circle entries come level too (53 and 53 per 100 at strength 11, 71 and 68
-at 17). At 0.5, against a patient attack, a badly drilled zone is worse than
-one on one (+4.0 ± 3.1, +9.3 ± 2.8) and a well drilled one as good or better
-(−3.8 ± 3.0, −1.8 ± 3.1).
+**Before,** the zone did not do its own job. At strength 11, 65 attacks per 100
+reached the circle against 54 one on one. A pass whose line a spare defender
+reached first got past her nine times in ten, and the passer always allowed
+for her.
 
-**The one figure it needs.** When a defender with nobody to mark is first to
-the ball's line, how often does she win it? Now 8 to 11%; at 0.5, 25 to 29%;
-at 1, 43 to 45%. That can be counted from match video.
+**Two rules** for a spare defender. One on one everybody has a player, so
+neither can apply there (the fingerprint of 600 possessions is the same).
 
-Still the other way round from the advice: one on one is much the better
-defence against passers who read the game badly.
+1. *She wins more of them* (`LANE_SPARE`).
+2. *She may not be noticed*, whatever pass is thrown to that receiver.
+
+Neither is enough alone (a trial at strengths 11 and 17, six pairs): rule 2,
+−1.1 ± 0.7 and −0.7 ± 0.4; rule 1, −5.9 ± 1.6 and +2.1 ± 1.5, because a good
+passer sees her and goes round. Together the pass is thrown and she is there.
+The rules were chosen on one set of squads and confirmed on another.
+
+**Five attacks** (six pairs, seeds not used to choose the rules; goals per 100,
+each difference good to about ± 3; rapid is from the trial, at 0.5):
+
+| | one on one | zone before | zone now |
+|---|---|---|---|
+| strength 11: direct | 46.6 | 55.1 | 48.3 |
+| patient | 46.5 | 55.7 | 47.5 |
+| rapid | 14.4 | 22.9 | 19.7 |
+| decoy leads | 50.3 | 55.5 | 50.9 |
+| poor decisions | 12.4 | 31.2 | 26.6 |
+| strength 17: direct | 61.9 | 65.3 | 62.0 |
+| patient | 62.1 | 64.6 | 60.9 |
+| rapid | 31.4 | 40.6 | 38.9 |
+| decoy leads | 59.9 | 66.6 | 63.2 |
+| poor decisions | 29.4 | 51.1 | 42.2 |
+
+Direct is the fast plan; rapid, a passer who throws on her first look; decoy
+leads, habits, set plays and team tactics drilled to 90; poor decisions, 6
+points off vision and decisions, thrown as well as before.
+
+**The advice in the game** now says what a zone does here: it covers for weak
+markers, a spare defender can step in, it gives up the short pass, and it
+needs to be known. Rival clubs still choose it as often as they did, since it
+no longer costs them.
+
+## Closed
+
+The zone is finished as far as judgement can take it. What would reopen it is
+a count from match video: when a defender with nobody to mark is first to the
+ball's path, how often does she win it? `node tools/lane-report.mjs` prints the
+engine's figure to set beside it; `LANE_SPARE` is the number to change.
 
 ## Open points
 
@@ -273,14 +304,13 @@ defence against passers who read the game badly.
    it (`ARMS_VISION`, `ARMS_THROW`; see "Pressure on the passer, rebuilt" in
    `docs/mechanistic-audit.md`). It replaces `RACE.PRESS`, a fixed delay on
    the release, which has gone.
-2. **Club strength.** With an attacking plan set, a zone concedes 9 to 11
-   more goals per 100 possessions than one on one at strength 11 (about 5
-   more at 17), against a patient attack and a fast one alike. It gives up
-   far more balls at the catch than it wins in the lanes. Winning more in the
-   lanes does not mend it by itself: see "Lanes and credit" in
-   `docs/mechanistic-audit.md`; nor does any one other cause ("Why going
-   round a zone costs so little", same file). The game's advice (a zone stops a fast break,
-   patient play pulls it apart) is not what the engine does.
+2. **The plan matchup card is not true of this engine,** for any plan. It is
+   worked out from the older engine's table (`STYLE_FIT`). On the court a fast
+   and a patient attack score the same against every defence (+0.1 ± 1.6 one on
+   one, +0.9 ± 1.7 zone, +0.5 ± 1.6 feed pressure, six pairs at strengths 11,
+   14 and 17), and pressure on the feed is worth nothing over one on one
+   (−0.1 ± 0.1). Left for the designer: correcting only the zone's cells makes
+   the card say that a fast break beats everything.
 3. **Who won the ball** is now the defender who did (`cameAway`, chain.js).
    One figure still goes by opposite number under a zone: the feeds
    "against" a defender, though she was not marking the feeder.

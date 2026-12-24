@@ -9,7 +9,7 @@ import { resolveChain, passOdds, K, OPPOSITE, ATTACK_BIBS, LEGAL } from '../src/
 import { digest } from '../src/chain-live.js';
 import { mulberry32, handOf } from '../src/content.js';
 import { squad, PLAYS } from '../src/chain-fixtures.js';
-import { newCourt, advanceCourt, raceFor, tipRace, zoneRelease, zoneCatch, zoneDelay, onBall, markerOf, markSpot, laneReady, bandOfCell, cellDist, GRID, RACE } from '../src/court-grid.js';
+import { newCourt, advanceCourt, raceFor, tipRace, zoneRelease, zoneCatch, zoneDelay, onBall, markerOf, markSpot, isSpare, bandOfCell, cellDist, GRID, RACE } from '../src/court-grid.js';
 import {
   AREAS, ADJACENT, REACH, areaOf, areaIndex, reachOf, ROLES, RESPONSIBILITIES, STATES, TRANSITIONS, EVENTS, step,
   passOf, onRelease, onCatch, shapeOf, stationsOf, priorityOf, allocate, influence, classify, inShape,
@@ -575,37 +575,55 @@ const MIDDLE = {
   def: { GS: [3, 2], GA: [4, 1], WA: [5, 2], C: [6, 2], WD: [7, 3], GD: [8, 1], GK: [11, 2] },
 };
 
-test('ready in the lane: nobody to mark and time to be set; a defender with a player is not, zone or one on one', () => {
+test('a spare defender has nobody to mark: only in a zone, and never one who has a player', () => {
   const r = rig({ carrier: 'C', ...MIDDLE });
-  const free = Object.keys(r.court.zone.jobs).filter((b) => r.zone().jobs[b].station && !ATTACK_BIBS.some((a) => same(r.court.atk[a], r.court.def[b])));
-  assert.ok(free.length, 'somebody in the shape stands alone');
-  for (const b of free) {
-    assert.equal(laneReady(r.S, r.court, b, 0), 0, 'there as the ball is: lunging');
-    assert.ok(laneReady(r.S, r.court, b, 0.1) > 0);
-    assert.ok(laneReady(r.S, r.court, b, 0.2) > laneReady(r.S, r.court, b, 0.1), 'the earlier the readier');
-    assert.equal(laneReady(r.S, r.court, b, 1), 1, 'set');
-  }
-  assert.equal(laneReady(r.S, r.court, 'GK', 1), 0, 'their GK has our GS to watch');
+  const spare = ATTACK_BIBS.filter((b) => isSpare(r.S, r.court, b));
+  assert.ok(spare.length >= 2, `spare: ${spare}`);
+  for (const b of spare) for (const a of ATTACK_BIBS) assert.notEqual(markerOf(r.S, r.court, a), b);
+  assert.equal(isSpare(r.S, r.court, 'GK'), false, 'their GK has our GS to watch');
   const one = rig({ carrier: 'C', ...MIDDLE, style: 'oneOnOne' });
-  for (const b of ATTACK_BIBS) assert.equal(laneReady(one.S, one.court, b, 1), 0, `one on one ${b} has a player`);
+  for (const b of ATTACK_BIBS) assert.equal(isSpare(one.S, one.court, b), false, `one on one ${b} has a player`);
 });
 
-test('what being ready is worth is 0 as shipped; switched on it wins the ball in the lane more often, and one on one does not move', () => {
-  assert.equal(K.LANE_SET, 0);
+test('first to the ball in her lane, a spare defender wins it more often than a marker would; one on one does not move', () => {
+  assert.equal(K.LANE_SPARE, 0.35);
   const lane = (style, size) => {
-    const was = K.LANE_SET;
-    K.LANE_SET = size;
+    const was = K.LANE_SPARE;
+    K.LANE_SPARE = size;
     try {
       const r = rig({ carrier: 'C', ...MIDDLE, style });
       Object.assign(r.S, { grid: r.court, race: {}, sel: {}, defU: {}, habits: {}, team: {}, sharpness: {}, stale: 1, held: 0 });
-      const race = raceFor(r.court, r.S, 'WA', 3, 'hold');
-      return passOdds(r.S, 'WA', 0.6, { race }).pLane;
-    } finally { K.LANE_SET = was; }
+      return passOdds(r.S, 'WA', 0.6, { race: raceFor(r.court, r.S, 'WA', 3, 'hold') });
+    } finally { K.LANE_SPARE = was; }
   };
-  assert.ok(lane('zone', 0) > 0);
-  assert.ok(lane('zone', 0.5) > lane('zone', 0));
-  assert.ok(lane('zone', 1) > lane('zone', 0.5));
-  assert.equal(lane('oneOnOne', 1), lane('oneOnOne', 0));
+  assert.ok(lane('zone', 0).pLane > 0);
+  assert.ok(lane('zone', 0.5).pLane > lane('zone', 0).pLane);
+  assert.ok(lane('zone', 1).pLane > lane('zone', 0.5).pLane);
+  assert.deepEqual(lane('oneOnOne', 1), lane('oneOnOne', 0));
+  /* Not noticing her, the passer thinks the ball gets through more often. */
+  const z = lane('zone', 0.5), o = lane('oneOnOne', 0.5);
+  assert.ok(z.pSpare > 0 && z.unseenCaught > z.caught && z.unseenCaught <= 1);
+  assert.ok(o.pSpare === 0 && o.unseenCaught === o.caught);
+});
+
+test('the passer may miss a spare defender: the better her vision the less often; never one on one; same seed, same play', () => {
+  const missed = (style, d) => {
+    let n = 0, all = 0;
+    for (let k = 0; k < 2; k++) {
+      const at = squad(700 + k, 11).onCourt, de = squad(800 + k, 11).onCourt;
+      const attack = Object.fromEntries(Object.entries(at).map(([b, o]) => [b, { ...o, player: { ...o.player, attr: { ...o.player.attr, vision: d } } }]));
+      for (let i = 0; i < 120; i++) {
+        const go = (explain) => resolveChain(mulberry32(5000 + i), { attack, defence: de, repertoire: PLAYS, familiarity: 0.55, understanding: {}, sharpness: {}, defUnderstanding: {}, court: true, explain, defPlan: { defenceStyle: style } }, STARTS[i % 4]);
+        const p = go(false);
+        if (i < 15) assert.deepEqual(go(true).chain.map((t) => [t.to, t.carrier, t.t]), p.chain.map((t) => [t.to, t.carrier, t.t]), 'explaining a possession does not change it');
+        for (const t of p.chain) for (const o of t.options || []) if (o.kind !== 'shoot') { all++; if (o.missed) n++; }
+      }
+    }
+    return n / all;
+  };
+  const poor = missed('zone', 6), good = missed('zone', 17);
+  assert.ok(good > 0 && poor > 2 * good, `missed: ${(100 * poor).toFixed(1)}% of options with poor vision, ${(100 * good).toFixed(1)}% with good`);
+  assert.equal(missed('oneOnOne', 6), 0);
 });
 
 /* ---- WHO WON IT ----------------------------------------------------------- */

@@ -2795,6 +2795,11 @@ astray is 0.6 to 0.7% of passes in the fitted engine.
 
 ## Lanes and credit (24 Dec 2026)
 
+*Later the same day `laneReady` and `LANE_SET` were replaced by a simpler rule,
+a spare defender the passer may not notice (`isSpare`, `LANE_SPARE`): see
+"Defenders who stand off" in `docs/zone-defence.md`. The findings below are
+what led to it.*
+
 **Winning the ball in the lane.** A help defender who beat the ball to its
 line won it at a flat rate (GEO_PICK 0.15 × her intercepting), whether she was
 lunging at it with an eye on her own player or standing there waiting. Now

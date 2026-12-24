@@ -2227,14 +2227,14 @@ const ATTACK_STYLES = {
   patient: {
     label: 'Patient build-up',
     text: 'Work the ball up the court, wait for a clean option into the circle.',
-    good: 'The safer way to play, and it pulls a zone apart.',
+    good: 'The safer way to play.',
     bad: 'Close marking, and pressure on the feed most of all, give it no time.',
   },
   fast: {
     label: 'Fast break',
     text: 'Move it forward at every opportunity, take the early feed.',
     good: 'Gets the ball in before pressure on the feed can set, and a step ahead of close markers.',
-    bad: 'Riskier passes, and a zone that holds its shape will pick them off.',
+    bad: 'Riskier passes, and more of them go astray.',
   },
 };
 
@@ -2250,9 +2250,8 @@ const DEFENCE_STYLES = {
   zone: {
     label: 'Zone defence',
     text: 'Hold shape and defend space rather than a person.',
-    good: 'Holds its shape against a fast break, and covers weak markers.',
-    bad: 'A patient side can pull it apart and find the gap.',
-    beats: 'fast',
+    good: 'Covers for weak markers. A spare defender can step in and take the long pass.',
+    bad: 'It gives up the short, safe pass, and a team that does not know it well gets pulled apart.',
   },
   pressureFeed: {
     label: 'Pressure the feed',
@@ -2391,14 +2390,14 @@ function scoutReport(club, league) {
   if (!t) {
     // Nothing to say about a plan the manager has never seen.
   } else if (t.attackStyle === 'fast') {
-    counters.push('They move it forward quickly. A zone holds its shape against that; pressure on the feed is what they would like you to try.');
+    counters.push('They move it forward quickly. Pressure on the feed is what they would like you to try.');
   } else {
-    counters.push('They build patiently. Pressure on the feed, or close one-on-one marking, gives them no time; a zone gives them the gaps they are looking for.');
+    counters.push('They build patiently. Pressure on the feed, or close one-on-one marking, gives them no time.');
   }
   if (!t) {
     // As above.
   } else if (t.defenceStyle === 'zone') {
-    counters.push('They defend space rather than players, so patient build-up will find the gap sooner than forcing it.');
+    counters.push('They defend space rather than players. The short pass is there for you. Take care with the long one: a spare defender may be waiting to step in.');
   } else if (t.defenceStyle === 'pressureFeed') {
     counters.push('They crowd the circle edge. Moving the ball quickly gets it in before that pressure can set.');
   } else {

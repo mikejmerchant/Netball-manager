@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, laneReady, zoneOn, zoneRelease, zoneCatch, markerOf, onBall, pressureOf } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, isSpare, zoneOn, zoneRelease, zoneCatch, markerOf, onBall, pressureOf } from './court-grid.js';
 import { classify } from './zone.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
@@ -639,7 +639,7 @@ function circleDuel(rng, S, bib, band, a, d, dBib) {
 export const K = {
   /* Separation: how free a receiver is. */
   SEP_SLOPE: 2.6, SEP_BIAS: 0.47, SEP_NOISE: 0.55, SEP_DRIVE: 0.9, HOLD_CLOSE: 0.15, SEP_FORWARD: 0.32,
-  GEO: 1, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.066, CONTACT_WINDOW: 0.11, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, LANE_SET: 0, GO_JUDGE: 0.3,
+  GEO: 1, GEO_SCALE: 6, GEO_BIAS: 0.3, GEO_SIGMA: 0.066, CONTACT_WINDOW: 0.11, CONTEST_PROBIT: 0.6, GEO_PICK: 0.15, LANE_SPARE: 0.35, GO_JUDGE: 0.3,
   SEP_CIRCLE: 0.25, CIRCLE_HEIGHT: 0.6, MOMENT_TIGHT: 0.7, DEFENCE_FRONT: 0.9, LAPSE_SEP: 1.6,
   /* Tactics. */
   PLAY_SUITED: 2.0, PLAY_UNSUITED: 0.8, HABIT: 0.45, TEAM_TACTIC: 0.25, GIVE_GO: 0.6,
@@ -730,7 +730,7 @@ export const K_INFO = {
   CONTACT_WINDOW: info('With GEO: contact at the catch. A defender who gets there within this many seconds after the ball is too late for it but not for the girl: a penalty. A global constant, fitted to elite penalty counts (about 100-128 a game in Super Netball, both sides, docs/mechanistic-audit.md).', ['ARRIVE', 'FEED', 'PENALTY']),
   CONTEST_PROBIT: info('With GEO: the contest at the catch (CONTEST_SLOPE, a logit) in the normal\'s units (about 1/1.7).', [...PASS_ODDS, 'FEED']),
   GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),
-  LANE_SET: info('With GEO: how much of what GEO_PICK leaves over a help defender takes when she is ready for the ball in her lane: there in time to be set, watching it, with nobody to mark (court-grid.js laneReady). 1: she wins it as often as her intercepting says. 0 is off: no netball data yet says how much.', ['A_SCAN']),
+  LANE_SPARE: info('With GEO, in a zone: how much of what GEO_PICK leaves over a spare defender takes (nobody to mark, watching the ball) when she gets to its line first, times her intercepting. Sized on the designer\'s judgement (24 Dec 2026) that she wins about one such ball in four.', ['A_SCAN']),
   GO_JUDGE: info('With GEO: how far off (seconds) a WA or GA told to go the moment they win it reads whether a team-mate gets to the ball before it arrives, at no transition understanding and full attention. She goes if she reads that one does.', [...PASS_ODDS, 'FEED']),
   GEO_BIAS: info('With GEO: added to the race term: a global base rate, fitted with GEO_SCALE on pro squads (strength 16-18) to the pass-level evidence: 98.5% of first centre passes kept and about 5.6% of passes lost (docs/mechanistic-audit.md, why passes were so risky). Turnovers per possession then follow from how many passes a possession takes.', ['A_SCAN']),
   SEP_CIRCLE: info('Extra difficulty of getting free inside the circle.', ['A_SCAN', 'CIRCLE']),
@@ -1745,7 +1745,7 @@ export function passOdds(S, bib, sep, opts = {}) {
   /* The lanes: help defenders on the way. A feed's lane is the circle
      defenders other than her own keeper. */
   const lane = [];
-  let pLaneClear = 1;
+  let pLaneClear = 1, pSpareClear = 1;
   const reach = (h) => Math.max(0, 1 + K.HAND_REACH * handDuel(defence[h], passer, (throwSal + handSalience(defence[h], 'intercepting', h, dSit)) / 2));
   if (race) {
     /* On the court (GEO): each help defender who gets to the ball's line in
@@ -1754,10 +1754,11 @@ export function passOdds(S, bib, sep, opts = {}) {
       if (opts.gone?.includes(h)) continue;
       const early = -(m - anticipate(S, h, bib, 'help', to < 4 && to <= from));
       /* Taking it: as any help defender does, one eye on her own player and
-         arriving with the ball (GEO_PICK); more of it the readier she is. */
-      const pick = K.GEO_PICK + (K.LANE_SET ? K.LANE_SET * (1 - K.GEO_PICK) * laneReady(S, S.grid, h, early) : 0);
+         arriving with the ball (GEO_PICK); more often if she is spare. */
+      const spare = isSpare(S, S.grid, h);
+      const pick = K.GEO_PICK + (spare ? K.LANE_SPARE * (1 - K.GEO_PICK) : 0);
       const p = clamp(phi(early / K.GEO_SIGMA) * pick * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
-      if (p > 1e-4) { lane.push([h, p]); pLaneClear *= 1 - p; }
+      if (p > 1e-4) { lane.push([h, p]); pLaneClear *= 1 - p; if (spare) pSpareClear *= 1 - p; }
     }
   } else if (kind === 'feed') {
     for (const h of ['GK', 'GD']) {
@@ -1810,10 +1811,13 @@ export function passOdds(S, bib, sep, opts = {}) {
   const stepped = arrive * (1 - pContest) * (1 - pDrop) * pFootFeed;
   const caught = arrive * (1 - pContest) * (1 - pDrop) * (1 - pFootFeed);
   const perceivedCaught = opts.blindLane ? caught / Math.max(1e-6, 1 - pLane) : caught;
+  /* The same pass to a passer who has not noticed the spare defenders. */
+  const pSpare = 1 - pSpareClear;
+  const unseenCaught = pSpare ? caught / Math.max(1e-6, pSpareClear) : caught;
   return {
     kind, feedType, to, dist, lob, helpers: lane, handTip, sepArrive: sepA,
     pTip, pWild, pLane, pContest, pContestWin, pDrop, pFootFeed,
-    tipped, wayward, laneInt, contested, dropped, stepped, caught, perceivedCaught,
+    tipped, wayward, laneInt, contested, dropped, stepped, caught, perceivedCaught, pSpare, unseenCaught,
     /* Who is on the passer, who marks the receiver, and (on the court) who
        is first to the catch. */
     tipBy: pMarkBib, markBy: rMarkBib, takeBy: race?.sepBib || null,
@@ -2443,7 +2447,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         /* Against a zone: the pass's class (zone.js classify), from the same margins. */
         by: race.sepBib,
         ...(zoneOn(S) ? { cls: classify(Math.min(Infinity, ...Object.values(race.lanes)), race.sep, K.GEO_SIGMA),
-          ...(lean ? {} : { ready: Object.fromEntries(Object.entries(race.lanes).filter(([, v]) => v < 0).map(([k, v]) => [k, +laneReady(S, grid, k, -v).toFixed(3)])) }) } : {}) };
+          ...(lean ? {} : { spare: Object.keys(race.lanes).filter((k) => race.lanes[k] < 0 && isSpare(S, grid, k)) }) } : {}) };
       /* What drilling added to her separation: every term it owns. */
       cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
       if (explain) {
@@ -2511,7 +2515,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     /* Her first impression of each option, drawn once per catch. A later look
        corrects it (readOf shrinks as she holds) rather than replacing it, so
        holding the ball is not another roll of the dice. */
-    if (S.held === 0 || !S.looks) S.looks = new Map();
+    if (S.held === 0 || !S.looks) { S.looks = new Map(); S.notices = new Map(); }
     const firstLook = (bib) => { if (!S.looks.has(bib)) S.looks.set(bib, gauss(rng)); return S.looks.get(bib); };
     const assess = (Sx, cs, vis0, noises, frozen = false) => {
       /* What the arms over the ball leave her of it. */
@@ -2540,7 +2544,18 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         if (atkEmphasis === 'defence') fwd -= K.INTENT_SHORT * long;
         const loss = lossW * value(4 - c.band);
         const ev = oTrue.caught * worth(oTrue.sepArrive) - (1 - oTrue.caught) * value(4 - c.band);
-        const pev = oSeen.perceivedCaught * (worth(oSeen.sepArrive) + fwd) - (1 - oSeen.perceivedCaught) * loss;
+        /* A spare defender stands off, so the pass looks safe: the passer
+           allows for her with the odds of her vision, settled once an option
+           a catch. (With `explain`, an option only the re-run looks at draws
+           nothing.) */
+        let noticed = true;
+        if (oTrue.pSpare) {
+          if (!S.notices.has(c.bib) && !frozen) S.notices.set(c.bib, rng() < vis);
+          noticed = S.notices.get(c.bib) ?? true;
+        }
+        const seenCaught = (o) => (noticed ? o.perceivedCaught : Math.max(o.perceivedCaught, o.unseenCaught));
+        const pCaught = seenCaught(oSeen);
+        const pev = pCaught * (worth(oSeen.sepArrive) + fwd) - (1 - pCaught) * loss;
         let pull = 0;
         if (!geoOn(Sx) && !Sx.noDrill && Sx.sel.tactic && PLAY_SCRIPTS[Sx.sel.tactic]?.[Sx.playStep]?.bib === c.bib) pull = K.PLAY_PULL * familiarity;
         const unsure = frozen ? 0 : K.PERCEIVE_NOISE * (Math.max(0, K.JUDGE_TOP - clamp(vis, 0, 1.2)) / (K.JUDGE_TOP - 0.5)) ** K.JUDGE_POW * (1 - K.COH_READ * coh(Sx)) * readOf(Sx);
@@ -2548,7 +2563,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         /* Nor the play's receiver: she knows where she will be (on the court). */
         if (!noises.has(c.bib)) noises.set(c.bib, frozen || c.duel?.shows || Sx.playAct?.bibs.includes(c.bib) ? 0 : firstLook(c.bib) * unsure);
         const keep = protect && c.band < 4 ? K.MANAGE_KEEP * protect : 0;
-        options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + keep + noises.get(c.bib), unsure });
+        options.push({ kind: oTrue.kind, bib: c.bib, band: c.band, sep: sepTrue, odds: oTrue, ev, seenEv: pev + pull + keep + noises.get(c.bib), unsure, ...(noticed ? {} : { missed: true }) });
         /* On the court (GEO) the safe ball is a pass she has: slower, to
            the hand her team-mate has free. She throws it when she reads
            that it is the better pass. Floundering, she slows it down and
@@ -2560,7 +2575,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
           const sepS = sig(logit(clamp(sepTrue, 1e-3, 1 - 1e-3)) + K.GEO_SCALE * (rS.sep - r0.sep));
           const oS = passOdds(Sx, c.bib, sepS, { race: rS, flounder: !!cb.mistimed });
           const evS = oS.caught * worth(oS.sepArrive) - (1 - oS.caught) * value(4 - c.band);
-          const pevS = oS.caught * (worth(oS.sepArrive) + fwd) - (1 - oS.caught) * loss;
+          const pevS = seenCaught(oS) * (worth(oS.sepArrive) + fwd) - (1 - seenCaught(oS)) * loss;
           const kS = `${c.bib}:safe`;
           if (!noises.has(kS)) noises.set(kS, frozen ? 0 : gauss(rng) * unsure);
           options.push({ kind: oS.kind, bib: c.bib, band: c.band, sep: sepS, odds: oS, ev: evS, seenEv: pevS + pull + keep + noises.get(kS), unsure, safe: true, oddsOpts: { race: rS, flounder: !!cb.mistimed } });
@@ -2575,7 +2590,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
           const sepL = sig(logit(clamp(sepTrue, 1e-3, 1 - 1e-3)) + K.GEO_SCALE * (rL.sep - r0.sep));
           const oL = passOdds(Sx, c.bib, sepL, { race: rL });
           const evL = oL.caught * worth(oL.sepArrive) - (1 - oL.caught) * value(4 - c.band);
-          const pevL = oL.caught * (worth(oL.sepArrive) + fwd) - (1 - oL.caught) * loss;
+          const pevL = seenCaught(oL) * (worth(oL.sepArrive) + fwd) - (1 - seenCaught(oL)) * loss;
           const kL = `${c.bib}:lob`;
           if (!noises.has(kL)) noises.set(kL, frozen ? 0 : gauss(rng) * unsure);
           options.push({ kind: oL.kind, bib: c.bib, band: c.band, sep: sepL, odds: oL, ev: evL, seenEv: pevL + pull + keep + noises.get(kL), unsure, lobbed: true, oddsOpts: { race: rL } });
@@ -2646,7 +2661,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     const optView = options.map((o) => ({
       kind: o.kind, bib: o.bib, band: o.band, sep: o.sep != null && o.kind !== 'shoot' ? +o.sep.toFixed(3) : null,
       pArrive: o.kind === 'shoot' ? +o.odds.pGoal.toFixed(3) : +o.odds.caught.toFixed(3),
-      ev: +o.ev.toFixed(3), seen: +o.seenEv.toFixed(3), feedType: o.odds.feedType || null,
+      ev: +o.ev.toFixed(3), seen: +o.seenEv.toFixed(3), feedType: o.odds.feedType || null, ...(o.missed ? { missed: true } : {}),
       ...(o.kind === 'shoot' ? {} : { risk: { tip: +o.odds.pTip.toFixed(3), wild: +o.odds.pWild.toFixed(3), lane: +o.odds.pLane.toFixed(3), contest: +o.odds.pContest.toFixed(3) } }),
     }));
     if (lapseNow) L.shown = true;
