@@ -207,6 +207,65 @@ The report prints the rest, by where the ball is and by state.
   of looks. She has further to come than a marker who is already there. Even
   when she arrives, the tip is small in the fitted engine.
 
+## Five attacks, and a defender who stands off (24 Dec 2026, trial only)
+
+Nothing here is in the engine. The question, from advice the designer was
+given: does a zone do its own job, which is to stop dangerous progression
+rather than to win duels? 1,800 paired possessions a cell. The five attacks
+use what the engine has: the fast plan (direct), the patient plan, a passer
+who throws on her first look (rapid), habits, set plays and team tactics
+drilled to 90 (decoy leads), and passers 6 points worse at vision and
+decisions who throw as well as before (poor decisions).
+
+**As it is, no.** On the first set of squads, more attacks reached the circle
+against the zone in every case but one (level): 65 against 54 per 100 at
+strength 11 (direct and patient). Shots were no harder. A pass whose line a
+free defender reaches first still gets past her nine times in ten.
+
+**The trial.** Two rules for a defender of the shape with nobody to mark;
+neither can apply one on one, where everybody has a player:
+
+1. *She goes in flight.* First to the ball's line, she takes it more often
+   than a marker lunging with an eye on her player: GEO_PICK plus a share
+   (0.5 or 1) of what it leaves over, times her intercepting. Unlike
+   `laneReady`, she need not be there early.
+2. *She looks out of it.* The passer allows for her with the odds of her own
+   vision, drawn once an option a catch; otherwise she judges the pass as if
+   that defender were not coming. No number of its own.
+
+Neither is enough alone (goals per 100, change on the zone as it is, first
+squads): rule 2, −1.1 ± 0.7 at strength 11 and −0.7 ± 0.4 at 17; rule 1 at
+0.5, −5.9 ± 1.6 and +2.1 ± 1.5. Together the pass is thrown and she is there.
+
+**Confirmed on squads and seeds not used to choose it.** Goals per 100:
+
+| | one on one | zone now | both rules, 0.5 | both rules, 1 |
+|---|---|---|---|---|
+| strength 11: direct | 46.6 | 55.1 | 47.7 | 42.2 |
+| patient | 46.5 | 55.7 | 48.0 | 41.8 |
+| rapid | 14.4 | 22.9 | 19.7 | 17.5 |
+| decoy leads | 50.3 | 55.5 | 49.2 | 44.2 |
+| poor decisions | 12.4 | 31.2 | 23.7 | 18.0 |
+| strength 17: direct | 61.9 | 65.3 | 60.9 | 60.4 |
+| patient | 62.1 | 64.6 | 61.8 | 61.2 |
+| rapid | 31.4 | 40.6 | 38.9 | 37.6 |
+| decoy leads | 59.9 | 66.6 | 64.0 | 61.9 |
+| poor decisions | 29.4 | 51.1 | 39.6 | 32.4 |
+
+Each difference is good to about ± 3. Direct and patient together, against one
+on one: +1.3 ± 2.2 and −0.6 ± 2.2 at 0.5; −4.6 ± 2.2 and −1.2 ± 2.2 at 1.
+Circle entries come level too (53 and 53 per 100 at strength 11, 71 and 68
+at 17). At 0.5, against a patient attack, a badly drilled zone is worse than
+one on one (+4.0 ± 3.1, +9.3 ± 2.8) and a well drilled one as good or better
+(−3.8 ± 3.0, −1.8 ± 3.1).
+
+**The one figure it needs.** When a defender with nobody to mark is first to
+the ball's line, how often does she win it? Now 8 to 11%; at 0.5, 25 to 29%;
+at 1, 43 to 45%. That can be counted from match video.
+
+Still the other way round from the advice: one on one is much the better
+defence against passers who read the game badly.
+
 ## Open points
 
 1. **Pressure on the passer** is the zone's weakest part. The mechanism is
