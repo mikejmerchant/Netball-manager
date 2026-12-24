@@ -34,6 +34,7 @@
 
 import { LEGAL, OPPOSITE, ATTACK_BIBS, eff, grasp, attentionOf, heightOf, handSalience, K } from './chain.js';
 import { handOf } from './content.js';
+import { AREAS, REACH, areaIndex, areaOf, sideOf, shapeOf, allocate, inShape, passOf, onRelease, onCatch } from './zone.js';
 
 export const GRID = {
   L: 30.5, W: 15.25,
@@ -191,348 +192,181 @@ function postHolder(S) {
 
 /* Where a marker means to be: in her player's cell. Which side of her she
    is on (goal-side, in front, dropped off, shaded) is her stance, the
-   chain's (S.duel), not a place on the board. */
+   chain's (S.duel), not a place on the board. A defender with a place in a
+   zone's shape means to be there instead. */
 function defendTarget(S, court, dBib) {
-  /* The ball defender closes the carrier, whoever she is. */
-  if (zoneOn(S) && dBib !== OPPOSITE[S.carrier] && onBall(S, court) === dBib && court.atk[S.carrier]) return keepLegal('def', dBib, court.atk[S.carrier]);
-  const z = zoneSpot(S, court, dBib);
-  if (z) return z;
+  const z = zoneOn(S) ? court.zone?.jobs[dBib] : null;
+  if (z?.station) return z.station;
   const a = court.atk[OPPOSITE[dBib]];
   return a ? keepLegal('def', dBib, a) : court.def[dBib];
 }
 
 
-/* A ZONE (the defence plan "zone", on the court). The defence guards the
-   passer's options, not players: it stands in the lanes the ball would
-   have to travel through.
+/* A ZONE (the defence plan "zone", on the court). The tactics are zone.js:
+   the court in ten areas, five responsibilities, six states, the shape and
+   who takes which. This is where they meet the board:
 
-   Constrain: the girl on the carrier stays on her. The rest take the
-   carrier's forward options, most dangerous first (a shooter in the circle,
-   then the furthest forward, then the middle channels), the nearest girl
-   who may stand there taking each. With ZONE.DENY (the default) she denies
-   where that attacker is trying to go before she gets there: her own
-   lead's best space, by her race against the zone as it stands (the girls
-   already placed included); on a sideline the space is left her and the
-   girl stands on its inside, between her and the middle. Without it, she
-   stands in the ball's lane to her, ZONE.LANE of the way along.
-   With ZONE.SPACE (the default) the zone guards space, not attackers
-   (zoneSpace, below): the girls stand where the lanes they hold cover the
-   most forward space, and the attacker-by-attacker placement that follows
-   (DENY, the doubling) is skipped. A girl guarding space who is the
-   receiver's nearest goes for the ball where she gets it first: the lane,
-   if before the catch, and then not the catch.
-   With ZONE.OVERLOAD (the default) and the ball off the middle channel,
-   the far side is left open (an option two or more channels away across
-   the court: the switch) and the girls that frees double the ball-side
-   options, each taking the next space her attacker's lead race picks with
-   the first girl in place. The first girl left over sets the trap: she stands
-   where, by her own race, the pass the zone shows (the nearest one round
-   the side or back) looks open at the release but she gets there first if
-   she goes on the wind-up (the gamble). Most often she is the shown
-   girl's own marker, sagging off her so she looks free. The next holds the front of the
-   circle; if she
-   may not stand there, or a team-mate does, she marks her own player. Passes
-   round the side and back are left open (covering them pulls the shape
-   back and opens the space ahead: measured): that is where the zone shows
-   the ball, and the fewer passes are on, the surer the defence is of the
-   one that comes (S.certainty, anticipate).
+   - WHO IS IN IT. Their GS, GA, WA, C, WD and GD, each wherever the rules
+     let her stand. Their GK stays on our GS, and a defender whose own
+     player is in the circle stays on her (the shooting area is marked
+     player to player, by the circle's own duel). A defender the shape has
+     no place for plays her own player.
+   - WHERE THEY STAND. Each defender in the shape means to be at her
+     responsibility's place in it (zone.js shapeOf) and goes there at her
+     own speed, as every defender goes anywhere (advanceCourt). The shape
+     is formed again when the ball is caught, and already when it is thrown
+     forward or across the court (the defence can see where it is going).
+     A ball played back does not move it: the shape is set where it stands
+     and waits. Nobody is moved: a job is somewhere to run to. With the
+     ball in the middle channel its side is the side it was last on, and
+     before it has been on either, the side of the carrier's strong hand.
+   - THE DELAY. A defender whose job has changed takes a moment to see it
+     before she moves (zoneDelay): the time it takes any player to see play
+     change and go (TRANS), by her understanding of cover, shorter the
+     better drilled the plan; twice that if the job is new to her (a
+     handover has to be called as well as seen). So a ball moved quickly
+     finds the shape still arriving. Her reaction to a pass is not slowed:
+     she is watching the ball.
+   - WHAT THEY CAN DO ABOUT A PASS. The race decides it, from where each
+     defender really is (raceFor). The zone only says who goes: a defender
+     in the shape goes for a pass's lane if her responsibility reaches an
+     area the ball crosses, and for its catch if it reaches the area it is
+     caught in (zone.js influence), two separate questions with two
+     separate margins. An attacker whose own marker is in the shape has no
+     marker, unless a defender of the shape is standing where she stands.
+   - THE BALL. The defender pressing the ball is whoever the shape gave it
+     to (onBall): on the carrier she has her arms over the ball as any
+     marker of a passer does (the tip, tipRace).
 
-   Intercept: a girl in a lane at the release is in the ball's line before
-   it leaves (the race's helpers, raceFor); a lead into a cell a girl
-   stands in starts with her already there, so leads go elsewhere or wait.
-
-   The zone reads the court every ZONE.LAG seconds (shorter the better
-   drilled the plan and the better the girls understand cover) and each
-   girl then runs to her new place at her own speed: a quick switch of play
-   or a sharp lead beats a raw zone. At a centre pass they start on their
-   players (the rules hold them behind their lines) and form after the
-   whistle.
-
-   Not zoned: a girl who may not stand goal-side of the ball marks her
-   player; the circle (a girl whose own player is in it marks her); their
-   GD once the ball has left our defensive third (she goes home to our GA);
-   their GK (she stays on our GS).
-
-   ZONE.CIRCLE 1 puts their GD and GK in the shape throughout, as in a zone
-   that protects the front of the circle: outside the circle they hold
-   lanes like the rest; against a shooter in the circle (the most dangerous
-   option) the girl who takes her stands on her, her stance read as any
-   marker's, for depth. Measured about 3 points worse (23 Dec 2026), so
-   off. ZONE.LIVE 1 re-forms the shape as the attackers move (a lead into
-   her area seen as any marker sees it; the ball's shift still lags):
-   measured neutral, at nearly twice the cost, so off. */
-/* Their GA, WA, C, WD, GD and GK (the defence is keyed by each girl's own
-   bib; OPPOSITE is her player). Their GS stays on our GK. */
-const ZONE_POOL = ['GA', 'WA', 'C', 'WD', 'GD', 'GK'];
-/* Next to: a neighbouring cell, diagonals included (cellDist is metres
-   between cell centres). */
-const NEXT = Math.hypot(GRID.ROW_L, GRID.CH_W) + 1e-6;
-export const ZONE = { LAG: 0.9, DRILL: 0.5, COVER: 0.5, LANE: 0.6, EYES: 0, JUDGE: 0.2, LIVE: 0, CIRCLE: 0, DENY: 1, OVERLOAD: 1, SPACE: 1, HANDOVER: 0, BALL: 0, FORCE: 0 };
+   No number here belongs to the zone but ZONE.DRILL. */
+/* Their GS, GA, WA, C, WD and GD (the defence is keyed by each defender's
+   own bib; OPPOSITE is her player). */
+const ZONE_POOL = ['GS', 'GA', 'WA', 'C', 'WD', 'GD'];
+/* DRILL: the share of her delay a perfectly drilled plan takes off. */
+export const ZONE = { DRILL: 0.5 };
 export const zoneOn = (S) => !!(K.GEO && S.defPlan?.defenceStyle === 'zone');
-export function zoneLag(S) {
+/* How long a defender takes to see that her job has changed, before she
+   moves (seconds). */
+export function zoneDelay(S, bib) {
   const drilled = clamp(((S.defPull ?? 0.65) - 0.3) / 0.7, 0, 1);
-  const cover = clamp(S.defU?.helpCover ?? 0.55, 0, 1);
-  return ZONE.LAG * (1 - ZONE.DRILL * drilled - ZONE.COVER * cover * (1 - ZONE.DRILL));
+  return (TRANS.MIN + TRANS.SPAN * (1 - grasp(S.defence[bib], 'helpCover'))) * (1 - ZONE.DRILL * drilled);
 }
-/* THE BALL DEFENDER (ZONE.BALL). In a zone the girl on the ball is a
-   role, not a bib: at each catch the girl who can get to the catcher first
-   (her distance over her speed) closes her, from the shape or the
-   carrier's own opposite number, who then takes her place in the shape.
-   A girl marking a shooter player to player stays on her. One on one, or
-   without ZONE.BALL: the carrier's opposite number, as ever. Measured off
-   (23 Dec 2026): neutral except against weak passing (about 9 points
-   worse: the girl who closes the ball leaves a lane they were throwing
-   into), and on the court the passer's marker only tips forward balls. */
+/* The shape formed on `focus` (the ball, or where a pass in the air is
+   going) for `state`: who has which job (court.zone.jobs), and the delay
+   before each defender whose job has changed moves (court.zone.hold).
+   Within a state, with the ball on the same side, everyone keeps her job
+   while she may still do it; on a change of state, or of the ball's side
+   (ball side and weak side are then other places), the jobs are shared
+   out afresh, all together (zone.js allocate), a new job costing its
+   handover so that nobody swaps for nothing. */
+function zoneForm(court, S, state, focus, cause, fired = []) {
+  /* The ball's side, before it has been on either: the side of the
+     carrier's strong hand, where her pass most easily goes. */
+  const Z = (court.zone ||= { state: null, side: handOf(S.attack[S.carrier]?.player) === 'L' ? -1 : 1, jobs: {}, hold: {}, log: [] });
+  const f = [Math.round(focus[0]), Math.round(focus[1])];
+  const side = sideOf(f), flipped = !!side && side !== Z.side && Z.state != null;
+  if (side) Z.side = side;
+  const shape = shapeOf(state, f, Z.side, SUPPORT.AHEAD);
+  const pool = ZONE_POOL.filter((b) => S.defence[b] && court.def[b] && !(court.atk[OPPOSITE[b]] && bandOfCell(court.atk[OPPOSITE[b]]) === 4));
+  const may = (b, q) => mayStand('def', b, bandOfCell(q));
+  const who = {};
+  if (state === Z.state && !flipped) {
+    for (const b of pool) {
+      const slot = Z.jobs[b] && shape.find((x) => x.role === Z.jobs[b].role);
+      if (slot && may(b, slot.station)) who[slot.role] = b;
+    }
+  }
+  const kept = new Set(Object.values(who));
+  const delay = {};
+  for (const b of pool) delay[b] = zoneDelay(S, b);
+  Object.assign(who, allocate(shape.filter((x) => !who[x.role]), pool.filter((b) => !kept.has(b)), (b, slot) => (may(b, slot.station)
+    ? cellDist(court.def[b], slot.station) / runSpeed(S.defence[b], b, null) + (Z.jobs[b]?.role === slot.role ? 0 : delay[b]) : null)));
+  const jobs = {};
+  for (const x of shape) {
+    const b = who[x.role];
+    if (b) { const area = areaIndex(x.station); jobs[b] = { role: x.role, also: x.also, station: x.station, area, reach: REACH[area] }; }
+  }
+  for (const b of ATTACK_BIBS) {
+    if (!S.defence[b] || !court.def[b] || jobs[b]) continue;
+    const own = court.atk[OPPOSITE[b]];
+    jobs[b] = { role: b === 'GK' || (own && bandOfCell(own) === 4) ? 'shooting_area' : 'own_player', also: [], station: null, area: null, reach: 0 };
+  }
+  /* At the start of a possession everyone is already reading the change of
+     hands (court.wait); after that, a changed job is seen before it is run to. */
+  if (cause !== 'start') {
+    for (const b of Object.keys(jobs)) {
+      const was = Z.jobs[b], now = jobs[b];
+      const fresh = !was || was.role !== now.role;
+      if (fresh || (now.station && !same(was.station, now.station))) Z.hold[b] = Math.max(Z.hold[b] || 0, zoneDelay(S, b) * (fresh ? 2 : 1));
+    }
+  }
+  Z.state = state; Z.focus = f; Z.jobs = jobs;
+  /* For the trace and the tests: the state, what moved it, and who has what. */
+  Z.frame = {
+    state, at: cause, events: fired.map((e) => e.event), side: Z.side < 0 ? 'left' : 'right',
+    /* The area the ball is in, and the area the shape is formed on. */
+    ball: areaOf(court.atk[S.carrier] || court.ball || f), on: areaOf(f),
+    roles: Object.fromEntries(Object.entries(jobs).map(([b, j]) => [b, j.role])),
+    /* A job that is two responsibilities at once (held at the same place). */
+    also: Object.fromEntries(Object.entries(jobs).filter(([, j]) => j.also.length).map(([b, j]) => [b, j.also])),
+    areas: Object.fromEntries(Object.entries(jobs).filter(([, j]) => j.station).map(([b, j]) => [b, AREAS[j.area]])),
+    stations: Object.fromEntries(Object.entries(jobs).filter(([, j]) => j.station).map(([b, j]) => [b, j.station])),
+  };
+  Z.log.push({ t: +court.t.toFixed(2), ...Z.frame, fired, focus: f });
+}
+/* A possession begins: the shape is set on the ball. */
+export function zoneStart(court, S) {
+  if (!zoneOn(S) || !court.ball) return;
+  court.zone = null;
+  zoneForm(court, S, 'SET_SHAPE', court.ball, 'start');
+}
+/* The ball is thrown to cell `to`. A pass up the court or across it moves
+   the shape's state at once, and the shape forms on where the ball is
+   going; any other pass is waited for. Returns the pass as the zone reads
+   it (zone.js passOf). */
+export function zoneRelease(court, S, to) {
+  const from = court.atk[S.carrier] || court.ball;
+  if (!zoneOn(S) || !court.zone || !from || !to) return null;
+  const pass = passOf(from, to, laneCells(from, to));
+  const { state, fired } = onRelease(court.zone.state, pass, court.zone.side);
+  if (fired.length) zoneForm(court, S, state, to, 'release', fired);
+  return pass;
+}
+/* The ball is caught in cell `to`, thrown from `from`: the state moves on
+   what the pass was, and the shape forms on the new carrier. A ball played
+   back sets the shape (SET_SHAPE) where it stands: it is not formed again
+   on a ball that has gone away from the goal it defends, so nobody chases
+   it up the court. */
+export function zoneCatch(court, S, from, to) {
+  if (!zoneOn(S) || !court.zone || !to) return null;
+  const pass = from ? passOf(from, to, laneCells(from, to)) : null;
+  const { state, fired } = pass ? onCatch(court.zone.state, pass) : { state: court.zone.state, fired: [] };
+  const stays = state === 'SET_SHAPE' && pass?.direction === 'backward' && court.zone.focus;
+  zoneForm(court, S, state, stays ? court.zone.focus : to, 'catch', fired);
+  return pass;
+}
+/* The defender on the ball: one on one, the carrier's opposite number. In a
+   zone, whoever has the job of pressing it; if nobody has, the carrier's
+   opposite number, who is on her only if she happens to stand there. */
 export function onBall(S, court) {
   const own = OPPOSITE[S.carrier];
-  if (!ZONE.BALL || !zoneOn(S) || !court) return own;
-  const key = `${S.carrier}|${S.passes || 0}`;
-  if (court.onBall?.key === key) return court.onBall.bib;
-  const P = court.atk[S.carrier];
-  let bib = own;
-  if (P) {
-    let bt = court.def[own] && S.defence[own] ? cellDist(court.def[own], P) / runSpeed(S.defence[own], own, null) : Infinity;
-    for (const b of ZONE_POOL) {
-      if (b === own || !S.defence[b] || !court.def[b]) continue;
-      if (!ZONE.CIRCLE && (b === 'GK' || (court.atk[OPPOSITE[b]] && bandOfCell(court.atk[OPPOSITE[b]]) === 4))) continue;
-      if (!same(keepLegal('def', b, P), P)) continue;
-      const t = cellDist(court.def[b], P) / runSpeed(S.defence[b], b, null);
-      if (t < bt - 1e-9) { bt = t; bib = b; }
-    }
-  }
-  court.onBall = { key, bib };
-  return bib;
+  const jobs = court && zoneOn(S) ? court.zone?.jobs : null;
+  if (!jobs) return own;
+  for (const b of ZONE_POOL) if (jobs[b] && (jobs[b].role === 'ball_pressure' || jobs[b].also.includes('ball_pressure'))) return b;
+  return own;
 }
-/* Who is in the shape. */
-function zonePool(S, court, B) {
-  const ob = onBall(S, court);
-  return ZONE_POOL.filter((b) => S.defence[b] && court.def[b] && ob !== b
-    && (ZONE.CIRCLE || (b !== 'GK' && !(court.atk[OPPOSITE[b]] && bandOfCell(court.atk[OPPOSITE[b]]) === 4) && !(b === 'GD' && bandOfCell(B) >= 2)))
-    && CELLS.some((q) => q[0] > B[0] && groundOf('def', b).includes(bandOfCell(q))));
-}
-/* The carrier's forward options as the zone last read them, most dangerous
-   first: a shooter in the circle, then the furthest forward, then the
-   middle channels.
-   Those whose own marker is not in the shape are marked player to player:
-   not the zone's. */
-function zoneOptions(S, B, atk, pool) {
-  const out = [];
-  for (const aBib of ATTACK_BIBS) {
-    const A = atk[aBib];
-    if (!A || aBib === S.carrier || A[0] <= B[0]) continue;
-    if (!pool.includes(OPPOSITE[aBib])) continue; // marked player to player by her own
-    /* A shooter in the circle can score: she comes before anyone. */
-    const shoots = (aBib === 'GS' || aBib === 'GA') && bandOfCell(A) === 4;
-    out.push([aBib, A, (shoots ? 100 : 0) + A[0] + (A[1] >= 1 && A[1] <= GRID.CHANNELS - 2 ? 0.5 : 0)]);
-  }
-  return out.sort((x, y) => y[2] - x[2]);
-}
-function laneCell(B, A) {
-  if (cellDist(A, B) <= NEXT) return [Math.round(A[0]), Math.round(A[1])];
-  return [Math.round(B[0] + ZONE.LANE * (A[0] - B[0])), Math.round(B[1] + ZONE.LANE * (A[1] - B[1]))];
-}
-/* GUARDING SPACE (ZONE.SPACE). A zone guards space, not attackers. Every
-   cell forward of the ball is a space a pass could go to, worth how far
-   forward it is (rows gained). A girl holds a cell's lane if, by her own
-   reaction and speed, she gets to some point of the ball's path to it
-   before the ball does (the race's own help test; the catch end of the
-   path is the marker's, not hers). Girls are placed one at a time, each
-   where she holds the most forward space nobody holds yet; a girl with
-   nothing left to add is spare (the trap, the front of the circle). A
-   shooter in the circle is stood on first (depth). With ZONE.OVERLOAD the
-   far side is left out (the switch, left open). */
-function zoneSpace(S, court, B, opts, far, free, map, take, plan, home) {
-  for (const [aBib, A] of opts) if (free.size && bandOfCell(A) === 4) take([Math.round(A[0]), Math.round(A[1])], { on: aBib });
-  const P = [Math.round(B[0]), Math.round(B[1])];
-  const passer = S.attack[S.carrier], sit = S.situation, dSit = dSitOf(sit);
-  const pace = paceOf(passer, S.carrier, sit);
-  const fakeP = passer ? avg2(clamp(eff(passer, 'vision', S.carrier, sit), 0, 1), clamp(eff(passer, 'decisions', S.carrier, sit), 0, 1)) * attentionOf(passer, sit) : 0.5;
-  const swing = releaseOf(S, court);
-  const spaces = [];
-  for (const X of CELLS) {
-    if (X[0] <= P[0] || far(X)) continue;
-    const flight = Math.max(0.2, Math.max(RACE.AIM_NEAR, dist(centre(P), centre(X))) / pace);
-    const path = laneCells(P, X).filter((l) => l.s < RACE.CATCH_PART).map((l) => ({ cell: l.cell, t: l.s * flight }));
-    if (path.length) spaces.push({ X, w: X[0] - P[0], path });
-  }
-  const girl = {};
-  for (const b of free) {
-    const d = S.defence[b];
-    const read = avg2(clamp(eff(d, 'intercepting', b, dSit), 0, 1), grasp(d, 'helpCover')) * attentionOf(d, dSit);
-    const o = outfox(RACE.REACT_EVEN, fakeP, read);
-    girl[b] = { v: runSpeed(d, b, dSit) * RACE.BURST, react: RACE.REACT_MIN + RACE.REACT_SPAN * o - swing * (1 - o) };
-  }
-  /* She holds from where she will be: heading for q, she gets as far as
-     her speed takes her before the zone reads the court again. */
-  const lag = zoneLag(S);
-  const at = (b, q) => { const h = home[b] || court.def[b], dq = cellDist(h, q); if (dq <= girl[b].v * lag) return q;
-    const f = girl[b].v * lag / dq; return [h[0] + f * (q[0] - h[0]), h[1] + f * (q[1] - h[1])]; };
-  const holds = (g, q, sp) => sp.path.some((l) => Math.max(0, cellDist(q, l.cell) - RACE.COVER) / g.v + g.react < l.t);
-  const covered = new Set();
-  while (free.size) {
-    let best = null;
-    for (const b of free) {
-      for (const q of CELLS) {
-        if (same(q, P) || !same(keepLegal('def', b, q), q) || Object.values(map).some((z) => same(z.at, q))) continue;
-        let gain = 0;
-        const there = at(b, q);
-        for (let i = 0; i < spaces.length; i++) if (!covered.has(i) && holds(girl[b], there, spaces[i])) gain += spaces[i].w;
-        const move = cellDist(home[b] || court.def[b], q);
-        if (gain > 0 && (!best || gain > best.gain || (gain === best.gain && move < best.move))) best = { b, q, gain, move };
-      }
-    }
-    if (!best) break;
-    map[best.b] = { at: best.q, on: null, space: true }; free.delete(best.b); plan(best.b, best.q);
-    const there = at(best.b, best.q);
-    spaces.forEach((sp, i) => { if (holds(girl[best.b], there, sp)) covered.add(i); });
-  }
-}
-
-/* The shape, as the zone last read the court (court.zoneBall, court.zoneAtk):
-   for each girl in it, her place and the option whose lane she holds. */
-function zoneShape(S, court) {
-  const B = court.zoneBall || court.ball;
-  if (!B) return null;
-  /* The attackers as they stand now (she sees a lead into her area as any
-     marker does); the ball as the zone last read it (the shift lags). */
-  const atk = ZONE.LIVE ? court.atk : court.zoneAtk || court.atk;
-  const pool = zonePool(S, court, B);
-  const cells = ZONE.LIVE ? ATTACK_BIBS.map((b) => (atk[b] ? `${Math.round(atk[b][0])}.${Math.round(atk[b][1])}` : '')).join(',') : '';
-  const key = `${court.zoneRead || 0},${S.carrier},${pool.join('')},${cells}`;
-  if (court.zone?.key === key) return court.zone.map;
-  const map = {};
-  const free = new Set(pool);
-  court.zone = { key, map };
-  /* Planning: each girl placed stands where she will be for the next
-     option's race; put back afterwards. */
-  const home = {};
-  const plan = (b, q) => { if (!(b in home)) home[b] = court.def[b]; court.def[b] = q; };
-  /* Ball-side overload (ZONE.OVERLOAD): with the ball off the middle
-     channel, an option two or more channels away on the far side is left
-     open (the switch, the long ball across the court); the girls that
-     frees double the ball-side options below. */
-  const mid = (GRID.CHANNELS - 1) / 2, side = Math.sign(Math.round(B[1]) - mid);
-  const far = (A) => ZONE.OVERLOAD && side && Math.sign(Math.round(A[1]) - mid) === -side && Math.abs(Math.round(A[1]) - Math.round(B[1])) >= 2;
-  const opts = zoneOptions(S, B, atk, pool);
-  const inside = (t) => (t[1] === 0 ? [t[0], 1] : t[1] === GRID.CHANNELS - 1 ? [t[0], GRID.CHANNELS - 2] : [...t]);
-  const take = (L, extra) => {
-    let best = null, bs = Infinity;
-    for (const b of free) {
-      const q = keepLegal('def', b, L);
-      if (cellDist(q, L) > NEXT || Object.values(map).some((z) => same(z.at, q))) continue;
-      const sc = cellDist(home[b] || court.def[b], q);
-      if (sc < bs) { bs = sc; best = [b, q]; }
-    }
-    if (best) { map[best[0]] = { at: best[1], ...extra }; free.delete(best[0]); plan(best[0], best[1]); }
-    return !!best;
-  };
-  if (ZONE.SPACE) zoneSpace(S, court, B, opts, far, free, map, take, plan, home);
-  for (const [aBib, A] of ZONE.SPACE ? [] : opts) {
-    if (!free.size) break;
-    if (bandOfCell(A) !== 4 && far(A)) continue;
-    /* A shooter in the circle: depth, not the lane. She stands on her,
-       her stance read as any marker's (a ball over a front is a free shot
-       under the post). Anyone else: deny where she is trying to go (her
-       own lead's best space, by her race against the zone as it stands,
-       the girls already placed included), before she gets there; without
-       ZONE.DENY, the ball's lane to her. */
-    let L = bandOfCell(A) === 4 ? [Math.round(A[0]), Math.round(A[1])] : laneCell(B, A);
-    if (ZONE.DENY && bandOfCell(A) !== 4 && court.atk[aBib]) {
-      const band = S.duel?.[aBib]?.band ?? bandOfCell(court.atk[aBib]);
-      const r = raceFor(court, S, aBib, band);
-      /* Deny by danger to the defence, not by what she wants: a space on a
-         sideline is left her (the zone shows the wing); the girl stands on
-         its inside, between her and the middle. */
-      if (r?.target) L = inside(r.target);
-    }
-    take(L, { on: aBib });
-  }
-  /* The doubling: a girl freed by the overload takes a ball-side option's
-     next space, the one her lead race picks with the first girl standing
-     where she stands (a zone player denies a space; numbers deny the
-     next). Most dangerous first, one each. */
-  if (ZONE.OVERLOAD && side && !ZONE.SPACE) {
-    for (const [aBib, A] of opts) {
-      if (!free.size) break;
-      if (bandOfCell(A) === 4 || far(A) || !court.atk[aBib]) continue;
-      const r = raceFor(court, S, aBib, S.duel?.[aBib]?.band ?? bandOfCell(court.atk[aBib]));
-      if (r?.target) take(inside(r.target), { on: aBib, double: true });
-    }
-  }
-  /* The trap (the induced interception). The pass the zone shows is the
-     nearest one round the side or back. A girl left over stands where, by
-     her own race, she is not in its lane at the release (it looks open) but
-     gets there first if she goes on the passer's wind-up (her reaction and
-     the swing: the gamble, at the release). The cells next to the lane,
-     the nearest such for her. */
-  court.zone = { key, map };
-  const shown = ATTACK_BIBS.filter((aBib) => atk[aBib] && court.atk[aBib] && aBib !== S.carrier && atk[aBib][0] <= B[0]
-    && pool.includes(OPPOSITE[aBib]) && bandOfCell(court.atk[aBib]) !== 4)
-    .sort((x, y) => cellDist(atk[x], B) - cellDist(atk[y], B))[0];
-  if (shown && free.size) {
-    const start = RACE.REACT_MIN + releaseOf(S, court);
-    const L = laneCell(B, atk[shown]);
-    let best = null, bs = Infinity;
-    for (const b of free) {
-      const was = court.def[b];
-      for (const q of CELLS) {
-        if (cellDist(q, L) > NEXT || same(q, L) || !same(keepLegal('def', b, q), q)) continue;
-        if (Object.values(map).some((z) => same(z.at, q))) continue;
-        const sc = cellDist(was, q);
-        if (sc >= bs) continue;
-        court.def[b] = q;
-        /* Her own player's marker sags off her (her race to the catch);
-           anyone else lurks by the lane (her race to the ball's line). */
-        const r = raceFor(court, S, shown, bandOfCell(court.atk[shown]));
-        const m = b === OPPOSITE[shown] ? r?.marker : r?.lanes?.[b];
-        court.def[b] = was;
-        if (m != null && m > 0 && m < start) { bs = sc; best = [b, q]; }
-      }
-    }
-    if (best) { map[best[0]] = { at: best[1], on: null, trap: shown }; free.delete(best[0]); }
-  }
-  /* Left over: the front of the circle, in the ball's channel, if she may
-     stand there and nobody holds it; otherwise she marks her own player. */
-  const front = [Math.min(GRID.ROWS - 4, Math.max(Math.round(B[0]) + 2, 7)), clamp(Math.round(B[1]), 1, GRID.CHANNELS - 2)];
-  for (const b of free) {
-    const q = keepLegal('def', b, front);
-    if (cellDist(q, front) > NEXT || Object.values(map).some((z) => same(z.at, q))) continue;
-    map[b] = { at: q, on: null };
-  }
-  for (const [b, q] of Object.entries(home)) court.def[b] = q;
-  court.zone = { key, map };
-  return map;
-}
-const zoneOf = (S, court, dBib) => zoneShape(S, court)?.[dBib] || null;
-/* THE HANDOVER (ZONE.HANDOVER). Does a girl in the shape go with a lead to
-   this cell? Only into her own area (her spot or next to it); a lead out of
-   it she lets go, staying in her space, and it is the next girl's. A girl
-   on the carrier, or not in the shape, goes with her player as ever. */
-export function zoneLetsGo(S, court, dBib, cell) {
-  if (!ZONE.HANDOVER || !zoneOn(S) || !cell) return false;
-  const z = zoneOf(S, court, dBib);
-  return !!z && cellDist(z.at, cell) > NEXT;
-}
-function zoneSpot(S, court, dBib) {
-  if (!zoneOn(S) || !ZONE_POOL.includes(dBib) || onBall(S, court) === dBib) return null;
-  return zoneOf(S, court, dBib)?.at || null;
-}
-/* Her marker: in a zone, the girl holding her lane; else whichever of the
-   shape stands nearest her. A girl marked player to player keeps her
-   opposite number. */
+/* Her marker. One on one, her opposite number. In a zone, her opposite
+   number if she is playing her (outside the shape); otherwise whoever of
+   the shape stands where she stands, reading her as any marker would; and
+   if nobody does, nobody (null): the shape's defenders go for the ball,
+   not for her. */
 export function markerOf(S, court, bib) {
   const own = OPPOSITE[bib];
-  if (!zoneOn(S) || !court.zone || !court.zone.map[own]) return own;
-  const shape = zoneShape(S, court) || {};
-  for (const [d, z] of Object.entries(shape)) if (z.on === bib || z.trap === bib) return d;
+  const jobs = zoneOn(S) ? court.zone?.jobs : null;
+  if (!jobs || !jobs[own] || !inShape(jobs[own].role)) return own;
   const A = court.atk[bib];
-  let best = own, bd = Infinity;
-  for (const d of Object.keys(shape)) {
-    if (!court.def[d]) continue;
-    const dd = cellDist(court.def[d], A);
-    if (dd < bd - 1e-9) { bd = dd; best = d; }
-  }
-  return best;
+  if (A) for (const d of ZONE_POOL) if (jobs[d] && inShape(jobs[d].role) && court.def[d] && same(court.def[d], A)) return d;
+  return null;
 }
 
 /* A marker's stance on her player, for the race to weigh: her cell (her
@@ -573,10 +407,6 @@ export function newCourt(S, startType, from = null) {
   /* The ball is in the carrier's cell, in the band the chain says. */
   if (court.atk[S.carrier] && S.ball != null && bandOfCell(court.atk[S.carrier]) !== S.ball) court.atk[S.carrier] = keepLegal('atk', S.carrier, court.atk[S.carrier], S.ball);
   court.ball = court.atk[S.carrier] ? [...court.atk[S.carrier]] : [6, 2];
-  court.zoneBall = court.ball ? [...court.ball] : null;
-  court.zoneRead = (from?.zoneRead || 0) + 1;
-  court.zoneAtk = Object.fromEntries(Object.entries(court.atk).filter(([, q]) => q).map(([b, q]) => [b, [...q]]));
-  court.zoneT = 0;
   for (const bib of ATTACK_BIBS) {
     if (!S.defence[bib]) continue;
     court.def[bib] = carried && from.def[bib] ? keepLegal('def', bib, from.def[bib])
@@ -594,6 +424,7 @@ export function newCourt(S, startType, from = null) {
       }
     }
   }
+  zoneStart(court, S);
   return court;
 }
 
@@ -653,10 +484,16 @@ export function advanceCourt(court, S) {
     court.atk[carrier] = keepLegal('atk', carrier, was, S.ball);
     court.snaps++; court.snapDist += cellDist(was, court.atk[carrier]);
   }
+  /* A defender in a zone who has just been given a job sees it first
+     (court.zone.hold): that runs alongside any turning round she still has
+     to do, not after it. */
+  const hold = court.zone?.hold;
   const moving = (side, bib) => {
     const w = court.wait?.[side]?.[bib] || 0;
     if (w) court.wait[side][bib] = Math.max(0, w - dt);
-    return Math.max(0, dt - w);
+    const h = (side === 'def' && hold?.[bib]) || 0;
+    if (h) hold[bib] = Math.max(0, h - dt);
+    return Math.max(0, dt - Math.max(w, h));
   };
   const go = (side, bib, to, v) => {
     let t = (prog[side][bib] || 0) + moving(side, bib);
@@ -674,16 +511,6 @@ export function advanceCourt(court, S) {
   for (const bib of ATTACK_BIBS) {
     if (!court.atk[bib] || bib === carrier) continue;
     go('atk', bib, court.leadTo?.[bib] || attackTarget(S, bib, court), runSpeed(S.attack[bib], bib, S.situation));
-  }
-  /* The zone reads the court (the ball and the attackers) every lag. */
-  if (zoneOn(S)) {
-    court.zoneT = (court.zoneT || 0) + dt;
-    if (court.zoneT >= zoneLag(S)) {
-      court.zoneBall = [...(court.atk[carrier] || court.ball)];
-      court.zoneAtk = Object.fromEntries(Object.entries(court.atk).map(([b, q]) => [b, [...q]]));
-      court.zoneRead = (court.zoneRead || 0) + 1;
-      court.zoneT = 0;
-    }
   }
   for (const bib of ATTACK_BIBS) {
     if (!court.def[bib]) continue;
@@ -732,7 +559,9 @@ export function courtFrame(court) {
   const at = (k, dx = 0) => { const [x, y] = centre(k); return [r1(x + dx), r1(y)]; };
   const side = (o, dx) => Object.fromEntries(Object.entries(o).map(([b, k]) => [b, at(k, dx)]));
   const cells = (o) => Object.fromEntries(Object.entries(o).map(([b, k]) => [b, [...k]]));
-  return { t: +court.t.toFixed(2), ball: at(court.ball), atk: side(court.atk, 0), def: side(court.def, 0.6), cells: { atk: cells(court.atk), def: cells(court.def) } };
+  return { t: +court.t.toFixed(2), ball: at(court.ball), atk: side(court.atk, 0), def: side(court.def, 0.6), cells: { atk: cells(court.atk), def: cells(court.def) },
+    /* A zone's state and who has which job, as it last formed. */
+    ...(court.zone?.frame ? { zone: court.zone.frame } : {}) };
 }
 
 /* THE RACE TO THE CATCH. A lead takes the receiver from her cell A to a
@@ -932,6 +761,17 @@ export function flightGuess(court, S, bib) {
   return A && P ? Math.max(0.2, dist(centre(A), passFrom(S, P)) / RACE.PASS_SPEED) : 0.55;
 }
 
+/* The areas a pass crosses, both ends included, as a set of bits (zone.js
+   AREAS), kept on its lane. */
+function routeOf(cells, P, C) {
+  if (cells.route == null) {
+    let m = (1 << areaIndex(P)) | (1 << areaIndex(C));
+    for (const l of cells) m |= 1 << areaIndex(l.cell);
+    cells.route = m;
+  }
+  return cells.route;
+}
+
 /* ONE LOOK'S WORKINGS. While the passer looks (one scan of the chain:
    S.lookMemo is made afresh for each) nobody's skills, reactions or speed
    change, so what the race reads of them is worked out once for the look
@@ -971,8 +811,11 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      defender's below. */
   const L = lookOf(court, S);
   const passer = S.attack[S.carrier];
+  /* A zone's jobs, if the defence is one (null one on one). */
+  const jobs = zoneOn(S) ? court.zone?.jobs || null : null;
   let pb = L?.pass;
   if (!pb) {
+    const ob = onBall(S, court);
     pb = {
       own: paceOf(passer, S.carrier, sit),
       /* The passer's disguise of her pass: what the defence reads the
@@ -981,7 +824,9 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
       swingP: releaseOf(S, court),
       /* Where the ball is thrown from. */
       from: passFrom(S, P),
-      onBallBib: onBall(S, court),
+      /* The defender on the passer (the tip is hers, in the chain). In a
+         zone she is on her only if she stands where the passer stands. */
+      onBallBib: jobs && !same(court.def[ob], P) ? null : ob,
     };
     if (L) L.pass = pb;
   }
@@ -1036,13 +881,21 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
     if (free.length) targets = free;
   }
   /* Her marker, as she stands whatever the target. */
-  const dBib = markerOf(S, court, bib), dm = S.defence[dBib];
-  const M = opts.markerAt?.cell || court.def[dBib];
+  const dBib = markerOf(S, court, bib), dm = dBib ? S.defence[dBib] : null;
+  const M = opts.markerAt?.cell || (dBib ? court.def[dBib] : null);
+  /* In a zone her marker, if she has one, may be a defender of the shape
+     (`handed`: she has been handed to it), who contests a catch only in
+     the areas her responsibility reaches (0: anywhere). */
+  const handed = !!jobs && (!dBib || inShape(jobs[dBib]?.role));
+  const mReach = (jobs && dBib && jobs[dBib]?.reach) || 0;
   const stance = opts.markerAt?.stance ?? S.duel?.[bib]?.stance ?? 'goal';
   const shadeY = opts.markerAt?.shadeY ?? S.duel?.[bib]?.shadeY ?? 0;
   const denyDir = opts.markerAt ? opts.markerAt.dir : S.duel?.[bib]?.denyDir;
   const g = guardOf(stance, A, P, shadeY, denyDir);
-  const cur = same(M, A) ? court.side?.[dBib] : null;
+  /* The side of her player a marker has got to (court.side) is kept for
+     her own player: a defender of a zone's shape standing where this
+     player stands has no way round her to go, and is where she chooses. */
+  const cur = same(M, A) && !handed ? court.side?.[dBib] : null;
   let mb = L?.mark[dBib];
   if (!mb) {
     const mk = dm ? clamp(eff(dm, 'marking', dBib, dSit), 0, 1) : 0;
@@ -1063,40 +916,38 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   /* The help defenders, as they stand whatever the target: where each
      helps from, her reaction to the release and her speed. */
   const helpers = [];
-  const zoned = zoneOn(S);
   for (const db of ATTACK_BIBS) {
     /* A marker gone with her own player's lead helps from where that lead
        has taken her (S.shadow): leads stretch the defence. */
     const d = S.defence[db], D = S.shadow?.[db] || court.def[db];
-    /* A girl guarding space in a zone is in the lane even when the
-       receiver is hers: she goes for the ball where she gets it first
-       (below). */
-    const spaceGirl = db === dBib && zoned && court.zone?.map?.[db]?.space;
-    if (!d || !D || (db === dBib && !spaceGirl)) continue;
-    if (onBallBib === db) continue; // on the passer: the tip, in the chain
+    if (!d || !D || db === dBib) continue;
+    /* On the passer: her hands are on the throw (the tip, in the chain).
+       In a zone the receiver may have no marker of her own, so a ball
+       caught where the passer stands is caught where she stands too: that
+       one she can go for (raceTo, `here`). */
+    const press = onBallBib === db;
+    if (press && !jobs) continue;
     if (opts.gone?.includes(db)) continue;    // broke early, out of the lane
-    /* In a zone, a girl in the shape with nobody in her area has her eyes on
-       the ball, not on a player: she sees the release sooner. */
-    const eyes = zoned && court.zone?.map?.[db] ? ZONE.EYES : 0;
+    /* In a zone, the areas her responsibility reaches (0: no limit). */
+    const reach = (jobs && jobs[db]?.reach) || 0;
     const wait = court.wait?.def?.[db] || 0, hi = cellIdx(D);
     /* As she stood the last time she was asked this look, if nothing about
        her has changed. */
     let h = L?.help[db];
-    if (!h || h.hi !== hi || hi < 0 || h.wait !== wait || h.eyes !== eyes) {
+    if (!h || h.hi !== hi || hi < 0 || h.wait !== wait || h.reach !== reach) {
       let hb = L?.read[db];
       if (!hb) {
         const read = avg2(clamp(eff(d, 'intercepting', db, dSit), 0, 1), grasp(d, 'helpCover')) * attentionOf(d, dSit);
         hb = { o: outfox(RACE.REACT_EVEN, fakeP, read), v: runSpeed(d, db, dSit) * RACE.BURST };
         if (L) L.read[db] = hb;
       }
-      const react = wait - eyes + RACE.REACT_MIN + RACE.REACT_SPAN * hb.o - swingP * (1 - hb.o);
+      const react = wait + RACE.REACT_MIN + RACE.REACT_SPAN * hb.o - swingP * (1 - hb.o);
       const hx = hi >= 0 ? CX[hi] : centre(D)[0], hy = hi >= 0 ? CY[hi] : centre(D)[1];
-      h = { db, D, react, v: hb.v, hi, hx, hy, tbx: from[0] - hx, tby: from[1] - hy, wait, eyes };
+      h = { db, D, react, v: hb.v, hi, hx, hy, tbx: from[0] - hx, tby: from[1] - hy, wait, reach, press };
       if (L) L.help[db] = h;
     }
     helpers.push(h);
   }
-  const ownH = helpers.find((h) => h.db === dBib);
   /* raceTo's working values for one help defender (chances). */
   let hCatch = Infinity, hLane = Infinity;
   const strong = rb.strong, weakSal = rb.weakSal;
@@ -1171,7 +1022,15 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   /* The trace's account of the marker's race (raceWhy): kept as numbers and
      written out only when it is asked for. */
   let marker = Infinity, w = null;
-  if (dm && M && onBallBib !== dBib) {
+  /* What the zone reads of this pass (zone.js): the areas it crosses and
+     the area it is caught in, as bits. */
+  /* In a zone, a ball caught in the cell it is thrown from crosses no
+     other: its lane is that cell, for whoever is near enough to the catch.
+     (One on one the receiver's own marker is there with her.) */
+  const here = !!jobs && same(C, P);
+  const cells = here ? [{ cell: C, i: cellIdx(C), s: 1 }] : laneCells(P, C, from), nCells = cells.length;
+  const routeBits = jobs ? routeOf(cells, P, C) : 0, catchBit = jobs ? 1 << areaIndex(C) : 0;
+  if (dm && M && (onBallBib !== dBib || here) && (!mReach || (mReach & catchBit))) {
     const r = Math.max(0, release);
     /* Her reaction to the lead: her read against the lead's quality, and
        against the dummy if she sells one; from when the lead starts. */
@@ -1211,13 +1070,18 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
   /* The help: from her cell to the cells the ball crosses, once it is
      thrown. */
   const lanes = {};
-  const cells = laneCells(P, C, from), nCells = cells.length;
   /* One help defender's best chances: on the way (the lane) and at the
      catch, where she has the receiver to get round as well, from whichever
-     side (half of AROUND). */
+     side (half of AROUND). Two separate chances: being in the lane neither
+     gives her the catch nor costs her it. In a zone she goes for the lane
+     only if her responsibility reaches an area the ball crosses, and for
+     the catch only if it reaches the area it is caught in (h.reach). */
   const chances = (h) => {
     hCatch = Infinity; hLane = Infinity;
-    const { react, v, hi, hx, hy, tbx, tby, D } = h;
+    const { react, v, hi, hx, hy, tbx, tby, D, reach } = h;
+    if (h.press && !here) return;
+    const forLane = !reach || (reach & routeBits) !== 0, forCatch = !reach || (reach & catchBit) !== 0;
+    if (!forLane && !forCatch) return;
     for (let n = 0; n < nCells; n++) {
       const ln = cells[n], s = ln.s;
       if (lob && s > RACE.LOB_LOW && s < 1 - RACE.LOB_LOW) continue;
@@ -1226,23 +1090,22 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
       const turn = !there && (CX[ci] - hx) * tbx + (CY[ci] - hy) * tby < 0 ? RACE.TURN : 0;
       const d = hi >= 0 ? CELL_D[hi * N_CELLS + ci] : cellDist(D, ln.cell);
       if (s >= RACE.CATCH_PART) {
+        if (!forCatch) continue;
         const m = react + turn + Math.max(0, d + RACE.AROUND / 2 - RACE.COVER) / v - s * flight;
         if (m < hCatch) hCatch = m;
       } else {
+        if (!forLane) continue;
         const m = react + turn + Math.max(0, d + 0 - RACE.COVER) / v - s * flight;
         if (m < hLane) hLane = m;
       }
     }
   };
-  /* The receiver's own, a girl guarding space in a zone: the lane if she
-     gets there before she could contest the catch, and then not the catch. */
-  if (ownH) { chances(ownH); if (hLane < marker) { lanes[dBib] = hLane; marker = RACE.CAP; } }
-  let sep = marker;
+  /* The first defender to the catch (`sep`), and who she is. */
+  let sep = marker, sepBib = marker < Infinity ? dBib : null;
   for (let n = 0; n < helpers.length; n++) {
     const h = helpers[n];
-    if (h === ownH) continue; // decided above
     chances(h);
-    sep = Math.min(sep, hCatch);
+    if (hCatch < sep) { sep = hCatch; sepBib = h.db; }
     if (hLane < RACE.CAP) lanes[h.db] = hLane;
   }
   sep = Math.min(sep, RACE.CAP);
@@ -1257,7 +1120,11 @@ export function raceFor(court, S, bib, band, lead, opts = {}) {
      run; one that flies longer than her lead she waits for, standing. */
   const catchV = holds || dA === 0 || flight > tA ? 0 : vA;
   if (w) { w.cut = cut; w.reactBall = reactBall; w.vM = vM; w.tBall = tBall; w.tA = tA; w.switchT = switchT; w.stance = stance; w.dA = dA; w.s0 = s0; w.cutM = cutM; }
-  return { w, band: bandOfCell(C), catchAt: C, target: C, from: [...A], flight, lead, lob, marker, markerBib: dBib, sep, first, lanes, catchV,
+  /* Who contests the catch (markerBib): her marker; in a zone that has no
+     marker on her, the first defender there. Who goes with her lead
+     (goes): her marker, but not a defender holding a place in a zone. */
+  return { w, band: bandOfCell(C), catchAt: C, target: C, from: [...A], flight, lead, lob, marker, markerBib: handed ? sepBib || dBib || OPPOSITE[bib] : dBib, sep, first, lanes, catchV,
+    goes: handed ? null : dBib,
     dist: throwD, pace, own,
     reach: take + Math.min(RACE.ADJUST, vA * Math.max(0, flight - RACE.REACT_MIN - RACE.REACT_SPAN * (1 - attnA))) };
   }
@@ -1285,12 +1152,6 @@ export function raceWhy(race) {
    over her unless she stands well above the passer and the receiver.
    Returns her margin in seconds (below zero, her hand gets there first),
    or null. */
-function guardArc(S, P) {
-  const tp = unit(sub(POST_AT, passFrom(S, P)));
-  if (!ZONE.FORCE || !zoneOn(S)) return tp;
-  const side = clamp((POST_AT[1] - passFrom(S, P)[1]) / GRID.CH_W, -1, 1);
-  return unit([tp[0], tp[1] + side]);
-}
 export function tipRace(court, S, target, opts = {}) {
   /* What does not depend on the target (who is on the ball, her reaction,
      the ball's time to her) is worked out once and kept on `opts.base` when
@@ -1304,9 +1165,7 @@ export function tipRace(court, S, target, opts = {}) {
   const u = unit(sub(centre(target), B.from));
   if (!u[0] && !u[1]) return null;
   /* Her arms cover the arc on the side she stands: goal-side, toward the
-     post (one on one). In a zone (ZONE.FORCE) the girl on the ball stands
-     on the inside, toward the middle and the post, and forces the ball to
-     the sideline: the pass back inside is under her arms. */
+     post. */
   const c = dot(u, B.arc);
   if (c <= 0) return null;
   if (B.lobOver) return null;
@@ -1323,7 +1182,7 @@ function tipBase(court, S, opts) {
   const read = avg2(clamp(eff(d, 'marking', mBib, dSit), 0, 1), clamp(eff(d, 'intercepting', mBib, dSit), 0, 1)) * attentionOf(d, dSit);
   const fake = avg2(clamp(eff(p, 'vision', pBib, sit), 0, 1), clamp(eff(p, 'decisions', pBib, sit), 0, 1)) * attentionOf(p, sit);
   return {
-    from: passFrom(S, P), arc: guardArc(S, P),
+    from: passFrom(S, P), arc: unit(sub(POST_AT, passFrom(S, P))),
     lobOver: !!opts.lob && heightOf(d) - (heightOf(p) + heightOf(opts.receiver)) / 2 < RACE.LOB_CLEAR,
     strong: handOf(p.player) === 'L' ? -1 : 1, sal: handSalience(p, 'accuracy', pBib, sit),
     react: (court.wait?.def?.[mBib] || 0) + RACE.REACT_MIN + RACE.REACT_SPAN * outfox(RACE.REACT_EVEN, fake, read) + RACE.DISGUISE * outfox(RACE.FAKE_EVEN, fake, read),

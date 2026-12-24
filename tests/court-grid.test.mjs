@@ -89,10 +89,11 @@ test('on the court: everyone stays in her own area, the girl with the ball stays
   assert.ok(snaps / passes < 0.01, `chain and court disagree on ${(100 * snaps / passes).toFixed(1)}% of catches`);
 });
 
-/* The defence plan "zone" on the court is where its girls stand
-   (court-grid.js zoneSpot): in the lanes of the passer's options rather
-   than on their players, the circle still marked. (Goal-side of the ball
-   does not tell it from one on one: markers follow forward leads.) */
+/* The defence plan "zone" on the court is where its defenders stand: at
+   the places of its shape (src/zone.js; tests/zone.test.mjs has the shape
+   itself), not on their players, the circle still marked. (Goal-side of
+   the ball does not tell it from one on one: markers follow forward
+   leads.) */
 test('a zone on the court: the shape stands in lanes, off its players, legal; their GK stays on our GS', () => {
   const pool = ['GA', 'WA', 'C', 'WD', 'GD'];
   const run = (style) => {

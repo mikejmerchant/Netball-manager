@@ -2695,3 +2695,41 @@ engine is as at 9eeac3c, seed for seed.
 "7 better against strong passing" vanished at 1800). Earlier verdicts at
 600 are open to this, the ball defender's 9 points against weak passing
 most of all. Decide at 1800 or more.
+
+## The zone rebuilt to the specification (24 Dec 2026)
+
+The zone described in the sections above (lanes, denial, overload, space,
+the trap and the gamble) is gone. It is replaced by the "Zone Defence
+Emulation" specification: a tactical layer of its own (src/zone.js) with
+ten areas, five responsibilities, six states and event-driven transitions,
+over the races and odds that were already here. Design, mapping,
+acceptance tests and measurements: docs/zone-defence.md.
+
+**Speed first.** The race was rewritten to do its sums once a look (cell
+tables, cached lanes and skills, the trace written only when asked for):
+one on one 32.0 to 16.8 ms a possession, seed for seed the same. The zone
+went from 140.0 to 14.6 ms.
+
+**Three faults found by the diagnostics,** all in the zone only:
+
+- The shape leaned left whenever the ball had not yet been on a side. It
+  closed left options and not right ones. It now starts on the carrier's
+  strong hand.
+- A shape defender standing with a receiver could not take the ball side
+  of her, because the time to get round was carried over from her own
+  player.
+- A ball thrown and caught in one cell crossed no lane, and the defender on
+  the ball was left out of the race, so two attackers in a cell could pass
+  between themselves for ever (106 passes in one possession). In a zone,
+  that catch can now be contested by whoever is there. The longest
+  possessions are 17 to 23 passes by profile, against 20 to 31 one on one
+  (1,800 each).
+
+**Seen in one on one and left alone,** because the engine is declared
+fitted:
+
+- In a race the defender's situation has the clock gap turned round but not
+  the score margin (`dSitOf`), where the chain turns both (`mirror`). Her
+  temperament there reads the attack's scoreline.
+- A lead's final choice in `duelOf` is raced against a goal-side marker,
+  before the stance the marker has just chosen is recorded.

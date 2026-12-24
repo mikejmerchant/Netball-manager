@@ -39,7 +39,8 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, ZONE, zoneLetsGo, onBall, releaseOf } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, zoneOn, zoneRelease, zoneCatch, markerOf, onBall, releaseOf } from './court-grid.js';
+import { classify } from './zone.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
 
@@ -307,8 +308,9 @@ function stanceOf(rng, S, bib, d, inCircle) {
   if (!geoOn(S) && inCircle && S.defEmphasis === 'defence') return { stance: 'goal', brief: weak };
   if (inCircle && S.moment === 'fronted' && bib === 'GS') return { stance: 'front', brief: weak };
   /* A zone guards space: on the band engine, goal-side of whoever comes
-     into it. On the court (zoneSpot) she stands in her place in the shape
-     and picks up whoever comes into her area, reading her as any marker. */
+     into it. On the court she stands in her place in the shape
+     (court-grid.js, zone.js) and reads whoever stands where she stands as
+     any marker would (duelOf). */
   if (!geoOn(S) && !inCircle && S.defPlan?.defenceStyle === 'zone') return { stance: 'goal', brief: weak };
   if (!inCircle) return { stance: 'read', brief: weak };
   /* On the court (GEO) a keeper reads the circle as any marker reads her
@@ -328,10 +330,17 @@ function stanceOf(rng, S, bib, d, inCircle) {
    (leadTiming), always. The double-lead is a team play (Overload / double
    drive), not a brief. */
 export function duelOf(rng, S, bib, band) {
-  const a = S.attack[bib], dBib = OPPOSITE[bib], d = S.defence[dBib];
-  if (!a || !d) return null;
-  if (band >= 4) return circleDuel(rng, S, bib, band, a, d, dBib);
-  const st = stanceOf(rng, S, bib, d, false);
+  const a = S.attack[bib];
+  if (!a || !S.defence[OPPOSITE[bib]]) return null;
+  if (band >= 4) return circleDuel(rng, S, bib, band, a, S.defence[OPPOSITE[bib]], OPPOSITE[bib]);
+  /* Her marker: her opposite number. In a zone on the court (markerOf),
+     whoever of the shape stands where she stands reads her as her marker
+     would; with nobody on her (`loose`) there is no stance to read: the
+     shape's defenders go for the ball from where they stand. */
+  const zm = geoOn(S) && zoneOn(S) ? markerOf(S, S.grid, bib) : OPPOSITE[bib];
+  const loose = zm == null;
+  const dBib = zm || OPPOSITE[bib], d = S.defence[dBib];
+  const st = loose ? { stance: 'goal', brief: null } : dBib === OPPOSITE[bib] ? stanceOf(rng, S, bib, d, false) : { stance: 'read', brief: null };
   const dBrief = st.brief;
   const { attA, gap } = duelParts(S, a, bib, d, dBib);
   const ab = duelBrief(rng, S, 'atk', bib, LEAD_INS);
@@ -494,7 +503,7 @@ export function duelOf(rng, S, bib, band) {
      her (SPLIT_*). Told to force her onto her weak side, she does not. */
   let channel = null;
   /* Shading her strong hand (on the court, GEO, only when she does it) is instead of channelling her. */
-  if ((dBib === 'WD' || dBib === 'GD') && (geoOn(S) ? stance !== 'shade' : dBrief?.key !== 'force_her_weak_side') && stance !== 'none' && stance !== 'muddled') {
+  if (!loose && (dBib === 'WD' || dBib === 'GD') && (geoOn(S) ? stance !== 'shade' : dBrief?.key !== 'force_her_weak_side') && stance !== 'none' && stance !== 'muddled') {
     const tight = channelOf(d);
     if (tight > 0) {
       const quick = avg([eff(a, 'speed', bib, S.situation), eff(a, 'driving', bib, S.situation)]) - eff(d, 'speed', dBib, mirror(S.situation));
@@ -829,7 +838,7 @@ export const K_INFO = {
   FAST_TRANSITION: info('Team plan "fast": the turnover moment is worth this much more.', ['READ']),
   FAST_WILD: info('Team plan "fast": balls thrown on the run go astray this share more often: the price of speed.', PASS_ODDS),
   ONE_ON_ONE_DENY: info('Defence plan "one-on-one": every marker\'s denial up by this (0..1 units).', SCANS),
-  ZONE_DEEP: info('Defence plan "zone" (band engine; on the court the zone is where its girls stand: court-grid.js zoneSpot): it sits deep, so receivers ahead of the ball are this much tighter (logit)...', SCANS),
+  ZONE_DEEP: info('Defence plan "zone" (band engine; on the court the zone is where its defenders stand: court-grid.js, zone.js): it sits deep, so receivers ahead of the ball are this much tighter (logit)...', SCANS),
   ZONE_LANE: info('...but the lanes are covered: help-defender reads up by this share (a third of it for a short ball within a band)...', PASS_ODDS),
   ZONE_DECAY: info('...the lanes and the deep line fading by this share with each pass the attack makes: a patient attack pulls a zone apart.', [...SCANS, ...PASS_ODDS]),
   PRESS_FEED: info('Defence plan "pressure on the feed": the feed tip goes up by this share per half-second the feeder holds it. A quick feeder is through it.', FEED_ODDS),
@@ -1725,7 +1734,7 @@ export function passOdds(S, bib, sep, opts = {}) {
        time, by her race, and takes it cleanly in her hands. */
     for (const [h, m] of Object.entries(race.lanes)) {
       if (opts.gone?.includes(h)) continue;
-      const p = clamp(phi(-(m - (opts.jump?.[h] || 0) - anticipate(S, h, bib, 'help', to < 4 && to <= from)) / K.GEO_SIGMA) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
+      const p = clamp(phi(-(m - anticipate(S, h, bib, 'help', to < 4 && to <= from)) / K.GEO_SIGMA) * K.GEO_PICK * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
       if (p > 1e-4) { lane.push([h, p]); pLaneClear *= 1 - p; }
     }
   } else if (kind === 'feed') {
@@ -1764,7 +1773,7 @@ export function passOdds(S, bib, sep, opts = {}) {
      spread (GEO_SIGMA, the scatter of real reactions and timing), shifted by
      the contest of bodies, hands and height when both get there. A dead
      heat between equals is an even contest. */
-  const pContest = race ? phi(-(race.sep - (opts.jump?.[rMarkBib] || 0) - anticipate(S, rMarkBib, bib, 'mark', to < 4 && to <= from)) / K.GEO_SIGMA + K.CONTEST_PROBIT * K.CONTEST_SLOPE * (contestD - contestA))
+  const pContest = race ? phi(-(race.sep - anticipate(S, rMarkBib, bib, 'mark', to < 4 && to <= from)) / K.GEO_SIGMA + K.CONTEST_PROBIT * K.CONTEST_SLOPE * (contestD - contestA))
     : (1 - sepA) ** 2 * pContestWin;
   const errs = 1 - K.COH_ERR * coh(S);
   const pDrop = clamp(K.MATURITY * K.DROP_BASE * (1.6 - eff(recv, 'holding', bib, situation)) * errs, 0, 0.3);
@@ -2386,10 +2395,12 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       const race = grid ? raceFor(grid, S, bib, band, du?.lead, { lob: !!du?.lob, plain: !!du?.plain, double: !!du?.double, late: (du?.late || 0) + timing, worthAt: geoOn(S) ? (r, room) => leadWorth(S, bib, r, K.GEO_SCALE * room) : null }) : null;
       /* Her marker goes with her lead: she is not in the lanes she has left (the stretch). */
       if (race && S.playAct?.bibs[0] === bib && !S.playAct.claim) S.playAct.claim = race.target;
-      if (race) { (S.race ||= {})[bib] = race; S.leadClaims.push(race.target); const mk = race.markerBib || OPPOSITE[bib]; if (defence[mk] && !zoneLetsGo(S, grid, mk, race.target)) S.shadow[mk] = race.target; }
+      if (race) { (S.race ||= {})[bib] = race; S.leadClaims.push(race.target); const mk = race.goes; if (mk && defence[mk]) S.shadow[mk] = race.target; }
       const sp = separation(rng, S, bib, band, { race });
       const cand = { bib, band, duel: S.duel[bib], sep: sp.s, z: sp.z, terms: lean ? null : sp.terms.map(([k, v]) => [k, +v.toFixed(3)]) };
-      if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, at: [...race.target], why: raceWhy(race), mk: race.markerBib, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])) };
+      if (race) cand.race = { sep: +race.sep.toFixed(3), marker: +race.marker.toFixed(3), first: +race.first.toFixed(3), flight: +race.flight.toFixed(3), lead: race.lead, at: [...race.target], why: raceWhy(race), mk: race.markerBib, lanes: Object.fromEntries(Object.entries(race.lanes).map(([k, v]) => [k, +v.toFixed(3)])),
+        /* Against a zone: the pass's class (zone.js classify), from the same margins. */
+        ...(zoneOn(S) ? { cls: classify(Math.min(Infinity, ...Object.values(race.lanes)), race.sep, K.GEO_SIGMA) } : {}) };
       /* What drilling added to her separation: every term it owns. */
       cand.zDrill = lean ? 0 : sp.terms.filter(([k]) => k.startsWith('drill:')).reduce((t, [, v]) => t + v, 0);
       if (explain) {
@@ -2683,36 +2694,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         if (went) { gone.push(h); breakEarly(grid, h, !gb.mistimed); }
         if (BRIEF_LOG.on) { const row = { key: 'go_at_once', bib: h, band: S.ball, used: went, pLost: 1 - o.caught, others, lost: false, grade: gb.grade }; logBrief(row); (S.goRows ||= []).push(row); }
       }
-      /* A zone's gamble (the induced interception): a girl in the shape
-         who reads where this ball is going goes for its lane on the
-         passer's wind-up, not on the release: her reaction and the swing
-         are her head start. She reads it surer the fewer passes are on
-         (S.certainty) and the better she reads against the passer's
-         disguise; she goes if she judges she is more likely right than not
-         and could get there with the start. Wrong, she has gone for
-         another lane: out of this one. The passer chose without seeing it. */
-      const jump = {};
-      const rcz = zoneOn(S) && best.kind === 'pass' ? (best.oddsOpts?.race || S.race?.[best.bib]) : null;
-      /* The trap: her marker sagging off her so she looks free goes for the
-         catch the same way; misread, she has gone the wrong way first. */
-      const trapper = rcz && grid?.zone?.map?.[rcz.markerBib]?.trap === best.bib ? [[rcz.markerBib, rcz.marker]] : [];
-      for (const [h, m] of [...Object.entries(rcz?.lanes || {}), ...trapper]) {
-        const marks = h === rcz.markerBib;
-        if (gone.includes(h) || (marks && !trapper.length) || h === onBall(S, grid) || !grid?.zone?.map?.[h] || !defence[h]) continue;
-        const dh = defence[h], dSit = mirror(situation);
-        const start = RACE.REACT_MIN + releaseOf(S, grid);
-        if (m - start >= 0) continue;
-        const c = S.certainty?.[best.bib] || 0;
-        const read = avg([clamp(eff(dh, 'intercepting', h, dSit), 0, 1), grasp(dh, 'helpCover')]) * attentionOf(dh, dSit);
-        const p = attack[S.carrier];
-        const fake = p ? avg([clamp(eff(p, 'vision', S.carrier, situation), 0, 1), clamp(eff(p, 'decisions', S.carrier, situation), 0, 1)]) * attentionOf(p, situation) : 0.5;
-        const right = c + (1 - c) * read * (1 - fake);
-        const judge = ZONE.JUDGE * (1 - grasp(dh, 'helpCover'));
-        if (right + gauss(rng) * judge < 0.5) continue;
-        if (rng() < right) jump[h] = start; else if (marks) jump[h] = -start; else gone.push(h);
-        (S.gambles ||= []).push({ h, right: h in jump });
-      }
-      if (gone.length || Object.keys(jump).length) o = passOdds(S, best.bib, best.sep, { ...(best.oddsOpts || {}), gone, jump });
+      if (gone.length) o = passOdds(S, best.bib, best.sep, { ...(best.oddsOpts || {}), gone });
       if (gone.length) S.gone = gone;
     }
     /* On the court the clock runs in real seconds: the ball is in the air for
@@ -2723,11 +2705,12 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (grid?.cycle) { grid.cycle[S.carrier] = { readyAt: S.clock + K.AFTER_PASS, leadAt: null }; delete grid.cycle[best.bib]; }
     /* On the board she runs her lead to its cell while the ball flies. */
     if (grid) { const rc = best.oddsOpts?.race || S.race?.[best.bib]; grid.leadTo = rc?.target ? { [best.bib]: rc.target } : null; }
+    /* A zone sees the ball thrown: forward or across the court, its shape
+       starts to move for where the ball is going (court-grid.js zoneRelease). */
+    if (grid && zoneOn(S)) zoneRelease(grid, S, (best.oddsOpts?.race || S.race?.[best.bib])?.target);
     S.passes++; S.clock += flightT;
     const oddsView = {
       receiver: best.bib, band: best.band, lob: o.lob, kind: o.kind, feedType: o.feedType,
-      /* A zone's trap was set on her (the pass it showed). */
-      ...(grid?.zone && Object.values(grid.zone.map).some((z) => z.trap === best.bib) ? { trap: true } : {}),
       pTip: +o.pTip.toFixed(3), pWild: +o.pWild.toFixed(3), pLane: +o.pLane.toFixed(3),
       helpers: o.helpers.map(([h, p]) => [h, +p.toFixed(3)]),
       pContest: +o.pContest.toFixed(3), pDrop: +o.pDrop.toFixed(3), pFoot: +o.pFootFeed.toFixed(3), caught: +o.caught.toFixed(3),
@@ -2816,6 +2799,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     S.carrier = best.bib; S.ball = best.band; S.sepAtCatch = best.odds.sepArrive ?? best.sep;
     /* On the board she has it in the cell she led to. */
     if (grid) { const rc = best.oddsOpts?.race || S.race?.[best.bib]; if (rc?.target) { grid.atk[best.bib] = [...rc.target]; if (grid.prog?.atk) grid.prog.atk[best.bib] = 0; } grid.leadTo = null; }
+    /* A zone sees it caught: its state moves on what the pass was, and its
+       shape forms on the new carrier (court-grid.js zoneCatch). */
+    if (grid && zoneOn(S)) zoneCatch(grid, S, S.catchFrom, grid.atk[best.bib]);
     /* The catch settle (on the court): she has to stop and get her feet, and
        look up and read the court, before she can pass. Taken on the run she
        stops from her lead's speed; she reads while she does, and a quick
@@ -2827,7 +2813,9 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (S.sel.tactic && (PLAY_SCRIPTS[S.sel.tactic]?.[S.playStep]?.bib === best.bib || S.playAct?.bibs.includes(best.bib))) S.playStep++;
     placeAttack();
     if (defContact) {
-      S.penaltyOff = OPPOSITE[S.carrier];
+      /* The defender who made the contact: her marker; in a zone, whoever
+         of the shape went for the catch. */
+      S.penaltyOff = (grid && zoneOn(S) && caughtRace?.markerBib) || OPPOSITE[S.carrier];
       go('PENALTY', { offender: S.penaltyOff });
       if (o.kind === 'feed') go('CAUGHT', { by: best.bib, band: best.band, playStep: S.playStep });
     }
@@ -2855,7 +2843,10 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     turnoverKind, moment: S.moment, lapse: atkLapse || defLapse,
     /* With `court`: how often, and how far (metres along the court), the
        chain caught the ball in a band the court did not have her in. */
-    ...(grid ? { court: { snaps: grid.snaps, snapDist: +grid.snapDist.toFixed(1) } } : {}),
+    /* A zone's log: every time its shape was formed, when, on what, the
+       events that moved its state, and who was given which job (not in a
+       live match, `lean`, which keeps every possession). */
+    ...(grid ? { court: { snaps: grid.snaps, snapDist: +grid.snapDist.toFixed(1), ...(grid.zone && !lean ? { zone: grid.zone.log } : {}) } } : {}),
     tactic: S.sel.tactic, suited: S.sel.suited, execution: S.execution,
     breakAt: result === 'turnover' ? breakAt : 1,
     shooter, made, rushed, putback,
