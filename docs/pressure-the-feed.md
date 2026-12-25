@@ -56,7 +56,11 @@ Whole matches (48 at strength 11, 48 at 14): 3.0 ± 2.0 fewer conceded a match,
 
 - **The gain is balls won in the lane:** 5.0 ± 0.9 more per 100 possessions
   against the ordinary attack, about the size of the drop in goals. They come
-  from `LANE_SPARE`, which is the designer's judgement, made for a zone.
+  in part from `LANE_SPARE`, which is the designer's judgement, made for a
+  zone. On other squads, with it at 0 the trial was −2.0 ± 2.4 against one on
+  one (ordinary attack) and −1.5 ± 2.3 (strong feeders); at 0.35, −4.6 ± 2.6
+  and −4.9 ± 2.6. So it is about half the gain, and without it the plan is
+  still not worse against anybody.
 - **The cost is mostly missing.** WA and C get their free catches (38 ± 9 more
   catches in the third per 100 possessions), but a free feeder throws no better
   than one with hands over the ball: `ARMS_VISION` and `ARMS_THROW` are 0 until

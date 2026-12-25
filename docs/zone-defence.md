@@ -22,11 +22,12 @@ zone, whose write-up is in the history of this file (commit 3bc4806).
   reaches the circle about a second sooner.
 - A spare defender stands off, looks out of it, and goes when the ball is in
   the air. That was the missing piece (see "Defenders who stand off").
-- **Over whole matches it comes out level with one on one.** It concedes about
-  4 more goals a match and its own side scores about 4 more (96 matches,
-  margin −0.3 ± 3.3). The zone before that was 5.8 ± 3.3 a match worse.
-- It suits a team with weak markers, and one that knows its plan. One on one
-  is much the better defence against players who read the game badly.
+- **Over whole matches it is a little worse than one on one:** 2.7 ± 2.4 goals
+  a match on the margin (192 matches). An earlier note here said level, on the
+  first 96; the next 96 did not bear that out.
+- It suits a team with weak markers. Knowing the plan helped on one set of
+  squads and not on the next. One on one is much the better defence against
+  players who read the game or pass badly.
 - One on one was unchanged, seed for seed, by the zone. (On 24 Dec 2026 it
   took the same correction to who won the ball; its figures did not move.)
 - A possession takes about half the time it did one on one, and about a
@@ -128,7 +129,12 @@ and the report. The engine does not use it.
 - **`LANE_SPARE`** (0.35) is set so that a spare defender who is first to the
   ball's line wins it about one time in four: the designer's judgement (24 Dec
   2026), not match data. It measures 21.5 ± 2.4% at strength 11, 27.2 ± 2.9%
-  at 14 and 30.0 ± 3.6% at 17. Goals hardly depend on it between 0.3 and 0.5.
+  at 14 and 30.0 ± 3.6% at 17. It was put to the designer after a trial had
+  shown that it brought the zone level, so it is not independent of the result.
+  **How good the zone is depends on it.** Goals per 100, zone less one on one,
+  48 pairs: 0 (about one in 12) +7.3 ± 2.8; 0.15 (about one in 6) +5.0 ± 2.9;
+  0.35 +2.9 ± 2.9; 0.7 (about two in 5) −2.3 ± 2.7. (An earlier note said goals
+  hardly depend on it. That holds only close to 0.35.)
 - **She is noticed with the odds of the passer's vision.** No number, but an
   assumption.
 - **A new job doubles the wait.** That was a choice too, without evidence:
@@ -234,14 +240,21 @@ pairs it is not, on goals conceded:
 
 Knowing the plan is worth 4.3 ± 2.3 to a zone and nothing to one on one.
 
-In whole matches it is worth more than that shows. 96 live matches (48 at
-strength 11, 48 at 14), the same match with the home side one on one or in a
-zone, goals a match for the home side:
+Later sets of squads, strengths 11 and 17 together, gave +2.9 ± 2.9 and
+−2.6 ± 2.9 for ordinary squads (all 144 pairs: +1.7 ± 1.8), and the last of
+them no gain from knowing the plan (−0.4 ± 1.9 from 0.1 to 0.9). Weak markers
+came out the same way again (−4.2 ± 2.4). A difference between a zone and one
+on one of less than about 3 goals per 100 is not settled by 48 pairs.
+
+Whole matches (half at strength 11, half at 14), the same match with the home
+side one on one or in a zone, goals a match for the home side:
 
 | | conceded | scored | margin |
 |---|---|---|---|
-| zone, against one on one | +3.7 ± 2.0 | +3.5 ± 2.1 | −0.3 ± 3.3 |
-| the zone before this change | +7.1 ± 2.1 | +1.4 ± 2.0 | −5.8 ± 3.3 |
+| zone, first 96 matches | +3.7 ± 2.0 | +3.5 ± 2.1 | −0.3 ± 3.4 |
+| zone, 96 more, fresh squads | +4.9 ± 2.0 | −0.2 ± 2.1 | −5.1 ± 3.4 |
+| **zone, all 192** | **+4.3 ± 1.4** | **+1.7 ± 1.5** | **−2.7 ± 2.4** |
+| the zone before this change (first 96) | +7.1 ± 2.1 | +1.4 ± 2.0 | −5.8 ± 3.3 |
 
 ## Defenders who stand off (24 Dec 2026)
 
@@ -287,15 +300,39 @@ points off vision and decisions, thrown as well as before.
 
 **The advice in the game** now says what a zone does here: it covers for weak
 markers, a spare defender can step in, it gives up the short pass, and it
-needs to be known. Rival clubs still choose it as often as they did, since it
-no longer costs them.
+needs to be known. Rival clubs still choose it as often as they did.
 
 ## Closed
 
 The zone is finished as far as judgement can take it. What would reopen it is
-a count from match video: when a defender with nobody to mark is first to the
-ball's path, how often does she win it? `node tools/lane-report.mjs` prints the
-engine's figure to set beside it; `LANE_SPARE` is the number to change.
+a count from match video of something that can be seen: passes thrown past a
+defender with nobody to mark, and whether she caught it, touched it or missed
+it. (Not "first to the ball's path": only the engine knows that.) The engine's
+side of it, the share of such passes she takes, comes from `node
+tools/lane-report.mjs`; `LANE_SPARE` is the number to change.
+
+## A missed interception (25 Dec 2026, trial only)
+
+In the engine a spare defender who goes for a ball and misses is where she was,
+and may still contest the catch. The trial gave the miss a cost, with no new
+number: she is where she tried to take it, has to stop from her run (as a
+receiver does: `LAND`, or her speed over `SETTLE_DECEL`), and cannot contest
+that catch. One run, marks set first, `LANE_SPARE` unchanged; one on one the
+same, seed for seed.
+
+| Goals per 100, 48 pairs | one on one | zone | with the cost | cost less zone |
+|---|---|---|---|---|
+| ordinary | 55.3 | 52.7 | 52.8 | +0.1 ± 0.7 |
+| weak markers (−5) | 66.6 | 62.4 | 62.7 | +0.4 ± 0.7 |
+| hardly knows the plan | 55.3 | 53.8 | 53.3 | −0.5 ± 0.8 |
+| knows it well | 55.1 | 53.3 | 53.1 | −0.2 ± 0.8 |
+| weak passers (−5) | 25.7 | 34.8 | 34.2 | −0.6 ± 1.0 |
+
+Whole matches (96): +0.7 ± 1.5 conceded, margin −1.0 ± 2.7. **It makes no
+difference that can be measured,** with about 28 misses per 100 possessions.
+She was marking nobody, so nobody is left free, and she is held up for only
+about 0.2 s after the catch (0.5 s at most). It met its marks
+only in the letter, and was left out: detail that changes nothing.
 
 ## Open points
 
