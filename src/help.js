@@ -13,6 +13,9 @@
    It also gives the coaching principles of each way of defending (asked for,
    Dec 2026): what each player does, and what it asks of a team. It does not
    say which plan beats which.
+   And one more (asked for, Dec 2026): "The game and real netball" sets the
+   game's match numbers beside published ones. It says how close they are, not
+   how the game arrives at them.
    Rules of the competition (when the squads can change, how many may play up)
    are rules, and are stated plainly, because a player needs them to play.
 
@@ -1005,5 +1008,14 @@ export const HELP_ENTRIES = [
       'When two players from different teams get the ball at the same moment, the umpire throws it up between them. It appears in the commentary.',
     ],
     see: ['commentary'],
+  },
+  {
+    id: 'real-netball', term: 'The game and real netball', section: 'Words and numbers', card: 'evidence',
+    text: [
+      'How close is the game to real netball? Each mark below is one statistic. How far across it is shows real netball. How far up it is shows the game.',
+      'On the dashed line, the two are the same. Above the line, the game has more. Below the line, the game has less.',
+      'Read it as a guide. A score depends on many things at once, such as how well matched the two teams are, so the marks are not meant to sit exactly on the line.',
+    ],
+    see: ['match-stats', 'positions'],
   },
 ];

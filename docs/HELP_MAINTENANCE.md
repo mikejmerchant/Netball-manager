@@ -41,6 +41,12 @@ The one exception is the Coach's handbook, written as a coaching manual: which
 session works on each skill, and the coaching principles of each way of
 defending. It never says which plan beats which.
 
+One entry, "The game and real netball", compares the game's match numbers with
+published ones (the designer asked for it). It draws `src/evidence-data.js`.
+**After a change to the match engine, run `node tools/evidence-report.mjs`
+(about 2 minutes) to measure them again;** `tests/evidence.test.mjs` fails until
+you do. Read its notes against the new numbers too.
+
 Discovering those things is the game. If in doubt, describe the control and
 leave the consequences out.
 

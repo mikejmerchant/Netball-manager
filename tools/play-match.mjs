@@ -1,15 +1,15 @@
-/* Plays one match at a time for make-saves.mjs, in a worker thread, so that a
-   round's four matches can be played side by side. Each is played from its own
-   seed, so it comes out the same wherever and whenever it is played. */
+/* Plays one match at a time in a worker thread, for match-pool.mjs. Each match
+   is played from its own seed, so it comes out the same wherever and whenever
+   it is played. */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parentPort } from 'node:worker_threads';
 
-const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../src');
+const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../src');
 const C = await import(path.join(SRC, 'content.js'));
 const E = await import(path.join(SRC, 'emulate-match.js'));
 
-/* The manager's match: her best seven, resting whoever has played most. */
+/* The manager's match, as make-saves.mjs plays it: her best seven, resting whoever has played most. */
 function managed({ you, opp, seed, venue, week, seasonNo }) {
   const pick = (m) => {
     const l = {}, used = new Set();

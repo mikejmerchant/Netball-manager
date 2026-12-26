@@ -67,7 +67,7 @@ with the same `HELP_SEED` into two folders, then
 |---|---|
 | `shots.mjs` | the list of every screenshot by name |
 | `make-saves.mjs` | plays careers headlessly to reach screens a new game cannot show (players arriving at a taster session; the season review and its awards) |
-| `play-match.mjs` | plays one match for `make-saves.mjs`, which has several going at once |
+| `../match-pool.mjs`, `../play-match.mjs` | play several matches at once, for `make-saves.mjs` |
 | `capture.mjs` | drives the built game in a browser and writes `public/help/<name>.webp` |
 | `audit.mjs` | the dyslexia-friendly mode's rules, checked on a live screen (`HELP_AUDIT`) |
 | `compare.mjs` | compares two folders of screenshots pixel by pixel |

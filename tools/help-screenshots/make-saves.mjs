@@ -13,14 +13,13 @@
    helpers by season 4), change the seed or club below until it does.
 
    A match on the court engine takes two or three seconds, and a season is 56 of
-   them. So the matches of a round are played side by side (play-match.mjs), and
+   them. So the matches of a round are played side by side (tools/match-pool.mjs), and
    seasons that no picture shows anything of are played on the older, quick
    engine. */
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Worker } from 'node:worker_threads';
+import { matchPool } from '../match-pool.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SRC = path.resolve(HERE, '../../src');
@@ -30,26 +29,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const K = await import(path.join(SRC, 'engine.js'));
 const C = await import(path.join(SRC, 'content.js'));
 
-/* The matches waiting to be played, and the workers playing them: one fewer
-   than the computer's cores, so that it stays usable meanwhile. */
-const waiting = [];
-const idle = [];
-const workers = Array.from({ length: Math.min(8, Math.max(1, os.availableParallelism() - 1)) }, () => {
-  const w = new Worker(new URL('./play-match.mjs', import.meta.url));
-  w.on('message', (match) => { const { done } = w.playing; w.playing = null; idle.push(w); done(match); next(); });
-  // Whatever goes wrong in a match stops the whole run, with its error.
-  w.on('error', (e) => { throw e; });
-  idle.push(w);
-  return w;
-});
-function next() {
-  while (idle.length && waiting.length) {
-    const w = idle.pop();
-    w.playing = waiting.shift();
-    w.postMessage(w.playing.job);
-  }
-}
-const play = (job) => new Promise((done) => { waiting.push({ job, done }); next(); });
+const { play, close } = matchPool();
 
 const total = (p) => Object.values(p.attr).reduce((a, b) => a + b, 0) / 12;
 
@@ -181,4 +161,4 @@ async function seasonFour() {
 }
 
 await Promise.all([seasonEnd(), seasonFour()]);
-await Promise.all(workers.map((w) => w.terminate()));
+await close();

@@ -124,6 +124,7 @@ import KitDesigner from './KitDesigner.jsx';
 import PaperPopup, { PressStrip } from './Newspaper.jsx';
 import KitScene from './KitScene.jsx';
 import AwardPicture from './AwardPicture.jsx';
+import EvidenceChart from './EvidenceChart.jsx';
 import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
@@ -1026,6 +1027,7 @@ function HelpTab({ S }) {
         {entry.text.map((t, i) => (
           <p key={i} style={{ fontSize: fs(12.5), color: fg('#D8CBB4'), lineHeight: lh(1.6), margin: '0 0 9px', maxWidth: dyslexic() ? '65ch' : 680 }}>{prose(t)}</p>
         ))}
+        {entry.card === 'evidence' && <EvidenceChart />}
         {entry.image && (
           <figure style={{ margin: '14px 0 6px' }}>
             <img src={`/help/${entry.image}.webp`} alt={entry.caption || entry.term} loading="lazy"
