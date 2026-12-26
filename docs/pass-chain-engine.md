@@ -120,7 +120,7 @@ What differs by zone:
 
 | Zone | Scan | Choice | The pass |
 |---|---|---|---|
-| **Defensive third** (bands 0–1) | Receivers of the clear (WD, C, GD) against the other side's attackers | A ball into the centre third is a **CLEAR**; anything else is a reset. Losing it here hands the other side the ball in their attacking third, so the value model makes her careful. | `CLEAR`: tipped at release with base `CLEAR_PRESS` (×1.4 if the defending side's emphasis is attack, i.e. pushed up). Lanes are busier (`CLEAR_LANE`). A tip ends in `PRESSED`. |
+| **Defensive third** (bands 0–1) | Receivers of the clear (WD, C, GD) against the other side's attackers | A ball into the centre third is a **CLEAR**; anything else is a reset. Losing it here hands the other side the ball in their attacking third, so the value model makes her careful. | `CLEAR`: tipped at release with base `CLEAR_PRESS`. Lanes are busier (`CLEAR_LANE`). A tip ends in `PRESSED`. |
 | **Centre third** (band 2) | Every legal receiver; at a centre pass, only those in band 2 | Value, not bib; forward options are seen first | `RELEASE`, as before |
 | **Attacking third** (band 3) | The circle: shooters work against their keeper (holding, circle work, height). Pressure on the feed leaves them a little freer (`PRESS_SPACE`). | A ball into the circle is a **FEED**, valued by the shot it should lead to (`shotValue`), so the free shooter is worth more than the marked one | `FEED`: one categorical draw (tipped by the feeder's marker, astray, picked off by GK/GD, contested, dropped, stepped). The feed type is chosen from the picture: a **lob** over a fronting keeper or to a much taller shooter (height counts more, wilder), a **bounce** past tight marking (harder to read, wilder) or **flat**. Under pressure on the feed, the tip chance grows with every half-second held. |
 | **Circle** (band 4) | Merged into `CIRCLE` | Shoot, pass across to the other shooter, or back out. The range (close, mid or long) comes from separation at the catch, holding and bib. | The shot depends on range (`SHOT_CLOSE`, `SHOT_LONG`). On a miss, the defence's boxing briefs cut the attack's rebound chance. |
@@ -146,11 +146,11 @@ A plan's effects are scaled by how well drilled the side is in it, `pull = 0.3 +
 
 | Plan | Effect in the chain | Constants |
 |---|---|---|
-| Attack: **patient** | Losing the ball weighs more; she waits for a better option (higher threshold); players level with or behind the ball show for it (separation) | `PATIENT_SAFE`, `PATIENT_WAIT`, `PATIENT_SHOW` |
-| Attack: **fast** | Forward options get a bonus; she releases sooner; runners ahead of the ball are freer; the turnover edge is bigger; passes are wilder | `FAST_FORWARD`, `FAST_HURRY`, `FAST_RUN`, `FAST_TRANSITION`, `FAST_WILD` |
+| Attack: **patient** | Losing the ball weighs more; she waits for a better option (higher threshold); receivers are taught to show for the ball: their lead toward it is favoured in the duel | `PATIENT_SAFE`, `PATIENT_WAIT`, `PATIENT_LEAD` |
+| Attack: **fast** | Forward options get a bonus; she releases sooner; runners ahead of the ball are freer, and her receivers favour the forward lead in the duel (`FAST_LEAD`); the turnover edge is bigger; passes are wilder | `FAST_FORWARD`, `FAST_HURRY`, `FAST_RUN`, `FAST_TRANSITION`, `FAST_WILD` |
 | Defence: **one-on-one** | Every marker denies a little more | `ONE_ON_ONE_DENY` |
-| Defence: **zone** | Guards space, not players: it sits deep (receivers ahead of the ball are tighter) but gives the short ball. It reads the lanes better. Both wear off with each pass, so a patient side unpicks it. | `ZONE_DEEP`, `ZONE_GIVE`, `ZONE_LANE`, `ZONE_DECAY` |
-| Defence: **pressure the feed** | The feed is tipped more, and more for every half-second the feeder holds; the shooters get a little more space behind the press | `PRESS_FEED`, `PRESS_SPACE` |
+| Defence: **zone** | Guards space, not players: it sits deep (receivers ahead of the ball are tighter), and every marker plays goal-side (the duel: she sees every lead in front of her, but none is blind to her). It reads the lanes better. Both wear off with each pass, so a patient side unpicks it. | `ZONE_DEEP`, `ZONE_LANE`, `ZONE_DECAY` |
+| Defence: **pressure the feed** (the band engine; on the court it is now "protect the circle edge", docs/pressure-the-feed.md) | The feed is tipped more, and more for every half-second the feeder holds; the shooters get a little more space behind the press | `PRESS_FEED`, `PRESS_SPACE` |
 
 The style matrix, from goals per possession at 0.9 familiarity, 12 squad pairs × 700 mixed starts, with loss per pass in brackets:
 
@@ -169,14 +169,96 @@ What doesn't yet:
 - the zone is the strongest defence against everything, and pressure on the feed is the weakest overall;
 - `STYLE_FIT` wants one-on-one ahead against a fast side.
 
-### Sideline emphasis (attack, defence or balanced, for each side)
+### Sideline priority: team intent (attack, defence or balanced, for each side)
 
-| Emphasis | Effect | Constants |
-|---|---|---|
-| Attack, own ball | Forward receivers freer; she takes more risk (lower threshold) | `EMPH_SEP`, `EMPH_RISK` |
-| Defence, own ball | Fewer forward runners; losing the ball weighs more | `EMPH_SEP`, `EMPH_SAFE` |
-| Defending side: defence | Markers deny more; lanes read better | `EMPH_DENY`, `EMPH_LANE` |
-| Defending side: attack | Pushed up: receivers freer, clears pressed harder | `EMPH_DENY`, `CLEAR_PRESS` ×1.4 |
+The priority acts only through positions and choices, below. The blanket bonuses it once carried (`EMPH_SEP`, `EMPH_RISK`, `EMPH_SAFE`, `EMPH_DENY`, `EMPH_LANE`, and the clear pressed ×1.4 against a pushed-up side) were removed on 14 Dec 2026: each did, in general, what a positional mechanism now does in particular, so with both the priority counted twice.
+
+**Team intent (14 Dec 2026).** The same priority also moves the WA and GA (`placeOf`) and sets how far the ball is thrown. Balanced changes nothing.
+
+- *Attack, own ball:* the GA hangs high: across the attacking transverse line (band 3) while the ball is in the defensive third, in the circle as soon as it is out. The WA keeps her shape at the top of the centre third, a pass away for the clear. A pass gaining two bands is valued higher (`INTENT_LONG`). The GA plays closer to the GS role: her close-shot logit gains `INTENT_GA_RANGE`.
+- *Attack, ball just won (the break):* for the first three passes of a counter the WA's diagonal cut into the pocket makes her freer in the attacking third (`HIGH_CUT`), and the GA, one sharp move from the circle, is freer in it (`HIGH_LEAD`).
+- *Attack, their ball (hanging high):* no screen. Their receivers in the centre third are freer (`HIGH_GAP`); the WA leaves first-phase pressure to the C, so their WD is freer (`HIGH_WD_FREE`); the WA and GA are no help in any lane past the clear. But the GA pins their GD in her defensive third (`placeOf`: she may not step into the centre third) and marks her tight (`HIGH_PIN`), and the WA, hovering, reads their clear as an extra help defender at `HIGH_PICK` of a full one.
+- *Defence, own ball:* the WA stays level with the ball. A pass gaining two bands is valued lower (`INTENT_SHORT`). A short pass goes astray less often (`INTENT_CARE`).
+- *Defence, the GA's double-lead:* the GA has dropped deep, so she stays on the circle edge, feeding, until she works a double-lead into the circle. It is rolled at each catch once the ball is in the centre third or beyond. The logit is `DLEAD_BIAS` + `DLEAD_SLOPE` × (her speed, driving and leading − 0.5) + `DLEAD_CHAIN` per pass made, less `DLEAD_COUNTER` on a counter-attack (ball won in play), when she starts deep. Once in, she stays in for the possession; the record carries `gaLeadAt`.
+- *Defence, ball just won:* the GA is already deep, so she is the outlet for the clear: in the centre third she is freer by `INTENT_OUTLET` for the first two passes of a counter.
+- *Defence, their ball (the screen):* the GA drops into the centre third with the C and WA, a midfield wall. Their receivers in the centre third are tighter (`SCREEN_SEP`). She joins every lane through the centre third as an extra help defender, at `SCREEN_LANE` of a full one. The price: their GD, whom she should be marking, is freer in her own defensive third (`SCREEN_GD_FREE`), and the GA's quarter costs her ×1.3 fatigue (`SCREEN_WORK` in emulate-match.js, chain engine only).
+
+**The free GD (all priorities).** A GA out of the circle and off the ball is no threat there, so her GD drops in to double the GS (`gdFree`): the GS is tighter in the circle (`GD_SAG_SEP`), the GD reads the feed lane better (`GD_SAG_LANE`), and she adds pressure to the GS's shot (`GD_SAG_PRESS`). A GA feeding from the edge keeps her GD busy. This is the price of a GA who stays out: prioritising defence, or a balanced GA when the ball goes in from the centre third.
+
+**The computer's priority.** A side the computer runs picks its own priority possession by possession, from the score and the clock (`aiIntent` in chain-live.js): behind by at least max(3, 0.35 × minutes left) it chases (attack); ahead by as much it protects the lead (defence); otherwise balanced. `playAIMatch(home, away, seed, { homePriority })` plays the home side with a fixed priority instead, to measure one.
+
+Measured 14 Dec 2026, after all three: 400 fixtures over many pairings, the home side with a fixed priority against a computer side choosing its own. Favourite and underdog are by paper strength (a gap over 0.6).
+
+| Home priority | Favourite: margin, wins | Even: margin, wins | Underdog: margin, wins |
+|---|---|---|---|
+| Balanced | +5.1, 75% | +0.7, 53% | −5.2, 24% |
+| Attack | +7.1, 83% | +2.9, 62% | −3.3, 33% |
+| Defence | +5.9, 77% | −0.1, 47% | −5.2, 21% |
+| The computer's own choice | +5.2, 74% | +0.9, 51% | −5.2, 26% |
+
+Attack is now the best choice everywhere, by about two goals; defence is about level with balanced. The positional mechanisms that cost attack something (the open midfield) are not yet costing it much. See §7 for what is still missing.
+
+**15 Dec 2026: the screen forms, the high side is caught out, and the long feed.**
+
+- *The screen takes time to form* (`screenSet`): from nothing when the ball has just been lost, from `SCREEN_CENTRE` (half) at the other side's centre pass, full after `SCREEN_SET_SECS` of their possession. That is in the chain's seconds, which are ×2.5 on the match clock (`CLOCK.LIVE`), so about 3 s. `SCREEN_SEP` and the screen's lane help scale with it.
+- *Caught high* (`caughtHigh`): when a side hanging high loses the ball, the other side's receivers in the attacking third and circle are freer by up to `UNSET_SEP`, fading over `UNSET_SECS` (about 4 s on the match clock).
+- *Any ball into the circle is a feed* (`passKind`). Only a pass from the circle edge used to count, so a ball from the centre third into the circle skipped the circle defenders: it was caught 79–81% of the time, against 83% from the edge. A feed from the centre third is read `LONG_FEED` better by the circle defenders (1 = twice), and the keeper closes the gap while it is in the air (the shot after it is from the smaller separation too; generalised to every pass on 15 Dec, below). It is now caught 70–73%. Goals per AI match fell 40.1 → 37.6.
+
+Home priority against away priority, 400 fixtures each (home advantage is in every cell; balanced against balanced is +0.7):
+
+| Home \ away | Balanced | Attack | Defence |
+|---|---|---|---|
+| Balanced | +0.7 | −0.9 | +1.4 |
+| Attack | +1.8 | +0.2 | +2.4 |
+| Defence | −1.1 | −2.2 | +0.4 |
+
+Attack is still the best reply to every priority, and defence the worst. Why defence gains nothing: the screen does fire (on average 77% formed when they receive in the centre third), but even at four times its strength their goals per possession barely move (36.7% → 34.7%). A congested midfield moves the ball sideways or back, and goals are decided at the feed and the shot, which a GA in the centre third does not touch. Her absence from the circle (the free GD) costs the defending side 2.6 points of goals per possession.
+
+**15 Dec 2026: the deep unit and the wall.** Prioritising defence, on their ball:
+
+- *The GK and GD drop deep and tight.* Their shooters in the circle are tighter (`DEEP_SEP`). The price: the GD sits off their GA on the circle edge, so she is freer there (`DEEP_EDGE`), and her feed is tipped less (`DEEP_FEEDER`); the GK and GD no longer help in lanes outside the circle.
+- *The screen is a wall across the attacking transverse line.* A receiver leading into the final third from behind it is tighter, by up to `SCREEN_EDGE` as the screen is set. How much depends on her legs (speed, stamina, driving, all fading with fatigue) against the wall's (the screening GA, C and WA): half of it at level legs, less by `EDGE_LEGS` per unit of the gap, none for a quick, fit driver. Nothing is forbidden: her separation, and so the chance she is found, drops, and the passer's own valuation then prefers the long ball or the edge.
+
+Against a balanced side, defence cuts their goals per possession 36.7% → 34.3%. They do not feed long more often (20.4% of feeds, from 22.1%), because the deep keepers make a long feed's receiver tighter too.
+
+| Home \ away | Balanced | Attack | Defence |
+|---|---|---|---|
+| Balanced | +0.7 | −0.9 | +0.7 |
+| Attack | +1.8 | +0.2 | +1.7 |
+| Defence | +0.0 | −0.8 | −0.1 |
+
+Defence is now level with balanced against an attacking side and about 0.7 behind against the others; attack is still the best reply to everything, by about a goal.
+
+**15 Dec 2026: the attacking GA earns her place, and intent is running.**
+
+- *The attacking GA holds her place in the circle* only by beating her GD, rolled at every phase once the ball is out of defence: logit `HOLD_BIAS` + `HOLD_SLOPE` × (her speed, driving and holding − the GD's speed, marking and stamina), plus `HOLD_COUNTER` in the first three passes of a break. Beaten, she is on the circle edge. She catches in the circle 57% of the time she receives, against 18% balanced and 3% defending.
+- *Intent is running* (`quarterCost` in emulate-match.js): prioritising attack, the WA and GA tire ×1.3 (`HIGH_WORK`); prioritising defence, the GA ×1.3 (`SCREEN_WORK`). Weighted by the share of the quarter's possessions the side played with each priority, so a computer side pays for the time it spent chasing or protecting, and either side is charged, not only the managed one. End-of-match fatigue, managed side: balanced GA 0.22, WA 0.21; attack GA 0.33, WA 0.32; defence GA 0.32.
+
+| Home \ away | Balanced | Attack | Defence |
+|---|---|---|---|
+| Balanced | +0.7 | +0.1 | +0.8 |
+| Attack | −0.2 | +0.8 | +0.6 |
+| Defence | +0.0 | +0.1 | −0.2 |
+
+No priority dominates. Balanced is the best reply to balanced and to defence; attack the best reply to attack; defence is level with balanced against attack and never clearly best. Most cells are within noise of each other (about ±0.4). Taken apart against a balanced side, holding her place costs attack about 1.5 goals of margin and the fatigue about 0.5.
+
+**15 Dec 2026: running the clock, and how often leads hold.**
+
+- *Defence shuts the game down at both ends.* Over a match against a balanced side it takes about 4 goals out (40.4 → 36.6: 2.0 of its own, 1.8 of theirs), with 3% fewer possessions.
+- *Running the clock* (`protecting`): prioritising defence with a lead, she wants to run the clock in proportion to the lead, in full once it is max(`MANAGE_GAP`, `MANAGE_PER_MIN` × minutes left), as `aiIntent` protects. A pass that keeps the ball outside the circle is worth `MANAGE_KEEP` more to her, she holds for a better ball (`MANAGE_WAIT`), and the ball goes stale at half the rate while she recycles (`STALE_KEEP`). The situation now carries `left`, the match seconds remaining. Protecting possessions last 17.2 live seconds and 4.0 passes, against 15.0 and 3.3 without it and 12.7 and 2.7 balanced, but are lost 46.5% of the time against 41.2%: every pass in this engine carries real risk, so each extra second costs about two points of turnovers.
+- *How often leads hold* (AI against AI, 1,500 matches; 9.9 goals a quarter, quarter margin SD 3.5): after Q3 a 1–2 goal lead holds 62%, 3–4 holds 83%, 5–7 holds 98%; after Q1, 61%, 76% and 88%. No netball reference was found; basketball's leaders after three quarters win about 83% overall and about 64% with a small lead, which is the same shape.
+- *Does protecting help?* Home side leading after Q3 against a balanced side, 3,000 matches: leading by 3–4 it won 83.8% staying balanced, 85.1% switching to defence with clock management, 84.7% without it; by 1–2, 59.5%, 59.7%, 60.5%. Within noise (about ±2.5 points). The last quarter has about a goal fewer in it, but the trailing side's lost chances are matched by the leader's own extra turnovers.
+
+**15 Dec 2026: where possessions are lost, and closing in flight.** Computer against computer, 400 matches: 44% of possessions end in a turnover, 36% in a goal, 19% in a miss; 14% of passes are lost (a level pass 8.3%, a clear 19.3%, a feed from the edge 17.4%, from the centre third 27.1%). Super Netball, for comparison, loses about a quarter of its possessions in general play and scores from 52–73% (Netball Scoop's season reviews). Lane risk already grew with distance (`LANE_D0`–`LANE_D2`, and more helpers in a longer lane); the contest at the catch did not. Now, while the ball is in the air, the receiver's marker closes the gap: her separation on arrival is logit(sep) − `CLOSE_RATE` × (bands − 1) × (1 + `CLOSE_SPEED` × (marker's speed − receiver's)), so a pass within a band arrives freer than the passer saw it and a two-band ball less free. The passer's view at release still sets the lanes, the tip and the feed's type; the arrival sets the contest, the footwork, contact and the shot after it. It replaces `LONG_CLOSE`, which did this for long feeds only. A level pass is now lost 7.3% (contested 2.1, astray 1.6, tipped 1.5, dropped 1.4, picked off 0.6); possessions lost 44.4% → 43.7%.
+
+**15 Dec 2026: the duel.** With stance against lead in place of the three shortcuts, over 400 computer matches: possessions lost 43.7% → 41.3%, scored 36% → 38.4%; 12.6% of passes lost (a level pass 7.6%, a forward pass 10.3%, a clear 17.0%, a feed from the edge 17.6%, from the centre third 24.5%); 2.97 passes a possession, so no sideways loops. Goals per AI match 37.3 → 41.6. The priority grid (home margin, 400 matches a cell, home advantage included; rows home, columns away): balanced v balanced +0.3, v attack +0.5, v defence +1.1; attack v balanced +0.4, v attack +0.1, v defence +1.3; defence v balanced −0.4, v defence +0.0. Goals: balanced 41.6, attack v attack 44.1, defence v defence 33.9. Defence now costs about half a goal a match more than before (a balanced side's attack gains more from the duel against it than a defence-set side's does), while still taking about eight goals out of the match: a tool for a side protecting a lead, not a default.
+
+**15 Dec 2026: turnovers for adult netball (target 30–35% of possessions).** No pass is forced by the count: three in four go at the first look, at about a 12% expected loss, so the passers chose well and the odds were too high. Two causes. *Lanes:* every help defender whose player stood anywhere in the bands the ball crossed counted at the chance for the whole length of the pass, so a long clear was charged twice for its length, and 12% of clears from the circle to the centre third were picked off. Now each helper reads the ball by how far it has flown when it reaches her (`LANE_D0`–`LANE_D2` by her own band): one beside the passer barely sees it go. *Maturity:* the error bases were fitted to under-13 netball. Adults make `MATURITY` (0.5; 0.35 since the duel briefs) of its unforced errors: a pass astray, a fumble, a step, an offside, the attacker's contact. Duels (the tip, the lanes, the contest) are skill against skill and are not scaled. Skills are relative to the league's level, so this sets how cleanly every level plays. Possessions lost 41.3% → 33.8%, scored 38.4% → 43.8%; 10.0% of passes lost; 3.15 passes a possession; goals per AI match 41.6 → 43.8.
+
+**15 Dec 2026: with the circle duel and par.** Over 300 computer matches: 33.1% of possessions lost, 43.7% scored, 23.1% missed (shooting 65%); 10.8% of passes lost (level 7.1%, forward 8.6%, feed from the edge 13.3%, clear 15.4%, feed from the centre third 19.2%); 2.89 passes a possession; goals per AI match 45.5. The priority grid (home margin, 300 matches a cell; rows home, columns away): balanced +0.6 / +0.3 / +0.2 against balanced / attack / defence; attack +0.1 / +0.8 / +0.6; defence −0.3 / +0.5 / +0.3. No priority dominates. Goals: balanced 45.5, attack v attack 47.2, either side defending about 42, both 36.7. Before the deep keepers were put behind their shooters, defence cost about 1.5 goals a match and took only 3 out of it. The players' player table (`BIB_DAY_CHAIN`) was measured again: every bib wins it 9–20% of the time.
+
+**15 Dec 2026: the duel by contest, attention and ground.** Over 300 computer matches the duel adds 0.04 logit on average outside the circle and 0.00 in it, the same for either stance (goal-side 0.03, fronting 0.04). Leads in the attacking third come back to the centre third 17% of the time. 34.9% of possessions lost, 43.5% scored; 2.99 passes a possession; more passes level and fewer forward (level 34k, forward 19k a 300-match run, against 28k and 23k); goals per AI match 44.9. The priority grid (home margin, 300 matches a cell; rows home): balanced +0.3 / +0.2 / +1.3 against balanced / attack / defence; attack +0.6 / +1.0 / +1.4; defence −0.3 / −0.7 / −0.1. Defence costs about 0.8 goals a match against a balanced side and 1 against an attacking one, and takes about 4 goals out of a match (8 when both defend): a side protecting a lead pays a little for a shorter game.
+
 
 ### Player instructions (lineup screen)
 
@@ -190,28 +272,62 @@ A brief belongs to a bib. Its pull is its rung's weight (`INS_W1/2/3`) times how
 | Stretched | One tier below | `INS_STRETCHED` (half) |
 | Flounders | Further below | `INS_FLOUNDER` (negative: she does it wrong and is worse off than if left alone) |
 
-`READ` grades every brief and the visualiser lists them. What each brief does (`INS_EFFECT` in `chain.js`):
+`READ` grades every brief and the visualiser lists them. The briefs were reviewed one by one with the designer in December 2026 (`docs/instructions-review.md`): fourteen kept, one new, thirteen removed. The removals, the on-ball briefs and the briefs without the ball are built to the review (19 Dec 2026); the duel briefs are still the versions below. What each brief does now (`INS_EFFECT` in `chain.js`):
 
 | Briefs | Where | Effect |
 |---|---|---|
-| Take the safe ball | Choose | Losing it weighs more (`INS_SAFE`); she looks at the freest options first; she takes the one that is on instead of holding (`INS_SAFE_GO`) |
-| Wait for the better ball | Choose | Higher threshold (`INS_WAIT`) |
-| Throw it early | Choose | Passes into space before it opens (`INS_EARLY`). Floundering, she believes the pass is better than it is. |
-| Show for it, Time your lead, Double-lead | Scan | Her separation (`INS_LEAD`) |
-| Hold the front, Work the circle, Read the feeder | Circle | Her separation in the circle (`INS_CIRCLE`); Read the feeder also lowers the contest on the feed |
-| Stay goalside, Front her, Force her wide | Defending | Her player's separation down (`INS_DENY`) |
-| Watch the gap, Cover across, Organise the cover | Defending | Her lane reads (`INS_COVER`) |
-| Take the call, Switch call, Trade early | Defending | Takes a share off a play's bonus for her player (`INS_SWITCH`) |
-| Turn and find, Box out, Take it high | Defending a miss | Lower the attack's rebound chance (`INS_BOX`) |
-| Give her room, Hold the width, Clear early | Attacking | Team-mates freer, or thinner lanes (`INS_SPACE`) |
-| Go at once, Turn and go back, Look up first | Turnover | Adds to or takes from the turnover edge (`INS_TRANSITION`); Look up first adds vision to the first choice |
+| Take the safe ball | Choose | No pass longer than one band; she holds for a closer option |
+| Show for the ball | The duel | Towards the ball, early, never running away from it, no disguise; the passer sees her with no misjudgement and always has her in view |
+| Work the circle | The circle duel | Keeps moving, never the body battle |
+| Stay goal-side (tier 2) | The duel | Goal-side always, even on the other side's break |
+| Force her onto her weak side (tier 3) | The duel | Her strong-side lead gone, less free by her hand's salience (`WEAK_HAND`), passes off her weaker hand (`WEAK_THROW`); shown the middle (`WEAK_MIDDLE`) |
+| Go the moment we win it (WA, GA) | Turnover | A band up for the first `BREAK_PASSES` passes, freer (`BREAK_SEP`) unless her marker is quicker (`BREAK_LEGS`); her marker goes with her, so the centre third is a player short (`BREAK_DRAW`); the sprint tires her |
+
+A brief without the ball is rolled once a possession: carried out, mistimed (its cost without its point) or, stretched, sometimes not at all. Watch for trouble was dropped (20 Dec 2026), and with it a "caught upfield" effect it needed: the girls a side's C and WD mark were being marked by them until the ball was lost, so nobody is left free on the break.
+
+Removed after re-measuring (20 Dec 2026): Wait for the better ball, Throw it early, Look up first, Get in front of her, Cover across and Hold the width. Give her room followed: it helped every side whether or not it suited. None showed its benefit where it should suit, and for Cover across by a GD or GK, leaving a shooter always costs more than doubling gains. What each was, how it was built and why it failed are kept in `docs/instructions-review.md` ("Removed after re-measuring"), for a different approach later.
+
+Removed (19 Dec 2026): Turn and go back, Organise the cover, Turn and find the ball, Box out at the ring, Take it at the top, Take the call, Call the switch, Trade early and clean, Clear early, Time your lead, Double-lead, Hold the front, Read the feeder. What they did is either done by every player as well as she understands it, or is a team play:
+
+- **Switching** is the marker's own understanding now: a set play's bonus for its receiver is multiplied by `1 − SWITCH_READ·(switching − 0.5)` (her grasp, 0 to 1). A defence with full understanding instead of none saves about 1.4 goals per 100 possessions (1.55 against a well-drilled attack). A new team session, Switching marks, teaches it.
+- **Boxing out** is the defence's `reboundBox` understanding, as it already was (`PUTBACK_BOX`).
+- **Timing a lead and reading the feeder** are her `leadTiming` and `circleWork`: her disguise, with the share of a sighted or blind contest it decides now a fixed `TIMING_W` (0.3).
+- **The double-lead** is the team play Overload / double drive.
+
+**Briefs in the duel (15 Dec 2026).** The designer's rules: an individual brief overrides the team's intent and plans; briefs are there to cover a player's weakness or an opponent's strength; no brief is worth giving every time. So the duel briefs no longer add separation. Each changes a decision in the duel (`duelOf`, `circleDuel`), and the duel supplies its cost. How she manages it: executes, she does it every time; stretched, `INS_STRETCH_DO` of the time and otherwise plays her own game; flounders, she tries it and mistimes it (a marker caught half in front, `muddled`: every lead is blind to her; a receiver with no disguise).
+
+| Brief | What she does | Cost | For |
+|---|---|---|---|
+| Stay goal-side | Plays goal-side | Concedes the ball in front | An interceptor |
+| Get in front of her | Fronts | The run behind her is blind and leaves her behind the catch (a lob) | A marker who denies and keeps watching; never an interceptor |
+| Front her and force her wide | Fronts; in the circle takes the roll away and pushes a lead out further out | Sealed inside her, the shooter is closer (+½ `C_RANGE`) | Against a shooter who rolls and leads, not one who holds |
+| Show for the ball | The plain lead: the best one for the contest she is in, with none of her guesswork (`LEAD_NOISE` gone); shows early (`INS_COMMIT`), always in the passer's eyeline | No disguise: her marker reads where she is going | A girl who cannot time a lead, or has lost her head; not a clever leader |
+| Work the circle | Keeps moving (`INS_COMMIT`), never takes on the body battle | Behind her keeper she leads out, further from the post | A shooter out-muscled by her keeper |
+
+Measured in designed matchups (`insprof`, 16 squad pairs × 6,000 possessions a side; goals per 100 possessions for the side giving the brief, with it minus without; noise about ±0.4), each brief in the matchup it is for and the opposite one, before the removals (15 Dec 2026):
+
+| Brief | For | Opposite |
+|---|---|---|
+| Read the feeder | +2.5 | −0.6 |
+| Force her wide | +1.3 | −1.6 |
+| Work the circle | +1.3 | −1.1 |
+| Hold the front | +1.0 | −0.6 |
+| Stay goal-side | +0.6 | +0.4 |
+| Time your lead | +0.5 | −0.3 |
+| Show for the ball (WA; GA +0.75 / −0.2) | +0.9 | −0.2 |
+| Double-lead | −0.1 | −0.4 |
+| Get in front of her | −0.1 | −0.5 |
+
+Still weak: Get in front of her (the right way round, but small).
+
+Show for the ball was rethought. As a lead toward the passer, always in her eyeline, it helped nobody in particular: passers look forward first, so the eyeline seldom mattered, and the arm and the interceptors in the way made no difference at adult error rates. Never running away from the ball only cost the forward run. What the brief really does is take the guesswork away: she makes the lead that suits the contest she is in, every time, where a girl with no feel for timing (low `leadTiming`) or a nervous or tired one (low attention) picks a poor one often (`LEAD_NOISE`). The price is her disguise: her marker knows where she is going. Measured for a WA and a GA with lead timing 1 (target) and a clever leader with lead timing 3 and leading 16 (opposite). It does nothing for a C, whose leads matter less.
 
 ### What having the ball is worth to this side
 
 The value table (`V_*`) assumes an average pair of shooters. Two further terms keep the choice honest:
 
 - **`VALUE_REL` / `V_REF`.** At `READ`, the best shot value of GS or GA at average separation is set against the average side's (`V_REF`), and the side's own band values are scaled by the ratio. A side with poor shooters gains less from working it forward.
-- **`STALE`.** Each pass that goes round the attacking third instead of into the circle lowers the value of keeping it there. The defence settles, and the feed has to go in sooner or later.
+- **`STALE`, `SETTLE`, `URGE`.** Each pass sideways or back, anywhere on court (and round the attacking third instead of into the circle), lowers the value of keeping the ball where it is or passing it back (`STALE`); the pass sideways or back gets easier to pick off as the defence reads the pattern (`SETTLE`); and she risks more to get it forward (`URGE`, losing it weighs less in her choice). A side protecting a lead feels it at half strength at most (`STALE_KEEP`). Until 20 Dec 2026 only the attacking third went stale, and about one possession in 1,000 went round the back for 40 to 70 passes; the longest in 41,000 is now 16.
 
 Both came from a failure the visualiser exposed. With a weak GS who was tightly marked, a feed was worth about 0.1, while holding on the edge was worth a fixed 0.5. The feeder recycled until the ball was lost: 5% goals and 9 passes per possession. With both terms, that squad scores about 20% of possessions. That is still harsher than the live engine gives it (see §8). The even-match calibration improved slightly.
 
@@ -383,6 +499,7 @@ logit = SEP_SLOPE·(free − deny) + SEP_BIAS
       − PLAY_UNSUITED·(0.4 + 0.6·execution)                    everyone else, if the play is wrong
       + habit (the_hold, front_cut, roll_off in their pictures) + give-and-go (her last pass)
       + team tactic (channelling outside the circle, circle rotation in it)
+      + the duel, outside the circle (below)
       + drives: SEP_DRIVE·(driving − marker's marking)·(half-seconds held)/2
       ± lapse + transition edge + N(0, SEP_NOISE)
 separation = σ(logit)
@@ -390,15 +507,38 @@ separation = σ(logit)
 
 Every term is returned, and the visualiser shows the sum under "why".
 
+**The duel: stance, lead and contest (`duelOf`, `circleDuel`, 15 Dec 2026).** Each receiver and her marker play a duel before her separation is set. Along the court + is toward the goal the attack shoots at.
+
+*No stance gives a step; each blinds someone.* Goal-side, the marker sees the lead, and the attacker cannot see which shoulder she will come round, or when. Fronting, the marker cannot see the run behind her. So the stance picks which contest is played, and skill decides it. (A first version gave a step to whoever led away from her marker. A reading attacker nearly always found one, so it added about 0.45 logit everywhere and made the lead back the answer to a goal-side marker; the designer pointed out that each stance hides something from the other side.)
+
+- *Stance.* Outside the circle (since 20 Dec 2026) a marker reads the duel: for each stance, the lead her attacker would make against it and where that leaves her (`STANCE_PATH`); she takes the better, through a guess of `STANCE_NOISE`·(1 − denyFront). An experienced marker reads it right, an inexperienced one often guesses wrong. Markers who read the duel won more of it (possessions lost 34.5% → 36.0%), and `SEP_BIAS` went 0.35 → 0.45 to bring it back. *Forcing wide* (20 Dec 2026) is the default habit of a WD or GD whose denyFront understanding passes `CHAN_MIN` (`channelOf`: 0 at tier 1, a third at tier 2, full at tier 3): her WA or GA is pinned to the sideline (`CHAN_PIN`) and passes from there are easier to read (`CHAN_ANGLE`); a GA leading out in the circle is caught further from the post. Its counters: the inside roll (`SPLIT_BIAS`, `SPLIT_SLOPE`, `SPLIT_SEP`), the pocket feed to a holding GS (`POCKET`), the give-and-go through the middle if their C does not shift (`CHAN_GIVE`), and penalties as she turns inside (`CHAN_CONTACT`). "Force her onto her weak side" turns it off for that duel. In the circle a keeper still fronts with probability σ(`FRONT_BIAS` + `FRONT_SLOPE`·(denyFront − 0.5)). A zone plays goal-side. In the circle a "fronted" moment puts the GS's keeper in front, and keepers dropped deep (intent "defence") play behind. For the first `STANCE_SET` chain seconds after a turnover nobody has a stance.
+- *Contests.* `DUEL_SLOPE` × (receiver − marker), centred, so an even contest adds nothing:
+
+| Contest | When | Receiver | Marker |
+|---|---|---|---|
+| Sighted | a lead the marker sees | 0.7·avg(leading, driving, speed) + 0.3·disguise | 0.7·avg(speed, intercepting) + 0.3·denyFront·(½ + ½·attention) |
+| Blind | a run she cannot see | 0.7·avg(lead skills) + 0.3·disguise | 0.7·avg(speed, marking) + 0.3·denyFront·attention |
+| Body | a lead into her | avg(holding, driving, height) | avg(marking, intercepting, height) |
+| Speed | no stance yet | speed | speed |
+
+  Disguise is the receiver's `leadTiming` (`circleWork` in the circle) times her attention. The marker's skills count `ATTN_W` less for each unit of attention she has lost.
+- *Which contest.* Outside the circle, goal-side: a lead forward is into her (body), back or across she sees (sighted). Fronting with the ball behind: the run forward, behind her, is blind; the lead back to the ball is into her (body); across she sees. In the circle, behind her keeper: out is sighted, hold and roll are the body battle; in front: out is into her (body), sealing or rolling behind her is blind and only a lob gets there.
+- *Attention* (`attentionOf`): 1 + `ATTN_MOOD`·(mood − 1) − mental fade·fatigue. Temperament moves it further than it moves her skills: a nervy girl late in a tight match watches at about 0.70, 0.55 if tired as well; a leader at 1.10; a steady girl is unmoved. It matters most to a marker who cannot see, and to a receiver disguising her lead and reading the contests.
+- *Ground.* A lead back is caught a band nearer her own end, if her bib may go there (a WA in the attacking third comes back to the centre third; a GS cannot leave the attacking third). In the circle the ground is the range: out is caught further from the post (−`C_RANGE`), a roll closer (+`C_RANGE`).
+- *Choice.* She takes the lead worth most to her: what she thinks of its contest (through noise N(0, `LEAD_NOISE`·(1 − understanding·attention))), less `GROUND_PULL` for a lead back; a patient side favours the lead toward the ball (`PATIENT_LEAD`), a fast side the lead forward (`FAST_LEAD`). In the circle she weighs the range (`C_RANGE_PULL`) and whether her keeper will be in the ball's way (`PATH_FEAR`).
+- *The catch.* Where the marker ends up still decides the contest for the ball. On the ball's side she is in its path (×(1 + `PATH_WIN`)) for any lead but the run away behind her, which leaves her behind the catch, blind (×(1 − `BEHIND_WIN`)), and needs a ball over her: a lob (`LOB_WILD`, height in the contest). On the far side (goal-side) she sees it all and comes round when she chooses: level with the catch, whatever the lead. That is the goal-side marker's weapon, the interception from behind. A receiver weighs it when she chooses her lead (`PATH_FEAR`).
+
+This replaced three shortcut terms: `PATIENT_SHOW`, `ZONE_GIVE` and `INTENT_SUPPORT`. `INTENT_SHOW` (defence intent's receivers showing for the ball) was tried and removed: with the ground cost it made a defending side's attack slower and more error-prone (3.64 passes a possession, 39% lost), and without it its attack scores as before.
+
 ### CHOOSE (answers critique points 6–8)
 
 1. **Legal candidates only:** correct band for her bib, no pass over a whole third, the centre-pass rule.
 2. **Vision limits what she sees:** she sees `2 + round(4.5 · vision)` options, **forward ones first**. A low-vision passer misses the safe ball back to the WD, which is how "throws into traffic" happens without a special case.
 3. **Value, not bib preference.** For each option:
    `EV = P(caught) · VALUE[band] − (1 − P(caught)) · VALUE[4 − band]`.
-   `VALUE[b]` (`V_D_CIRCLE` … `V_CIRCLE`) is roughly the chance a possession with the ball in band `b` becomes a goal. For the side's own ball it is scaled by `vScale` (its shooters) and, in the attacking third, by `stale` (§4b). A feed or a pass inside the circle is valued by `shotValue` instead. Losing it at band `b` hands the other side the ball at *their* band `4 − b`. So risk is cheap up front and expensive at the back, which is the real coaching trade-off. The draft's fixed "prefer WA/GA over WD/GD" is gone, and a ball back to the WD wins whenever it is the better option.
+   `VALUE[b]` (`V_D_CIRCLE` … `V_CIRCLE`) is roughly the chance a possession with the ball in band `b` becomes a goal. For the side's own ball it is scaled by `vScale` (its shooters) and, for the ball kept where it is or passed back, by `stale` (§4b). A feed or a pass inside the circle is valued by `shotValue` instead. Losing it at band `b` hands the other side the ball at *their* band `4 − b`. So risk is cheap up front and expensive at the back, which is the real coaching trade-off. The draft's fixed "prefer WA/GA over WD/GD" is gone, and a ball back to the WD wins whenever it is the better option.
 4. **Shooting** is one more option for GS and GA in the circle. Its value is `pGoal` (plus a putback), and shooters get a small `SHOOT_BIAS`.
-5. **Perception:** her estimate is `EV + N(0, PERCEIVE_NOISE·(1 − 0.75·vision))`, plus `PLAY_PULL · familiarity` towards the play's receiver. A drilled side looks for the play, which is again selection, not ability.
+5. **Perception:** her estimate is `EV + N(0, PERCEIVE_NOISE·((JUDGE_TOP − vision)/(JUDGE_TOP − ½))^JUDGE_POW·read)`, plus `PLAY_PULL · familiarity` towards the play's receiver. A drilled side looks for the play, which is again selection, not ability. `read` is her decision speed: `(1 + DECIDE_W·(1 − 2·decisions)) · DECIDE_LOOK^(held / ½ s)`. Vision is how much of the court she sees; decisions is how quickly she makes sense of it. A quick decider has the picture on her first look; a slow one is still unsure, and each half-second she holds sharpens it while the defence closes and the count runs. With JUDGE_TOP 1.0 and JUDGE_POW 2 a girl of perfect vision misjudges nothing and a poor one far more than before; an average one is as she was. Measured (19 Dec 2026): a whole side with vision and decisions 16 against one with 4 scores 14 more goals per 100 possessions (it was 6 with the straight-line form); one C alone, 4 to 16, is worth about 1.6 (it was 0.35). The average side's goals and turnovers did not move. Her misjudgement of each option is drawn once per catch (`S.looks`) and scaled by her current `read`, so a later look corrects her first impression rather than replacing it: holding is not another roll of the dice.
 6. **Letting go:** she passes if `seen − VALUE[here] ≥ ACCEPT_START + PATIENCE[ballChoice tier] − ACCEPT_DROP · half-seconds held`.
    - Tier 0 ("throws the first thing she sees") lets go early.
    - Tiers 2–3 wait for better.
@@ -465,6 +605,9 @@ The GA shoots slightly further out on average.
 ---
 
 ## 7. Deliberately left out of the prototype
+
+- **A forward run that gains ground (15 Dec 2026).** A lead back is caught a band nearer her own end; the mirror, a run behind a fronting marker carrying the catch a band further up, is not modelled. At the designer's request the forward run's advantage stays as separation (the blind contest) for now.
+- **Team intent: what is still missing (14 Dec 2026).** (1) *(Done 15 Dec: `screenSet`.)* (2) *(Done 15 Dec: `caughtHigh`.)* (3) Who plays matters too little: the screen should read the GA's and C's defending, hanging high the GA's shooting and speed. (4) The GA's extra running is only in-match fatigue, cleared by a substitution; it could carry into the week's condition.
 
 - *(Done, 12 Dec 2026: see "Handedness" under Live.)* **Handedness.** `match.js` had a full model (`HAND_PASS`, `HAND_REACH`).
 - *(Done in the live engine, 13 Dec 2026: see "The match clock" under Live. The prototype's `playChainMatch` still plays 14 possessions per quarter per side, for comparison with the emulation.)* **A clock-driven match.**

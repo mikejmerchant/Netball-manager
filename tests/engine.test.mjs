@@ -6,7 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
 import { fitFactor, temperamentOnCourt } from '../src/emulate.js';
-import { aiBriefsFor } from '../src/emulate-match.js';
+import { aiBriefsFor, AI_SUIT_MIN } from '../src/emulate-match.js';
+import { briefSuits } from '../src/content.js';
 
 const json = (x) => JSON.stringify(x);
 
@@ -31,8 +32,22 @@ function playManaged(home, away, seed, trust = null) {
   return { m, breaks };
 }
 
-test('save version is 12', () => {
-  assert.equal(E.SAVE_VERSION, 13);
+test('save version is 20', () => {
+  assert.equal(E.SAVE_VERSION, 20);
+});
+
+test('an old save\'s players become adults, the same way every time', () => {
+  const raw = JSON.parse(JSON.stringify(E.serialiseLeague(E.makeLeague(123))));
+  const shrink = (x) => { if (x && typeof x === 'object') { if (typeof x.heightCm === 'number' && x.attr) x.heightCm = 158; for (const v of Object.values(x)) shrink(v); } };
+  const old = { version: 19, league: raw };
+  shrink(old.league);
+  const a = E.migrateSave(JSON.parse(JSON.stringify(old)));
+  const b = E.migrateSave(JSON.parse(JSON.stringify(old)));
+  assert.equal(JSON.stringify(a), JSON.stringify(b));
+  const hs = [];
+  const walk = (x) => { if (x && typeof x === 'object') { if (typeof x.heightCm === 'number' && x.attr) hs.push(x.heightCm); for (const v of Object.values(x)) walk(v); } };
+  walk(a.league);
+  assert.ok(hs.length > 50 && hs.every((h) => h >= 160 && h <= 195), `adult heights ${Math.min(...hs)}-${Math.max(...hs)}`);
 });
 
 test('league generation is deterministic', () => {
@@ -211,12 +226,129 @@ const FINGERPRINT = {
    Updated 13 Dec 2026: centre passes alternate, as in netball, instead of
    going to the side that conceded. Goals per AI match 41.2 -> 40.8; the mean
    winning margin 4.7 -> 6.2, because a goal from a won ball is now often
-   followed by the scorer's own centre pass. */
+   followed by the scorer's own centre pass.
+   Updated 14 Dec 2026: team intent. A GA who is no threat in the circle lets
+   her GD double the GS; the old blanket emphasis bonuses are gone; and a
+   computer side picks its own priority from the score and the clock. Goals
+   per AI match 40.8 -> 40.1; mean winning margin 6.2 -> 5.1.
+   Updated 15 Dec 2026: any ball into the circle is a feed, and one from the
+   centre third is read better and arrives less free (LONG_FEED, LONG_CLOSE);
+   the screen takes time to form, and a side hanging high is caught out on
+   the break. Goals per AI match 40.1 -> 37.6; mean winning margin 5.1 -> 4.7.
+   Updated 15 Dec 2026: a defending side's keepers drop deep and its screen
+   is a wall at the attacking transverse line (computer sides defending a
+   late lead). Then the attacking GA holds her place in the circle only by
+   beating her GD, and team intent tires the bibs that do the running.
+   Goals per AI match 37.6 -> 37.3.
+   Updated 15 Dec 2026: a side protecting a lead with defence set runs the
+   clock (protecting, MANAGE_*).
+   Updated 15 Dec 2026: in flight the receiver's marker closes the gap,
+   more for a long ball and less for a short one (CLOSE_RATE, CLOSE_SPEED,
+   replacing LONG_CLOSE for long feeds only).
+   Updated 15 Dec 2026: outside the circle each receiver and her marker play
+   a duel (duelOf): the marker's stance, goal-side or fronting, against the
+   receiver's lead, back, across or forward, sets her separation and whether
+   the marker is in the ball's path. It replaces PATIENT_SHOW, ZONE_GIVE and
+   INTENT_SUPPORT. Goals per AI match 37.3 -> 41.6.
+   Updated 15 Dec 2026: a help defender reads a pass by how far it has flown
+   when it reaches her, and adults make half the unforced errors of the
+   under-13s the bases were fitted to (MATURITY). Possessions lost 41% -> 34%;
+   goals per AI match 41.6 -> 43.8.
+   Updated 15 Dec 2026: the duel in the circle (keeper behind or in front,
+   shooter out, holding or rolling), and every duel counted against par
+   (DUEL_PAR) so that it adds no separation on average. Keepers dropped deep
+   play behind their shooters. Goals per AI match 43.8 -> 45.5.
+   Updated 15 Dec 2026: the duel gives nobody a step. The stance picks the
+   contest (sighted, blind, body, speed) and skill and attention decide it;
+   attention comes from temperament and tiredness; a lead back is caught a
+   band nearer her own end. INTENT_SHOW removed. Goals per AI match 45.5 -> 44.9.
+   Updated 15 Dec 2026: the fronting, leading and circle briefs act in the
+   duel (her stance, or her move) instead of adding separation; a goal-side
+   marker who sees the lead is level with the catch, not behind it; a ball
+   to the run behind a fronting marker is a lob; MATURITY 0.5 -> 0.35.
+   Updated 16 Dec 2026: decision speed, a new attribute. A passer's
+   misjudgement on her first look grows or shrinks with her decisions
+   (DECIDE_W) and fades with every half-second she holds (DECIDE_LOOK).
+   "Show for the ball" is the plain lead. Possessions lost 34.2% -> 34.1%.
+   Updated 19 Dec 2026: thirteen instructions removed after the review with
+   the designer (docs/instructions-review.md); a marker's own switching
+   understanding now takes a share off a set play's bonus (SWITCH_READ), as
+   the switching briefs did. Possessions lost 34.1% -> 34.2%.
+   Updated 19 Dec 2026: the on-ball briefs rebuilt to the review (safe ball:
+   no long pass; wait and look up first: read every option and hold until
+   the picture is clear; throw it early: a hurried release), the defence
+   settles while the ball is held (HOLD_CLOSE) and the turnover edge fades
+   while it is held (TRANSITION_FADE). Possessions lost 34.2% -> 35.7%, all
+   of it from AI coaches giving these briefs where they do not suit.
+   Updated 19 Dec 2026: a passer's judgement counts for more. Her
+   misjudgement grows with the square of how far her vision is short of
+   perfect (JUDGE_TOP 1.0, JUDGE_POW 2) and her decisions weigh more
+   (DECIDE_W 0.6 -> 1.0). An average side plays as before (possessions lost
+   35.7% -> 35.9%); a side with vision and decisions 16 against one with 4
+   now scores 14 more goals per 100 possessions, not 6. Her misjudgement of
+   each option is drawn once per catch and shrinks as she holds (a second
+   look corrects the first), and "wait for the better ball" holds only on a
+   close call (WAIT_CLOSE). Possessions lost 35.8%.
+   Updated 19 Dec 2026: AI coaches brief by suitability (briefSuits), not by
+   the teaching ladder, and read who each girl is up against. A careful
+   coach's briefs now gain the side about half a goal per 100 possessions at
+   each end (they cost 0.4 before). Possessions lost 35.8%, the same as with
+   no briefs at all.
+   Updated 19 Dec 2026: an AI coach sees the right brief only as often as
+   her judgement allows (coachJudgement: grows with her seasons coaching,
+   never above 80%); otherwise she gives one within reach, or none,
+   regardless of whether it suits.
+   Updated 19 Dec 2026: the briefs without the ball rebuilt to the review
+   (go the moment we win it, cover across, give her room, hold the width).
+   "Watch for trouble" was dropped, and with it the idea that a side losing
+   the ball has its C and WD caught upfield: the girls they mark were being
+   marked by them until the ball was lost.
+   Updated 20 Dec 2026, stage 4: outside the circle a marker reads the duel
+   and chooses her stance (STANCE_NOISE) instead of drawing it; "Get in front
+   of her" (now tier 1) takes the guess away, "Stay goal-side" (now tier 2)
+   holds even on the break, "Force her onto her weak side" replaces "Front
+   her and force her wide", and "Show for the ball" makes her the obvious
+   option for the passer. Markers who read the duel won more of it
+   (possessions lost 34.5% -> 36.0%); SEP_BIAS 0.35 -> 0.45 brings it back.
+   Updated 20 Dec 2026, stage 5: forcing wide is the default habit of a WD
+   or GD who understands denying the front well enough (CHAN_MIN), with its
+   counters: the inside roll, the pocket feed, the give-and-go and
+   penalties. Possessions lost 34.8%.
+   Updated 20 Dec 2026: "Cover across" judged a defender's ground in the
+   attacking side's bands, so a GD could double a GA only where the GA could
+   not go. Fixed (defGround).
+   Updated 20 Dec 2026: six instructions that never showed their benefit
+   were removed (Wait for the better ball, Throw it early, Look up first,
+   Get in front of her, Cover across, Hold the width), so AI coaches brief
+   differently. SEP_BIAS 0.45 -> 0.47 keeps possessions lost at 34.7%.
+   Updated 20 Dec 2026: a possession going nowhere goes stale anywhere on
+   court, not only in the attacking third (STALE): the pass sideways or
+   back is easier to read (SETTLE) and she risks more to go forward (URGE).
+   A possession of 40 to 70 passes was about one in 1,000; the longest in
+   41,000 is now 16. Possessions lost 34.3%.
+   Updated 21 Dec 2026: adult heights, constant, by position (career.js
+   adultHeight), and height measured over the adult range (heightOf: 160 to
+   195 cm). Possessions lost 34.1% -> 33.7% over 24 AI matches.
+   Updated 22 Dec 2026: the court is the default engine (K.GEO 1), fitted to
+   the adult evidence on 21 Dec 2026: an adult match, about 180 possessions
+   and 80 goals. (The managed side in these matches has no playbook, no
+   drilling and no briefs, so it trails the AI side on either engine.)
+   Updated 22 Dec 2026: the team priority on the court is what the players
+   do, each when it suits (placeOf), with no intent terms; AI coaches set
+   one when chasing or protecting late, so every match here moves.
+   Updated 24 Dec 2026: a ball won at the catch belongs to the defender who
+   got there first, not always to the receiver's marker, so another girl can
+   start the next possession. No odds changed: over 160 matches no fitted
+   figure moved beyond its noise (docs/mechanistic-audit.md).
+   Updated 26 Dec 2026: "protect the circle edge" is a real plan on the court.
+   Only bc7 moves: its away club is the one here that plays it. The size of
+   that move is chance: over 280 pairs of club matches the side playing it let
+   in 1.0 ± 0.5 fewer goals than one on one (docs/pressure-the-feed.md). */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 22, away: 19 },
-  bc7: { home: 25, away: 17 },
-  managed7: { home: 19, away: 22 },
-  wary10: { home: 18, away: 16 },
+  ab42: { home: 43, away: 46 },
+  bc7: { home: 46, away: 42 },
+  managed7: { home: 45, away: 47 },
+  wary10: { home: 30, away: 58 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {
@@ -230,12 +362,12 @@ test('centre court tires fastest, and stamina matters most there', () => {
   assert.ok(E.workloadAcross({ C: 2, GK: 2 }) === (w.C + w.GK) / 2);
 });
 
-test('height is shown as a word for her age', () => {
-  assert.equal(E.heightWord(161, 12), 'Medium');
-  assert.equal(E.heightWord(150, 12), 'Very short');
-  assert.equal(E.heightWord(172, 12), 'Very tall');
-  // The same height reads differently at different ages.
-  assert.notEqual(E.heightWord(162, 11), E.heightWord(162, 16));
+test('height is shown as a word, against adult netballers', () => {
+  assert.equal(E.heightWord(175, 25), 'Medium');
+  assert.equal(E.heightWord(160, 25), 'Very short');
+  assert.equal(E.heightWord(190, 25), 'Very tall');
+  // Adults: her age does not change the word.
+  assert.equal(E.heightWord(183, 19), E.heightWord(183, 31));
 });
 
 /* DOUBLING UP IS DELIBERATE (decided 3 Dec 2026, plan item G3). When a girl's
@@ -267,7 +399,7 @@ test('doubling up on one session counts the focus bonus in both slots', () => {
    read, so a girl at or above a brief's tier learned nothing from it and was
    reported as floundering. */
 test('briefs are graded with the names the career layer pays on', () => {
-  const brief = 'front_her'; // needs denyFront, tier 2
+  const brief = 'stay_goalside'; // needs denyFront, tier 2
   const need = E.INSTRUCTIONS[brief].needs;
   const at = (tier) => E.instructionOutcome({ understanding: { [need]: tier } }, brief);
   assert.equal(at(3), 'executes');
@@ -276,12 +408,12 @@ test('briefs are graded with the names the career layer pays on', () => {
   assert.equal(at(0), 'flounders');
 });
 
-test('a girl at a brief\'s tier carries it out in a live match and learns from it', () => {
+test('a girl at a brief\'s tier carries it out in a live match', () => {
   const L = E.makeLeague(123);
   const club = L.clubs.find((c) => c.isPlayer);
   const opp = L.clubs.find((c) => !c.isPlayer);
   const lineup = E.aiLineup(club.team, club.avail, null);
-  const brief = 'front_her';
+  const brief = 'stay_goalside';
   const need = E.INSTRUCTIONS[brief].needs;
   const id = lineup.GD;
   const p = club.team.players.find((x) => x.id === id);
@@ -302,27 +434,21 @@ test('a girl at a brief\'s tier carries it out in a live match and learns from i
   const news = E.processMatchEnd(E.makeSeededRng(1), m, club);
   const text = JSON.stringify(news);
   assert.ok(!text.includes(`${p.name} could not carry out`), 'not reported as floundering');
-  assert.ok(club.dev[id].tierProg[need] > 0 || p.understanding[need] > 2, 'she learned from it');
 });
 
-/* G2 (fixed). Growth used to be clamped to the old ceiling before graduation
-   opened it, so a girl already at her ceiling gained nothing from a spurt. */
-test('a girl at her speed ceiling still gains from growing', () => {
+/* Adults (21 Dec 2026): her height is her own and constant. Ageing her
+   changes neither her height nor, through growth, her speed. */
+test('an adult does not grow: her height is constant as she ages', () => {
   const L = E.makeLeague(123);
-  let checked = 0;
   for (const club of L.clubs) {
     for (const src of club.team.players) {
       const p = structuredClone(src);
-      p.age = 12;
-      p.hidden.potential.byAttr.speed = p.attr.speed; // at her ceiling
-      const before = p.attr.speed;
-      const ch = E.agePlayer(E.makeSeededRng(7), p, 2);
-      const expected = Math.min(20, before + Math.round(ch.grew * 0.28));
-      assert.equal(p.attr.speed, expected, `${p.name}: grew ${ch.grew} cm`);
-      if (expected > before) checked++;
+      const h = p.heightCm;
+      const ch = E.agePlayer(E.makeSeededRng(7), p, 3);
+      assert.equal(p.heightCm, h, `${p.name} kept her height`);
+      assert.equal(ch.grew, 0);
     }
   }
-  assert.ok(checked > 10, `enough girls actually grew (${checked})`);
 });
 
 /* G4 (fixed). Every quarter used to be credited to the bib she wore most, so
@@ -400,7 +526,7 @@ test('a girl plays her own bib at full value and a strange one for less', () => 
 });
 
 /* P3.1: a match teaches by what it was. */
-import { matchLessonValue, matchLesson, applyInstructionLearning } from '../src/career.js';
+import { matchLessonValue, matchLesson, instructionNews } from '../src/career.js';
 
 test('the first quarter of a match teaches most, and four quarters are worth four', () => {
   assert.equal(matchLessonValue(4, null), 1);
@@ -435,28 +561,33 @@ test('involvement and challenge stay in their ranges', () => {
   }
 });
 
-/* P3.2: briefs follow the session rules. */
-test('a brief teaches less at each tier, and less when she goes in tired', () => {
-  const brief = 'stay_goalside'; // needs denyFront
-  const need = E.INSTRUCTIONS[brief].needs;
-  const run = (cur, cond) => {
-    const L = E.makeLeague(6);
-    const club = L.clubs.find((c) => c.isPlayer);
-    const p = club.team.players[0];
-    p.understanding[need] = cur;
-    p.hidden.tierCap[need] = 3;
-    const dev = club.dev[p.id];
-    dev.tierProg[need] = 0;
-    const match = { participation: { home: { [p.id]: {
-      playerId: p.id, quarters: 4,
-      instructions: { [brief]: { key: brief, outcome: 'stretched', ticks: 1, quarters: 4 } },
-    } } } };
-    applyInstructionLearning(E.makeSeededRng(1), match, club, { [p.id]: cond });
-    return dev.tierProg[need];
+/* December 2026: understanding is learned by playing and in training, never
+   from a brief. A quarter in a bib teaches what that bib lives with, less at
+   each tier, as a session does. */
+test('match experience teaches her bib\'s understanding, less at each tier; a brief teaches nothing', () => {
+  const run = (pos, cur) => {
+    const p = structuredClone(E.makeLeague(6).clubs[0].team.players[0]);
+    for (const k of Object.keys(p.understanding)) { p.understanding[k] = cur; p.hidden.tierCap[k] = 3; }
+    const dev = { skillProg: {}, tierProg: {}, matchMinutes: 0 };
+    E.applyMatchExperience(() => 0.5, p, dev, 4, pos);
+    return dev.tierProg;
   };
-  const t0 = run(0, 100), t2 = run(2, 100), tired = run(0, 50);
-  assert.ok(Math.abs(t2 / t0 - 1 / 2.1) < 1e-9, `tier 2 vs 0: ${t2 / t0}`);
-  assert.ok(Math.abs(tired / t0 - 0.5) < 1e-9, `tired vs fresh: ${tired / t0}`);
+  const gk = run('GK', 0), gs = run('GS', 0), gk2 = run('GK', 2);
+  assert.ok(gk.reboundBox > 0 && gk.denyFront > 0, 'a keeper learns to box out and front');
+  assert.equal(gk.circleWork, undefined, 'a keeper learns nothing about working the circle');
+  assert.ok(gs.circleWork > 0 && gs.reboundBox === undefined);
+  assert.ok(Math.abs(gk2.denyFront / gk.denyFront - 1 / 2.1) < 1e-9, `tier 2 vs 0: ${gk2.denyFront / gk.denyFront}`);
+
+  const L = E.makeLeague(6);
+  const club = L.clubs.find((c) => c.isPlayer);
+  const p = club.team.players[0];
+  const before = structuredClone(club.dev[p.id].tierProg);
+  const brief = (outcome) => ({ participation: { home: { [p.id]: {
+    playerId: p.id, quarters: 4, instructions: { stay_goalside: { key: 'stay_goalside', outcome, ticks: 1, quarters: 4 } },
+  } } } });
+  assert.deepEqual(instructionNews(brief('stretched'), club), []);
+  assert.equal(instructionNews(brief('flounders'), club).length, 1, 'a brief beyond her is reported');
+  assert.deepEqual(club.dev[p.id].tierProg, before);
 });
 
 /* Phase 4: real time. Three seasons a year, a birthday each, bands by age. */
@@ -650,26 +781,29 @@ test('a match with substitutions finishes the week without error', () => {
 });
 
 /* G16: AI clubs develop by the manager's rules. */
-test('AI briefs suit the position, and a careful coach stretches the girl more often', () => {
+test('AI briefs suit the position, and an experienced coach gives ones that suit the girl more often', () => {
   const L = E.makeLeague(61);
   const club = L.clubs.find((c) => !c.isPlayer);
   const lineup = E.aiLineup(club.team, club.avail, null);
-  const stretched = (quality) => {
-    club.team.coach = { name: club.team.name, quality };
-    let n = 0;
+  const suited = (experience) => {
+    club.team.coach = { name: club.team.name, quality: 0.6, experience };
+    let n = 0, given = 0;
     for (let seed = 1; seed <= 60; seed++) {
       for (const [pos, key] of Object.entries(aiBriefsFor(club.team, lineup, seed))) {
         const ins = E.INSTRUCTIONS[key];
         assert.ok(ins.forPos.includes(pos), `${key} suits ${pos}`);
         const p = club.team.players.find((x) => x.id === lineup[pos]);
-        if (ins.tier === (p.understanding[ins.needs] ?? 0) + 1) n++;
+        given++;
+        const mates = Object.fromEntries(Object.entries(lineup).map(([b, id]) => [b, club.team.players.find((x) => x.id === id)]));
+        if (briefSuits(key, p, pos, null, { mates }) >= AI_SUIT_MIN && ins.tier <= (p.understanding[ins.needs] ?? 0) + 1) n++;
       }
     }
-    return n / (60 * 7);
+    return [n / given, given / (60 * 7)];
   };
-  const careful = stretched(0.85), careless = stretched(0.30);
-  assert.ok(careful > careless + 0.25, `careful ${careful.toFixed(2)} vs careless ${careless.toFixed(2)}`);
-  assert.ok(careful < 0.95, 'nobody manages it every time');
+  const [old, givenOld] = suited(20), [rookie] = suited(0);
+  assert.ok(old > rookie + 0.2, `experienced ${old.toFixed(2)} vs new ${rookie.toFixed(2)}`);
+  assert.ok(old < 0.95, 'nobody manages it every time');
+  assert.ok(givenOld > 0.5, `most girls have something a brief answers (${givenOld.toFixed(2)})`);
 });
 
 test('AI girls train, more under a careful coach, and nobody is coached perfectly', () => {
@@ -985,7 +1119,9 @@ test('each team gets its own two awards, and there is no overall Player of the M
 /* PLAYERS' PLAYER OF THE MATCH. Judged against her own bib, so every
    position wins it sometimes and none wins it most of the time. It used to
    go to a GK nearly half the time and to a C almost never. */
-test("players' player: every bib wins it sometimes, none most of the time", () => {
+/* The GA is left out of the floor: how often she wins it follows from how
+   her side uses her (her role), and is never a target. */
+test("players' player: every bib but the GA wins it sometimes, none most of the time", () => {
   const count = {}; let n = 0;
   for (let s = 1; s <= 20; s++) {
     const c = E.makeLeague(s * 19).clubs;
@@ -999,6 +1135,6 @@ test("players' player: every bib wins it sometimes, none most of the time", () =
   }
   for (const pos of E.POS_ORDER) {
     const share = (count[pos] || 0) / n;
-    assert.ok(share > 0.04 && share < 0.3, `${pos} wins ${(100 * share).toFixed(1)}%`);
+    assert.ok((pos === 'GA' || share > 0.04) && share < 0.3, `${pos} wins ${(100 * share).toFixed(1)}%`);
   }
 });

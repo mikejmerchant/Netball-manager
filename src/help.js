@@ -10,6 +10,9 @@
    works on each skill, as a coaching manual would. It names the session and
    what the girls do in it, and stops there: no numbers, nothing about how a
    match is decided, and nothing about mood, personality or how a girl feels.
+   It also gives the coaching principles of each way of defending (asked for,
+   Dec 2026): what each player does, and what it asks of a team. It does not
+   say which plan beats which.
    Rules of the competition (when the squads can change, how many may play up)
    are rules, and are stated plainly, because a player needs them to play.
 
@@ -192,10 +195,10 @@ export const HELP_ENTRIES = [
     text: [
       'This is on THE PLAN page of the Training tab. To work on a team plan, choose Practise the team plan as the week’s squad session.',
       'Next to it is every team plan, and how well your team knows each one. The team practises the plan on the Line-up tab, unless you tap another one. So you can get ready for a later match without changing the plan on the team sheet. If you have played this week’s opponents before, it says which plan they used last time.',
-      'Under each plan is a one-line description of how it attacks and defends, and the other plans it is strong and weak against.',
+      'Under each plan is a short description of how it attacks and defends.',
       'Playing a plan in matches teaches it too, and every instruction you give the girls on the team sheet adds to that. The week in review says how much the match settled the plan in. Matches take a plan only so far; training makes it second nature.',
     ],
-    see: ['team-plan', 'plan-matchups', 'training-areas', 'changing-plan', 'instructions'],
+    see: ['team-plan', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'training-areas', 'changing-plan', 'instructions'],
   },
   {
     id: 'conditioning-rest', term: 'Fitness and rest', section: 'Training',
@@ -218,11 +221,11 @@ export const HELP_ENTRIES = [
   {
     id: 'handbook', term: 'Coach’s handbook', section: 'Coach’s handbook',
     text: [
-      'A short guide to coaching each skill: what it is, what helps a girl get better at it, and which session to choose.',
+      'A short guide to coaching each skill: what it is, what helps a girl get better at it, and which session to choose. It also covers the three ways of defending.',
       'Every session is on the Training tab. Choose one as the squad session and the whole squad does it. Or set it as one girl’s extra work, on the Individual focus page or on her player page.',
       'Height and which hand she favours cannot be coached. She grows in her own time.',
     ],
-    see: ['training', 'individual-focus', 'skills', 'player-detail'],
+    see: ['training', 'individual-focus', 'skills', 'player-detail', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge'],
   },
   {
     id: 'coach-shooting', term: 'Coaching shooting', section: 'Coach’s handbook',
@@ -330,9 +333,47 @@ export const HELP_ENTRIES = [
       'Understanding is knowing where to be and when. Each area is taught by a session:',
       'Court spacing: the Court spacing session. Timing the lead: Speed, footwork and leading. Working the circle: Holding and circle craft. Fronting the attacker: Marking and fronting.',
       'Team defensive shape: Defensive cover. Choosing the pass: Passing and decisions. The turnover moment: Work rate and the turnover moment. Boxing out: Rebounding and boxing out.',
-      'Girls also learn from the match instructions you give them on the Line-up tab. Switching marks has no session of its own: it is learned there.',
+      'Girls also learn by playing: every quarter teaches the parts of the game her position lives with (a keeper learns boxing out and fronting, a shooter working the circle). Match instructions teach nothing; they only change what she does on court.',
     ],
     see: ['handbook', 'understanding', 'instructions'],
+  },
+  {
+    id: 'coach-one-on-one', term: 'Coaching one on one', section: 'Coach’s handbook',
+    text: [
+      'Each player marks one opponent and stays with her all over the court.',
+      'Before the pass: stay close enough to touch her. Keep her in view first and the ball second. Stay on your toes, and move when she moves.',
+      'When she catches it: step back to three feet (0.9 metres) and get your hands up over the ball. Then be ready for her next run.',
+      'If you are beaten: turn and chase. The nearest team-mate helps, then goes back to her own player.',
+      'What it asks: every player has to win her own contest, so a weak marker is soon found out. It is hard on opponents who pass or choose badly.',
+      'Sessions: Marking and fronting, for the close work. Defensive cover, for helping a team-mate who has been beaten.',
+    ],
+    see: ['handbook', 'coach-zone', 'coach-circle-edge', 'coach-marking', 'team-plan'],
+  },
+  {
+    id: 'coach-zone', term: 'Coaching a zone', section: 'Coach’s handbook',
+    text: [
+      'Each player guards a space, not a person. The team moves together as the ball moves.',
+      'Fill the spaces they want to pass into, the middle of the court first. One player goes to the ball. The others hold a line in front of it.',
+      'Stand off a little, so that an attacker looks free. Watch the ball, and go for it once it is in the air.',
+      'When the ball goes to one side, slide across together. When they pass it back, keep your shape. Let them have the short, safe pass, and do not chase it.',
+      'Talk all the time. When an attacker leaves your space, tell the next player she is coming.',
+      'What it asks: the team has to know it well, or gaps open up. It can cover for players who are not strong markers.',
+      'Sessions: Practise the team plan, so that everyone moves together. Defensive cover, for knowing where to be.',
+    ],
+    see: ['handbook', 'coach-one-on-one', 'coach-circle-edge', 'coach-intercepting', 'team-plan', 'team-plan-drill'],
+  },
+  {
+    id: 'coach-circle-edge', term: 'Coaching the circle edge', section: 'Coach’s handbook',
+    text: [
+      'Up the court, each player marks one opponent, as in one on one. When the ball gets near the circle, the Wing Defence and the Centre leave their players and drop back to guard its edge.',
+      'One stands where the pass into the circle would cross the edge. The other guards the next space, towards the middle.',
+      'If the feeder is on the edge herself, go to her. Stay three feet (0.9 metres) away and get your hands up over the ball. Any nearer is a penalty.',
+      'The Goal Keeper and Goal Defence stay with their own players, and work to get in front of the shooters.',
+      'When the ball goes back out, find your own player again.',
+      'What it asks: the Wing Defence and Centre have to see the moment to drop, and go together. The other team’s Wing Attack and Centre will often be free. That is the price of guarding the edge.',
+      'Sessions: Practise the team plan, so that both drop at the same moment. Defensive cover, for knowing where to be. Marking and fronting, for the one-on-one work.',
+    ],
+    see: ['handbook', 'coach-one-on-one', 'coach-zone', 'coach-marking', 'team-plan', 'team-plan-drill'],
   },
   /* ---- Match day --------------------------------------------------------- */
   {
@@ -365,21 +406,11 @@ export const HELP_ENTRIES = [
     id: 'team-plan', term: 'Team plan', section: 'Match day',
     image: 'team-plan', caption: 'The team plan on the Line-up tab.',
     text: [
-      'The team plan is how your team sets out to play. It has an attacking style and a defending style. In attack: building up slowly, or a fast break. In defence: each player marking one opponent, guarding an area (a zone), or pressing hard on the pass into the circle. Tap a button in each row to choose. Point at or tap a style to read what it is good and bad against.',
+      'The team plan is how your team sets out to play. It has an attacking style and a defending style. In attack: building up slowly, or a fast break. In defence: each player marking one opponent, guarding an area (a zone), or protecting the edge of the circle. Tap a button in each row to choose. Point at or tap a style to read more about it. The Coach’s handbook has the coaching principles of each way of defending.',
       'The number at the top shows how well your team knows the plan you have chosen.',
-      'Some plans work better against some teams than others. You only know another team’s plan once you have played them. The scouting report says what they played last time.',
+      'You only know another team’s plan once you have played them. The scouting report says what they played last time.',
     ],
-    see: ['team-plan-drill', 'plan-matchups', 'changing-plan', 'scouting', 'playbook'],
-  },
-  {
-    id: 'plan-matchups', term: 'Team plan matchups', section: 'Match day',
-    card: 'plan-matchups',
-    text: [
-      'Every team plan has other plans it does well against, and plans it struggles against. No plan is best against everything.',
-      'The card shows each plan against each other one. Find your plan down the side and the other team’s plan along the top.',
-      'You only know another team’s plan once you have played them. The scouting report on the Line-up tab says what they played last time.',
-    ],
-    see: ['team-plan', 'scouting', 'team-plan-drill', 'changing-plan'],
+    see: ['team-plan-drill', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'changing-plan', 'scouting', 'playbook'],
   },
   {
     id: 'changing-plan', term: 'Changing the plan in a match', section: 'Match day',
@@ -405,6 +436,7 @@ export const HELP_ENTRIES = [
     text: [
       'You can give each player on the team sheet one instruction for the match. Tap her name to see the instructions for her position and choose one. Or leave her with none.',
       'An instruction belongs to the position, not the player. Whoever plays there follows it.',
+      'Use one to cover a weakness, or to answer an opponent’s strength: none is worth giving every time. She needs the understanding to carry it out. One step short, she manages it only some of the time; further short, she gets it wrong and is worse off than with none.',
     ],
     see: ['team-sheet'],
   },

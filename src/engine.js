@@ -111,7 +111,7 @@ export {
   aiMatchPlayers,
   aiTrain,
   applyGraduation,
-  applyInstructionLearning,
+  instructionNews,
   applyMatchExperience,
   applySeniorMovement,
   applyStandardMovement,

@@ -187,8 +187,8 @@ function traitHash(id, salt) {
 
 /* AN AI COACH'S STANDARD (0.30 - 0.85). How carefully the volunteer running
    an AI side plans her week: whether the squad session happens, whether each
-   girl gets looked at, whether her work is aimed at what she needs, whether
-   she is given a brief that stretches her. Nobody manages it every time; the
+   girl gets looked at, whether her work is aimed at what she needs. (Which
+   brief a girl needs on match day is her judgement, below.) Nobody manages it every time; the
    best are attentive most weeks, the worst often aren't. Hashed, like the
    traits above, so it costs no random draws: from the team's name and the
    girl first on its books when the coach is first needed (so each new
@@ -201,6 +201,26 @@ function coachQuality(team) {
     team.coach = { name: team.name, quality: 0.30 + traitHash(`${team.name}:${first}`, 'coach') * 0.55 };
   }
   return team.coach.quality;
+}
+
+/* AN AI COACH'S EXPERIENCE AND JUDGEMENT. Experience is seasons coaching
+   (0-20 when she is first needed, hashed like her standard; one more each
+   season, career.js `aiCoachSeasonEnd`). Judgement is how often she sees
+   which brief a girl needs: it grows with experience but nobody gets it
+   right more than COACH_JUDGE_MAX of the time. A new coach finds it about
+   three times in ten, a coach of ten seasons about two in three. */
+const COACH_JUDGE_MIN = 0.3, COACH_JUDGE_MAX = 0.8, COACH_JUDGE_SEASONS = 8;
+function coachExperience(team) {
+  coachQuality(team);
+  if (team && team.coach && team.coach.experience == null) {
+    const first = team.players && team.players[0] ? team.players[0].id : '';
+    team.coach.experience = Math.floor(traitHash(`${team.name}:${first}`, 'coachExp') * 21);
+  }
+  return team?.coach?.experience ?? 0;
+}
+function coachJudgement(team) {
+  const e = coachExperience(team);
+  return Math.min(COACH_JUDGE_MAX, COACH_JUDGE_MIN + (COACH_JUDGE_MAX - COACH_JUDGE_MIN) * (1 - Math.exp(-e / COACH_JUDGE_SEASONS)));
 }
 
 
@@ -226,11 +246,16 @@ function coachQuality(team) {
 const HAND_LEFT_RATE = 0.12;
 
 
+/* Derived from her id, so the same every time it is asked: kept by id (the
+   match engine asks on every race). */
+const HAND_BY_ID = new Map();
 function handOf(player) {
   if (!player) return 'R';
   if (player.hand === 'L' || player.hand === 'R') return player.hand;
   if (!player.id) return 'R';
-  return traitHash(player.id, 'hand') < HAND_LEFT_RATE ? 'L' : 'R';
+  let h = HAND_BY_ID.get(player.id);
+  if (!h) { h = traitHash(player.id, 'hand') < HAND_LEFT_RATE ? 'L' : 'R'; if (HAND_BY_ID.size > 20000) HAND_BY_ID.clear(); HAND_BY_ID.set(player.id, h); }
+  return h;
 }
 
 /* ============================================================
@@ -243,30 +268,28 @@ function handOf(player) {
    ============================================================ */
 
 const INSTRUCTIONS = {
-  /* Three rungs per understanding key. The rung is the tier it asks for, so a
-     player one tier below is stretched by it and learns fast, a player at or
-     above it executes it and learns slowly, and a player two or more below
-     flounders and is worse off than if you had left her alone. The wording of
+  /* Up to three rungs per understanding key (reviewed with the designer,
+     December 2026: an instruction is kept only where a coach would really
+     give it; see docs/instructions-review.md). The rung is the tier it asks for, so a
+     player at or above it executes it, a player one tier below is stretched
+     by it and manages it some of the time, and a player two or more below
+     flounders and is worse off than if you had left her alone. Instructions
+     teach nothing (December 2026): understanding comes from training and
+     match experience. The wording of
      each rung is the matching line from UNDERSTANDING[key].tiers, put as
      something you would actually say to her. */
 
   // Fronting the attacker
   stay_goalside: {
     label: 'Stay goal-side',
-    needs: 'denyFront', tier: 1,
-    blurb: 'Get between her and the goal post, and stay there.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-  front_her: {
-    label: 'Get in front of her',
     needs: 'denyFront', tier: 2,
-    blurb: 'Stop the ball reaching her, instead of chasing from behind.',
+    blurb: 'Start ready to defend: between her and the goal, even when we lose the ball. For a slow marker against a quick attacker; she gives up the ball in front.',
     forPos: ['GK', 'GD', 'WD', 'C'],
   },
-  force_her_wide: {
-    label: 'Front her and force her wide',
+  force_her_weak_side: {
+    label: 'Force her onto her weak side',
     needs: 'denyFront', tier: 3,
-    blurb: 'Stop the ball reaching her, and push her run away from the circle.',
+    blurb: 'Show her the weaker hand, even if it shows her the middle. Against a skilled, one-sided attacker.',
     forPos: ['GK', 'GD', 'WD', 'C'],
   },
 
@@ -277,164 +300,69 @@ const INSTRUCTIONS = {
     blurb: 'The simple pass, every time. Leave the clever one alone.',
     forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
   },
-  wait_for_the_better_ball: {
-    label: 'Wait for the better ball',
-    needs: 'ballChoice', tier: 2,
-    blurb: 'Hold it a moment longer, instead of throwing into trouble.',
-    forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
-  },
-  throw_it_early: {
-    label: 'Throw it early',
-    needs: 'ballChoice', tier: 3,
-    blurb: 'Put it where she is going to be, not where she is.',
-    forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
-  },
 
   // The turnover moment
-  turn_and_go_back: {
-    label: 'Turn and go back',
-    needs: 'transition', tier: 1,
-    blurb: 'The second it is lost, get back. Do not stand and watch it.',
-    forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
-  },
-  look_up_first: {
-    label: 'Look up first',
-    needs: 'transition', tier: 2,
-    blurb: 'When you win it, look up the court before you decide.',
-    forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
-  },
   go_at_once: {
     label: 'Go the moment we win it',
     needs: 'transition', tier: 3,
-    blurb: 'Straight up the court before they have turned round.',
-    forPos: ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'],
-  },
-
-  // Team defensive shape
-  watch_the_gap: {
-    label: 'Watch for trouble',
-    needs: 'helpCover', tier: 1,
-    blurb: 'Keep an eye out for a team-mate who gets beaten.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-  cover_across: {
-    label: 'Cover across',
-    needs: 'helpCover', tier: 2,
-    blurb: 'Move across to help when a team-mate is beaten.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-  organise_the_cover: {
-    /* Was `call_the_switch`, and the blurb said "call the switch and pick up
-       whoever comes free". `helpCover`'s own top rung had drifted into the
-       switching lesson, which is the clearest evidence there was that one
-       concept was carrying two. Switching has its own key from step 12, so this
-       rung goes back to being about cover. */
-    label: 'Organise the cover',
-    needs: 'helpCover', tier: 3,
-    blurb: 'See who has been beaten, and fill the gap before the ball gets there.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-
-  // Boxing out
-  turn_and_find: {
-    label: 'Turn and find the ball',
-    needs: 'reboundBox', tier: 1,
-    blurb: 'When the shot goes up, turn to the ring instead of watching it.',
-    forPos: ['GK', 'GD'],
-  },
-  box_out: {
-    label: 'Box out at the ring',
-    needs: 'reboundBox', tier: 2,
-    blurb: 'Get your body between her and the post before the ball comes down.',
-    forPos: ['GK', 'GD'],
-  },
-
-  // Switching marks
-  take_the_call: {
-    label: 'Take the call',
-    needs: 'switching', tier: 1,
-    blurb: 'When your partner calls the swap, take her player and trust her.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-  switch_call: {
-    label: 'Call the switch',
-    needs: 'switching', tier: 2,
-    blurb: 'See the players about to cross, and call the swap before they do.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-  trade_early: {
-    label: 'Trade early and clean',
-    needs: 'switching', tier: 3,
-    blurb: 'Swap as they cross, so the crossing hurts them, not you.',
-    forPos: ['GK', 'GD', 'WD', 'C'],
-  },
-  take_it_high: {
-    label: 'Take it at the top',
-    needs: 'reboundBox', tier: 3,
-    blurb: 'Block her out, then catch the rebound as high as you can.',
-    forPos: ['GK', 'GD'],
-  },
-
-  // Court spacing
-  give_her_room: {
-    label: 'Give her room',
-    needs: 'spacing', tier: 1,
-    blurb: 'Stay out of a team-mate\'s space.',
-    forPos: ['WA', 'C', 'GA'],
-  },
-  hold_width: {
-    label: 'Hold the width',
-    needs: 'spacing', tier: 2,
-    blurb: 'Stay wide and spread their defence out.',
-    forPos: ['WA', 'C', 'GA'],
-  },
-  clear_early: {
-    label: 'Clear early',
-    needs: 'spacing', tier: 3,
-    blurb: 'Move out of the space before she needs it, then come back for the ball.',
-    forPos: ['WA', 'C', 'GA'],
+    blurb: 'Do your share in defence, then break up the court the moment we win it: a target for the long ball, and her marker dragged back with you. For a quick WA or GA.',
+    forPos: ['WA', 'GA'],
   },
 
   // Timing the lead
   show_for_it: {
     label: 'Show for the ball',
     needs: 'leadTiming', tier: 1,
-    blurb: 'Lead when the passer is looking at you.',
-    forPos: ['GA', 'WA', 'C', 'GS'],
-  },
-  time_your_lead: {
-    label: 'Time your lead',
-    needs: 'leadTiming', tier: 2,
-    blurb: 'Start your run as the passer catches the ball, not after.',
-    forPos: ['GA', 'WA', 'C', 'GS'],
-  },
-  double_lead: {
-    label: 'Double-lead',
-    needs: 'leadTiming', tier: 3,
-    blurb: 'Fake one way, then run into the space the other way.',
+    blurb: 'Come towards the ball, early, and be the obvious pass. For the girl in front of a slow passer; she gives up her run away and some ground.',
     forPos: ['GA', 'WA', 'C', 'GS'],
   },
 
   // Working the circle
-  hold_the_front: {
-    label: 'Hold the front',
-    needs: 'circleWork', tier: 1,
-    blurb: 'Get in front of your defender and stay there.',
-    forPos: ['GS', 'GA'],
-  },
   work_the_circle: {
     label: 'Work the circle',
     needs: 'circleWork', tier: 2,
     blurb: 'Turn off your defender and get to the post.',
     forPos: ['GS', 'GA'],
   },
-  read_the_feeder: {
-    label: 'Read the feeder',
-    needs: 'circleWork', tier: 3,
-    blurb: 'Watch the passer, and time your run to the ball.',
-    forPos: ['GS', 'GA'],
-  },
 };
+
+/* ---------- Does a brief suit her? ----------
+   How well an instruction answers this girl's weakness, or her opponent's
+   strength, in the bib she is in: above 0 it suits her, at 0 or below it
+   does not (and below 0 it costs her). Read from the skills a coach can see
+   (attr, 1-20, 10 average). `opp` is the girl she is matched against, if
+   known. No instruction suits everybody: each one answers a particular
+   weakness, and wastes or costs a girl without it.
+
+   The AI coach (aiBriefsFor) picks by this. `ctx` gives both line-ups
+   ({ mates, opps }: bib to player) for the briefs that depend on the rest of
+   the court (show for the ball). */
+function briefSuits(key, player, pos, opp = null, ctx = null) {
+  const a = (k) => player?.attr?.[k] ?? 10;
+  const o = (k) => opp?.attr?.[k] ?? 10;
+  const av = (p, ks) => ks.reduce((t, k) => t + (p?.attr?.[k] ?? 10), 0) / ks.length;
+  const s = (x) => x / 5;                  // five skill points is a full answer
+  switch (key) {
+    /* A weak passer: no long ball. */
+    case 'take_the_safe_ball': return s(10 - (a('accuracy') + a('feed')) / 2);
+    /* A quick WA or GA, quicker than her marker, to break before they turn. */
+    case 'go_at_once': return ['WA', 'GA'].includes(pos) ? s(a('speed') - o('speed')) + s(a('speed') - 11) / 2 : -1;
+    /* In front of a slow passer (needs the line-up), or when her marker is
+       a strong one and nobody is clearly free. */
+    case 'show_for_it': {
+      const behind = { WA: ['C', 'WD'], GA: ['C', 'WA'], C: ['WD', 'GD'], GS: ['WA', 'GA'] }[pos]?.map((b) => ctx?.mates?.[b]).filter(Boolean) || [];
+      const slow = behind.length ? Math.min(...behind.map((p) => av(p, ['decisions', 'vision']))) : 10;
+      return s(10.5 - slow) + Math.max(0, s(o('marking') - 12)) / 2;
+    }
+    /* A shooter out-muscled by her keeper. */
+    case 'work_the_circle': return s(o('marking') - a('holding'));
+    /* A slow marker against a quicker attacker. */
+    case 'stay_goalside': return s(o('speed') - a('speed') - 1);
+    /* Against a skilled attacker, whose strong hand matters to her. */
+    case 'force_her_weak_side': return opp ? s(Math.max(o('leading'), o('accuracy')) - 13) : 0;
+    default: return 0;
+  }
+}
 
 
 /* ---------- Positional fit ----------
@@ -1565,14 +1493,14 @@ function planHabit(fam) {
    attack has the better of it, -1 where the defence does.
 
      patient build-up pulls a zone apart, but one-on-one marking gives it
-       no time, and pressure on the feed strangles it;
+       no time, and a defence protecting the circle edge strangles it;
      a fast break gets a little past one-on-one markers, runs into a zone
-       that holds its shape, and is through pressure on the feed before it
-       can set.
+       that holds its shape, and is into the circle before a defence can
+       set on its edge.
 
    So one-on-one is the reliable defence, a zone the specialist against
-   speed, and pressure on the feed the gamble: best against a patient side,
-   worst against a quick one. `PLAN_BASE` is each attacking style's own lean:
+   speed, and protecting the circle edge the gamble: best against a patient
+   side, worst against a quick one. `PLAN_BASE` is each attacking style's own lean:
    patient build-up is the safer way to play, a fast break the riskier, so
    that neither attacking style is simply better across the three defences. */
 const STYLE_FIT = {
@@ -1651,19 +1579,32 @@ const BIB_DAY = {
 };
 /* The same, for the pass-chain engine (chain-live.js), which credits every
    real pass, catch and steal: the C and WD are in it all match, and the GS
-   shoots more and passes less. Measured over 1,440 matches, 12 Dec 2026. */
+   shoots more and passes less. Measured over 1,440 matches, 12 Dec 2026;
+   measured again 15 Dec 2026 (the duel, adult error rates), from girls who
+   played three quarters or more in the one bib. */
 const BIB_DAY_CHAIN = {
-  GS: { mean: 9.70, sd: 3.13 }, GA: { mean: 11.71, sd: 5.85 }, WA: { mean: 11.50, sd: 6.04 },
-  C: { mean: 9.08, sd: 5.87 }, WD: { mean: 8.13, sd: 5.34 }, GD: { mean: 11.25, sd: 6.04 },
-  GK: { mean: 14.33, sd: 5.56 },
+  GS: { mean: 11.44, sd: 3.00 }, GA: { mean: 16.05, sd: 6.38 }, WA: { mean: 10.04, sd: 4.63 },
+  C: { mean: 6.32, sd: 4.32 }, WD: { mean: 7.09, sd: 4.92 }, GD: { mean: 12.06, sd: 5.80 },
+  GK: { mean: 12.41, sd: 5.12 },
+};
+/* The same, for the court (K.GEO, the default since 22 Dec 2026): an adult
+   match of about 180 possessions, in which the C is in every move. Measured
+   over 240 AI matches, 22 Dec 2026, the same way; again 23 Dec 2026 after
+   the zone was rebuilt (a zone concedes the ball round the side, and the C
+   takes it: her mean day rose from 35.0). */
+const BIB_DAY_COURT = {
+  GS: { mean: 18.83, sd: 5.71 }, GA: { mean: 27.02, sd: 13.3 }, WA: { mean: 18.68, sd: 10.91 },
+  C: { mean: 39.57, sd: 17.66 }, WD: { mean: 12.58, sd: 8.08 }, GD: { mean: 11.9, sd: 7.07 },
+  GK: { mean: 14.44, sd: 7.03 },
 };
 const BIB_DAY_ALL = Object.values(BIB_DAY).reduce((t, b) => t + b.mean, 0) / 7;
 const PPOM_RAW_SHARE = 0.3;
 /* `positions` is { bib: quarters }: a girl who moved is judged against the
    bibs she wore, in proportion. A girl who played a quarter or two counts
-   for less, as she was seen for less. */
-function playersPlayerScore(st, quarters, positions, engine) {
-  const day = engine === 'chain' ? BIB_DAY_CHAIN : BIB_DAY;
+   for less, as she was seen for less. `court` is a match played on the
+   court engine. */
+function playersPlayerScore(st, quarters, positions, engine, court = false) {
+  const day = engine === 'chain' ? (court ? BIB_DAY_COURT : BIB_DAY_CHAIN) : BIB_DAY;
   const bibs = Object.entries(positions || {}).filter(([p, q]) => day[p] && q > 0);
   const total = bibs.reduce((t, [, q]) => t + q, 0);
   const mean = total ? bibs.reduce((t, [p, q]) => t + q * day[p].mean, 0) / total : BIB_DAY_ALL;
@@ -1705,8 +1646,8 @@ function snapshot(m) {
   };
 }
 /* Can she carry out this brief? The one grading rule, shared by the old
-   simulation, the emulation and the career layer, which pays brief learning
-   on these three names (applyInstructionLearning in career.js):
+   simulation, the emulation and the career layer, which reports a brief
+   beyond her on these three names (instructionNews in career.js):
    at or above the brief's tier she executes it, one tier below she is
    stretched, further below she flounders. */
 function instructionOutcome(player, key) {
@@ -1723,6 +1664,10 @@ export {
   DEFAULT_TACTICS,
   HAND_LEFT_RATE,
   INSTRUCTIONS,
+  briefSuits,
+  coachExperience,
+  coachJudgement,
+  COACH_JUDGE_MAX,
   POS_CLUSTER,
   POS_INDEX,
   POS_KEY_ATTRS,

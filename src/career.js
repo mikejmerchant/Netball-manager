@@ -8,7 +8,7 @@ import {
   DEFAULT_TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, POS_ORDER, TACTICS,
   TACTIC_SHARP, UNDERSTANDING, UNDERSTANDING_KEYS, clamp, familiarityOf,
   handOf, isAvailable, log, mulberry32, positionRating, snapshot, tacticsKey,
-  tierFactor, traitHash, coachQuality, planFamiliarities, planHabit, planFit,
+  tierFactor, traitHash, coachQuality, coachExperience, planFamiliarities, planHabit, planFit,
   suitability, BIB_SEED_QUARTERS, addBibQuarters, preferredPos, bibQuartersOf, bibEffort,
   workloadAcross, RESULT_FEELING, competitivenessOf, sessionAppetite, bestMateOf, attitudeToBibs, isAllRounder,
   playersPlayerScore,
@@ -84,6 +84,13 @@ const SKILL_INFO = {
     text: 'Noticing who is free, and how much space they have, before she passes. It also means passing ahead of a team-mate who is running.',
     matters: 'A player with vision passes to where a team-mate is going, not where she was.',
     key: ['C', 'WA'],
+  },
+  decisions: {
+    label: 'Decisions',
+    short: 'Making up her mind quickly',
+    text: 'How fast she sizes up her options once she has the ball. A quick decider knows where the ball is going as she lands. A slow one needs another look, and the defence does not wait.',
+    matters: 'The three-second count is short. A quick decision gives the pass before the defence has closed the space.',
+    key: ['C', 'WA', 'WD'],
   },
   feed: {
     label: 'Feeding',
@@ -162,7 +169,7 @@ const POSITION_INFO = {
 const SKILL_GROUPS = [
   { label: 'Scoring', keys: ['shooting'] },
   { label: 'Attacking', keys: ['leading', 'holding', 'driving'] },
-  { label: 'Passing', keys: ['accuracy', 'vision', 'feed'] },
+  { label: 'Passing', keys: ['accuracy', 'vision', 'decisions', 'feed'] },
   { label: 'Defending', keys: ['marking', 'intercepting', 'rebounding'] },
   { label: 'Physical', keys: ['speed', 'stamina'] },
 ];
@@ -388,6 +395,21 @@ function rollTemperament(rng) {
    The point is independence: keyRoll(s, 'spacing') must not change when
    'transition' is added to the table, and neither may the position of the main
    rng stream. Cheap string hash, then a single mulberry32 step. */
+/* Decision speed for a player, from her own stream (`seed`), around `base`,
+   with a ceiling shaped like the rest of hers. Used when she is made and when
+   an older save meets the attribute for the first time. */
+function rollDecisions(attr, potential, seed, base) {
+  const v = clamp(Math.round(base + (keyRoll(seed, 'attr:decisions') - 0.5) * 6), 1, 20);
+  const shape = potential?.shape || 'normal';
+  const late = shape === 'late' ? Math.round(1 + keyRoll(seed, 'late:decisions') * 3) : 0;
+  attr.decisions = Math.max(1, v - late);
+  if (potential?.byAttr) {
+    const h = keyRoll(seed, 'pot:decisions');
+    const head = shape === 'late' ? 6 + h * 9 : shape === 'early' ? 0.5 + h * 2.5 : shape === 'steep' ? 4 + h * 7 : 2 + h * 5;
+    potential.byAttr.decisions = clamp(Math.round(v + head), attr.decisions, 20);
+  }
+}
+
 function keyRoll(seed, key) {
   let h = Math.imul(Math.floor(seed * 0xffffffff) >>> 0, 0x9e3779b1) >>> 0;
   for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 0x01000193) >>> 0;
@@ -413,15 +435,29 @@ function shuffled(rng, xs) {
   return a;
 }
 
+/* Adult heights (cm), one distribution for every level for now. Elite:
+   Super Netball and international squads put shooters and keepers about
+   185-190, GA and GD about 182, the mid-court about 172-175; the adult
+   female population is about 165. A player's mean is the population's plus
+   ADULT_PULL of her position's elite margin: an adult netballer's, between
+   the two. (Height rising with the level would make strength count for more
+   in the balanced engine; not done.) Spread about 5 cm either way. */
+const ADULT_POP = 165, ADULT_PULL = 0.6;
+const ADULT_HEIGHT = { GS: 189, GK: 188, GA: 182, GD: 182, WA: 172, C: 172, WD: 175 };
+function adultHeight(u, pos) {
+  const mean = ADULT_POP + ((ADULT_HEIGHT[pos] ?? 172) - ADULT_POP) * ADULT_PULL;
+  return Math.round(mean + (u - 0.5) * 18);
+}
+
 function makePlayer(rng, pos, strength, idx) {
   const base = strength; // 0-20 centre of gravity
   // Spread of 3 (not 4) keeps individual rolls closer to team strength, so a
   // "weak" team does not accidentally field a shooting-16 star or a shooting-5 GS.
   const r = (spread = 3) => Math.max(1, Math.min(20, Math.round(base + (rng() - 0.5) * spread * 2)));
 
-  // Height: U13 girls, roughly 145-172cm, shooters/keepers taller
-  const tallPos = ['GS', 'GK', 'GD', 'GA'].includes(pos);
-  const heightCm = Math.round(150 + rng() * 16 + (tallPos ? 6 : 0));
+  // Height: an adult's by position (adultHeight), set once and constant: she
+  // does not grow. One draw.
+  const heightCm = adultHeight(rng(), pos);
 
   // (c) Lapses — weaker players carry more of them
   const nLapse = strength < 10 ? 2 + Math.floor(rng() * 2) : 1 + Math.floor(rng() * 2);
@@ -467,6 +503,9 @@ function makePlayer(rng, pos, strength, idx) {
       attr[k] = Math.max(1, attr[k] - Math.round(1 + rng() * 3));
     }
   }
+  /* Decisions came later than the rest, so it draws from its own stream, like
+     understanding: adding it changed nobody's name, height or other skills. */
+  rollDecisions(attr, potential, uSeed, base);
 
   const learning = rollLearning(rng, potential.shape);
   const application = rollApplication(rng);
@@ -902,7 +941,7 @@ const TRAINING = {
   passing_drill: {
     label: 'Passing and decisions', group: 'Players', area: 'player',
     blurb: 'Small games against the three-second count: which pass to make, and when to wait.',
-    skills: { accuracy: 0.8, vision: 0.6, feed: 0.4 },
+    skills: { accuracy: 0.8, vision: 0.6, decisions: 0.4, feed: 0.4 },
     understanding: 'ballChoice', understandingWeight: 0.6,
     fixes: ['ball_lead', 'flat_pass'], fixWeight: 0.6,
     about: 'In netball nobody may run with the ball or hold it for more than three seconds. So every attack is a chain of passes. This session works on the pass itself: putting the ball where a team-mate can reach it, and passing into the circle. It also works on the choice. Who is really free? When should she wait? When should she pass back and start again, instead of throwing to the first player she sees?',
@@ -960,6 +999,12 @@ const TRAINING = {
     understanding: 'helpCover',
     about: 'No defender wins every time. Cover means seeing when a team-mate has been beaten, and moving across to close the gap. Everyone else then moves to fill the space she left. Good defending teams move together.',
   },
+  switching_work: {
+    label: 'Switching marks', group: 'Team', area: 'team',
+    blurb: 'Two defenders, two attackers crossing: call the swap, take her player, and trust your partner.',
+    understanding: 'switching',
+    about: 'When two attackers cross, their defenders can chase through the crowd or swap players. Swapping only works if one girl calls it and the other hears it and goes. Done early and cleanly, it takes the sting out of the set plays attacks love to run.',
+  },
   transition_work: {
     label: 'Work rate and the turnover moment', group: 'Team', area: 'team',
     blurb: 'Whistle games: react as soon as the other side gets the ball, then get back and make space.',
@@ -1008,7 +1053,6 @@ const TRAINING_KEYS = Object.keys(TRAINING);
 // Progress needed to move a tier, or to gain a skill point
 const TIER_PROGRESS = 100;
 
-const QUARTERS_PER_MATCH = 4;   // instruction learning is paid in court time
 
 const SKILL_PROGRESS = 100;
 
@@ -1074,6 +1118,7 @@ function addUnderstandingProgress(player, dev, key, amount) {
   const cur = player.understanding[key] ?? 0;
   const cap = player.hidden ? player.hidden.tierCap[key] : 3;
   if (!dev || !(amount > 0) || cur >= cap) return { tiered: false, from: cur, to: cur };
+  dev.tierProg ||= {};
   dev.tierProg[key] = (dev.tierProg[key] || 0) + amount;
   if (dev.tierProg[key] < TIER_PROGRESS) return { tiered: false, from: cur, to: cur };
   dev.tierProg[key] -= TIER_PROGRESS;
@@ -1154,7 +1199,7 @@ function atCeiling(player, attrKey) {
    same way a real coach does. */
 const REPORT_SKILL_WORD = {
   leading: 'leading', holding: 'holding her space', driving: 'driving onto the ball',
-  accuracy: 'passing accuracy', vision: 'vision', feed: 'feeding the circle',
+  accuracy: 'passing accuracy', vision: 'vision', decisions: 'decision-making', feed: 'feeding the circle',
   marking: 'marking', intercepting: 'intercepting', rebounding: 'rebounding',
   speed: 'speed', stamina: 'stamina', shooting: 'shooting',
 };
@@ -1494,7 +1539,7 @@ function trainPlayer(rng, player, dev, avail, teamSession, individual, track = n
    what the match itself was worth: how many of her quarters counted, how
    involved she was and how hard the opposition (applyMatchExperienceByBib). */
 const MATCH_SECONDARY_SHARE = 0.15;
-const ATTR_KEYS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'feed',
+const ATTR_KEYS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'decisions', 'feed',
   'marking', 'intercepting', 'rebounding', 'speed', 'stamina'];
 
 function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1, pref = preferredPos(player)) {
@@ -1523,10 +1568,39 @@ function applyMatchExperience(rng, player, dev, quartersPlayed, pos, mult = 1, p
       results.push({ kind: 'skill', from: 'match', text: `${player.name}: ${attr} up to ${player.attr[attr]}.` });
     }
   }
+  /* Understanding: every quarter in a bib teaches the parts of the game that
+     bib lives with (POS_CONCEPTS), by the same rules as a session: each tier
+     harder than the last, up to her ceiling. Instructions teach nothing; the
+     game is learned by playing it and in training. */
+  const uRate = understandingRate(player, dev);
+  for (const uk of POS_CONCEPTS[pos] || []) {
+    const cur = player.understanding[uk] ?? 0;
+    if (cur >= (h ? h.tierCap[uk] ?? 3 : 3)) continue;
+    const gain = quartersPlayed * mult * ethic * apt * uRate * MATCH_UNDERSTANDING * (0.5 + rng()) / (1 + cur * 0.55);
+    const step = addUnderstandingProgress(player, dev, uk, gain);
+    if (step.tiered) {
+      results.push({
+        kind: 'tier', from: 'match', uk,
+        text: `${player.name} now understands ${UNDERSTANDING[uk].label.toLowerCase()}: "${UNDERSTANDING[uk].tiers[step.to]}"`,
+      });
+    }
+  }
   dev.matchMinutes += quartersPlayed * 12;
   addBibQuarters(player, pos, quartersPlayed);
   return results;
 }
+
+/* The parts of the game each bib learns by playing it. */
+const POS_CONCEPTS = {
+  GS: ['circleWork', 'leadTiming', 'spacing', 'ballChoice', 'transition'],
+  GA: ['circleWork', 'leadTiming', 'spacing', 'ballChoice', 'transition'],
+  WA: ['leadTiming', 'spacing', 'ballChoice', 'transition'],
+  C: ['leadTiming', 'spacing', 'ballChoice', 'transition', 'denyFront', 'helpCover'],
+  WD: ['denyFront', 'helpCover', 'switching', 'ballChoice', 'transition'],
+  GD: ['denyFront', 'helpCover', 'switching', 'reboundBox', 'ballChoice', 'transition'],
+  GK: ['denyFront', 'helpCover', 'switching', 'reboundBox'],
+};
+const MATCH_UNDERSTANDING = 0.45;  // progress points a quarter, per concept, before her rates
 
 /* Match experience for every bib she wore, each with its own quarters. Two
    quarters at WA and two at C teach WA's attributes for two quarters and C's
@@ -2166,14 +2240,14 @@ const ATTACK_STYLES = {
   patient: {
     label: 'Patient build-up',
     text: 'Work the ball up the court, wait for a clean option into the circle.',
-    good: 'The safer way to play, and it pulls a zone apart.',
-    bad: 'Close marking, and pressure on the feed most of all, give it no time.',
+    good: 'The safer way to play.',
+    bad: 'Each attack takes longer.',
   },
   fast: {
     label: 'Fast break',
     text: 'Move it forward at every opportunity, take the early feed.',
-    good: 'Gets the ball in before pressure on the feed can set, and a step ahead of close markers.',
-    bad: 'Riskier passes, and a zone that holds its shape will pick them off.',
+    good: 'Each attack is quicker.',
+    bad: 'Riskier passes, and more of them go astray.',
   },
 };
 
@@ -2182,23 +2256,20 @@ const DEFENCE_STYLES = {
   oneOnOne: {
     label: 'One on one',
     text: 'Every player marks her opposite number and stays with her.',
-    good: 'Reliable, and it gives patient build-up no time.',
-    bad: 'A quick side can get a step on her, and one player beaten leaves a hole.',
-    beats: 'patient',
+    good: 'Nobody gets a free catch, so it finds out players who pass or choose badly.',
+    bad: 'Every player has to win her own contest, so a weak marker is found out too.',
   },
   zone: {
     label: 'Zone defence',
     text: 'Hold shape and defend space rather than a person.',
-    good: 'Holds its shape against a fast break, and covers weak markers.',
-    bad: 'A patient side can pull it apart and find the gap.',
-    beats: 'fast',
+    good: 'Covers for weak markers. A spare defender can step in and take the long pass.',
+    bad: 'It gives up the short, safe pass, and a team that does not know it well gets pulled apart.',
   },
   pressureFeed: {
-    label: 'Pressure the feed',
-    text: 'Crowd the circle edge and attack the pass in.',
-    good: 'Strangles a patient side that has to feed the circle.',
-    bad: 'A quick side gets the ball in before the pressure can set.',
-    beats: 'patient',
+    label: 'Protect the circle edge',
+    text: 'Mark one on one up the court. Near the circle, WD and C drop back to guard its edge.',
+    good: 'Harder for them to reach the best places to feed from.',
+    bad: 'Their WA and C are often left free near the circle.',
   },
 };
 
@@ -2330,18 +2401,18 @@ function scoutReport(club, league) {
   if (!t) {
     // Nothing to say about a plan the manager has never seen.
   } else if (t.attackStyle === 'fast') {
-    counters.push('They move it forward quickly. A zone holds its shape against that; pressure on the feed is what they would like you to try.');
+    counters.push('They move it forward quickly. Be ready to defend as soon as you lose the ball.');
   } else {
-    counters.push('They build patiently. Pressure on the feed, or close one-on-one marking, gives them no time; a zone gives them the gaps they are looking for.');
+    counters.push('They build patiently, and wait for the safe pass.');
   }
   if (!t) {
     // As above.
   } else if (t.defenceStyle === 'zone') {
-    counters.push('They defend space rather than players, so patient build-up will find the gap sooner than forcing it.');
+    counters.push('They defend space rather than players. The short pass is there for you. Take care with the long one: a spare defender may be waiting to step in.');
   } else if (t.defenceStyle === 'pressureFeed') {
-    counters.push('They crowd the circle edge. Moving the ball quickly gets it in before that pressure can set.');
+    counters.push('They mark one-on-one until the ball is near the circle. Then their WD and C drop back to guard its edge, so your WA and C will often be free there.');
   } else {
-    counters.push('They mark one-on-one, so a fast break can beat a defender before her cover arrives.');
+    counters.push('They mark one-on-one. Every player has to get free of her own marker.');
   }
 
   return {
@@ -2596,6 +2667,12 @@ function aiPlaybookWeek(rng, league, club) {
   }
 }
 
+/* An AI coach has another season behind her (coachJudgement). */
+function aiCoachSeasonEnd(club) {
+  coachExperience(club.team);
+  if (club.team.coach) club.team.coach.experience += 1;
+}
+
 function aiPlaybookSeasonEnd(rng, league, club) {
   const pb = aiPlaybookOf(rng, league, club);
   for (const id of Object.keys(pb.plays)) pb.plays[id] = Math.max(30, pb.plays[id] * 0.85);
@@ -2653,83 +2730,21 @@ function assignClubTactics(rng, clubs, seasonNo = 1) {
 }
 
 
-/* Progress earned by carrying out an instruction during a match.
-   Being stretched — asked for something just beyond her — teaches most.
-   Floundering teaches nothing.                                        */
-function applyInstructionLearning(rng, match, club, conditionBefore = null, side = 'home') {
+/* What the manager hears about her match instructions. They change what a
+   girl does on court but teach her nothing (the designer's decision,
+   December 2026: understanding comes from training and match experience).
+   A brief far beyond her is still worth telling the manager about. */
+function instructionNews(match, club, side = 'home') {
   const results = [];
   const durable = match.participation && match.participation[side];
-
-  // New matches write every consultation straight into the participation
-  // ledger. The fallback keeps old in-memory matches and test fixtures usable.
-  if (!durable && side !== 'home') return results;
-  const records = durable
-    ? Object.values(durable).map((entry) => ({
-        playerId: entry.playerId,
-        quarters: entry.quarters,
-        uses: Object.values(entry.instructions || {}),
-      }))
-    : match.home.map((a) => ({
-        playerId: a.player.id,
-        quarters: (match.quartersPlayed && match.quartersPlayed[a.player.id]) || 1,
-        uses: a.instruction && a.insTicks
-          ? [{ key: a.instruction, outcome: a.insOutcome, ticks: a.insTicks, positions: { [a.pos]: a.insTicks } }]
-          : [],
-      }));
-
-  for (const record of records) {
-    const p = club.team.players.find((x) => x.id === record.playerId);
+  if (!durable) return results;
+  for (const entry of Object.values(durable)) {
+    const p = club.team.players.find((x) => x.id === entry.playerId);
     if (!p) continue;
-    const dev = club.dev[p.id];
-    if (!dev) continue;
-
-    for (const use of record.uses) {
-      if (!use.key || !use.ticks) continue;
-      const ins = INSTRUCTIONS[use.key];
-      if (!ins) continue;
-      const uk = ins.needs;
-      const cur = p.understanding[uk] ?? 0;
-      const tierCap = p.hidden ? p.hidden.tierCap[uk] : 3;
-      if (cur >= tierCap) continue;
-
-      // Court time, not tick counts. Ticks were read at a different number of
-      // call sites per brief and varied about twofold between two players with
-      // the same court time, so `typical` was calibrating against noise. A
-      // quarter carrying the brief is the honest unit: it is the thing the
-      // manager actually decides. Floor of 0.25 so a single quarter still pays.
-      const quarters = use.quarters ?? record.quarters ?? 1;
-      const involvement = clamp(quarters / QUARTERS_PER_MATCH, 0.25, 1);
-      let gain = 0;
-      const rate = understandingRate(p, dev);
-      /* The same rules as a training session (development plan P3.2): each
-         tier is harder than the last, and a tired girl takes in less. Fresh
-         is her condition going into the match, as a session reads it going
-         into the session. */
-      const resist = 1 + cur * 0.55;
-      const cond = conditionBefore && conditionBefore[p.id] !== undefined
-        ? conditionBefore[p.id] : (club.avail && club.avail[p.id] ? club.avail[p.id].condition : 100);
-      const fresh = clamp(cond / 100, 0.5, 1);
-      if (use.outcome === 'stretched') gain = 26 * involvement * rate * fresh / resist;
-      else if (use.outcome === 'executes') gain = 11 * involvement * rate * fresh / resist;
-      else gain = 0;
-      if (!gain) {
-        results.push({
-          kind: 'flounder',
-          text: `${p.name} could not carry out "${ins.label}" — it is well beyond her at the moment.`,
-        });
-        continue;
-      }
-      const step = addUnderstandingProgress(p, dev, uk, gain);
-      if (step.tiered) {
-        results.push({
-          kind: 'tier', from: 'match',
-          text: `${p.name} now understands ${UNDERSTANDING[uk].label.toLowerCase()}: "${UNDERSTANDING[uk].tiers[step.to]}"`,
-        });
-      } else {
-        results.push({
-          kind: 'progress',
-          text: `${p.name} worked on "${ins.label}" (${use.outcome === 'stretched' ? 'stretched, learning fast' : 'comfortable'}).`,
-        });
+    for (const use of Object.values(entry.instructions || {})) {
+      const ins = use.key && use.ticks ? INSTRUCTIONS[use.key] : null;
+      if (ins && use.outcome === 'flounders') {
+        results.push({ kind: 'flounder', text: `${p.name} could not carry out "${ins.label}": it is well beyond her at the moment.` });
       }
     }
   }
@@ -2740,10 +2755,6 @@ function applyInstructionLearning(rng, match, club, conditionBefore = null, side
 /* Everything that happens to your squad after the final whistle. */
 function processMatchEnd(rng, match, club) {
   const news = [];
-
-  // Condition going into the match, for brief learning below.
-  const conditionBefore = Object.fromEntries(club.team.players
-    .map((p) => [p.id, club.avail[p.id] ? club.avail[p.id].condition : 100]));
 
   // Match experience for everyone who played. Agents may have been replaced
   // several times, so use the durable participation ledger rather than the
@@ -2766,8 +2777,8 @@ function processMatchEnd(rng, match, club) {
     club.avail[p.id].condition = Math.max(15, club.avail[p.id].condition - q * conditionCost(p, spread));
   }
 
-  // Learning from instructions
-  news.push(...applyInstructionLearning(rng, match, club, conditionBefore));
+  // A brief that was beyond her
+  news.push(...instructionNews(match, club));
 
   /* Rare: it arrives all at once. She plays a match and at some point during it
      or on the way home the thing lands, and she is suddenly a long way further
@@ -2782,11 +2793,9 @@ function processMatchEnd(rng, match, club) {
     if (!dev) continue;
     if (rng() > 0.030 * epiphanyOf(p)) continue;
 
-    // Prefer whatever she was actually asked to work on. It is a better story
-    // and it rewards the manager who was coaching her at the time.
-    const worked = Object.values(part.instructions || {})
-      .filter((u) => u.ticks && INSTRUCTIONS[u.key])
-      .map((u) => INSTRUCTIONS[u.key].needs);
+    // Prefer what the bibs she wore today live with: it is what she was
+    // thinking about.
+    const worked = [...new Set(Object.keys(part.positions || {}).flatMap((pos) => POS_CONCEPTS[pos] || []))];
     const room = (k) => (p.understanding[k] ?? 0) < (p.hidden ? p.hidden.tierCap[k] : 3);
     const open = (worked.filter(room).length ? worked : UNDERSTANDING_KEYS).filter(room);
     if (!open.length) continue;
@@ -2867,7 +2876,7 @@ function processMatchEnd(rng, match, club) {
    player means two extra rng draws during generation, so every squad in every
    existing career regenerates. There is no migration that avoids this: the
    alternative is players who can never learn either concept. */
-const SAVE_VERSION = 13;  // v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
+const SAVE_VERSION = 20;  // v20: adult heights. v19: 'Give her room' removed. v18: six weak instructions removed. v17: 'Force her onto her weak side' replaces 'Front her and force her wide'. v16: 'Watch for trouble' dropped. v15: instructions reviewed (13 removed). v14: decision speed. v13: expectations (trust plan, phase 3). v12: real-time ages (birthdays, league.bandSeason). v11: quarters in each bib. v10: 'switching'
 
 const SAVE_PREFIX = 'netball-manager:save:';
 
@@ -3104,6 +3113,54 @@ function migrateSave(raw) {
   /* v13: expectations (trust plan, phase 3). Nobody is holding the manager
      to anything yet: every girl starts with none, which is what a missing
      list already means. Nothing to change. */
+  /* v14: decision speed. Every player in the save (clubs, development group,
+     festival squads, archives) gets one, around her passing, from a stream
+     of her own id, so the same save always migrates the same way. */
+  if (from < 14) {
+    const seen = new Set();
+    const walk = (x) => {
+      if (!x || typeof x !== 'object' || seen.has(x)) return;
+      seen.add(x);
+      if (x.attr && typeof x.attr === 'object' && x.attr.vision !== undefined && x.attr.decisions === undefined) {
+        const base = ((x.attr.vision || 10) + (x.attr.accuracy || 10)) / 2;
+        let h = 0;
+        for (const ch of String(x.id || x.name || '')) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+        rollDecisions(x.attr, x.hidden?.potential, (h % 1000003) / 1000003, base);
+      }
+      for (const v of Array.isArray(x) ? x : Object.values(x)) walk(v);
+    };
+    walk(raw.league);
+  }
+  /* v15: the instructions were reviewed with the designer and thirteen were
+     removed (docs/instructions-review.md). A saved week's match instructions
+     that name one are dropped: that player simply has no instruction.
+     v16: the same for "Watch for trouble", dropped after stage 3; v17 for
+     "Front her and force her wide", replaced by a different instruction;
+     v18 for the six that never showed their benefit (Wait for the better
+     ball, Throw it early, Look up first, Get in front of her, Cover across,
+     Hold the width); v19 for "Give her room", which helped every side. */
+  if (from < 19 && raw.week && raw.week.instructions) {
+    for (const [pos, key] of Object.entries(raw.week.instructions)) {
+      if (key && !INSTRUCTIONS[key]) delete raw.week.instructions[pos];
+    }
+  }
+  /* v20: the players are adults, with constant heights (21 Dec 2026). Every
+     player in the save gets an adult height for her position, from a stream
+     of her own id, so the same save always migrates the same way. */
+  if (from < 20) {
+    const seen = new Set();
+    const walk = (x) => {
+      if (!x || typeof x !== 'object' || seen.has(x)) return;
+      seen.add(x);
+      if (typeof x.heightCm === 'number' && x.attr && typeof x.attr === 'object') {
+        let h = 0;
+        for (const ch of `${x.id || x.name || ''}:height`) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+        x.heightCm = adultHeight((h % 1000003) / 1000003, x.pos);
+      }
+      for (const v of Array.isArray(x) ? x : Object.values(x)) walk(v);
+    };
+    walk(raw.league);
+  }
   raw.version = SAVE_VERSION;
   // Was written after `version` was overwritten, so it recorded the new one.
   raw.migratedFrom = raw.migratedFrom || from;
@@ -6885,6 +6942,7 @@ function advanceSeason(league) {
     if (c.isPlayer) continue;
     aiPlanSeasonEnd(rng, league, c);
     aiPlaybookSeasonEnd(rng, league, c);
+    aiCoachSeasonEnd(c);
   }
   if (league.squads) {
     for (const c of league.clubs) {
@@ -7072,11 +7130,10 @@ function heightVelocity(age) {
    curve above, and a spread that widens as early and late developers pull
    apart. `z` is how many spreads above typical she is, for sorting. */
 const HEIGHT_TYPICAL_AT_12 = 161;
-function typicalHeight(age) {
-  let h = HEIGHT_TYPICAL_AT_12;
-  for (let a = 12; a < age; a++) h += heightVelocity(a) + (a >= 15 ? 0.45 : 0);
-  for (let a = 11; a >= age; a--) h -= heightVelocity(a);
-  return h;
+/* Adults: judged against adult netballers, whatever her age. */
+const HEIGHT_TYPICAL_ADULT = 175;
+function typicalHeight() {
+  return HEIGHT_TYPICAL_ADULT;
 }
 const HEIGHT_BANDS = [
   [1.4, 'Very tall'], [0.5, 'Tall'], [-0.5, 'Medium'], [-1.4, 'Short'], [-Infinity, 'Very short'],
@@ -7085,7 +7142,7 @@ const HEIGHT_BANDS = [
 function heightBand(p, age = (p && p.age) ?? 12) {
   const cm = p && typeof p === 'object' ? p.heightCm : p;
   const typical = typicalHeight(age);
-  const spread = 5.5 + Math.max(0, typical - HEIGHT_TYPICAL_AT_12) * 0.1;
+  const spread = 8;
   const z = (cm - typical) / spread;
   return { word: HEIGHT_BANDS.find(([min]) => z >= min)[1], z };
 }
@@ -7119,10 +7176,9 @@ function agePlayer(rng, player, years) {
 
   for (let y = 0; y < years; y++) {
     const age = player.age ?? 12;
-    let vel = heightVelocity(age) * g.rate;
-    // Late developers get a little extra once the others have stopped
-    if (age >= 15) vel += g.tail * 0.35;
-    player.heightCm = Math.round(player.heightCm + vel + (rng() - 0.5) * 1.2);
+    // Adults: her height is constant. The draw is kept so that nothing
+    // after it changes.
+    rng();
     player.age = age + 1;
   }
   changes.heightAfter = player.heightCm;
@@ -7214,7 +7270,7 @@ function headroomForYear(age, craft) {
 const PEAK_END = 27;      // physical and most skill ceilings stop opening
 const CRAFT_END = 32;     // vision and feed keep opening until here
 const DECLINE_FROM = 29;  // physical decline starts on her 29th birthday
-const CRAFT_ATTRS = ['vision', 'feed'];
+const CRAFT_ATTRS = ['vision', 'decisions', 'feed'];
 const PHYSICAL_ATTRS = ['speed', 'stamina', 'driving', 'rebounding'];
 
 /* Retirement: from 30, a senior's chance of calling it a day at the end of a
@@ -7302,8 +7358,6 @@ function setAge(rng, player, age) {
   const now = player.age ?? 12;
   if (age > now) { agePlayer(rng, player, age - now); return; }
   if (age < now) {
-    const g = player.hidden && player.hidden.growth ? player.hidden.growth : { rate: 1 };
-    for (let a = now - 1; a >= age; a--) player.heightCm = Math.round(player.heightCm - heightVelocity(a) * g.rate);
     player.age = age;
   }
 }
@@ -7561,8 +7615,6 @@ function registerMatchEngine(engine) {
    learned from a match and was never suspended. */
 function processAIMatchEnd(rng, match, club, isHome, opts = {}) {
   const side = isHome ? 'home' : 'away';
-  const conditionBefore = Object.fromEntries(club.team.players
-    .map((p) => [p.id, club.avail && club.avail[p.id] ? club.avail[p.id].condition : 100]));
   for (const p of club.team.players) {
     const part = participantFor(match, p.id, isHome);
     if (!part || !part.quarters) continue;
@@ -7573,9 +7625,6 @@ function processAIMatchEnd(rng, match, club, isHome, opts = {}) {
     const av = club.avail && club.avail[p.id];
     if (av) av.condition = Math.max(15, av.condition - part.quarters * conditionCost(p, part.positions));
   }
-  /* Briefs teach AI girls too, by the manager's rule (development plan G16):
-     the match gives every AI side a brief for each bib (aiBriefsFor). */
-  if (club.dev) applyInstructionLearning(rng, match, club, conditionBefore, side);
   /* How the week felt, by the same rule as the manager's girls: court time,
      position, results, and whether a good player was left out. Only when the
      game runs squads, because only then does it lead anywhere (a girl
@@ -8161,7 +8210,7 @@ function completeWeeklyLifecycle(rng, league, managedMatch) {
     })));
   }
 
-  // 7. Managed post-match development, condition cost, instruction learning
+  // 7. Managed post-match development, condition cost, instruction news
   // and any new suspension are applied once after the fixture has been served.
   const matchNews = processMatchEnd(rng, managedMatch, you);
   // What the manager saw them play, remembered for next time.
@@ -8479,7 +8528,7 @@ export {
   aiMatchPlayers,
   aiTrain,
   applyGraduation,
-  applyInstructionLearning,
+  instructionNews,
   applyMatchExperience,
   matchLessonValue,
   matchLesson,

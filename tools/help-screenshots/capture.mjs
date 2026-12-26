@@ -194,10 +194,11 @@ try {
   // The reading settings on the title screen, pictured with the mode on.
   {
     const wasOn = READING && JSON.parse(READING).on;
-    const panel = p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..');
-    if (!wasOn) { await panel.locator('button', { hasText: /^on$/i }).click(); await p.waitForTimeout(300); }
+    // Its own pair of buttons: other settings in the panel have an Off too.
+    const mode = p.getByRole('group', { name: 'Dyslexia-friendly mode' });
+    if (!wasOn) { await mode.getByRole('button', { name: /^on$/i }).click(); await p.waitForTimeout(300); }
     await shot(p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..'), 'reading-settings');
-    if (!wasOn) { await p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..').locator('button', { hasText: /^off$/i }).click(); await p.waitForTimeout(300); }
+    if (!wasOn) { await mode.getByRole('button', { name: /^off$/i }).click(); await p.waitForTimeout(300); }
   }
   await p.click('text=NEW GAME');
   await p.waitForTimeout(300);
@@ -380,7 +381,8 @@ try {
     // worker) and come back in the line under the score.
     if (q === 3 && await p.locator('[data-emphasis]').count()) {
       await p.locator('[data-emphasis] button', { hasText: 'Prioritise attack' }).first().click();
-      await p.waitForTimeout(400);
+      // The rest of the match is played again first, which takes a second or two.
+      await p.locator('text=/prioritising attack/').first().waitFor({ timeout: 30000 }).catch(() => {});
       const said = await p.locator('h2', { hasText: /End of Q|Half time/ }).first().locator('xpath=../..').innerText();
       if (!/prioritising attack/.test(said)) throw new Error('Choosing Prioritise attack did not reach the match.');
       console.log('priority: reached the match');
@@ -442,7 +444,7 @@ try {
   // Help entries added lately, checked as they read.
   if (AUDIT) {
     await button(p, 'Help').click(); await p.waitForTimeout(300);
-    for (const term of ['Team plan matchups', 'From the sideline', 'Priority', 'Coaching shooting']) {
+    for (const term of ['Coaching a zone', 'From the sideline', 'Priority', 'Coaching shooting']) {
       await p.fill('input[placeholder="Search…"]', term); await p.waitForTimeout(200);
       await p.getByRole('button', { name: term, exact: true }).first().click(); await p.waitForTimeout(250);
       await check(p.locator('body'), `help: ${term}`);

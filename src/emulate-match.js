@@ -32,7 +32,7 @@
 import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
-  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf,
+  familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf, briefSuits, coachJudgement,
   playersPlayerScore,
 } from './content.js';
 import { POSSESSIONS_PER_QUARTER } from './emulate.js';
@@ -45,6 +45,7 @@ const OPPOSITE = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK:
 const emptyLineup = () => Object.fromEntries(POS_ORDER.map((p) => [p, null]));
 import { playMatch, notability } from './emulate.js';
 import { playChainLive } from './chain-live.js';
+import { K as CHAIN_K } from './chain.js';
 import {
   buildPicture, selectHighlights, COURT, POST, toWorld, breakdownBibs, BLAME, SHOT_TICKS, passPlan,
 } from './picture.js';
@@ -170,7 +171,7 @@ function availableIn(avail, id) {
   return typeof a === 'boolean' ? a : isAvailable(a);
 }
 
-function aiLineup(team, avail, quartersPlayed) {
+export function aiLineup(team, avail, quartersPlayed) {
   const fit = team.players.filter((p) => availableIn(avail, p.id)).length;
   if (fit < POS_ORDER.length) avail = null;
   const lu = emptyLineup();
@@ -247,12 +248,42 @@ const RECOVERY_PER_QUARTER = 0.22;
    sets how far she runs (workloadOf: a C covers the most court, a GS or GK
    the least), and her stamina how much the running takes out of her. The two
    multiply, so stamina counts for most in the centre. */
-function quarterCost(a, quarter) {
-  const base = FATIGUE_PER_QUARTER * workloadOf(a.pos) * (1.45 - 0.045 * (a.player.attr.stamina || 11));
+function quarterCost(a, quarter, m) {
+  let base = FATIGUE_PER_QUARTER * workloadOf(a.pos) * (1.45 - 0.045 * (a.player.attr.stamina || 11));
+  /* Team intent is running. Prioritising defence, the GA screens the centre
+     third and works the double-lead back; prioritising attack, the WA makes
+     explosive cuts and the GA leads constantly to hold her place in the
+     circle. Weighted by the share of this quarter's possessions her side
+     played with each priority (a computer side changes its mind). */
+  if (m && m.engine !== 'emulate') {
+    const sh = intentShare(m, a.isHome ? 'home' : 'away', quarter);
+    if (a.pos === 'GA') base *= 1 + sh.defence * (SCREEN_WORK - 1);
+    if (a.pos === 'GA' || a.pos === 'WA') base *= 1 + sh.attack * (HIGH_WORK - 1);
+  }
+  /* Told to go the moment her side wins it: the sprint up the court. */
+  const briefs = m ? (a.isHome ? m.instructions : m.awayInstructions) : null;
+  if (briefs && briefs[a.pos] === 'go_at_once' && m.engine !== 'emulate') base *= BREAK_WORK;
   /* The bad habit of fading late: the last quarter costs her more. */
   return quarter === 4 && (a.player.lapses || []).includes('fades_late') ? base * FADES_LATE : base;
 }
 const FADES_LATE = 1.5;
+const SCREEN_WORK = 1.3;
+const HIGH_WORK = 1.3;
+const BREAK_WORK = 1.15;
+
+/* The share of quarter `quarter`'s possessions (either side's ball) that
+   `side` played with each priority. */
+function intentShare(m, side, quarter) {
+  let n = 0, attack = 0, defence = 0;
+  for (const p of m.possessions) {
+    if (p.quarter !== quarter) continue;
+    n++;
+    const e = p.intent && (p.side === side ? p.intent.atk : p.intent.def);
+    if (e === 'attack') attack++;
+    else if (e === 'defence') defence++;
+  }
+  return n ? { attack: attack / n, defence: defence / n } : { attack: 0, defence: 0 };
+}
 
 /* CONDITION, carried in from the week. A girl who arrives tired starts the
    match with some fatigue already in her legs, and a quarter on the bench
@@ -279,7 +310,7 @@ function paceFatigue(m) {
   const frac = clamp((m.clock - (m.quarter - 1) * QUARTER_SECONDS) / QUARTER_SECONDS, 0, 1);
   for (const a of [...m.home, ...m.away]) {
     const base = m.fatigueIn[a.player.id] ?? 0;
-    a.fatigue = clamp(base + quarterCost(a, m.quarter) * frac, 0, 1);
+    a.fatigue = clamp(base + quarterCost(a, m.quarter, m) * frac, 0, 1);
   }
 }
 
@@ -287,7 +318,7 @@ function paceFatigue(m) {
 function settleFatigue(m) {
   const onCourt = new Set([...m.home, ...m.away].map((a) => a.player.id));
   for (const a of [...m.home, ...m.away]) {
-    m.fatigueById[a.player.id] = clamp((m.fatigueIn[a.player.id] ?? 0) + quarterCost(a, m.quarter), 0, 1);
+    m.fatigueById[a.player.id] = clamp((m.fatigueIn[a.player.id] ?? 0) + quarterCost(a, m.quarter, m), 0, 1);
   }
   for (const id of Object.keys(m.fatigueById)) {
     if (onCourt.has(id)) continue;
@@ -301,8 +332,8 @@ function settleFatigue(m) {
 }
 
 /* Was the brief within reach, a stretch, or beyond her? The career layer
-   pays learning on the names `instructionOutcome` in content.js returns, so
-   the adapter asks it rather than keeping its own copy. It used to grade with
+   reads the names `instructionOutcome` in content.js returns, so the adapter
+   asks it rather than keeping its own copy. It used to grade with
    its own names (comfortable / floundering), which the career layer never
    read: a girl who had outgrown a brief learned nothing and was reported as
    floundering, and a brief at her own tier was paid as a stretch. */
@@ -311,38 +342,55 @@ function byIdOf(m, isHome) {
   return new Map(team.players.map((p) => [p.id, p]));
 }
 
-/* An AI coach's briefs (development plan G16). A careful coach gives each
-   bib a brief one tier above the girl in it, in the concept she is furthest
-   behind in, or one at her own tier if nothing stretches her. Not every coach
-   is careful every week (coachQuality): sometimes a bib goes without a brief,
-   and sometimes it gets whatever comes to mind for the position, too easy or
-   beyond her. Like the manager's, a brief belongs to the bib for the rest of
-   the match. The choice is hashed from the team and the match seed, so it
-   draws no random numbers, and briefs change only what she learns, never the
-   match itself. */
-export function aiBriefsFor(team, lineup, seed = 0) {
-  const q = coachQuality(team);
+/* An AI coach's briefs (development plan G16). For each bib she weighs the
+   briefs the girl can carry out or be stretched by (tier at most one above
+   her understanding) by how well each suits her (briefSuits: it answers her
+   weakness, or her opponent's strength). A stretch counts for less because
+   it is only half carried out. Briefs teach nothing, so she does not give
+   one to teach.
+
+   How often she sees the right answer is her judgement (coachJudgement),
+   which grows with her experience and never passes COACH_JUDGE_MAX. Seeing
+   it, she gives the best suited brief, or none if nothing suits (no
+   instruction is good for everybody). Missing it, she gives one of the
+   briefs within the girl's reach, or none, without regard to whether it
+   suits her: a plausible call, often the wrong one. Like the manager's, a
+   brief belongs to the bib for the rest of the match. The choice is hashed
+   from the team and the match seed, so it draws no random numbers.
+   `oppTeam` and `oppLineup` let her read who each girl is up against. */
+export const AI_SUIT_MIN = 0.2;
+export function aiBriefsFor(team, lineup, seed = 0, oppTeam = null, oppLineup = null) {
+  const judge = coachJudgement(team);
   const out = {};
   for (const pos of POS_ORDER) {
     const p = team.players.find((x) => x.id === lineup[pos]);
     if (!p) continue;
-    const roll = traitHash(`${team.name}:${seed}:${pos}`, 'brief');
-    if (roll >= q) {
-      if (roll < q + (1 - q) * 0.5) continue;              // no brief for that bib
-      const any = Object.keys(INSTRUCTIONS).filter((k) => INSTRUCTIONS[k].forPos && INSTRUCTIONS[k].forPos.includes(pos));
-      if (any.length) out[pos] = any[Math.floor(traitHash(`${team.name}:${seed}:${pos}`, 'whim') * any.length)];
+    const oppId = oppLineup?.[OPPOSITE[pos]];
+    const opp = oppId && oppTeam ? oppTeam.players.find((x) => x.id === oppId) : null;
+    const ctx = {
+      mates: Object.fromEntries(POS_ORDER.map((b) => [b, team.players.find((x) => x.id === lineup[b])]).filter(([, x]) => x)),
+      opps: oppTeam && oppLineup ? Object.fromEntries(POS_ORDER.map((b) => [b, oppTeam.players.find((x) => x.id === oppLineup[b])]).filter(([, x]) => x)) : null,
+    };
+    const reach = Object.keys(INSTRUCTIONS).filter((key) => {
+      const ins = INSTRUCTIONS[key];
+      return ins.forPos && ins.forPos.includes(pos) && ins.tier <= (p.understanding?.[ins.needs] ?? 0) + 1;
+    });
+    if (traitHash(`${team.name}:${seed}:${pos}`, 'brief') >= judge) {
+      const pickFrom = [null, ...reach];
+      const k = pickFrom[Math.floor(traitHash(`${team.name}:${seed}:${pos}`, 'whim') * pickFrom.length)];
+      if (k) out[pos] = k;
       continue;
     }
-    let best = null, fallback = null;
-    for (const key of Object.keys(INSTRUCTIONS)) {
+    let best = null;
+    for (const key of reach) {
       const ins = INSTRUCTIONS[key];
-      if (!ins.forPos || !ins.forPos.includes(pos)) continue;
       const have = p.understanding?.[ins.needs] ?? 0;
-      if (ins.tier === have + 1 && (!best || have < best.have)) best = { key, have };
-      else if (ins.tier === have && !fallback) fallback = key;
+      const suits = briefSuits(key, p, pos, opp, ctx);
+      if (suits < AI_SUIT_MIN) continue;
+      const score = Math.min(suits, 1.5) * (ins.tier <= have ? 1 : 0.5);
+      if (!best || score > best.score) best = { key, score };
     }
     if (best) out[pos] = best.key;
-    else if (fallback) out[pos] = fallback;
   }
   return out;
 }
@@ -373,13 +421,9 @@ function creditQuarter(m, isHome, lineup) {
     if (!e) { e = newParticipant(id); m.participation[side][id] = e; }
     e.quarters += 1;
     e.positions[pos] = (e.positions[pos] || 0) + 1;
-    /* INSTRUCTION LEARNING. The simulation logged a consultation every tick a
-       girl acted on her brief; a quarter is the unit here, so a quarter on
-       court carrying a brief is one quarter's worth of practice at it.
-
-       This drives development — being stretched by something just beyond her
-       teaches most — so leaving it out would quietly stop the girls improving
-       from match play, which is the heart of the manager's game. */
+    /* The briefs she carried, a quarter at a time, for the match record and
+       the news (a brief beyond her is reported). Briefs teach nothing: match
+       experience does (applyMatchExperience in career.js). */
     const brief = isHome ? (m.instructions || {})[pos] : (m.awayInstructions || {})[pos];
     if (brief) {
       let use = e.instructions[brief];
@@ -451,7 +495,10 @@ function resolveRest(m) {
     homeHabit: m.homeHabit || 0, awayHabit: m.awayHabit || 0,
     homeShock: m.shock && m.shock.home, awayShock: m.shock && m.shock.away,
     homeTrust,
-    homeEmphasis: emphasisOf(m.tactics), awayEmphasis: null,
+    /* A side the computer runs picks its own priority from the score and the
+       clock, possession by possession (chain-live.js's aiIntent). */
+    homeEmphasis: m.engine !== 'emulate' && m.homeIsAI ? 'auto' : emphasisOf(m.tactics),
+    awayEmphasis: m.engine === 'emulate' ? null : m.awayPriority ? emphasisOf({ emphasis: m.awayPriority }) : 'auto',
     /* Each girl's brief. Only the chain plays them out pass by pass. */
     homeInstructions: m.instructions || {}, awayInstructions: m.awayInstructions || {},
     /* The chain starts the re-roll from the real score; emulate ignores it. */
@@ -680,7 +727,7 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     tactics: plan, awayTactics: o.opponentTactics || o.awayTactics || DEFAULT_TACTICS,
     instructions: instructions || {},
     /* The opponent's briefs, set by its coach (aiBriefsFor), for learning. */
-    awayInstructions: o.opponentInstructions || aiBriefsFor(opponentTeam, awayLu, seed >>> 0),
+    awayInstructions: o.opponentInstructions || aiBriefsFor(opponentTeam, awayLu, seed >>> 0, managedTeam, managedLineup),
     homeHabits: pb.player || {},
     /* Each managed girl's trust in the coach (career.js, trustOnCourt): a
        plain map of id to 0..1. Absent for AI clubs: they play at neutral. */
@@ -764,6 +811,8 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     maxAwayStops: 4,
     cue: null, segSecs: 0, segDt: 0, blendFrom: null,
     headless: !!o.headless,
+    homeIsAI: !!o.homeIsAI,
+    awayPriority: o.awayPriority || null,
     /* What each side wears, decided before the whistle with any clash
        resolved: { home: {primary, secondary}, away: {...} }, where `home` is
        the manager's side as everywhere in this object. Display only. */
@@ -908,16 +957,24 @@ export function clubPlaybook(club) {
   return { plays: Object.keys(pb.plays), sharpness: { ...pb.plays } };
 }
 
-export function playAIMatch(homeClub, awayClub, seed) {
-  const plan = (c) => c.tactics || DEFAULT_TACTICS;
+/* `opts.homePriority` plays the home side as a manager would: a fixed
+   priority ('balanced', 'attack' or 'defence') all match, not the computer's
+   reading of the score; `opts.awayPriority` the same for the away side. For
+   measuring what a priority is worth against each other one. */
+export function playAIMatch(homeClub, awayClub, seed, opts = {}) {
+  const plan = (c) => (c === homeClub && opts.homePriority
+    ? { ...(c.tactics || DEFAULT_TACTICS), emphasis: opts.homePriority }
+    : c.tactics || DEFAULT_TACTICS);
   const fam = familiarityFraction(homeClub.familiarity, plan(homeClub));
   const level = Math.round(fam * 100);
   const homePb = clubPlaybook(homeClub);
   const lineup = aiLineup(homeClub.team, homeClub.avail, null);
-  const briefs = aiBriefsFor(homeClub.team, lineup, seed >>> 0);
+  const briefs = aiBriefsFor(homeClub.team, lineup, seed >>> 0, awayClub.team, aiLineup(awayClub.team, awayClub.avail, null));
   const m = createMatch(homeClub.team, awayClub.team, plan(homeClub), seed, lineup, briefs,
     awayClub.avail, {
       headless: true,
+      homeIsAI: !opts.homePriority,
+      awayPriority: opts.awayPriority,
       managedVenue: 'home',
       managedAvail: homeClub.avail,
       managedFamiliarity: homeClub.familiarity,
@@ -932,7 +989,6 @@ export function playAIMatch(homeClub, awayClub, seed) {
         },
     });
   m.homeAvail = homeClub.avail;
-  m.homeIsAI = true;
   while (!m.finished) {
     endQuarter(m);
     if (m.awaitingLineup) applyLineup(m, aiLineup(homeClub.team, homeClub.avail, m.quartersPlayed), briefs);
@@ -1562,7 +1618,7 @@ function awardMatchAwards(m) {
     if (!entries.length) continue;
     let pp = null;
     for (const e of entries) {
-      const sc = playersPlayerScore(e.stats, e.quarters, e.positions, m.engine);
+      const sc = playersPlayerScore(e.stats, e.quarters, e.positions, m.engine, !!CHAIN_K.GEO);
       if (!pp || sc > pp.sc) pp = { e, sc };
     }
     m.awards[side].ppom = award(side, pp.e, teamOf(other).name);

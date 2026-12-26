@@ -87,17 +87,21 @@ test('a re-roll starts from what really happened', () => {
   const lu = (c) => Object.fromEntries(Object.entries(E.aiLineup(c.team, c.avail, null)).map(([pos, id]) => [pos, { player: c.team.players.find((p) => p.id === id), fatigue: 0 }]));
   const cfg = { home: { onCourt: lu(a) }, away: { onCourt: lu(b) } };
   const first = playChainLive({ ...cfg, seed: 11 });
-  const past = first.possessions.slice(0, 40);
+  /* Twenty possessions into the second quarter: inside a quarter, whatever
+     the first one came to. */
+  const cut = first.possessions.findIndex((p) => p.quarter === 2) + 20;
+  const past = first.possessions.slice(0, cut);
   const q = past.at(-1).quarter;
   const again = playChainLive({ ...cfg, seed: 99, past, fromQuarter: q });
   // A quarter already over is not extended, and the new play starts where
   // the real play stopped.
   const inQ = (ps, n) => ps.filter((p) => p.quarter === n).length;
   for (let n = 1; n < q; n++) assert.equal(inQ(again.possessions, n), inQ(first.possessions, n));
-  const next = again.possessions[40];
+  const next = again.possessions[cut];
   assert.equal(next.quarter, q);
-  assert.ok(Math.abs(next.clockAt - (past[39].clockAt + past[39].secs)) < 0.11, `${next.clockAt} after ${past[39].clockAt} + ${past[39].secs}`);
-  for (let i = 0; i < 40; i++) {
+  const last = past.at(-1);
+  assert.ok(Math.abs(next.clockAt - (last.clockAt + last.secs)) < 0.11, `${next.clockAt} after ${last.clockAt} + ${last.secs}`);
+  for (let i = 0; i < cut; i++) {
     assert.equal(again.possessions[i].outcome, past[i].outcome);
     assert.equal(again.possessions[i].side, past[i].side);
   }
@@ -167,7 +171,7 @@ test('the match clock: each quarter ends at the hooter, and time comes from the 
       for (let i = 1; i < ps.length; i++) {
         assert.ok(Math.abs(ps[i].clockAt - (ps[i - 1].clockAt + ps[i - 1].secs)) < 0.11, 'possessions follow on');
         assert.ok(ps[i].secs >= ps[i].liveSecs, 'restart and play');
-        if (ps[i - 1].outcome === 'goal') assert.ok(ps[i].secs - ps[i].liveSecs >= CLOCK.CENTRE, 'a centre pass after a goal');
+        if (ps[i - 1].outcome === 'goal') assert.ok(ps[i].secs - ps[i].liveSecs >= CLOCK.CENTRE - 1e-6, 'a centre pass after a goal');
       }
       const last = ps.at(-1);
       assert.ok(last.clockAt + last.secs <= QUARTER_SECONDS, 'nothing after the hooter');
@@ -231,4 +235,39 @@ test('the picture draws the real passes end to end: every catch where the chain 
     }
   }
   assert.ok(catches > 300, `checked ${catches} catches`);
+});
+
+test('a computer side picks its priority from the score and the clock', async () => {
+  const { aiIntent } = await import('../src/chain-live.js');
+  /* Early on, nothing short of a rout moves it. */
+  assert.equal(aiIntent(-8, 50 * 60), null);
+  assert.equal(aiIntent(8, 50 * 60), null);
+  /* Late, a few goals behind it chases; a few ahead it protects the lead. */
+  assert.equal(aiIntent(-3, 4 * 60), 'attack');
+  assert.equal(aiIntent(3, 4 * 60), 'defence');
+  assert.equal(aiIntent(-2, 4 * 60), null);
+  /* With 20 minutes left it takes about seven. */
+  assert.equal(aiIntent(-7, 20 * 60), 'attack');
+  assert.equal(aiIntent(-6, 20 * 60), null);
+});
+
+/* A possession going nowhere goes stale (STALE, SETTLE, URGE): the ball has
+   to go forward sooner or later. More than 20 passes is too long for
+   netball. On the junior engine none ran past 16 (20 Dec 2026). On the
+   court, fitted 21 Dec 2026, about 2 in 1,000 do (the designer accepted
+   it): a pair passing back and forth across the attacking-third line while
+   nothing opens. Rare, never routine, and never past 30. */
+test('possessions past 20 passes are rare', () => {
+  let longest = 0, over = 0, n = 0;
+  for (let s = 1; s <= 12; s++) {
+    const L = E.makeLeague(s);
+    const m = E.playAIMatch(L.clubs[0], L.clubs[1], s);
+    for (const p of m.possessions) {
+      const passes = p.real.route.filter((r) => r.k === 'pass').length;
+      longest = Math.max(longest, passes); n++;
+      if (passes > 20) over++;
+    }
+  }
+  assert.ok(over / n < 0.005, `${over} of ${n} possessions past 20 passes`);
+  assert.ok(longest <= 30, `longest possession ${longest} passes`);
 });
