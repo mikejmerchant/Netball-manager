@@ -2253,10 +2253,10 @@ const DEFENCE_STYLES = {
     bad: 'It gives up the short, safe pass, and a team that does not know it well gets pulled apart.',
   },
   pressureFeed: {
-    label: 'Pressure the feed',
-    text: 'Crowd the circle edge and attack the pass in.',
-    good: 'Hands over the ball at the circle edge, and no easy pass to the shooters.',
-    bad: 'Stepping up to the feeder leaves space behind.',
+    label: 'Protect the circle edge',
+    text: 'Mark one on one up the court. Near the circle, WD and C drop back to guard its edge.',
+    good: 'Harder for them to reach the best places to feed from.',
+    bad: 'Their WA and C are often left free near the circle.',
   },
 };
 
@@ -2397,7 +2397,7 @@ function scoutReport(club, league) {
   } else if (t.defenceStyle === 'zone') {
     counters.push('They defend space rather than players. The short pass is there for you. Take care with the long one: a spare defender may be waiting to step in.');
   } else if (t.defenceStyle === 'pressureFeed') {
-    counters.push('They crowd the circle edge. Your feeders will have hands up in front of them.');
+    counters.push('They mark one-on-one until the ball is near the circle. Then their WD and C drop back to guard its edge, so your WA and C will often be free there.');
   } else {
     counters.push('They mark one-on-one. Every player has to get free of her own marker.');
   }

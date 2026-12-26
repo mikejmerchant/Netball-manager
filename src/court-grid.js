@@ -34,7 +34,7 @@
 
 import { LEGAL, OPPOSITE, ATTACK_BIBS, eff, grasp, attentionOf, heightOf, handSalience, K } from './chain.js';
 import { handOf } from './content.js';
-import { AREAS, REACH, areaIndex, areaOf, sideOf, shapeOf, allocate, inShape, passOf, onRelease, onCatch } from './zone.js';
+import { edgeOf, EDGE_FROM, AREAS, REACH, areaIndex, areaOf, sideOf, shapeOf, allocate, inShape, passOf, onRelease, onCatch } from './zone.js';
 
 export const GRID = {
   L: 30.5, W: 15.25,
@@ -244,7 +244,16 @@ function defendTarget(S, court, dBib) {
 const ZONE_POOL = ['GS', 'GA', 'WA', 'C', 'WD', 'GD'];
 /* DRILL: the share of her delay a perfectly drilled plan takes off. */
 export const ZONE = { DRILL: 0.5 };
-export const zoneOn = (S) => !!(K.GEO && S.defPlan?.defenceStyle === 'zone');
+/* PROTECT THE CIRCLE EDGE (the plan whose key is 'pressureFeed', kept so that
+   saved careers need no change). One on one until the ball is in the
+   attacking third, or thrown forward or across to there; then their WD and C
+   leave their players and hold the edge of the circle as a zone of two
+   (zone.js edgeOf), and the rest stay one on one. When the ball goes back out
+   they return to their players. `S.edgeHeld` says whether they are holding it
+   now; while they are, everything that asks zoneOn treats it as a zone. */
+export const edgeOn = (S) => !!(K.GEO && S.defPlan?.defenceStyle === 'pressureFeed');
+export const zoneOn = (S) => !!(K.GEO && (S.defPlan?.defenceStyle === 'zone' || (S.edgeHeld && edgeOn(S))));
+const EDGE_POOL = ['WD', 'C'];
 /* How long a defender takes to see that her job has changed, before she
    moves (seconds). */
 export function zoneDelay(S, bib) {
@@ -259,15 +268,17 @@ export function zoneDelay(S, bib) {
    (ball side and weak side are then other places), the jobs are shared
    out afresh, all together (zone.js allocate), a new job costing its
    handover so that nobody swaps for nothing. */
-function zoneForm(court, S, state, focus, cause, fired = []) {
+function zoneForm(court, S, state, focus, cause, fired = [], bib = S.carrier) {
   /* The ball's side, before it has been on either: the side of the
      carrier's strong hand, where her pass most easily goes. */
   const Z = (court.zone ||= { state: null, side: handOf(S.attack[S.carrier]?.player) === 'L' ? -1 : 1, jobs: {}, hold: {}, log: [] });
   const f = [Math.round(focus[0]), Math.round(focus[1])];
   const side = sideOf(f), flipped = !!side && side !== Z.side && Z.state != null;
   if (side) Z.side = side;
-  const shape = shapeOf(state, f, Z.side, SUPPORT.AHEAD);
-  const pool = ZONE_POOL.filter((b) => S.defence[b] && court.def[b] && !(court.atk[OPPOSITE[b]] && bandOfCell(court.atk[OPPOSITE[b]]) === 4));
+  const edge = edgeOn(S);
+  const shape = !edge ? shapeOf(state, f, Z.side, SUPPORT.AHEAD) : f[0] >= EDGE_FROM ? edgeOf(f, Z.side, !EDGE_POOL.includes(OPPOSITE[bib])) : [];
+  if (edge) S.edgeHeld = shape.length > 0;
+  const pool = (edge ? EDGE_POOL : ZONE_POOL).filter((b) => S.defence[b] && court.def[b] && !(court.atk[OPPOSITE[b]] && bandOfCell(court.atk[OPPOSITE[b]]) === 4));
   const may = (b, q) => mayStand('def', b, bandOfCell(q));
   const who = {};
   if (state === Z.state && !flipped) {
@@ -289,13 +300,13 @@ function zoneForm(court, S, state, focus, cause, fired = []) {
   for (const b of ATTACK_BIBS) {
     if (!S.defence[b] || !court.def[b] || jobs[b]) continue;
     const own = court.atk[OPPOSITE[b]];
-    jobs[b] = { role: b === 'GK' || (own && bandOfCell(own) === 4) ? 'shooting_area' : 'own_player', also: [], station: null, area: null, reach: 0 };
+    jobs[b] = { role: edge ? 'own_player' : b === 'GK' || (own && bandOfCell(own) === 4) ? 'shooting_area' : 'own_player', also: [], station: null, area: null, reach: 0 };
   }
   /* At the start of a possession everyone is already reading the change of
      hands (court.wait); after that, a changed job is seen before it is run to. */
   if (cause !== 'start') {
     for (const b of Object.keys(jobs)) {
-      const was = Z.jobs[b], now = jobs[b];
+      const was = Z.jobs[b] || (edge ? { role: 'own_player', station: null } : null), now = jobs[b];
       const fresh = !was || was.role !== now.role;
       if (fresh || (now.station && !same(was.station, now.station))) Z.hold[b] = Math.max(Z.hold[b] || 0, zoneDelay(S, b) * (fresh ? 2 : 1));
     }
@@ -316,6 +327,8 @@ function zoneForm(court, S, state, focus, cause, fired = []) {
 }
 /* A possession begins: the shape is set on the ball. */
 export function zoneStart(court, S) {
+  S.edgeHeld = false;
+  if (edgeOn(S)) { court.zone = null; if (court.ball && court.ball[0] >= EDGE_FROM && bandOfCell(court.ball) !== 4) zoneForm(court, S, 'CIRCLE_PROTECTION', court.ball, 'start'); return; }
   if (!zoneOn(S) || !court.ball) return;
   court.zone = null;
   zoneForm(court, S, 'SET_SHAPE', court.ball, 'start');
@@ -324,8 +337,14 @@ export function zoneStart(court, S) {
    the shape's state at once, and the shape forms on where the ball is
    going; any other pass is waited for. Returns the pass as the zone reads
    it (zone.js passOf). */
-export function zoneRelease(court, S, to) {
+export function zoneRelease(court, S, to, bib = null) {
   const from = court.atk[S.carrier] || court.ball;
+  if (edgeOn(S)) {
+    if (!from || !to || to[0] < EDGE_FROM || bandOfCell(to) === 4) return null;
+    const p = passOf(from, to, laneCells(from, to));
+    if (p.direction === 'forward' || p.switched) zoneForm(court, S, 'CIRCLE_PROTECTION', to, 'release', [], bib || S.carrier);
+    return p;
+  }
   if (!zoneOn(S) || !court.zone || !from || !to) return null;
   const pass = passOf(from, to, laneCells(from, to));
   const { state, fired } = onRelease(court.zone.state, pass, court.zone.side);
@@ -338,6 +357,11 @@ export function zoneRelease(court, S, to) {
    on a ball that has gone away from the goal it defends, so nobody chases
    it up the court. */
 export function zoneCatch(court, S, from, to) {
+  if (edgeOn(S)) {
+    if (!to || bandOfCell(to) === 4) return null;
+    if (to[0] >= EDGE_FROM || S.edgeHeld) zoneForm(court, S, to[0] >= EDGE_FROM ? 'CIRCLE_PROTECTION' : 'SET_SHAPE', to, 'catch');
+    return null;
+  }
   if (!zoneOn(S) || !court.zone || !to) return null;
   const pass = from ? passOf(from, to, laneCells(from, to)) : null;
   const { state, fired } = pass ? onCatch(court.zone.state, pass) : { state: court.zone.state, fired: [] };
@@ -352,6 +376,7 @@ export function onBall(S, court) {
   const own = OPPOSITE[S.carrier];
   const jobs = court && zoneOn(S) ? court.zone?.jobs : null;
   if (!jobs) return own;
+  if (edgeOn(S)) return markerOf(S, court, S.carrier) || own;
   for (const b of ZONE_POOL) if (jobs[b] && (jobs[b].role === 'ball_pressure' || jobs[b].also.includes('ball_pressure'))) return b;
   return own;
 }

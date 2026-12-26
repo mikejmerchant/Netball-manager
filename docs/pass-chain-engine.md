@@ -150,7 +150,7 @@ A plan's effects are scaled by how well drilled the side is in it, `pull = 0.3 +
 | Attack: **fast** | Forward options get a bonus; she releases sooner; runners ahead of the ball are freer, and her receivers favour the forward lead in the duel (`FAST_LEAD`); the turnover edge is bigger; passes are wilder | `FAST_FORWARD`, `FAST_HURRY`, `FAST_RUN`, `FAST_TRANSITION`, `FAST_WILD` |
 | Defence: **one-on-one** | Every marker denies a little more | `ONE_ON_ONE_DENY` |
 | Defence: **zone** | Guards space, not players: it sits deep (receivers ahead of the ball are tighter), and every marker plays goal-side (the duel: she sees every lead in front of her, but none is blind to her). It reads the lanes better. Both wear off with each pass, so a patient side unpicks it. | `ZONE_DEEP`, `ZONE_LANE`, `ZONE_DECAY` |
-| Defence: **pressure the feed** | The feed is tipped more, and more for every half-second the feeder holds; the shooters get a little more space behind the press | `PRESS_FEED`, `PRESS_SPACE` |
+| Defence: **pressure the feed** (the band engine; on the court it is now "protect the circle edge", docs/pressure-the-feed.md) | The feed is tipped more, and more for every half-second the feeder holds; the shooters get a little more space behind the press | `PRESS_FEED`, `PRESS_SPACE` |
 
 The style matrix, from goals per possession at 0.9 familiarity, 12 squad pairs × 700 mixed starts, with loss per pass in brackets:
 

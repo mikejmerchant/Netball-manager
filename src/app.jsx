@@ -1970,7 +1970,7 @@ const TRAINING_AREAS = [
   { id: 'team', tab: 'The team', title: 'What the team can do',
     intro: 'The moves the team practises together, and how well the girls understand the game. For this week’s squad session, choose a session here, or practise a move from the playbook. Girls also learn in matches: every quarter teaches the parts of the game her position lives with.' },
   { id: 'plan', tab: 'The plan', title: 'How well the team knows its plan',
-    intro: 'Your team plan is how the team plays. It says how they attack: patient build-up, or a fast break. And how they defend: one on one, guarding areas (a zone), or pressure on the pass into the circle. A team that knows its plan well plays it without thinking. Some plans work better against some opponents.' },
+    intro: 'Your team plan is how the team plays. It says how they attack: patient build-up, or a fast break. And how they defend: one on one, guarding areas (a zone), or protecting the edge of the circle. A team that knows its plan well plays it without thinking. Some plans work better against some opponents.' },
   { id: 'fitness', tab: 'Fitness', title: 'Fitness',
     intro: 'How much energy the girls have. It depends on fitness work in training, on rest, and on how many quarters each girl plays.' },
 ];

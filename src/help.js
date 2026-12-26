@@ -193,7 +193,7 @@ export const HELP_ENTRIES = [
       'Under each plan is a short description of how it attacks and defends.',
       'Playing a plan in matches teaches it too, and every instruction you give the girls on the team sheet adds to that. The week in review says how much the match settled the plan in. Matches take a plan only so far; training makes it second nature.',
     ],
-    see: ['team-plan', 'coach-one-on-one', 'coach-zone', 'coach-feed-pressure', 'training-areas', 'changing-plan', 'instructions'],
+    see: ['team-plan', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'training-areas', 'changing-plan', 'instructions'],
   },
   {
     id: 'conditioning-rest', term: 'Fitness and rest', section: 'Training',
@@ -220,7 +220,7 @@ export const HELP_ENTRIES = [
       'Every session is on the Training tab. Choose one as the squad session and the whole squad does it. Or set it as one girl’s extra work, on the Individual focus page or on her player page.',
       'Height and which hand she favours cannot be coached. She grows in her own time.',
     ],
-    see: ['training', 'individual-focus', 'skills', 'player-detail', 'coach-one-on-one', 'coach-zone', 'coach-feed-pressure'],
+    see: ['training', 'individual-focus', 'skills', 'player-detail', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge'],
   },
   {
     id: 'coach-shooting', term: 'Coaching shooting', section: 'Coach’s handbook',
@@ -342,7 +342,7 @@ export const HELP_ENTRIES = [
       'What it asks: every player has to win her own contest, so a weak marker is soon found out. It is hard on opponents who pass or choose badly.',
       'Sessions: Marking and fronting, for the close work. Defensive cover, for helping a team-mate who has been beaten.',
     ],
-    see: ['handbook', 'coach-zone', 'coach-feed-pressure', 'coach-marking', 'team-plan'],
+    see: ['handbook', 'coach-zone', 'coach-circle-edge', 'coach-marking', 'team-plan'],
   },
   {
     id: 'coach-zone', term: 'Coaching a zone', section: 'Coach’s handbook',
@@ -355,20 +355,20 @@ export const HELP_ENTRIES = [
       'What it asks: the team has to know it well, or gaps open up. It can cover for players who are not strong markers.',
       'Sessions: Practise the team plan, so that everyone moves together. Defensive cover, for knowing where to be.',
     ],
-    see: ['handbook', 'coach-one-on-one', 'coach-feed-pressure', 'coach-intercepting', 'team-plan', 'team-plan-drill'],
+    see: ['handbook', 'coach-one-on-one', 'coach-circle-edge', 'coach-intercepting', 'team-plan', 'team-plan-drill'],
   },
   {
-    id: 'coach-feed-pressure', term: 'Coaching pressure on the feed', section: 'Coach’s handbook',
+    id: 'coach-circle-edge', term: 'Coaching the circle edge', section: 'Coach’s handbook',
     text: [
-      'Each player marks one opponent, as in one on one. The difference is at the edge of the circle, where the team works hardest to spoil the pass in to the shooters.',
-      'Get to the feeder as she lands. Get your hands up over the ball from three feet (0.9 metres). Any nearer is a penalty.',
-      'Behind her, the Goal Keeper and Goal Defence work to get in front of the shooters, so there is no easy pass to throw.',
-      'Keep your balance. Falling or reaching into the feeder gives away a penalty.',
-      'If the ball gets in: turn, get between the shooter and the post, and be ready for the rebound.',
-      'What it asks: quick feet and good balance, because stepping up to the feeder leaves space behind.',
-      'Sessions: Marking and fronting, for hands up and getting in front. Rebounding and boxing out, for when the shot goes up.',
+      'Up the court, each player marks one opponent, as in one on one. When the ball gets near the circle, the Wing Defence and the Centre leave their players and drop back to guard its edge.',
+      'One stands where the pass into the circle would cross the edge. The other guards the next space, towards the middle.',
+      'If the feeder is on the edge herself, go to her. Stay three feet (0.9 metres) away and get your hands up over the ball. Any nearer is a penalty.',
+      'The Goal Keeper and Goal Defence stay with their own players, and work to get in front of the shooters.',
+      'When the ball goes back out, find your own player again.',
+      'What it asks: the Wing Defence and Centre have to see the moment to drop, and go together. The other team’s Wing Attack and Centre will often be free. That is the price of guarding the edge.',
+      'Sessions: Practise the team plan, so that both drop at the same moment. Defensive cover, for knowing where to be. Marking and fronting, for the one-on-one work.',
     ],
-    see: ['handbook', 'coach-one-on-one', 'coach-zone', 'coach-marking', 'coach-rebounding', 'team-plan'],
+    see: ['handbook', 'coach-one-on-one', 'coach-zone', 'coach-marking', 'team-plan', 'team-plan-drill'],
   },
   /* ---- Match day --------------------------------------------------------- */
   {
@@ -398,11 +398,11 @@ export const HELP_ENTRIES = [
     id: 'team-plan', term: 'Team plan', section: 'Match day',
     image: 'team-plan', caption: 'The team plan on the Line-up tab.',
     text: [
-      'The team plan is how your team sets out to play. It has an attacking style and a defending style. In attack: building up slowly, or a fast break. In defence: each player marking one opponent, guarding an area (a zone), or pressing hard on the pass into the circle. Tap a button in each row to choose. Point at or tap a style to read more about it. The Coach’s handbook has the coaching principles of each way of defending.',
+      'The team plan is how your team sets out to play. It has an attacking style and a defending style. In attack: building up slowly, or a fast break. In defence: each player marking one opponent, guarding an area (a zone), or protecting the edge of the circle. Tap a button in each row to choose. Point at or tap a style to read more about it. The Coach’s handbook has the coaching principles of each way of defending.',
       'The number at the top shows how well your team knows the plan you have chosen.',
       'You only know another team’s plan once you have played them. The scouting report says what they played last time.',
     ],
-    see: ['team-plan-drill', 'coach-one-on-one', 'coach-zone', 'coach-feed-pressure', 'changing-plan', 'scouting', 'playbook'],
+    see: ['team-plan-drill', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'changing-plan', 'scouting', 'playbook'],
   },
   {
     id: 'changing-plan', term: 'Changing the plan in a match', section: 'Match day',

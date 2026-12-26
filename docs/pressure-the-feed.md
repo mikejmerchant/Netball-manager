@@ -1,12 +1,35 @@
-# Pressure the feed: can it be a real plan? (25 Dec 2026)
+# Protect the circle edge (was "Pressure the feed")
 
-**Trial only. Nothing here is in the game.** The trial failed one of the three
-marks set before it was run, so it was not built in and not tuned. Later tests
-(26 Dec, at the end) found a smaller gain that does not need `LANE_SPARE`.
+**In the game since 26 Dec 2026,** by the designer's decision after a second
+opinion, as a plan beside one on one and the zone. It is the rule below without
+`LANE_SPARE`: a spare defender on the edge wins no more of the balls she
+reaches than any other. The plan's key is still `pressureFeed`, so saved
+careers and rival clubs that used the old plan play the new one, and what a
+team knew of it carries over.
 
-## Today
+- Code: `edgeOf` in `src/zone.js`; `edgeOn`, `zoneForm`, `zoneRelease`,
+  `zoneCatch` in `src/court-grid.js`; `passOdds` in `src/chain.js`.
+- Tests: `tests/circle-edge.test.mjs`.
+- What to expect: 2.4 ± 1.1 fewer goals conceded per 100 possessions than one
+  on one with ordinary squads (240 pairs). No opponent has been found that it is
+  clearly wrong for, and there is no match data behind it.
+- With it went a correction to how the attack looks ahead (`goesWith`,
+  `src/chain.js`), which also applies to the zone.
+- Off the court (the older band engine, `GEO` 0) nothing changed: `PRESS_FEED`
+  and `PRESS_SPACE` still stand for the plan there.
 
-On the court engine the plan plays as one on one. Its extra tip chance
+The rest of this file is how it got there. In the trial's code `edgeOf` was
+`frontOf`.
+
+# The trial (25 Dec 2026)
+
+It failed one of the three marks set before it was run, so it was not built in
+and not tuned. Later tests (26 Dec, at the end) found a smaller gain that does
+not need `LANE_SPARE`, and that is what was built.
+
+## The plan before
+
+On the court engine the plan played as one on one. Its extra tip chance
 (`PRESS_FEED`) is read by the band engine only; `PRESS_SPACE` gives the
 shooters slightly more room. What the plan describes, one on one does already:
 the feeder's marker is on her in about 96% of looks in the attacking third,
@@ -97,7 +120,7 @@ it, and for the interception rule to go. Marks were set before each run.
 - **A flaw found on the way.** Looking ahead (`feedOf`, `aheadOf`), the attack
   moves the receiver's opposite number with her even when that defender is
   holding a space. Corrected in the copy: −0.5 ± 1.2 on the plan, +0.4 ± 1.4 on
-  the zone, one on one the same seed for seed. It is still in the game.
+  the zone, one on one the same seed for seed.
 - **Quick ball** (the fast plan) does not beat it: −1.3 ± 3.0 without the rule,
   −4.8 ± 3.1 with it.
 - **GA out as a feeder** (the playmaker role, untouched) looked like the answer

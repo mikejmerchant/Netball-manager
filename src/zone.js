@@ -242,6 +242,41 @@ export function shapeOf(state, focus, side, ahead = SHAPE.AHEAD) {
   return out;
 }
 
+/* ---- THE EDGE OF THE CIRCLE (the plan "protect the circle edge") ---------
+
+   With the ball in the attacking third two defenders leave their players and
+   hold the edge of the circle: the cells that touch it, in order round it
+   (EDGE). The first holds the cell the feed would cross, the one nearest the
+   line from the ball to the post; if the feeder is on the edge herself, she
+   goes there, on to her (or, if the feeder has a marker of her own, `marked`,
+   the two stand either side of her). The second holds the next cell toward
+   the middle; from the middle, the one on the side the ball is on, or was
+   last on. EDGE_FROM is the first row of the attacking third. */
+export const EDGE = [[11, 0], [10, 0], [9, 1], [9, 2], [9, 3], [10, 4], [11, 4]];
+export const EDGE_FROM = 8;
+const sameCell = (a, b) => a[0] === b[0] && a[1] === b[1];
+/* How far an edge cell is from the line ball to post: rows are 2.54 m and
+   channels 3.05 m; the post is on the goal line, in the middle. */
+const offLine = (q, f) => {
+  const px = 12 - (f[0] + 0.5), py = 2.5 - (f[1] + 0.5), qx = q[0] - f[0], qy = q[1] - f[1];
+  const ax = px * 2.54, ay = py * 3.05, bx = qx * 2.54, by = qy * 3.05, n = ax * ax + ay * ay;
+  const t = Math.max(0, Math.min(1, (ax * bx + ay * by) / n));
+  return Math.hypot(bx - t * ax, by - t * ay);
+};
+export function edgeOf(focus, side, marked = false) {
+  const f = [Math.round(focus[0]), Math.round(focus[1])], s = side < 0 ? -1 : 1;
+  const at = EDGE.findIndex((q) => sameCell(q, f));
+  let i = at, j;
+  if (at >= 0 && marked) {
+    /* Her own marker is on her: one either side of her. */
+    i = at === 0 ? 1 : at === 6 ? 5 : at - 1; j = at === 0 ? 2 : at === 6 ? 4 : at + 1;
+  } else {
+    if (at < 0) { i = 0; EDGE.forEach((q, n) => { if (offLine(q, f) < offLine(EDGE[i], f) - 1e-9) i = n; }); }
+    j = i < 3 ? i + 1 : i > 3 ? i - 1 : 3 + s;
+  }
+  return [['ball_side_cover', EDGE[i]], ['circle_front_cover', EDGE[j]]].map(([role, q]) => ({ role, station: q, area: areaOf(q), also: [] }));
+}
+
 /* ---- WHO TAKES WHICH ----------------------------------------------------- */
 
 /* The allocation: every open responsibility and every free defender

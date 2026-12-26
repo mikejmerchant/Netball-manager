@@ -162,7 +162,7 @@ test('a patient plan passes more and loses less per pass than a fast one', () =>
   assert.ok(pat.perPass < fast.perPass, `lost per pass: patient ${pat.perPass}, fast ${fast.perPass}`);
 });
 
-test('pressure on the feed loses more feeds; a zone picks off more early balls', () => {
+test('off the court: protecting the circle edge loses more feeds; a zone picks off more early balls', () => {
   const lostFeed = (style) => rate(4000, 31, { defPlan: style && { defenceStyle: style }, defFamiliarity: 0.9 }, STARTS[2],
     (p) => p.chain.some((t) => t.to === 'FEED_LOST'));
   assert.ok(lostFeed('pressureFeed') > lostFeed('oneOnOne'));

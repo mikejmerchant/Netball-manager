@@ -726,7 +726,7 @@ function openMatchPossession(i) {
 /* ---- team plans and player instructions --------------------------------- */
 
 const ATTACK_STYLES = [['', 'No plan'], ['patient', 'Patient build-up'], ['fast', 'Fast break']];
-const DEFENCE_STYLES = [['', 'No plan'], ['oneOnOne', 'One-on-one'], ['zone', 'Zone'], ['pressureFeed', 'Pressure the feed']];
+const DEFENCE_STYLES = [['', 'No plan'], ['oneOnOne', 'One-on-one'], ['zone', 'Zone'], ['pressureFeed', 'Protect the circle edge']];
 const EMPHASES = [['', 'Balanced'], ['attack', 'Attack'], ['defence', 'Defence']];
 const opts = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
 

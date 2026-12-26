@@ -1493,14 +1493,14 @@ function planHabit(fam) {
    attack has the better of it, -1 where the defence does.
 
      patient build-up pulls a zone apart, but one-on-one marking gives it
-       no time, and pressure on the feed strangles it;
+       no time, and a defence protecting the circle edge strangles it;
      a fast break gets a little past one-on-one markers, runs into a zone
-       that holds its shape, and is through pressure on the feed before it
-       can set.
+       that holds its shape, and is into the circle before a defence can
+       set on its edge.
 
    So one-on-one is the reliable defence, a zone the specialist against
-   speed, and pressure on the feed the gamble: best against a patient side,
-   worst against a quick one. `PLAN_BASE` is each attacking style's own lean:
+   speed, and protecting the circle edge the gamble: best against a patient
+   side, worst against a quick one. `PLAN_BASE` is each attacking style's own lean:
    patient build-up is the safer way to play, a fast break the riskier, so
    that neither attacking style is simply better across the three defences. */
 const STYLE_FIT = {

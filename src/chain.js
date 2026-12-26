@@ -39,7 +39,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, isSpare, zoneOn, zoneRelease, zoneCatch, markerOf, onBall, pressureOf } from './court-grid.js';
+import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, isSpare, zoneOn, edgeOn, zoneRelease, zoneCatch, markerOf, onBall, pressureOf } from './court-grid.js';
 import { classify } from './zone.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
@@ -730,7 +730,7 @@ export const K_INFO = {
   CONTACT_WINDOW: info('With GEO: contact at the catch. A defender who gets there within this many seconds after the ball is too late for it but not for the girl: a penalty. A global constant, fitted to elite penalty counts (about 100-128 a game in Super Netball, both sides, docs/mechanistic-audit.md).', ['ARRIVE', 'FEED', 'PENALTY']),
   CONTEST_PROBIT: info('With GEO: the contest at the catch (CONTEST_SLOPE, a logit) in the normal\'s units (about 1/1.7).', [...PASS_ODDS, 'FEED']),
   GEO_PICK: info('With GEO: how often a help defender who gets to the ball\'s line in time takes it cleanly, times her intercepting. A global scale.', ['A_SCAN']),
-  LANE_SPARE: info('With GEO, in a zone: how much of what GEO_PICK leaves over a spare defender takes (nobody to mark, watching the ball) when she gets to its line first, times her intercepting. Sized on the designer\'s judgement (24 Dec 2026) that she wins about one such ball in four.', ['A_SCAN']),
+  LANE_SPARE: info('With GEO, in a zone: how much of what GEO_PICK leaves over a spare defender takes (nobody to mark, watching the ball) when she gets to its line first, times her intercepting. Sized on the designer\'s judgement (24 Dec 2026) that she wins about one such ball in four. The plan to protect the circle edge does not use it.', ['A_SCAN']),
   GO_JUDGE: info('With GEO: how far off (seconds) a WA or GA told to go the moment they win it reads whether a team-mate gets to the ball before it arrives, at no transition understanding and full attention. She goes if she reads that one does.', [...PASS_ODDS, 'FEED']),
   GEO_BIAS: info('With GEO: added to the race term: a global base rate, fitted with GEO_SCALE on pro squads (strength 16-18) to the pass-level evidence: 98.5% of first centre passes kept and about 5.6% of passes lost (docs/mechanistic-audit.md, why passes were so risky). Turnovers per possession then follow from how many passes a possession takes.', ['A_SCAN']),
   SEP_CIRCLE: info('Extra difficulty of getting free inside the circle.', ['A_SCAN', 'CIRCLE']),
@@ -760,7 +760,7 @@ export const K_INFO = {
   DEF_CONTACT: info('Chance the defender makes contact on a catch: a penalty pass, and the attack keeps it.', ['ARRIVE', 'PENALTY']),
   CLEAR_PRESS: info('Defensive third: chance the clear out of defence is picked off by the opposition\'s pressing shooters, before skills.', ['D_CHOOSE', 'CLEAR', 'PRESSED']),
   CLEAR_LANE: info('Defensive third: the lanes out of defence are busier; lane interceptions on the clear are multiplied by this.', ['D_CHOOSE', 'CLEAR']),
-  FEED_TIP: info('Attacking third: chance the feed is tipped by the feeder\'s marker, before skills and pressure on the feed.', FEED_ODDS),
+  FEED_TIP: info('Attacking third: chance the feed is tipped by the feeder\'s marker, before skills and the defence plan.', FEED_ODDS),
   FEED_INT: info('Attacking third: chance a circle defender (GK/GD) picks off the feed, before skills, separation and feed type.', FEED_ODDS),
   LOB_WILD: info('A lob over a fronting defender (a feed, or a ball to the run behind a fronting marker) is this much more likely to be off target.', [...FEED_ODDS, ...PASS_ODDS]),
   LOB_HEIGHT: info('Weight of height in the contest for a lob (0.30 for other balls).', FEED_ODDS),
@@ -844,8 +844,8 @@ export const K_INFO = {
   ZONE_DEEP: info('Defence plan "zone" (band engine; on the court the zone is where its defenders stand: court-grid.js, zone.js): it sits deep, so receivers ahead of the ball are this much tighter (logit)...', SCANS),
   ZONE_LANE: info('...but the lanes are covered: help-defender reads up by this share (a third of it for a short ball within a band)...', PASS_ODDS),
   ZONE_DECAY: info('...the lanes and the deep line fading by this share with each pass the attack makes: a patient attack pulls a zone apart.', [...SCANS, ...PASS_ODDS]),
-  PRESS_FEED: info('Defence plan "pressure on the feed": the feed tip goes up by this share per half-second the feeder holds it. A quick feeder is through it.', FEED_ODDS),
-  PRESS_SPACE: info('Defence plan "pressure on the feed": the press leaves space behind; shooters freer by this (logit).', ['A_SCAN']),
+  PRESS_FEED: info('Off the court (no GEO), the defence plan "protect the circle edge": the feed tip goes up by this share per half-second the feeder holds it. A quick feeder is through it.', FEED_ODDS),
+  PRESS_SPACE: info('Off the court (no GEO), the defence plan "protect the circle edge": the press leaves space behind; shooters freer by this (logit).', ['A_SCAN']),
   SCREEN_SEP: info('Intent "defence", their ball: the GA drops into the centre third with the C and WA, a midfield screen. Receivers in the centre third tighter by this (logit).', SCANS),
   SCREEN_LANE: info('...and she reads the lanes through the centre third as an extra help defender, at this share of a full one.', PASS_ODDS),
   SCREEN_GD_FREE: info('...the price: the GD she should be marking is free in her own defensive third by this (logit).', SCANS),
@@ -1325,10 +1325,10 @@ export const STATES = {
   C_CHOOSE: { label: 'Choose: transit', lane: 'C', col: 3, row: 2, kind: 'step', what: 'Centre third: value, not bib. Forward options seen first; a low-vision passer may not see the ball back to the WD.', reads: CHOOSE_READS },
   C_HOLD: { label: 'Hold (centre)', lane: 'C', col: 2, row: 3, kind: 'step', what: 'Half a second passes; drivers keep working.', reads: HOLD_READS },
 
-  A_SCAN: { label: 'Scan: position', lane: 'A', col: 2, row: 4, kind: 'step', what: 'Attacking third. The feeder is on the circle edge. Shooters work for position against their keeper: holding, circle work and height count, as do the hold, roll-off and fronting. Pressure on the feed leaves the shooters a little freer.', reads: R(['shooters: holding, leading, driving, height', 'keepers: marking, speed, height'], ['circleWork', 'leadTiming', 'keepers: denyFront'], ['plan style', 'emphasis', 'called play'], ['circle briefs', 'keepers\' fronting briefs'], ['moment', 'lapse']) },
+  A_SCAN: { label: 'Scan: position', lane: 'A', col: 2, row: 4, kind: 'step', what: 'Attacking third. The feeder is on the circle edge. Shooters work for position against their keeper: holding, circle work and height count, as do the hold, roll-off and fronting. A defence protecting the circle edge has its WD and C on the edge, off their own players.', reads: R(['shooters: holding, leading, driving, height', 'keepers: marking, speed, height'], ['circleWork', 'leadTiming', 'keepers: denyFront'], ['plan style', 'emphasis', 'called play'], ['circle briefs', 'keepers\' fronting briefs'], ['moment', 'lapse']) },
   A_CHOOSE: { label: 'Choose: feed/keep', lane: 'A', col: 3, row: 4, kind: 'step', what: 'Attacking third. A ball into the circle is a FEED, valued by the shot it should lead to (the free shooter is worth more than the marked one). Otherwise a pass across the edge, or back out to reset.', reads: CHOOSE_READS },
-  A_HOLD: { label: 'Hold (edge)', lane: 'A', col: 2, row: 5, kind: 'step', what: 'The feeder holds on the edge; shooters keep working. Against pressure on the feed every half-second held makes the feed riskier.', reads: HOLD_READS },
-  FEED: { label: 'Feed', lane: 'A', col: 4, row: 4, kind: 'step', what: 'The ball into the circle. Flat to a free shooter; a lob over a fronting keeper (height counts more, wilder); a bounce past tight marking (harder to read, wilder). Tipped by the feeder\'s marker (more under pressure on the feed), picked off by GK/GD, contested, dropped, or stepped with. Contact gives a penalty.', reads: R(['feeder: accuracy, feed, vision', 'shooter: holding, leading, height', 'keepers: marking, intercepting, height'], ['keepers: helpCover', 'read_the_feeder'], ['defence plan: pressure on the feed, zone', 'emphasis'], ['cover briefs', 'circle briefs'], ['feed type', 'held time', 'moment: packed circle']) },
+  A_HOLD: { label: 'Hold (edge)', lane: 'A', col: 2, row: 5, kind: 'step', what: 'The feeder holds on the edge; shooters keep working.', reads: HOLD_READS },
+  FEED: { label: 'Feed', lane: 'A', col: 4, row: 4, kind: 'step', what: 'The ball into the circle. Flat to a free shooter; a lob over a fronting keeper (height counts more, wilder); a bounce past tight marking (harder to read, wilder). Tipped by the feeder\'s marker, picked off by GK/GD (or a WD or C holding the edge), contested, dropped, or stepped with. Contact gives a penalty.', reads: R(['feeder: accuracy, feed, vision', 'shooter: holding, leading, height', 'keepers: marking, intercepting, height'], ['keepers: helpCover', 'read_the_feeder'], ['defence plan: circle edge, zone', 'emphasis'], ['cover briefs', 'circle briefs'], ['feed type', 'held time', 'moment: packed circle']) },
   FEED_LOST: { label: 'Feed lost', lane: 'A', col: 5, row: 5, kind: 'turnover', what: 'Tipped, intercepted, contested, astray or stepped. Turnover in the circle or on its edge.', reads: R() },
 
   CIRCLE: { label: 'Circle: shoot/pass', lane: 'CIRCLE', col: 3, row: 6, kind: 'step', what: 'The shooter has it. Where she caught it (close, mid, long) comes from her separation, her holding and her bib. Shoot, pass across to the other shooter for a closer shot, or recycle it to the edge. Shooters are told to shoot (SHOOT_BIAS).', reads: R(['shooting', 'accuracy', 'holding', 'keeper: marking, intercepting, height'], ['circleWork'], [], ['circle briefs'], ['separation at the catch', 'fatigue', 'temperament', 'trust', 'rush_shot']) },
@@ -1419,7 +1419,7 @@ export function separation(rng, S, bib, band, opts = {}) {
   if (inCircle) {
     if (!geo) terms.push(['in the circle', -K.SEP_CIRCLE]);
     if (!geo) terms.push(['height v her keeper', K.CIRCLE_HEIGHT * (heightOf(a) - heightOf(d))]);
-    if (dStyle === 'pressureFeed') terms.push(['space behind the press', K.PRESS_SPACE * S.defPull]);
+    if (dStyle === 'pressureFeed' && !geoOn(S)) terms.push(['space behind the press', K.PRESS_SPACE * S.defPull]);
   }
   if (MOMENT_TIGHTENS[moment]?.includes(bib)) {
     terms.push([`moment: ${moment}`, -K.MOMENT_TIGHT]);
@@ -1754,9 +1754,11 @@ export function passOdds(S, bib, sep, opts = {}) {
       if (opts.gone?.includes(h)) continue;
       const early = -(m - anticipate(S, h, bib, 'help', to < 4 && to <= from));
       /* Taking it: as any help defender does, one eye on her own player and
-         arriving with the ball (GEO_PICK); more often if she is spare. */
+         arriving with the ball (GEO_PICK); more often if she is spare in a
+         zone. (At the edge of the circle nobody has counted it, so a spare
+         defender there takes it as often as any other.) */
       const spare = isSpare(S, S.grid, h);
-      const pick = K.GEO_PICK + (spare ? K.LANE_SPARE * (1 - K.GEO_PICK) : 0);
+      const pick = K.GEO_PICK + (spare && !edgeOn(S) ? K.LANE_SPARE * (1 - K.GEO_PICK) : 0);
       const p = clamp(phi(early / K.GEO_SIGMA) * pick * eff(defence[h], 'intercepting', h, dSit) * reach(h), 0, 0.9);
       if (p > 1e-4) { lane.push([h, p]); pLaneClear *= 1 - p; if (spare) pSpareClear *= 1 - p; }
     }
@@ -1922,7 +1924,7 @@ function leadWorth(S, bib, race, z) {
    keeper set against the old ball has to get round her shooter to the new
    one (her stance's switch, court-grid.js). The passer reads it: for each
    shooter, her race from where she stands to a feed from the receiver's
-   catch cell, the receiver's marker gone with her, every defender where she
+   catch cell, whoever is marking her gone with her, every defender where she
    is now. Returns the best such feed's worth, or null. */
 /* THE CATCH SETTLE: from the catch until she can pass. Her feet: LAND, or
    stopping from her speed at the catch at SETTLE_DECEL, whichever is
@@ -1938,7 +1940,7 @@ function settleOf(a, bib, v, situation) {
 /* THE CENTRE THIRD LOOKED AHEAD (on the court, GEO). A catch in the centre
    third is worth the best pass on from where she catches it: to a team-mate
    leading into the attacking third, from where that team-mate stands now,
-   with her marker moved with her (as feedFrom). The ball there is worth its
+   with whoever is marking her moved with her (as feedFrom). The ball there is worth its
    band; lost, what the other side gets. So a catch on the attacking line,
    one pass from the edge, is worth more than one by the defending line. */
 function aheadFrom(S, bib, cell) {
@@ -1951,8 +1953,12 @@ function aheadFrom(S, bib, cell) {
   S.lookMemo?.set(key, v);
   return v;
 }
+/* Who would go with her to the catch, as the attack looks ahead: her
+   opposite number, one on one. A defender holding a space stays where she is,
+   so in a shape it is whoever is marking her, or nobody. */
+export const goesWith = (S, bib) => (zoneOn(S) ? markerOf(S, S.grid, bib) : OPPOSITE[bib]);
 function aheadOf(S, bib, cell, grid) {
-  const dBib = OPPOSITE[bib];
+  const dBib = goesWith(S, bib);
   const g2 = { ...grid, atk: { ...grid.atk, [bib]: [...cell] }, def: grid.def[dBib] ? { ...grid.def, [dBib]: [...cell] } : grid.def, ball: [...cell] };
   const S2 = { ...S, carrier: bib, ball: 2, grid: g2, race: {}, held: 0, centreFirst: false, playAct: null, leadClaims: [] };
   let best = null;
@@ -1981,7 +1987,7 @@ function feedFrom(S, bib, cell) {
   return v;
 }
 function feedOf(S, bib, cell, grid) {
-  const dBib = OPPOSITE[bib];
+  const dBib = goesWith(S, bib);
   const g2 = { ...grid, atk: { ...grid.atk, [bib]: [...cell] }, def: grid.def[dBib] ? { ...grid.def, [dBib]: [...cell] } : grid.def, ball: [...cell] };
   const S2 = { ...S, carrier: bib, grid: g2, race: {}, held: 0 };
   let best = null;
@@ -2767,7 +2773,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (grid) { const rc = best.oddsOpts?.race || S.race?.[best.bib]; grid.leadTo = rc?.target ? { [best.bib]: rc.target } : null; }
     /* A zone sees the ball thrown: forward or across the court, its shape
        starts to move for where the ball is going (court-grid.js zoneRelease). */
-    if (grid && zoneOn(S)) zoneRelease(grid, S, (best.oddsOpts?.race || S.race?.[best.bib])?.target);
+    if (grid && (zoneOn(S) || edgeOn(S))) zoneRelease(grid, S, (best.oddsOpts?.race || S.race?.[best.bib])?.target, best.bib);
     S.passes++; S.clock += flightT;
     const oddsView = {
       receiver: best.bib, band: best.band, lob: o.lob, kind: o.kind, feedType: o.feedType,
@@ -2863,7 +2869,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     if (grid) { const rc = best.oddsOpts?.race || S.race?.[best.bib]; if (rc?.target) { grid.atk[best.bib] = [...rc.target]; if (grid.prog?.atk) grid.prog.atk[best.bib] = 0; } grid.leadTo = null; }
     /* A zone sees it caught: its state moves on what the pass was, and its
        shape forms on the new carrier (court-grid.js zoneCatch). */
-    if (grid && zoneOn(S)) zoneCatch(grid, S, S.catchFrom, grid.atk[best.bib]);
+    if (grid && (zoneOn(S) || edgeOn(S))) zoneCatch(grid, S, S.catchFrom, grid.atk[best.bib]);
     /* The catch settle (on the court): she has to stop and get her feet, and
        look up and read the court, before she can pass. Taken on the run she
        stops from her lead's speed; she reads while she does, and a quick
