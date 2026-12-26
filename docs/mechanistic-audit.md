@@ -2904,3 +2904,153 @@ There is no single fault to find. Several choices that cannot be checked
 without match data are each worth a point to six at strength 11, and between
 them they put the zone anywhere from 52 to 60 goals per 100. What is missing
 is a figure for what a zone should concede.
+
+## Match evidence, and how to use it (26 Dec 2026)
+
+The designer compiled the match evidence into a table:
+`docs/evidence/match-evidence.csv`. The rule that comes with it:
+
+- **It is a guide, not something to fit.** A scoreline comes from many
+  mechanisms and from how the two teams differ.
+- **Never adjust one mechanism to meet these figures.** If a change is ever
+  needed, it goes to the parameters that describe a whole team.
+- **Be slow to change mechanisms at all.** Only when strictly necessary.
+
+`tools/evidence-report.mjs` sets the engine beside it, and the Help page "The
+game and real netball" draws the result. No test checks how close they are.
+
+**Nothing in the engine was changed for this.** The figures below are 144 of
+the game's own matches on professional squads (48 each at strengths 18, 17 and
+16, both teams at the same strength), ± one standard error.
+
+| Statistic | Evidence | Engine |
+|---|---|---|
+| Goals, one team | 60 to 63 (derived) | 63.2 ± 0.5 |
+| Goals, both teams | 120 to 126 (derived) | 126.4 ± 1.0 |
+| GS goals, median | 34 (25.3 to 42) | 55 ± 0.7 (47 to 62) |
+| GS shots, median | 40 | 63 ± 0.8 |
+| GS accuracy | 86.3% | 87.0 ± 0.4% |
+| GA goals, median | 16.5 (11 to 23) | 8 ± 0.5 (5 to 12) |
+| GA shots, median | 22.5 | 8 ± 0.5 |
+| GA accuracy | 76.9% | 92.9 ± 0.6% |
+| Any shooter's goals, median | 24 / 25 / 24 | 28.5 / 26.5 / 27.5 |
+| Any shooter's accuracy | 85 / 84 / 80% | 88.7 / 87.7 / 87.0% |
+| Mean winning margin | 7.6 points | 13.4 ± 0.8 goals |
+| Super shots | 2462 taken, 1358 scored | not in the game |
+
+The three figures are international, elite club and national league, set beside
+strengths 18, 17 and 16. That pairing is a reading, not a measurement. Engine
+accuracies are goals over all shots; the paper's are medians.
+
+**Cautions about the evidence**
+
+- The team and match totals are derived, not counted.
+- Croft's GS and GA medians add up to 50.5 goals, about 11 under the derived
+  team total. Medians need not add up, and the paper pools weaker competitions
+  with the strongest. So the two sources should not be fitted together.
+- Croft and others (2021) could not be opened from here. Which percentiles its
+  ranges are, and the least time on court it counts, are not checked. The
+  engine's ranges are the middle half.
+- The Super Netball margin is in points, with two-point super shots, in a
+  league the report calls its closest season.
+
+**What the gaps are**
+
+1. **GS and GA split: a team tactic, not a mechanism.** When this was measured
+   no club set a GA role (`atkPlan.gaRole`), so every team played its GA as a
+   second shooter. The same matches with other roles (48 each):
+
+   | GA role, both teams | GS goals | GA goals | GS shots | GA shots | Team goals |
+   |---|---|---|---|---|---|
+   | none | 55 | 8 | 63 | 8 | 63.2 |
+   | dual | 39 | 23 | 48 | 25 | 63.9 |
+   | scorer | 23.5 | 40 | 31 | 42.5 | 64.0 |
+   | evidence | 34 | 16.5 | 40 | 22.5 | 60 to 63 |
+
+   The roles already reach either side of the evidence, and team goals stay
+   where they are. The gap is that clubs do not choose.
+2. **GA accuracy: where she shoots from.** 74% of her shots are from close in,
+   and 98% of those go in, for her and for the GS alike. From middle distance
+   it is about 75 to 80%, from long 64%. Her accuracy stays at about 93% in the
+   dual and scorer roles too, so the role does not explain this one. What a
+   real GA's mix of distances is, the evidence does not say.
+3. **Margins: mostly how the teams differ.** Playing the same pairs again with
+   new luck splits the spread of margins (15.0 goals) into luck (9.9) and the
+   two squads (11.3). Luck alone gives a mean margin of about 7.7. So two
+   exactly equal teams in the engine would finish about as close as Super
+   Netball clubs did.
+
+**The strength gap: noted, not judged.** One point of strength is worth about
+15 goals. Same plans, 18 matches each:
+
+| | Score | Stronger side by |
+|---|---|---|
+| 18 v 17 | 71-54 | 17.3 ± 6.2 |
+| 18 v 16 | 77-49 | 28.2 ± 6.8 |
+| 18 v 14 | 93-24 | 69.1 ± 6.3 |
+
+In 24 matches of the game's own first league (club strengths 9.0 to 12.1) the
+mean margin was 21, and the widest score 101-7. The 13 v 9 margin in this log
+(15.8, 20 Dec) is out of date: the same kind of test match now gives 35. The
+test in `chain.test.mjs` did not notice, because it runs on the old band engine.
+This is a whole-team parameter in the sense above, but the table holds nothing
+on unequal teams, so there is nothing to adjust it by.
+
+**Decision:** no adjustment. The totals and the GS's accuracy agree with the
+evidence, and the largest gap belongs to a team choice that no club makes yet
+(since built: next section).
+
+## Clubs choose their GA's role (26 Dec 2026)
+
+The designer asked for it. The role is now the third part of a team plan
+(`gaRole`), beside the attacking and defending styles. The engine is not
+changed: with both teams' role set to `secondary`, the first match of the
+evidence report comes out as it did before.
+
+- **The manager** chooses on the plan screen, "Your GA". A plan without a role
+  plays her as the second shooter, so careers already saved carry on as they
+  were.
+- **A computer's coach** (`coachGaRole`, content.js) picks from the seven she
+  starts with, for the whole match, by plain comparisons:
+
+  | Her GA, beside her GS and WA | Role |
+  |---|---|
+  | shoots better and holds better than the GS | main shooter (scorer) |
+  | does one of the two better | two shooters (dual) |
+  | neither, but feeds better than the WA | playmaker |
+  | neither, but gets free better than the WA | attacking link |
+  | none of these, and leads better than she shoots | decoy |
+  | none of these | second shooter (secondary) |
+
+  If she both feeds and gets free better, the bigger difference decides. There
+  are no weights or odds, and none may be fitted.
+- **It is not drilled.** The role is left out of `tacticsKey`, so changing it
+  costs no familiarity and no confusion. The old attacking channel was dropped
+  because every change of it was a new, undrilled plan.
+- **Scouting:** the opponent's role shows once a match starts, and is
+  remembered with the plan.
+
+What clubs pick follows from their players: two shooters 45%, link 17%,
+playmaker 14%, second shooter 10%, decoy 10%, main shooter 5% (400 of the
+game's first leagues; professional squads are within about 3 points). Link and
+decoy cost goals in every matchup tried when they were built. As decided then,
+that is neither tested nor tuned, and coaches may still choose them.
+
+The evidence report again, 144 matches (the Help page shows these):
+
+| | Before | Clubs choose | Evidence |
+|---|---|---|---|
+| Goals, one team | 63.2 ± 0.5 | 62.8 ± 0.5 | 60 to 63 (derived) |
+| Goals, both teams | 126.4 ± 1.0 | 125.7 ± 0.9 | 120 to 126 (derived) |
+| GS goals, median (middle half) | 55 (47 to 62) | 48 (37 to 58) | 34 (25.3 to 42) |
+| GA goals, median (middle half) | 8 (5 to 12) | 13 (6 to 22) | 16.5 (11 to 23) |
+| GS / GA shots, median | 63 / 8 | 54 / 14.5 | 40 / 22.5 |
+| GS / GA accuracy | 87.0 / 92.9% | 86.8 / 93.0% | 86.3 / 76.9% |
+| Mean winning margin | 13.4 ± 0.8 | 13.0 ± 0.8 | 7.6 points |
+
+In the game's own first league (60 matches, the same clubs and seeds both
+ways) goals a match are 97.3 with clubs choosing and 99.8 without, a difference
+of 2.4 ± 1.2; possessions and margins are the same within the error.
+
+The GA's share moved toward the evidence without being aimed at it. What is
+left is not to be closed by changing the coach's rule.

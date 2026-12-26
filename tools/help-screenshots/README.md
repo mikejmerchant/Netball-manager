@@ -21,8 +21,8 @@ Each time:
 ```bash
 npm run build
 npx vite preview --port 4173 &                 # serve the built game
-node tools/help-screenshots/make-saves.mjs     # three saved careers (about 40 s)
-node tools/help-screenshots/capture.mjs        # 26 screenshots (about 2 min)
+node tools/help-screenshots/make-saves.mjs     # two saved careers (about 100 s on four cores)
+node tools/help-screenshots/capture.mjs        # 38 screenshots (about 4 min)
 node tools/help-screenshots/check.mjs          # everything present and linked
 kill %1                                        # stop the preview server
 ```
@@ -67,6 +67,7 @@ with the same `HELP_SEED` into two folders, then
 |---|---|
 | `shots.mjs` | the list of every screenshot by name |
 | `make-saves.mjs` | plays careers headlessly to reach screens a new game cannot show (players arriving at a taster session; the season review and its awards) |
+| `../match-pool.mjs`, `../play-match.mjs` | play several matches at once, for `make-saves.mjs` |
 | `capture.mjs` | drives the built game in a browser and writes `public/help/<name>.webp` |
 | `audit.mjs` | the dyslexia-friendly mode's rules, checked on a live screen (`HELP_AUDIT`) |
 | `compare.mjs` | compares two folders of screenshots pixel by pixel |
@@ -84,6 +85,10 @@ To add a screenshot: add its name to `shots.mjs`, add a step to
 
 If `make-saves.mjs` says no career gave the screen it needs, widen the seeds
 or clubs it tries.
+
+A match takes two or three seconds, so what `make-saves.mjs` costs is how many
+it plays on the game's own engine (`'chain'`). Use the quick one (`'emulate'`)
+for a season only if nothing from it can be seen in a screenshot.
 
 ## What the help may say
 

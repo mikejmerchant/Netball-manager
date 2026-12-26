@@ -113,14 +113,16 @@ const INTENT_AHEAD = { defence: { WA: 0 } };
    And the decoy: outside the circle she runs away from the ball and is no
    option, and her GD goes with her unless she reads the run (outfox).
    Her share of the shots, feeds and centre passes follows from the role;
-   nothing is fitted to it. 'secondary' is the engine without a role. */
+   nothing is fitted to it. 'secondary' is the engine without a role. Their
+   names on screen, and how a computer's coach picks one: content.js,
+   GA_ROLE_CHOICES. */
 export const GA_ROLES = {
-  scorer: { label: 'Primary scorer', scoring: 'high', creative: 'low', transition: 'mid' },
-  dual: { label: 'Dual shooters, rotating', scoring: 'mid', creative: 'low', transition: 'mid' },
-  playmaker: { label: 'Playmaker and feeder', scoring: 'low', creative: 'high', transition: 'mid' },
-  link: { label: 'Transition link', scoring: 'low', creative: 'mid', transition: 'high' },
-  secondary: { label: 'Secondary shooter', scoring: 'low', creative: 'low', transition: 'mid' },
-  decoy: { label: 'Space creator, decoy', scoring: 'low', creative: 'low', transition: 'low', decoy: true },
+  scorer: { scoring: 'high', creative: 'low', transition: 'mid' },
+  dual: { scoring: 'mid', creative: 'low', transition: 'mid' },
+  playmaker: { scoring: 'low', creative: 'high', transition: 'mid' },
+  link: { scoring: 'low', creative: 'mid', transition: 'high' },
+  secondary: { scoring: 'low', creative: 'low', transition: 'mid' },
+  decoy: { scoring: 'low', creative: 'low', transition: 'low', decoy: true },
 };
 /* The first and second phases of an attack: its first two passes. */
 const LINK_PASSES = 2;

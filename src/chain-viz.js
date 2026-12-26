@@ -11,7 +11,7 @@ import {
 } from './chain.js';
 import { squad, PLAYS, HABITS, TEAM_TACTICS } from './chain-fixtures.js';
 import { GRID } from './court-grid.js';
-import { mulberry32, INSTRUCTIONS } from './content.js';
+import { mulberry32, INSTRUCTIONS, GA_ROLE_CHOICES } from './content.js';
 import { MOMENTS } from './emulate.js';
 
 const $ = (id) => document.getElementById(id);
@@ -49,7 +49,8 @@ function buildSquads() {
 
 const planOf = (side) => {
   const p = ui.plan[side];
-  return (p.attackStyle || p.defenceStyle) ? { attackStyle: p.attackStyle || null, defenceStyle: p.defenceStyle || null } : null;
+  return (p.attackStyle || p.defenceStyle || p.gaRole)
+    ? { attackStyle: p.attackStyle || null, defenceStyle: p.defenceStyle || null, gaRole: p.gaRole || null } : null;
 };
 const sharpOf = (v) => Object.fromEntries([...PLAYS, ...Object.values(HABITS), ...TEAM_TACTICS].map((k) => [k, v]));
 const habitsOf = (side) => (ui.plan[side].playbook ? HABITS : null);
@@ -727,6 +728,7 @@ function openMatchPossession(i) {
 
 const ATTACK_STYLES = [['', 'No plan'], ['patient', 'Patient build-up'], ['fast', 'Fast break']];
 const DEFENCE_STYLES = [['', 'No plan'], ['oneOnOne', 'One-on-one'], ['zone', 'Zone'], ['pressureFeed', 'Protect the circle edge']];
+const GA_ROLES = Object.entries(GA_ROLE_CHOICES).map(([k, r]) => [k === 'secondary' ? '' : k, r.label]);
 const EMPHASES = [['', 'Balanced'], ['attack', 'Attack'], ['defence', 'Defence']];
 const opts = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
@@ -736,6 +738,7 @@ function renderPlans() {
     const el = $(side === 'home' ? 'planHome' : 'planAway');
     el.innerHTML = `<label>Attacking plan<select data-f="attackStyle">${opts(ATTACK_STYLES, p.attackStyle)}</select></label>
       <label>Defensive plan<select data-f="defenceStyle">${opts(DEFENCE_STYLES, p.defenceStyle)}</select></label>
+      <label>GA<select data-f="gaRole">${opts(GA_ROLES, p.gaRole || '')}</select></label>
       <label>Emphasis<select data-f="emphasis">${opts(EMPHASES, p.emphasis)}</select></label>
       <label title="Plan familiarity, 0-100: how well they know their plan and each other's runs. It decides how often they call the right play, how far the plan pulls (30% at 30 or less, in full from 90) and their cohesion on every pass, in attack and defence (0 at 55).">Familiarity %<input type="number" min="0" max="100" step="5" data-f="fam" value="${p.fam}"></label>
       <label title="Sharpness of the set plays, habits and team tactics, 0-100: how well they run them once called.">Sharpness %<input type="number" min="0" max="100" step="5" data-f="sharp" value="${p.sharp}"></label>

@@ -18,6 +18,8 @@ import {
   COURT_W,
   DEFAULT_TACTICS,
   DEFENCE_STYLES,
+  GA_ROLE_CHOICES,
+  gaRoleOf,
   HOME_POST,
   INSTRUCTIONS,
   INSTRUCTION_KEYS,
@@ -124,6 +126,7 @@ import KitDesigner from './KitDesigner.jsx';
 import PaperPopup, { PressStrip } from './Newspaper.jsx';
 import KitScene from './KitScene.jsx';
 import AwardPicture from './AwardPicture.jsx';
+import EvidenceChart from './EvidenceChart.jsx';
 import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
@@ -1026,6 +1029,7 @@ function HelpTab({ S }) {
         {entry.text.map((t, i) => (
           <p key={i} style={{ fontSize: fs(12.5), color: fg('#D8CBB4'), lineHeight: lh(1.6), margin: '0 0 9px', maxWidth: dyslexic() ? '65ch' : 680 }}>{prose(t)}</p>
         ))}
+        {entry.card === 'evidence' && <EvidenceChart />}
         {entry.image && (
           <figure style={{ margin: '14px 0 6px' }}>
             <img src={`/help/${entry.image}.webp`} alt={entry.caption || entry.term} loading="lazy"
@@ -2083,7 +2087,7 @@ function archiveRecap(recap, mm, league, playersPlayerId) {
     teams: mm ? { us: team(mm.stats.home), them: team(mm.stats.away) } : null,
     quarterScores: (mm && mm.quarterScores) || [],
     // How both sides set up, as the manager saw it on the day.
-    oppPlan: mm && mm.awayTactics ? { attackStyle: mm.awayTactics.attackStyle, defenceStyle: mm.awayTactics.defenceStyle } : null,
+    oppPlan: mm && mm.awayTactics ? { attackStyle: mm.awayTactics.attackStyle, defenceStyle: mm.awayTactics.defenceStyle, gaRole: mm.awayTactics.gaRole } : null,
     ourPlan: mm && mm.tactics ? { attackStyle: mm.tactics.attackStyle, defenceStyle: mm.tactics.defenceStyle } : null,
     // The other team's awards. (Weeks from before carry `pom`, the old overall
     // Player of the Match, which is no longer shown.)
@@ -2754,7 +2758,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
       </div>
       {m.awayTactics && (
         <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 5 }}>
-          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}; you are playing {tacticsLabel(m.tactics).toLowerCase()}{EMPHASIS_LABEL[m.tactics.emphasis] ? `, ${EMPHASIS_LABEL[m.tactics.emphasis]}` : ''}.
+          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}{withTheirGa(m.awayTactics)}; you are playing {tacticsLabel(m.tactics).toLowerCase()}{EMPHASIS_LABEL[m.tactics.emphasis] ? `, ${EMPHASIS_LABEL[m.tactics.emphasis]}` : ''}.
         </div>
       )}
 
@@ -3819,6 +3823,10 @@ function ReadingSettings({ reading, onChange, S, compact = false }) {
     </div>
   );
 }
+
+/* What an opponent's plan says of its GA, to follow the plan's name. Nothing
+   for a plan met before clubs chose a role. */
+const withTheirGa = (plan) => (plan && GA_ROLE_CHOICES[plan.gaRole] ? `, with their GA as ${GA_ROLE_CHOICES[plan.gaRole].as}` : '');
 
 /* GAME OPTIONS: which engine plays the matches. */
 function OptionsPanel({ options, onChange, S, matchOn }) {
@@ -5004,6 +5012,8 @@ export default function NetballManager() {
     // Plans saved before the attacking channel was retired may still carry it.
     setTactics(w.tactics ? {
       attackStyle: w.tactics.attackStyle, defenceStyle: w.tactics.defenceStyle,
+      // Saves from before a plan had a role for the GA have none: the second shooter.
+      ...(GA_ROLE_CHOICES[w.tactics.gaRole] ? { gaRole: w.tactics.gaRole } : {}),
       // A priority chosen before this week's match, saved with the week.
       ...(w.tactics.emphasis === 'attack' || w.tactics.emphasis === 'defence' ? { emphasis: w.tactics.emphasis } : {}),
     } : DEFAULT_TACTICS);
@@ -6723,6 +6733,27 @@ export default function NetballManager() {
                       </div>
                     ))}
 
+                    {(inMatch ? m.engine : options.engine) !== 'emulate' && (
+                      <div style={{ marginBottom: 9 }} data-ga-role>
+                        <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'),
+                                      textTransform: tt('uppercase'), marginBottom: 4 }}>
+                          <Info title="Your GA" width={260}
+                                body="How your team uses its GA. It does not need practising, and you can change it at any time. Whoever wears the bib takes the role.">
+                            <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Your GA</span>
+                          </Info>
+                        </div>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                          {Object.entries(GA_ROLE_CHOICES).map(([key, role]) => (
+                            <Info key={key} title={role.label} width={250} body={role.text} note={role.suits}>
+                              <button onClick={() => pick('gaRole', key)} aria-pressed={gaRoleOf(tactics) === key}
+                                      style={{ ...S.btn(gaRoleOf(tactics) === key), padding: '6px 10px', fontSize: fs(11) }}>
+                                {role.label}
+                              </button>
+                            </Info>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {!(m && m.finished) && (
                       <div style={{ marginBottom: 9 }}>
@@ -6750,7 +6781,7 @@ export default function NetballManager() {
 
                     {inMatch && m.awayTactics && (
                       <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 6, lineHeight: lh(1.45) }}>
-                        On court today, {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}.
+                        On court today, {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}{withTheirGa(m.awayTactics)}.
                       </div>
                     )}
                     {!inMatch && (
@@ -6904,7 +6935,7 @@ export default function NetballManager() {
                       </div>
                       {sc.tactics ? (
                         <>
-                          <div style={{ fontSize: fs(12), color: fg('#E8DCC6') }}>{tacticsLabel(sc.tactics)}</div>
+                          <div style={{ fontSize: fs(12), color: fg('#E8DCC6') }}>{tacticsLabel(sc.tactics)}{withTheirGa(sc.tactics)}</div>
                           <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), lineHeight: lh(1.45), marginTop: 3 }}>
                             The last time you played them, {sc.seen}. They may have changed since.
                           </div>
@@ -7428,7 +7459,7 @@ export default function NetballManager() {
                   <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'),
                                 textTransform: tt('uppercase'), marginBottom: 4 }}>
                     {view.atHome ? 'Home' : 'Away'} to {view.opponent}
-                    {view.oppPlan && <span style={{ textTransform: tt('none'), letterSpacing: ls('normal') }}> · they played {tacticsLabel(view.oppPlan).toLowerCase()}</span>}
+                    {view.oppPlan && <span style={{ textTransform: tt('none'), letterSpacing: ls('normal') }}> · they played {tacticsLabel(view.oppPlan).toLowerCase()}{withTheirGa(view.oppPlan)}</span>}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
                     <span style={{

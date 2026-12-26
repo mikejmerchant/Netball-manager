@@ -33,7 +33,7 @@ import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
   familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf, briefSuits, coachJudgement,
-  playersPlayerScore,
+  playersPlayerScore, coachGaRole,
 } from './content.js';
 import { POSSESSIONS_PER_QUARTER } from './emulate.js';
 
@@ -709,22 +709,33 @@ export function setMatchEngine(engine) {
 }
 export const matchEngine = () => DEFAULT_ENGINE;
 
+/* A computer's side sets out with its GA in the role that suits the seven it
+   starts with, for the whole match, unless its plan already names one. Only
+   the pass chain plays roles out. */
+function withGaRole(plan, team, lineup, engine) {
+  if (engine === 'emulate' || plan.gaRole) return plan;
+  const wears = (bib) => team.players.find((p) => p.id === lineup[bib]);
+  return { ...plan, gaRole: coachGaRole({ GS: wears('GS'), GA: wears('GA'), WA: wears('WA') }) };
+}
+
 export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLineup,
   instructions, opponentAvail, opts) {
   const o = opts || {};
   const pb = o.playbook || {};
   const awayLu = aiLineup(opponentTeam, opponentAvail, null);
-  const plan = tactics || DEFAULT_TACTICS;
+  const engine = MATCH_ENGINES.includes(o.engine) ? o.engine : DEFAULT_ENGINE;
+  const plan = o.homeIsAI ? withGaRole(tactics || DEFAULT_TACTICS, managedTeam, managedLineup, engine) : tactics || DEFAULT_TACTICS;
+  const awayPlan = withGaRole(o.opponentTactics || o.awayTactics || DEFAULT_TACTICS, opponentTeam, awayLu, engine);
 
   const m = {
-    engine: MATCH_ENGINES.includes(o.engine) ? o.engine : DEFAULT_ENGINE,
+    engine,
     seed: seed >>> 0,
     rng: mulberry32(seed >>> 0),
     resolveCount: 0,
     homeTeam: managedTeam, awayTeam: opponentTeam,
     homeLineup: managedLineup, awayLineup: awayLu,
     homeAvail: null, awayAvail: opponentAvail,
-    tactics: plan, awayTactics: o.opponentTactics || o.awayTactics || DEFAULT_TACTICS,
+    tactics: plan, awayTactics: awayPlan,
     instructions: instructions || {},
     /* The opponent's briefs, set by its coach (aiBriefsFor), for learning. */
     awayInstructions: o.opponentInstructions || aiBriefsFor(opponentTeam, awayLu, seed >>> 0, managedTeam, managedLineup),
@@ -755,8 +766,7 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
     awayPlays: AI_REPERTOIRE,
     awaySharpness: {},
     homeFamiliarity: familiarityFraction(o.managedFamiliarity || o.homeFamiliarity, plan),
-    awayFamiliarity: familiarityFraction(o.opponentFamiliarity || o.awayFamiliarity,
-      o.opponentTactics || o.awayTactics || DEFAULT_TACTICS),
+    awayFamiliarity: familiarityFraction(o.opponentFamiliarity || o.awayFamiliarity, awayPlan),
     /* Each side's whole familiarity map and its habit (how well it knows the
        plan it knows best), so a change of plan can be judged against both. */
     homeFamiliarityMap: o.managedFamiliarity || o.homeFamiliarity || null,

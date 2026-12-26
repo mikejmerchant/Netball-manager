@@ -13,6 +13,9 @@
    It also gives the coaching principles of each way of defending (asked for,
    Dec 2026): what each player does, and what it asks of a team. It does not
    say which plan beats which.
+   And one more (asked for, Dec 2026): "The game and real netball" sets the
+   game's match numbers beside published ones. It says how close they are, not
+   how the game arrives at them.
    Rules of the competition (when the squads can change, how many may play up)
    are rules, and are stated plainly, because a player needs them to play.
 
@@ -406,11 +409,27 @@ export const HELP_ENTRIES = [
     id: 'team-plan', term: 'Team plan', section: 'Match day',
     image: 'team-plan', caption: 'The team plan on the Line-up tab.',
     text: [
-      'The team plan is how your team sets out to play. It has an attacking style and a defending style. In attack: building up slowly, or a fast break. In defence: each player marking one opponent, guarding an area (a zone), or protecting the edge of the circle. Tap a button in each row to choose. Point at or tap a style to read more about it. The Coach’s handbook has the coaching principles of each way of defending.',
+      'The team plan is how your team sets out to play. It has an attacking style, a defending style and a role for your GA. In attack: building up slowly, or a fast break. In defence: each player marking one opponent, guarding an area (a zone), or protecting the edge of the circle. Tap a button in each row to choose. Point at or tap a style to read more about it. The Coach’s handbook has the coaching principles of each way of defending.',
       'The number at the top shows how well your team knows the plan you have chosen.',
       'You only know another team’s plan once you have played them. The scouting report says what they played last time.',
     ],
-    see: ['team-plan-drill', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'changing-plan', 'scouting', 'playbook'],
+    see: ['team-plan-drill', 'ga-role', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'changing-plan', 'scouting', 'playbook'],
+  },
+  {
+    id: 'ga-role', term: 'Your GA’s role', section: 'Match day',
+    text: [
+      'Team plan on the Line-up tab has a row called Your GA. It sets how your team uses its GA. There are six ways:',
+      'Second shooter: the GS is the main shooter. Your GA goes into the circle early and shoots when the chance is hers.',
+      'Two shooters: GS and GA share the place under the post. It goes to whichever of them can win it.',
+      'Main shooter: your GA takes the place under the post. The GS holds at the top of the circle.',
+      'Playmaker: your GA stays on the circle edge and feeds.',
+      'Attacking link: your GA helps with the centre pass and brings the ball up the court.',
+      'Decoy: your GA runs away from the ball to take her GD with her.',
+      'Look at who you have. Compare your GA with your GS for shooting and holding, and with your WA for feeding and getting free.',
+      'The role belongs to the position, not the player. It does not need practising. You can change it at any time, before or during a match, and it stays until you change it.',
+      'Other clubs choose a role for their GA too. You see it once a match starts, and the scouting report remembers it.',
+    ],
+    see: ['team-plan', 'positions', 'skills', 'scouting'],
   },
   {
     id: 'changing-plan', term: 'Changing the plan in a match', section: 'Match day',
@@ -1005,5 +1024,14 @@ export const HELP_ENTRIES = [
       'When two players from different teams get the ball at the same moment, the umpire throws it up between them. It appears in the commentary.',
     ],
     see: ['commentary'],
+  },
+  {
+    id: 'real-netball', term: 'The game and real netball', section: 'Words and numbers', card: 'evidence',
+    text: [
+      'How close is the game to real netball? Each mark below is one statistic. How far across it is shows real netball. How far up it is shows the game.',
+      'On the dashed line, the two are the same. Above the line, the game has more. Below the line, the game has less.',
+      'Read it as a guide. A score depends on many things at once, such as how well matched the two teams are, so the marks are not meant to sit exactly on the line.',
+    ],
+    see: ['match-stats', 'positions'],
   },
 ];

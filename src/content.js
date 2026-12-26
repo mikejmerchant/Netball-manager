@@ -1442,6 +1442,66 @@ const DEFAULT_TACTICS = {
 };
 
 
+/* THE GA'S ROLE: the third part of a team plan, how the team uses its GA
+   (the designer's six ways; what each does on court is GA_ROLES in chain.js,
+   by the same names). `as` finishes "with their GA as ...".
+
+   It is not drilled. tacticsKey leaves it out on purpose, so changing it is
+   no change of plan: it costs no familiarity and no confusion. A plan without
+   one plays her as the second shooter. */
+const GA_ROLE_CHOICES = {
+  secondary: {
+    label: 'Second shooter', as: 'the second shooter',
+    text: 'The GS is the main shooter. Your GA goes into the circle early and shoots when the chance is hers.',
+    suits: 'Suits a team whose GS is the better shooter and holds better.',
+  },
+  dual: {
+    label: 'Two shooters', as: 'one of two main shooters',
+    text: 'GS and GA share the place under the post. Each time, it goes to whichever of them can win it.',
+    suits: 'Suits two shooters who are each better at something: one shoots better, the other holds better.',
+  },
+  scorer: {
+    label: 'Main shooter', as: 'the main shooter',
+    text: 'Your GA takes the place under the post. The GS holds at the top of the circle, ready for the rebound.',
+    suits: 'Suits a GA who shoots and holds better than your GS.',
+  },
+  playmaker: {
+    label: 'Playmaker', as: 'a playmaker',
+    text: 'Your GA stays on the circle edge and feeds. She goes in only when a shooter already has the ball there.',
+    suits: 'Suits a GA who feeds better than your WA.',
+  },
+  link: {
+    label: 'Attacking link', as: 'an attacking link',
+    text: 'Your GA starts close to the centre pass and helps bring the ball up the court. She goes into the circle later.',
+    suits: 'Suits a GA who gets free better than your WA.',
+  },
+  decoy: {
+    label: 'Decoy', as: 'a decoy',
+    text: 'Away from the circle, your GA runs away from the ball to take her GD with her. Do not expect to pass to her there.',
+    suits: 'Suits a GA who is better at leading than at shooting. A GD who reads the run will not follow.',
+  },
+};
+const gaRoleOf = (t) => (t && GA_ROLE_CHOICES[t.gaRole] ? t.gaRole : 'secondary');
+
+/* WHICH ROLE A COMPUTER'S COACH PICKS, from the seven she is starting with
+   ({ GS, GA, WA } as players). Only "is she better than": who shoots, who
+   holds the post, who feeds, who gets free. There are no weights or odds in
+   it, and none may be fitted: how often each role is used, and the GA's share
+   of the shots, follow from the players (the designer, December 2026). */
+function coachGaRole({ GS, GA, WA }) {
+  if (!GS || !GA || !WA) return 'secondary';
+  const by = (a, b, ...skills) => skills.reduce((t, k) => t + a.attr[k] - b.attr[k], 0);
+  const shoots = by(GA, GS, 'shooting') > 0, holds = by(GA, GS, 'holding') > 0;
+  if (shoots && holds) return 'scorer';
+  if (shoots || holds) return 'dual';
+  // The GS is the shooter. Does the GA do one of the WA's jobs better than her?
+  const feeds = by(GA, WA, 'feed', 'vision'), getsFree = by(GA, WA, 'leading', 'driving');
+  if (feeds > 0 && feeds >= getsFree) return 'playmaker';
+  if (getsFree > 0) return 'link';
+  return GA.attr.leading > GA.attr.shooting ? 'decoy' : 'secondary';
+}
+
+
 /* A stable key for one plan, used to track how well drilled it is.
 
    A plan is an attacking style and a defensive style: six combinations. It
@@ -1662,6 +1722,9 @@ function instructionOutcome(player, key) {
 /* --- Exports --- */
 export {
   DEFAULT_TACTICS,
+  GA_ROLE_CHOICES,
+  coachGaRole,
+  gaRoleOf,
   HAND_LEFT_RATE,
   INSTRUCTIONS,
   briefSuits,
