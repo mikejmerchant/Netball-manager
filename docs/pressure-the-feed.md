@@ -1,7 +1,8 @@
 # Pressure the feed: can it be a real plan? (25 Dec 2026)
 
 **Trial only. Nothing here is in the game.** The trial failed one of the three
-marks set before it was run, so it was not built in and not tuned.
+marks set before it was run, so it was not built in and not tuned. Later tests
+(26 Dec, at the end) found a smaller gain that does not need `LANE_SPARE`.
 
 ## Today
 
@@ -67,7 +68,43 @@ Whole matches (48 at strength 11, 48 at 14): 3.0 ± 2.0 fewer conceded a match,
   there is data on pressure on the passer. In a match, leaving her is what this
   defence would pay for.
 
-So it cannot be judged fairly until pressure on the passer has a size. Tuning
-the trial to look balanced would only hide that. What would reopen it: feeds
-counted from match video, with the feeder marked and unmarked, and how many
-were completed.
+An earlier note here said it could not be judged until pressure on the passer
+had a size. That was wrong. With `ARMS_VISION` and `ARMS_THROW` at made-up sizes
+up to 1.5 (a free feeder sees and throws about a third better) the plan still
+conceded 4 to 6 fewer per 100: under 1% of feeds go astray, so there is little
+for a free feeder to gain.
+
+## What it really does
+
+It takes pressure off the feeder. Near the circle she has a defender on her in
+43% of looks (94% one on one, 38% in the zone), and WD and C are both on the
+edge in 67% (23%, 35%). "Protect the circle edge" describes it better.
+
+On the same squads (48 pairs) it conceded, less one on one: ordinary −4.0 ± 2.8,
+strong feeders −1.1 ± 2.9, weak passers +1.2 ± 1.6, weak markers −4.7 ± 2.1. The
+zone: +1.2 ± 3.7, +3.1 ± 3.5, +10.8 ± 2.8, −4.6 ± 2.9. Whole matches, 192:
+−3.9 ± 1.4 conceded, margin +5.4 ± 2.4.
+
+## Counter-tactics, after a second opinion (26 Dec 2026, trial only)
+
+The designer had the trial reviewed. The review asked for attacks built to beat
+it, and for the interception rule to go. Marks were set before each run.
+
+- **Without `LANE_SPARE` it is still better than one on one:** −2.4 ± 1.1
+  goals per 100 (240 pairs, ordinary squads). That is the gain from where the
+  two stand, though the passer may still fail to notice them (her vision), which
+  is an assumption.
+- **A flaw found on the way.** Looking ahead (`feedOf`, `aheadOf`), the attack
+  moves the receiver's opposite number with her even when that defender is
+  holding a space. Corrected in the copy: −0.5 ± 1.2 on the plan, +0.4 ± 1.4 on
+  the zone, one on one the same seed for seed. It is still in the game.
+- **Quick ball** (the fast plan) does not beat it: −1.3 ± 3.0 without the rule,
+  −4.8 ± 3.1 with it.
+- **GA out as a feeder** (the playmaker role, untouched) looked like the answer
+  on 48 pairs (+0.9 ± 3.0) and was not on 96 more (−3.1 ± 1.7).
+- **Weak passers** (96 pairs): +0.6 ± 1.7, no different from one on one.
+- **Driving with the ball** is not legal. Pass and drive is already in the
+  engine (`AFTER_PASS`).
+
+So the gain from position is real in the engine and small, and nothing tried
+makes the plan worse than one on one.
