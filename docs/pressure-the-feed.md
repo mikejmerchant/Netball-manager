@@ -10,9 +10,12 @@ team knew of it carries over.
 - Code: `edgeOf` in `src/zone.js`; `edgeOn`, `zoneForm`, `zoneRelease`,
   `zoneCatch` in `src/court-grid.js`; `passOdds` in `src/chain.js`.
 - Tests: `tests/circle-edge.test.mjs`.
-- What to expect: 2.4 ± 1.1 fewer goals conceded per 100 possessions than one
-  on one with ordinary squads (240 pairs). No opponent has been found that it is
-  clearly wrong for, and there is no match data behind it.
+- What to expect: about one goal a match. In 280 pairs of club matches (fresh
+  leagues, same seed, both plans equally drilled) the club playing it let in
+  1.0 ± 0.5 fewer goals than one on one (one standard error; margin +1.2 ± 0.8).
+  Possession by possession, with ordinary squads, it was 2.4 ± 1.1 fewer goals
+  per 100 (240 pairs). No opponent has been found that it is clearly wrong for,
+  and there is no match data behind it.
 - With it went a correction to how the attack looks ahead (`goesWith`,
   `src/chain.js`), which also applies to the zone.
 - Off the court (the older band engine, `GEO` 0) nothing changed: `PRESS_FEED`

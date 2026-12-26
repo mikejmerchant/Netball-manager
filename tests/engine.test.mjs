@@ -339,10 +339,14 @@ const FINGERPRINT = {
    Updated 24 Dec 2026: a ball won at the catch belongs to the defender who
    got there first, not always to the receiver's marker, so another girl can
    start the next possession. No odds changed: over 160 matches no fitted
-   figure moved beyond its noise (docs/mechanistic-audit.md). */
+   figure moved beyond its noise (docs/mechanistic-audit.md).
+   Updated 26 Dec 2026: "protect the circle edge" is a real plan on the court.
+   Only bc7 moves: its away club is the one here that plays it. The size of
+   that move is chance: over 280 pairs of club matches the side playing it let
+   in 1.0 ± 0.5 fewer goals than one on one (docs/pressure-the-feed.md). */
 const CHAIN_FINGERPRINT = {
   ab42: { home: 43, away: 46 },
-  bc7: { home: 19, away: 47 },
+  bc7: { home: 46, away: 42 },
   managed7: { home: 45, away: 47 },
   wary10: { home: 30, away: 58 },
 };

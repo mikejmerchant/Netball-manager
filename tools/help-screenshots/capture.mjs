@@ -194,10 +194,11 @@ try {
   // The reading settings on the title screen, pictured with the mode on.
   {
     const wasOn = READING && JSON.parse(READING).on;
-    const panel = p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..');
-    if (!wasOn) { await panel.locator('button', { hasText: /^on$/i }).click(); await p.waitForTimeout(300); }
+    // Its own pair of buttons: other settings in the panel have an Off too.
+    const mode = p.getByRole('group', { name: 'Dyslexia-friendly mode' });
+    if (!wasOn) { await mode.getByRole('button', { name: /^on$/i }).click(); await p.waitForTimeout(300); }
     await shot(p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..'), 'reading-settings');
-    if (!wasOn) { await p.locator('text=Dyslexia-friendly mode').first().locator('xpath=../..').locator('button', { hasText: /^off$/i }).click(); await p.waitForTimeout(300); }
+    if (!wasOn) { await mode.getByRole('button', { name: /^off$/i }).click(); await p.waitForTimeout(300); }
   }
   await p.click('text=NEW GAME');
   await p.waitForTimeout(300);
