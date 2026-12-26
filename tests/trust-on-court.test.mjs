@@ -41,11 +41,23 @@ test('the feelings budget (A4): each girl\'s trust moves her by at most 1%', () 
   assert.equal(trustSettles(null), 1);
 });
 
-function play(trust, seed = 7) {
+/* Each girl a brief one rung beyond her: she is stretched by it. */
+function stretching(team, lineup) {
+  const out = {};
+  for (const [pos, id] of Object.entries(lineup)) {
+    const p = team.players.find((x) => x.id === id);
+    const key = p && Object.keys(E.INSTRUCTIONS).find((k) => E.INSTRUCTIONS[k].forPos.includes(pos) && E.INSTRUCTIONS[k].tier === (p.understanding?.[E.INSTRUCTIONS[k].needs] ?? 0) + 1);
+    if (key) out[pos] = key;
+  }
+  return out;
+}
+
+function play(trust, seed = 7, stretch = false) {
   const L = E.makeLeague(123);
   const [a, b] = L.clubs;
   const lineup = E.aiLineup(a.team, a.avail, null);
-  const m = E.createMatch(a.team, b.team, a.tactics, seed, lineup, aiBriefsFor(a.team, lineup, seed), b.avail,
+  const briefs = stretch ? stretching(a.team, lineup) : aiBriefsFor(a.team, lineup, seed);
+  const m = E.createMatch(a.team, b.team, a.tactics, seed, lineup, briefs, b.avail,
     { managedAvail: a.avail, trust });
   E.centrePass(m);
   m.lastCentre = 'away';
@@ -80,7 +92,7 @@ test('trust reaches the girls on court, and AI sides carry none', () => {
     assert.deepEqual(E.playAIMatch(L2.clubs[0], L2.clubs[1], 42).score, { home: 20, away: 15 });   // engine.test.mjs FINGERPRINT.ab42
   } finally { E.setMatchEngine(was); }
   const L3 = E.makeLeague(123);
-  assert.deepEqual(E.playAIMatch(L3.clubs[0], L3.clubs[1], 42).score, { home: 24, away: 14 });   // CHAIN_FINGERPRINT.ab42
+  assert.deepEqual(E.playAIMatch(L3.clubs[0], L3.clubs[1], 42).score, { home: 32, away: 35 });   // CHAIN_FINGERPRINT.ab42
 });
 
 test('the quarter-break note about trust tells what she does, never a number', () => {
@@ -89,7 +101,7 @@ test('the quarter-break note about trust tells what she does, never a number', (
   const ids = L.clubs[0].team.players.map((p) => p.id);
   const tail = (list) => list.map((l) => l.replace('{n}', ''));
   const isOne = (list, text) => tail(list).some((t) => text.endsWith(t));
-  const notes = (t) => [7, 8, 9].flatMap((seed) => play(Object.fromEntries(ids.map((id) => [id, t])), seed).notes);
+  const notes = (t) => [7, 8, 9].flatMap((seed) => play(Object.fromEntries(ids.map((id) => [id, t])), seed, true).notes);
   // A wary squad, stretched by its briefs in week one, does its own thing.
   const wary = notes(0.05);
   assert.ok(wary.some((n) => isOne(TRUST_NO, n.text) && n.tone === 'warn'), 'a wary girl is noticed');

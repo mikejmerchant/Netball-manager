@@ -27,7 +27,7 @@
    Pure apart from its own seeded rng: the same config plays the same match. */
 
 import {
-  resolveChain, paperStrength, PLAY_SCRIPTS, OPPOSITE,
+  resolveChain, paperStrength, PLAY_SCRIPTS, OPPOSITE, K,
 } from './chain.js';
 import { notability, shockAt, trustSettles, QUARTERS } from './emulate.js';
 import { mulberry32 } from './content.js';
@@ -82,7 +82,25 @@ const PASS_STATES = new Set(['CLEAR', 'RELEASE', 'FEED']);
    it. The stoppages are drawn from their own seeded stream, so the clock
    never moves a draw in a possession. */
 export const QUARTER_SECONDS = 15 * 60;
-export const CLOCK = { LIVE: 2.5, SHOT: 4, FREE: 8, CENTRE: 35, OUT: 12, STOP: 6.1 };
+export const CLOCK_JUNIOR = { LIVE: 2.5, SHOT: 4, FREE: 8, CENTRE: 35, OUT: 12, STOP: 6.1 };
+/* On the court (K.GEO) the chain's seconds are real seconds (LIVE 1), and
+   the restarts are adult ones. No study times them; these are estimates
+   from the rules and the elite game (21 Dec 2026):
+     CENTRE 10  after a goal: the ball back from under the post to the
+                centre, everyone back behind her line, the whistle, and the
+                pass within the 3 s the rules allow;
+     FREE   5   a penalty: the offender stands out beside the taker, the
+                whistle, the pass;
+     OUT    7   a ball out of court: fetched, and the throw-in set on the line;
+     STOP 0.5   anything else, on average.
+   The shot's own set-up is in the chain's own seconds (K.SHOT_SETUP, the
+   turn to the post). An earlier budget (6/3/4) took the Wits study's 17 s
+   as every possession's time in play; it is only that of a centre pass
+   that reaches a shot. Docs: mechanistic-audit.md, the restarts. */
+export const CLOCK_GEO = { LIVE: 1, SHOT: 0, FREE: 5, CENTRE: 10, OUT: 7, STOP: 0.5 };
+/* The clock in use: the adult one on the court. Read at each call, so K.GEO
+   can be switched at run time. */
+export const CLOCK = new Proxy({}, { get: (_, k) => (K.GEO ? CLOCK_GEO : CLOCK_JUNIOR)[k] });
 const PENALTY_KINDS = new Set(['contact', 'footwork', 'offside', 'held_ball']);
 
 /* Seconds before the ball is live again, after `prev`. */
@@ -97,6 +115,7 @@ export function restartAfter(prev) {
 
 /* Seconds of the possession's own play, from its first touch to its end. */
 export function liveSeconds(p) {
+  /* On the court (GEO) the chain's seconds are real seconds. */
   let t = CLOCK.LIVE * (p.seconds || 0);
   for (const r of p.real?.route || []) {
     if (r.k === 'shot') t += CLOCK.SHOT;
@@ -187,6 +206,13 @@ export function playChainLive(cfg) {
       const restart = restartAfter(prev) + (prev ? -CLOCK.STOP * Math.log(1 - clockRng()) : 0);
       if (clock + restart >= QUARTER_SECONDS) break;
       const g = possessions.length;
+      const intent = (side) => {
+        const e = of(side, homeEmphasis, awayEmphasis);
+        if (e !== 'auto') return e;
+        const them = side === 'home' ? 'away' : 'home';
+        return aiIntent(score[side] - score[them], (QUARTERS - q) * QUARTER_SECONDS + QUARTER_SECONDS - clock);
+      };
+      const atkIntent = intent(att), defIntent = intent(other);
       const p = resolveChain(rng, {
         attack: of(att, home, away).onCourt, defence: of(att, away, home).onCourt,
         repertoire: of(att, homeRepertoire, awayRepertoire),
@@ -197,11 +223,11 @@ export function playChainLive(cfg) {
         defUnderstanding: of(att, awayUnderstanding, homeUnderstanding),
         atkPlan: of(att, homePlan, awayPlan), defPlan: of(att, awayPlan, homePlan),
         defFamiliarity: of(att, awayFamiliarity, homeFamiliarity),
-        atkEmphasis: of(att, homeEmphasis, awayEmphasis), defEmphasis: of(att, awayEmphasis, homeEmphasis),
+        atkEmphasis: atkIntent, defEmphasis: defIntent,
         instructions: of(att, homeInstructions, awayInstructions) || {},
         defInstructions: of(att, awayInstructions, homeInstructions) || {},
         atkMuddle: muddle(att, g), defMuddle: muddle(other, g),
-        situation: { margin: score[att] - score[other], gap: att === 'home' ? homeGap : -homeGap, quarter: q },
+        situation: { margin: score[att] - score[other], gap: att === 'home' ? homeGap : -homeGap, quarter: q, left: (QUARTERS - q + 1) * QUARTER_SECONDS - clock },
         atVenue: !!venue && att === venue, lean: true,
       }, start);
       digest(p);
@@ -210,6 +236,7 @@ export function playChainLive(cfg) {
       if (clock + restart + live > QUARTER_SECONDS) break;
       p.quarter = q; p.side = att; p.index = possessions.length;
       p.engine = 'chain';
+      if (atkIntent || defIntent) p.intent = { atk: atkIntent, def: defIntent };
       p.clockAt = +clock.toFixed(1);
       p.secs = +(restart + live).toFixed(1);
       p.liveSecs = +live.toFixed(1);
@@ -224,6 +251,22 @@ export function playChainLive(cfg) {
     }
   }
   return { score, stats, possessions, seed };
+}
+
+/* ---- THE COMPUTER'S PRIORITY --------------------------------------------- */
+
+/* A side the computer runs reads the scoreboard and the clock, as a coach on
+   the sideline would: well behind with time running out, it chases the game
+   (attack); well ahead, it protects the lead (defence); otherwise it plays
+   balanced. "Well" shrinks with the time left: 3 goals in the last few
+   minutes, about 7 with 20 minutes to go, more than 20 in the first quarter.
+   It sees only the score and the clock, not the other side's priority. */
+export const AI_INTENT = { MIN_GAP: 3, PER_MINUTE: 0.35 };
+export function aiIntent(lead, secondsLeft) {
+  const need = Math.max(AI_INTENT.MIN_GAP, AI_INTENT.PER_MINUTE * secondsLeft / 60);
+  if (lead <= -need) return 'attack';
+  if (lead >= need) return 'defence';
+  return null;
 }
 
 /* ---- WHAT HAPPENED, AND WHAT A WATCHER WOULD HAVE NOTICED ----------------- */
@@ -274,7 +317,7 @@ export function digest(p) {
     }
     if (s === 'ARRIVE' && pending) {
       pending.sep = st.sep;
-      if (st.sep >= FREE_SEP) { tell('atk', pending.to, 'free'); tell('def', OPPOSITE[pending.to], 'left_behind'); }
+      if (st.sep >= FREE_SEP) { tell('atk', pending.to, 'free'); const mk = st.mk === undefined ? OPPOSITE[pending.to] : st.mk; if (mk) tell('def', mk, 'left_behind'); }
       if (st.sep >= 0.6 && (st.hand || 0) >= HAND_SHOWS) tell('atk', pending.to, 'lefty');
       continue;
     }

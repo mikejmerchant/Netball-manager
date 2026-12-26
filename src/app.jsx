@@ -19,6 +19,8 @@ import {
   COURT_W,
   DEFAULT_TACTICS,
   DEFENCE_STYLES,
+  GA_ROLE_CHOICES,
+  gaRoleOf,
   HOME_POST,
   INSTRUCTIONS,
   INSTRUCTION_KEYS,
@@ -65,7 +67,6 @@ import {
   emptyLineup,
   familiarityOf,
   planHabit,
-  planFit,
   tacticsKey,
   currentSession,
   sessionBuilds,
@@ -127,6 +128,7 @@ import KitDesigner from './KitDesigner.jsx';
 import PaperPopup, { PressStrip } from './Newspaper.jsx';
 import KitScene from './KitScene.jsx';
 import AwardPicture from './AwardPicture.jsx';
+import EvidenceChart from './EvidenceChart.jsx';
 import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
@@ -1029,7 +1031,7 @@ function HelpTab({ S }) {
         {entry.text.map((t, i) => (
           <p key={i} style={{ fontSize: fs(12.5), color: fg('#D8CBB4'), lineHeight: lh(1.6), margin: '0 0 9px', maxWidth: dyslexic() ? '65ch' : 680 }}>{prose(t)}</p>
         ))}
-        {entry.card === 'plan-matchups' && <PlanMatchupCard />}
+        {entry.card === 'evidence' && <EvidenceChart />}
         {entry.image && (
           <figure style={{ margin: '14px 0 6px' }}>
             <img src={`/help/${entry.image}.webp`} alt={entry.caption || entry.term} loading="lazy"
@@ -1330,7 +1332,7 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
     ] },
     { id: 'scoring', set: 'Other views', label: 'Scoring', cols: ['shooting', 'rebounding'].map(skill) },
     { id: 'attacking', set: 'Other views', label: 'Attacking', cols: ['holding', 'leading', 'driving', 'feed'].map(skill) },
-    { id: 'passing', set: 'Other views', label: 'Passing', cols: ['vision', 'accuracy'].map(skill) },
+    { id: 'passing', set: 'Other views', label: 'Passing', cols: ['vision', 'decisions', 'accuracy'].map(skill) },
     { id: 'defending', set: 'Other views', label: 'Defending', cols: ['marking', 'intercepting', 'rebounding'].map(skill) },
     { id: 'physical', set: 'Other views', label: 'Physical', cols: ['speed', 'stamina'].map(skill) },
   ];
@@ -1904,9 +1906,9 @@ const LINEUP_LAYOUTS = [
 
 // Every skill, grouped as in a player's details: scoring, attacking,
 // passing, defending, physical.
-const BOARD_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'feed',
+const BOARD_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'decisions', 'feed',
                       'marking', 'intercepting', 'rebounding', 'speed', 'stamina'];
-const BOARD_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac', vision: 'Vi', feed: 'Fd',
+const BOARD_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac', vision: 'Vi', decisions: 'De', feed: 'Fd',
                      marking: 'Mk', intercepting: 'In', rebounding: 'Rb', speed: 'Sp', stamina: 'St', shooting: 'Sh' };
 const BOARD_GROUP_START = new Set(['shooting', 'leading', 'accuracy', 'marking', 'speed']);
 const BOARD_SEASON = [
@@ -2089,7 +2091,7 @@ function archiveRecap(recap, mm, league, playersPlayerId) {
     teams: mm ? { us: team(mm.stats.home), them: team(mm.stats.away) } : null,
     quarterScores: (mm && mm.quarterScores) || [],
     // How both sides set up, as the manager saw it on the day.
-    oppPlan: mm && mm.awayTactics ? { attackStyle: mm.awayTactics.attackStyle, defenceStyle: mm.awayTactics.defenceStyle } : null,
+    oppPlan: mm && mm.awayTactics ? { attackStyle: mm.awayTactics.attackStyle, defenceStyle: mm.awayTactics.defenceStyle, gaRole: mm.awayTactics.gaRole } : null,
     ourPlan: mm && mm.tactics ? { attackStyle: mm.tactics.attackStyle, defenceStyle: mm.tactics.defenceStyle } : null,
     // The other team's awards. (Weeks from before carry `pom`, the old overall
     // Player of the Match, which is no longer shown.)
@@ -2205,9 +2207,9 @@ function markedCell(pos, st = {}) {
 }
 const MARKED_TIP = 'How the player she marked got on. For a GK or GD: the goals and shots of the shooter she marked. For a WD: how many times her Wing Attack passed into the circle.';
 
-const FOCUS_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision',
+const FOCUS_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'decisions',
                       'feed', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'];
-const FOCUS_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac', vision: 'Vi', feed: 'Fd',
+const FOCUS_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac', vision: 'Vi', decisions: 'De', feed: 'Fd',
                      marking: 'Mk', intercepting: 'In', rebounding: 'Rb', speed: 'Sp', stamina: 'St', shooting: 'Sh' };
 
 /* THE INDIVIDUAL FOCUS PAGE: a sub-tab of Training. One row per first-team
@@ -2526,109 +2528,6 @@ function IndividualFocusPage({ league, you, squad, reserves = [], individual, se
   );
 }
 
-/* WHAT A PLAN IS GOOD AND BAD AGAINST. Each side attacks into the other's
-   defence, so a plan's edge over another is how its attack fares against
-   their defence, less how their attack fares against its own (planFit). Shown
-   on the plan training page as the opposing plans it beats and loses to. */
-const PLAN_SHORT_ATTACK = { patient: 'Patient', fast: 'Fast' };
-const PLAN_SHORT_DEFENCE = { oneOnOne: 'one on one', zone: 'zone', pressureFeed: 'feed pressure' };
-const planShort = (p) => `${PLAN_SHORT_ATTACK[p.attackStyle]} · ${PLAN_SHORT_DEFENCE[p.defenceStyle]}`;
-function planMatchups(p) {
-  const edge = (q) => planFit(p, q) - planFit(q, p);
-  const others = ALL_PLANS.filter((q) => tacticsKey(q) !== tacticsKey(p));
-  return {
-    strong: others.filter((q) => edge(q) >= 1).sort((a, b) => edge(b) - edge(a)),
-    weak: others.filter((q) => edge(q) <= -1).sort((a, b) => edge(a) - edge(b)),
-  };
-}
-
-/* THE PLAN MATCHUP CARD, for the Help tab. Every team plan against every
-   other, in words rather than numbers: Strong, Good, Even, Poor or Weak for
-   the plan in the row against the plan in the column. Worked out from the
-   match code's own planFit, so it can never drift from the game. */
-const MATCHUP_BANDS = [
-  { min: 1.5, word: 'Strong', back: '#1F4A2E', text: '#9FD8A8', ring: '#4E9B6A', bold: true },
-  { min: 0.5, word: 'Good', back: '#1F4A2E', text: '#C8E6CC' },
-  { min: -0.5, word: 'Even', back: '#2A241C', text: '#B39B78' },
-  { min: -1.5, word: 'Poor', back: '#4A1F1A', text: '#EBC3B8' },
-  { min: -Infinity, word: 'Weak', back: '#4A1F1A', text: '#E5A99B', ring: '#B44A3E', bold: true },
-];
-const matchupBand = (p, q) => {
-  const edge = planFit(p, q) - planFit(q, p);
-  return MATCHUP_BANDS.find((b) => edge >= b.min);
-};
-function PlanMatchupCard() {
-  const head = (p) => (
-    <>
-      <span style={{ display: 'block', color: fg('#E8DCC6'), fontWeight: 700 }}>{ATTACK_STYLES[p.attackStyle].label.replace(' build-up', '')}</span>
-      <span>{DEFENCE_STYLES[p.defenceStyle].label.replace(' defence', '').replace('Pressure the feed', 'Feed pressure')}</span>
-    </>
-  );
-  return (
-    <figure style={{ margin: '14px 0 6px' }} aria-label="Team plan matchups: each plan against each other plan">
-      <div style={{ background: bg('#1E1811'), border: `1px solid ${bd('#3A3125')}`, borderRadius: 8, padding: pick({ desktop: 14, mobile: 10 }), maxWidth: 720 }}>
-        <div style={{ font: ft('700 11px ui-sans-serif'), letterSpacing: ls('1.2px'), textTransform: tt('uppercase'), color: fg('#E3C98A'), marginBottom: 4 }}>
-          Team plan matchups
-        </div>
-        <div style={{ fontSize: fs(11), color: fg('#8A7758'), lineHeight: lh(1.5), marginBottom: 10 }}>
-          Find your plan down the side, and theirs along the top.
-        </div>
-        <div className="nm-scroll-x">
-          <table style={{ borderCollapse: 'separate', borderSpacing: 3, fontSize: fs(10.5), minWidth: 480, width: '100%' }}>
-            <thead>
-              <tr>
-                <th style={{ textAlign: 'right', fontWeight: 400, color: fg('#7A6849'), fontSize: fs(9.5), padding: '0 6px 4px 0', verticalAlign: 'bottom', lineHeight: lh(1.3),
-                             position: 'sticky', left: 0, zIndex: 1, background: bg('#1E1811') }}>
-                  You ↓ · Them →
-                </th>
-                {ALL_PLANS.map((q) => (
-                  <th key={tacticsKey(q)} scope="col" style={{ fontWeight: 400, color: fg('#8A7758'), padding: '0 2px 4px', verticalAlign: 'bottom', lineHeight: lh(1.3), textAlign: 'center' }}>
-                    {head(q)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {ALL_PLANS.map((p) => (
-                <tr key={tacticsKey(p)}>
-                  <th scope="row" style={{ fontWeight: 400, color: fg('#8A7758'), textAlign: 'right', padding: '0 6px 0 0', lineHeight: lh(1.3), whiteSpace: 'nowrap',
-                                           position: 'sticky', left: 0, zIndex: 1, background: bg('#1E1811') }}>
-                    {head(p)}
-                  </th>
-                  {ALL_PLANS.map((q) => {
-                    const same = tacticsKey(p) === tacticsKey(q);
-                    const b = matchupBand(p, q);
-                    return (
-                      <td key={tacticsKey(q)} style={{
-                        textAlign: 'center', padding: '9px 2px', borderRadius: 4,
-                        background: same ? 'transparent' : bg(b.back),
-                        border: same ? `1px dashed ${bd('#3A3125')}` : `${b.ring ? 2 : 1}px solid ${b.ring ? bd(b.ring) : 'transparent'}`,
-                        color: same ? fg('#5C4E3A') : ac(b.text), fontWeight: b.bold ? 800 : 600,
-                      }}>
-                        {same ? '—' : b.word}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 14px', marginTop: 10, fontSize: fs(10), color: fg('#8A7758'), lineHeight: lh(1.45) }}>
-          {MATCHUP_BANDS.map((b) => (
-            <span key={b.word}><strong style={{ color: ac(b.text) }}>{b.word}</strong>{
-              { Strong: ': your plan has much the better of it', Good: ': your plan has the better of it', Even: ': neither has the better of it',
-                Poor: ': their plan has the better of it', Weak: ': their plan has much the better of it' }[b.word]}</span>
-          ))}
-        </div>
-      </div>
-      <figcaption style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginTop: 5 }}>
-        Each team attacks into the other’s defence, so this weighs both halves of the match. It is only the shape of the plans: the players, and how well each team knows its plan, matter too.
-      </figcaption>
-    </figure>
-  );
-}
-
 /* The six team plans. */
 const ALL_PLANS = ['patient', 'fast'].flatMap((a) => ['oneOnOne', 'zone', 'pressureFeed']
   .map((d) => ({ attackStyle: a, defenceStyle: d })));
@@ -2641,9 +2540,9 @@ const TRAINING_AREAS = [
   { id: 'players', tab: 'Players', title: 'What each player can do',
     intro: 'Her skills, and the bad habits she still has. Choose a squad session here. Each one works mainly on skills. Some also work on understanding and bad habits. The tags on each card name the skills it trains, the main ones first. Every player also does extra work of her own in Individual focus, below. You can choose it, or leave it to her. And every quarter she plays teaches her something about the position she plays.' },
   { id: 'team', tab: 'The team', title: 'What the team can do',
-    intro: 'The moves the team practises together, and how well the players understand the game. For this week’s squad session, choose a session here, or practise a move from the playbook. Players also learn in matches, from the match instructions you give them on the Line-up tab.' },
+    intro: 'The moves the team practises together, and how well the players understand the game. For this week’s squad session, choose a session here, or practise a move from the playbook. Players also learn in matches: every quarter teaches the parts of the game her position lives with.' },
   { id: 'plan', tab: 'The plan', title: 'How well the team knows its plan',
-    intro: 'Your team plan is how the team plays. It says how they attack: patient build-up, or a fast break. And how they defend: one on one, guarding areas (a zone), or pressure on the pass into the circle. A team that knows its plan well plays it without thinking. Some plans work better against some opponents.' },
+    intro: 'Your team plan is how the team plays. It says how they attack: patient build-up, or a fast break. And how they defend: one on one, guarding areas (a zone), or protecting the edge of the circle. A team that knows its plan well plays it without thinking. Some plans work better against some opponents.' },
   { id: 'fitness', tab: 'Fitness', title: 'Fitness',
     intro: 'How much energy the players have. It depends on fitness work in training, on rest, and on how many quarters each player plays.' },
 ];
@@ -2769,8 +2668,8 @@ const prefColour = (p) => (isAllRounder(p) ? ALL_ROUNDER_COLOUR : POSITIONS[pref
    confusion and is not drilled. It lasts until the final whistle. */
 const EMPHASIS_CHOICES = [
   ['balanced', 'Balanced', 'Everyone does their usual job at both ends.'],
-  ['attack', 'Prioritise attack', 'Push players forward to get more of your attacks to a shot. It leaves more space behind them when the ball is lost.'],
-  ['defence', 'Prioritise defence', 'Keep players back to make every shot against you harder. Your own attacks have less support.'],
+  ['attack', 'Prioritise attack', 'Push players forward and play the longer ball. Your GA hangs high, pinning their GD back, and plays almost as a second shooter; when you win the ball your WA cuts straight into the pocket and you shoot within a few passes. Neither helps in midfield, so a side that beats your first press has space.'],
+  ['defence', 'Prioritise defence', 'Keep players back to make every shot against you harder. Your GA drops into the centre third with the C and WA to screen their attack, and is the outlet when you win the ball. Your passes are shorter and safer, but the GA mostly feeds: she has to work hard to get back into the circle, and tires faster.'],
 ];
 const EMPHASIS_LABEL = { attack: 'prioritising attack', defence: 'prioritising defence' };
 
@@ -3047,7 +2946,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
       </div>
       {m.awayTactics && (
         <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 5 }}>
-          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}; you are playing {tacticsLabel(m.tactics).toLowerCase()}{EMPHASIS_LABEL[m.tactics.emphasis] ? `, ${EMPHASIS_LABEL[m.tactics.emphasis]}` : ''}.
+          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}{withTheirGa(m.awayTactics)}; you are playing {tacticsLabel(m.tactics).toLowerCase()}{EMPHASIS_LABEL[m.tactics.emphasis] ? `, ${EMPHASIS_LABEL[m.tactics.emphasis]}` : ''}.
         </div>
       )}
 
@@ -4108,6 +4007,10 @@ function ReadingSettings({ reading, onChange, S, compact = false }) {
     </div>
   );
 }
+
+/* What an opponent's plan says of its GA, to follow the plan's name. Nothing
+   for a plan met before clubs chose a role. */
+const withTheirGa = (plan) => (plan && GA_ROLE_CHOICES[plan.gaRole] ? `, with their GA as ${GA_ROLE_CHOICES[plan.gaRole].as}` : '');
 
 /* GAME OPTIONS: which engine plays the matches. */
 function OptionsPanel({ options, onChange, S, matchOn }) {
@@ -5301,6 +5204,8 @@ export default function NetballManager() {
     // Plans saved before the attacking channel was retired may still carry it.
     setTactics(w.tactics ? {
       attackStyle: w.tactics.attackStyle, defenceStyle: w.tactics.defenceStyle,
+      // Saves from before a plan had a role for the GA have none: the second shooter.
+      ...(GA_ROLE_CHOICES[w.tactics.gaRole] ? { gaRole: w.tactics.gaRole } : {}),
       // A priority chosen before this week's match, saved with the week.
       ...(w.tactics.emphasis === 'attack' || w.tactics.emphasis === 'defence' ? { emphasis: w.tactics.emphasis } : {}),
     } : DEFAULT_TACTICS);
@@ -6272,9 +6177,9 @@ export default function NetballManager() {
                         <span style={S.q}>?</span>
                       </Info>
                     </th>
-                    {['shooting', 'leading', 'feed', 'vision', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => {
+                    {['shooting', 'leading', 'feed', 'vision', 'decisions', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => {
                       const info = SKILL_INFO[k];
-                      const abbr = { shooting: 'Sh', leading: 'Ld', feed: 'Fd', vision: 'Vi', accuracy: 'Ac',
+                      const abbr = { shooting: 'Sh', leading: 'Ld', feed: 'Fd', vision: 'Vi', decisions: 'De', accuracy: 'Ac',
                                      marking: 'Mk', intercepting: 'In', rebounding: 'Rb', speed: 'Sp', stamina: 'St' }[k];
                       return (
                         <th key={k} style={S.th(sortKey === k)} onClick={() => toggleSort(k)}>
@@ -6334,7 +6239,7 @@ export default function NetballManager() {
                           color: handOf(p) === 'L' ? fg('#C9A34E') : fg('#6B5B42'),
                           fontWeight: handOf(p) === 'L' ? 700 : 400,
                         }}>{handOf(p)}</td>
-                        {['shooting', 'leading', 'feed', 'vision', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => (
+                        {['shooting', 'leading', 'feed', 'vision', 'decisions', 'accuracy', 'marking', 'intercepting', 'rebounding', 'speed', 'stamina'].map((k) => (
                           <td key={k} style={{ padding: '6px 4px', textAlign: 'right', color: ac(attrColour(p.attr[k])), fontWeight: 600 }}>
                             {p.attr[k]}
                           </td>
@@ -6700,20 +6605,9 @@ export default function NetballManager() {
                         <span style={{ flex: 1, fontSize: fs(11.5), color: chosen ? fg('#F5E9D4') : fg('#C4B49A') }}>
                           {tacticsLabel(p)}
                           {onSheet && <span style={{ fontSize: fs(9.5), color: fg('#7A6849'), marginLeft: 6 }}>on the team sheet</span>}
-                          {(() => {
-                            const mu = planMatchups(p);
-                            return (
-                              <span style={{ display: 'block', fontSize: fs(10.5), lineHeight: lh(1.45), marginTop: 2, color: fg('#8A7758') }}>
-                                {ATTACK_STYLES[p.attackStyle].text} {DEFENCE_STYLES[p.defenceStyle].text}
-                                <span style={{ display: 'block', color: fg('#9FBF9F') }}>
-                                  Strong against: {mu.strong.length ? mu.strong.map(planShort).join(', ') : 'nothing in particular'}
-                                </span>
-                                <span style={{ display: 'block', color: fg('#D8A898') }}>
-                                  Weak against: {mu.weak.length ? mu.weak.map(planShort).join(', ') : 'nothing in particular'}
-                                </span>
-                              </span>
-                            );
-                          })()}
+                          <span style={{ display: 'block', fontSize: fs(10.5), lineHeight: lh(1.45), marginTop: 2, color: fg('#8A7758') }}>
+                            {ATTACK_STYLES[p.attackStyle].text} {DEFENCE_STYLES[p.defenceStyle].text}
+                          </span>
                         </span>
                         <div style={{ width: 90, height: 4, background: bg('#2A241E'), borderRadius: 2 }}>
                           <div style={{ width: `${f}%`, height: '100%', background: ac(col), borderRadius: 2 }} />
@@ -7060,6 +6954,27 @@ export default function NetballManager() {
                       </div>
                     ))}
 
+                    {(inMatch ? m.engine : options.engine) !== 'emulate' && (
+                      <div style={{ marginBottom: 9 }} data-ga-role>
+                        <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'),
+                                      textTransform: tt('uppercase'), marginBottom: 4 }}>
+                          <Info title="Your GA" width={260}
+                                body="How your team uses its GA. It does not need practising, and you can change it at any time. Whoever wears the bib takes the role.">
+                            <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Your GA</span>
+                          </Info>
+                        </div>
+                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                          {Object.entries(GA_ROLE_CHOICES).map(([key, role]) => (
+                            <Info key={key} title={role.label} width={250} body={role.text} note={role.suits}>
+                              <button onClick={() => pick('gaRole', key)} aria-pressed={gaRoleOf(tactics) === key}
+                                      style={{ ...S.btn(gaRoleOf(tactics) === key), padding: '6px 10px', fontSize: fs(11) }}>
+                                {role.label}
+                              </button>
+                            </Info>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {!(m && m.finished) && (
                       <div style={{ marginBottom: 9 }}>
@@ -7087,7 +7002,7 @@ export default function NetballManager() {
 
                     {inMatch && m.awayTactics && (
                       <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 6, lineHeight: lh(1.45) }}>
-                        On court today, {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}.
+                        On court today, {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}{withTheirGa(m.awayTactics)}.
                       </div>
                     )}
                     {!inMatch && (
@@ -7241,7 +7156,7 @@ export default function NetballManager() {
                       </div>
                       {sc.tactics ? (
                         <>
-                          <div style={{ fontSize: fs(12), color: fg('#E8DCC6') }}>{tacticsLabel(sc.tactics)}</div>
+                          <div style={{ fontSize: fs(12), color: fg('#E8DCC6') }}>{tacticsLabel(sc.tactics)}{withTheirGa(sc.tactics)}</div>
                           <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), lineHeight: lh(1.45), marginTop: 3 }}>
                             The last time you played them, {sc.seen}. They may have changed since.
                           </div>
@@ -7294,7 +7209,7 @@ export default function NetballManager() {
 <div style={{ ...S.panel, maxHeight: 420, overflowY: 'auto' }}>
                 <h2 style={S.h}>Match instructions</h2>
                 <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 8px', lineHeight: lh(1.5) }}>
-                  Ask a player to do something specific. If it is a little too hard for her, she will learn quickly. If it is far too hard, she will struggle and learn nothing.
+                  Ask a player to do something specific, to cover a weakness or to answer an opponent’s strength. One step beyond her, she manages it only some of the time. Further beyond, she gets it wrong and is worse off than if you left her alone.
                 </p>
                 {POS_ORDER.filter((pos) => lineup[pos]).map((pos) => {
                   const p = playerById(lineup[pos]);
@@ -7309,7 +7224,7 @@ export default function NetballManager() {
                         <span style={{ fontSize: fs(10), color: ac(POSITIONS[pos].colour), fontWeight: 700, width: wd(24) }}>{pos}</span>
                         <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
                         <span style={{ fontSize: fs(10), color: cur ? fg('#E3C98A') : fg('#6B5B42') }}>
-                          {cur ? INSTRUCTIONS[cur].label : 'no instruction'}
+                          {cur && INSTRUCTIONS[cur] ? INSTRUCTIONS[cur].label : 'no instruction'}
                         </span>
                       </div>
 
@@ -7328,8 +7243,8 @@ export default function NetballManager() {
                                   <Info title={`${lad.label} \u2014 ${lad.now}`}
                                         body={UNDERSTANDING[need].why}
                                         note={lad.next
-                                          ? `Next step: ${lad.next} She learns fastest from an instruction one step above where she is now.`
-                                          : 'She is on the top step. Instructions here keep her sharp, but teach her nothing new.'}>
+                                          ? `Next step: ${lad.next} She learns it in training, and by playing in a position that uses it.`
+                                          : 'She is on the top step. She carries out every instruction here well.'}>
                                     <span style={{
                                       fontSize: fs(9), color: fg('#9A8B6E'), textTransform: tt('uppercase'), letterSpacing: ls('1px'),
                                       borderBottom: `1px dotted ${bd('#4A3F30')}`,
@@ -7343,8 +7258,8 @@ export default function NetballManager() {
                                 <Info block
                                       title={lad.next ? 'Progress to the next step' : 'Top step reached'}
                                       body={lad.next
-                                        ? 'How close she is to the next step on this ladder. It fills after every match where she had an instruction on it. It fills fastest when the instruction was one step above where she is now. Training the same thing fills it too.'
-                                        : 'She has learned everything this ladder can teach. Instructions here still change what she does on court, and she will do them well. But there is nothing left to learn.'}
+                                        ? 'How close she is to the next step on this ladder. It fills with training sessions that work on it, and with every quarter she plays in a position that uses it.'
+                                        : 'She has learned everything this ladder can teach, and she carries out every instruction on it well.'}
                                       note={lad.next
                                         ? 'When the bar fills, she moves up a step straight away, so it never shows 100. If a bar has not moved for a long time, she has probably gone as far as she can here.'
                                         : undefined}>
@@ -7765,7 +7680,7 @@ export default function NetballManager() {
                   <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'),
                                 textTransform: tt('uppercase'), marginBottom: 4 }}>
                     {view.atHome ? 'Home' : 'Away'} to {view.opponent}
-                    {view.oppPlan && <span style={{ textTransform: tt('none'), letterSpacing: ls('normal') }}> · they played {tacticsLabel(view.oppPlan).toLowerCase()}</span>}
+                    {view.oppPlan && <span style={{ textTransform: tt('none'), letterSpacing: ls('normal') }}> · they played {tacticsLabel(view.oppPlan).toLowerCase()}{withTheirGa(view.oppPlan)}</span>}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
                     <span style={{

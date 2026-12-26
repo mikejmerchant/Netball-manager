@@ -73,10 +73,11 @@ the new engine unchanged.
 `localhost` will not appear on the Netlify URL, and a deploy preview gets its
 own URL and therefore its own saves.
 
-**Save version is 14: the adult game.** Every player is 18 or over, and a
+**Save version is 21: the adult game.** Every player is 18 or over, and a
 career climbs from the Local League to the Premiership; there are no junior
-age groups. Careers saved by the junior game (version 13 and before) are not
+age groups. Careers saved by the junior game (version 20 and before) are not
 read: they do not appear on the load screen, and a file of one is refused.
+The junior game is kept on the `junior-league` branch.
 
 ## Tests and lint
 

@@ -6,10 +6,17 @@ import assert from 'node:assert/strict';
 import { mulberry32 } from '../src/content.js';
 import {
   resolveChain, playChainMatch, STATES, EDGES, LEGAL, THIRD_OF_BAND, OPPOSITE, ZONE_OF_BAND, K, K_INFO,
-  insPull, shotOdds,
+  insPull, shotOdds, placeOf, channelOf,
 } from '../src/chain.js';
 import { INSTRUCTIONS } from '../src/content.js';
 import { squad, cfgFor, drillOpts, PLAYS } from '../src/chain-fixtures.js';
+
+/* These tests are the chain's own mechanics on the band engine (K.GEO 0):
+   the reference the court was built from, with its junior-era numbers.
+   The court is the default (21 Dec 2026); its versions of the rules that
+   hold on any engine (declared edges, legal bands, probabilities,
+   determinism, the record) are in court-grid.test.mjs. */
+K.GEO = 0;
 
 const H = squad(11, 11), A = squad(22, 11);
 const ctx = (extra = {}) => ({
@@ -65,7 +72,7 @@ test('the rules: legal bands, no pass over a whole third, centre pass caught in 
       const lane = STATES[t.to].lane;
       if (/_(SCAN|CHOOSE|HOLD)$/.test(t.to) || t.to === 'CIRCLE') assert.equal(ZONE_OF_BAND[t.ball], lane, `${t.to} with the ball in ${t.ball}`);
       if (t.to === 'CLEAR') { assert.ok(t.ball <= 1 && t.band >= 2); }
-      if (t.to === 'FEED') { assert.equal(t.ball, 3); assert.equal(t.band, 4); }
+      if (t.to === 'FEED') { assert.ok(t.ball === 2 || t.ball === 3); assert.equal(t.band, 4); }
     }
   }
 });
@@ -123,8 +130,8 @@ test('every constant says what it does and which states read it', () => {
 });
 
 test('an instruction pulls in full, stretched by half, and floundering the wrong way', () => {
-  const agent = (tier) => ({ player: { understanding: { ballChoice: tier } } });
-  const key = 'wait_for_the_better_ball';   // rung 2
+  const key = 'stay_goalside';   // rung 2
+  const agent = (tier) => ({ player: { understanding: { [INSTRUCTIONS[key].needs]: tier } } });
   assert.equal(insPull(agent(3), key).grade, 'executes');
   assert.equal(insPull(agent(1), key).grade, 'stretched');
   assert.equal(insPull(agent(0), key).grade, 'flounders');
@@ -155,7 +162,7 @@ test('a patient plan passes more and loses less per pass than a fast one', () =>
   assert.ok(pat.perPass < fast.perPass, `lost per pass: patient ${pat.perPass}, fast ${fast.perPass}`);
 });
 
-test('pressure on the feed loses more feeds; a zone picks off more early balls', () => {
+test('off the court: protecting the circle edge loses more feeds; a zone picks off more early balls', () => {
   const lostFeed = (style) => rate(4000, 31, { defPlan: style && { defenceStyle: style }, defFamiliarity: 0.9 }, STARTS[2],
     (p) => p.chain.some((t) => t.to === 'FEED_LOST'));
   assert.ok(lostFeed('pressureFeed') > lostFeed('oneOnOne'));
@@ -165,24 +172,23 @@ test('pressure on the feed loses more feeds; a zone picks off more early balls',
   assert.ok(laneInt('zone') > laneInt('oneOnOne'));
 });
 
-test('"take the safe ball", executed, picks the safer first pass', () => {
-  /* The GD's understanding of ballChoice decides how she manages it. What
-     the brief controls is her choice, so that is what is measured: the
-     chance her chosen pass is caught. (Losses themselves move by less than
-     the noise in a few thousand possessions: it is a first-rung brief.) */
-  const gd = { ...H.onCourt.GD, player: { ...H.onCourt.GD.player, understanding: { ...H.onCourt.GD.player.understanding, ballChoice: 3 } } };
-  const attack = { ...H.onCourt, GD: gd };
-  const caught = (ins) => {
+test('"take the safe ball": never the long pass', () => {
+  /* Executed, she does not try a pass longer than one band: from her own
+     circle, no clear straight into the centre third. Left alone she does. */
+  const gk = { ...H.onCourt.GK, player: { ...H.onCourt.GK.player, understanding: { ...H.onCourt.GK.player.understanding, ballChoice: 3 } } };
+  const attack = { ...H.onCourt, GK: gk };
+  const longest = (ins) => {
     const rng = mulberry32(41);
-    let sum = 0, n = 0;
-    for (let i = 0; i < 3000; i++) {
-      const p = resolveChain(rng, { ...ctx(), attack, instructions: ins }, { type: 'turnover', band: 1, carrier: 'GD' });
+    let far = 0;
+    for (let i = 0; i < 1500; i++) {
+      const p = resolveChain(rng, { ...ctx(), attack, instructions: ins }, { type: 'rebound', band: 0, carrier: 'GK' });
       const c = p.chain.find((t) => t.to === 'D_CHOOSE' && t.chosen);
-      if (c) { sum += c.options.find((o) => o.bib === c.chosen).pArrive; n++; }
+      if (c) far = Math.max(far, c.options.find((o) => o.bib === c.chosen).band);
     }
-    return sum / n;
+    return far;
   };
-  assert.ok(caught({ GD: 'take_the_safe_ball' }) > caught({}) + 0.002, 'her chosen pass is safer');
+  assert.ok(longest({ GK: 'take_the_safe_ball' }) <= 1, 'one band at most');
+  assert.ok(longest({}) >= 2, 'left alone she sometimes throws it long');
 });
 
 test('temperament: the chain uses the live engine\'s factor, for attackers and (mirrored) defenders', async () => {
@@ -265,7 +271,9 @@ test('drilling: a drilled side beats a raw one, familiarity carries more than sh
   const fam = margin(even('average', 'average', { homeFam: 0.9, awayFam: 0.1 }));
   const sharp = margin(even('average', 'average', { homeSharp: 90, awaySharp: 10 }));
   const up = margin((i) => cfgFor(squad(1000 + i, 11), squad(5000 + i, 13), drillOpts('drilled', 'raw')));
-  assert.ok(dr > 6 && dr < 13, `drilled v raw ${dr}`);
+  /* About 7 over 160 matches since a possession going nowhere goes stale
+     (20 Dec 2026); these 80 read 5.7. */
+  assert.ok(dr > 5 && dr < 13, `drilled v raw ${dr}`);
   assert.ok(ar > 2 && ar < dr, `average v raw ${ar}`);
   assert.ok(fam > sharp + 2, `familiarity ${fam} v sharpness ${sharp}`);
   assert.ok(Math.abs(up) < 5, `drilled 11 v raw 13: ${up}`);
@@ -295,4 +303,160 @@ test('handedness: centred on the population, slight at U13, growing with skill',
   // so the better they are.
   const lead = (v, h) => handLead({ attack: { GA: girl('GA', v, h) }, defence: { GD: girl('GD', v, 'R') }, situation: null }, 'GA');
   assert.ok(lead(16, 'L') > lead(12, 'L') && lead(12, 'L') > 0 && lead(16, 'R') < 0);
+});
+
+test('team intent moves the WA and GA: high when attacking, deep when defending, unchanged when balanced', async () => {
+  const { placeOf } = await import('../src/chain.js');
+  const at = (atkEmphasis, bib, ball, gaIn = false) => placeOf({ atkEmphasis, ball, gaIn }, bib);
+  /* Balanced: the GA is in the circle only once the ball is in the attacking third. */
+  assert.equal(at(null, 'GA', 2), 3);
+  assert.equal(at(null, 'GA', 3), 4);
+  assert.equal(at(null, 'WA', 1), 2);
+  /* Attacking: the GA hangs across the attacking transverse line while the
+     ball is in defence, and is in the circle once it is out; the WA keeps her
+     shape, a pass away at the top of the centre third. */
+  assert.equal(at('attack', 'GA', 0), 3);
+  assert.equal(at('attack', 'GA', 1), 3);
+  assert.equal(at('attack', 'GA', 2), 4);
+  /* ...unless her GD has beaten her this phase. */
+  assert.equal(placeOf({ atkEmphasis: 'attack', ball: 2, gaHold: false }, 'GA'), 3);
+  assert.equal(at('attack', 'WA', 1), 2);
+  /* Their attacking intent pins this side's GD in her defensive third. */
+  assert.equal(placeOf({ defEmphasis: 'attack', ball: 3 }, 'GD'), 1);
+  assert.equal(placeOf({ defEmphasis: null, ball: 3 }, 'GD'), 2);
+  /* Defending: the WA level with the ball, the GA on the edge until her double-lead gets her in. */
+  assert.equal(at('defence', 'WA', 2), 2);
+  assert.equal(at('defence', 'GA', 3), 3);
+  assert.equal(at('defence', 'GA', 3, true), 4);
+  /* Nobody else moves. */
+  for (const e of ['attack', 'defence']) for (const b of ['GS', 'C', 'WD', 'GD', 'GK'].concat(e === 'attack' ? ['WA'] : [])) for (const ball of [0, 1, 2, 3, 4]) {
+    assert.equal(at(e, b, ball), at(null, b, ball));
+  }
+});
+
+test('the duel: the stance picks the contest, skill decides it, and a lead back costs ground', async () => {
+  const { duelOf, K } = await import('../src/chain.js');
+  const h = squad(11, 11, 'H'), a = squad(12, 11, 'A');
+  const S = { attack: h.onCourt, defence: a.onCourt, ball: 2, situation: null, clock: 1 };
+  const rng = mulberry32(5);
+  const seen = new Set();
+  for (let i = 0; i < 300; i++) {
+    /* The WA in the attacking third: a lead back is caught in the centre third. */
+    const wa = duelOf(rng, S, 'WA', 3);
+    assert.equal(wa.band, wa.lead === 'back' ? 2 : 3);
+    /* Goal-side, a lead into her is the body battle, any other she sees. */
+    if (wa.stance === 'goal') assert.equal(wa.contest, wa.lead === 'forward' ? 'body' : 'sighted');
+    /* Fronting with the ball behind: the run behind her is blind. */
+    if (wa.stance === 'front' && wa.lead === 'forward') assert.equal(wa.contest, 'blind');
+    seen.add(wa.lead);
+    /* The GS may not leave the attacking third: no ground to give. */
+    assert.equal(duelOf(rng, { ...S, ball: 3 }, 'GS', 3).band, 3);
+  }
+  assert.equal(seen.size, 3);
+  /* In the circle: out behind a goal-side keeper is caught further out, the
+     keeper coming round when she chooses; sealed or rolling behind one in
+     front only a lob gets there. */
+  for (let i = 0; i < 200; i++) {
+    const c = duelOf(rng, { ...S, ball: 3 }, 'GS', 4);
+    if (c.stance === 'goal' && c.lead === 'out') { assert.equal(c.path, 'side'); assert.equal(c.range, -K.C_RANGE); assert.equal(c.contest, 'sighted'); }
+    const f = duelOf(rng, { ...S, ball: 3, moment: 'fronted' }, 'GS', 4);
+    assert.equal(f.stance, 'front');
+    assert.equal(f.lob, f.lead !== 'out');
+    if (f.lob) assert.equal(f.contest, 'blind');
+  }
+  /* Keepers dropped deep never front; just after a turnover nobody has a stance. */
+  assert.equal(duelOf(null, { ...S, ball: 3, moment: 'fronted', defEmphasis: 'defence' }, 'GS', 4).stance, 'goal');
+  const c0 = duelOf(null, { ...S, counter: true, clock: 0 }, 'WA', 3);
+  assert.equal(c0.stance, 'none');
+  assert.equal(c0.contest, 'speed');
+});
+
+test('attention: a nervy girl watches worse late in a tight match, and worse again tired; a leader better', async () => {
+  const { attentionOf } = await import('../src/chain.js');
+  const girl = (temperament, fatigue = 0) => ({ player: { hidden: { temperament }, attr: {} }, fatigue });
+  const tight = { margin: 1, gap: 0, quarter: 4 };
+  assert.equal(attentionOf(girl('steady'), tight), 1);
+  assert.ok(attentionOf(girl('nervy'), tight) < 0.8);
+  assert.ok(attentionOf(girl('nervy', 0.6), tight) < attentionOf(girl('nervy'), tight));
+  assert.ok(attentionOf(girl('leader'), tight) > 1);
+});
+
+test('duel briefs override the team and change the move, not the separation', async () => {
+  const { duelOf } = await import('../src/chain.js');
+  const h = squad(11, 11, 'H'), a = squad(12, 11, 'A');
+  const sure = (side, bib, need) => ({ ...side, [bib]: { ...side[bib], player: { ...side[bib].player, understanding: { ...side[bib].player.understanding, [need]: 3 } } } });
+  const lost = (side, bib, need) => ({ ...side, [bib]: { ...side[bib], player: { ...side[bib].player, understanding: { ...side[bib].player.understanding, [need]: 0 } } } });
+  const S = { attack: h.onCourt, defence: sure(sure(a.onCourt, 'WD', 'denyFront'), 'GK', 'denyFront'), ball: 2, situation: null, clock: 1, ins: {}, defIns: {} };
+  const rng = mulberry32(9);
+  for (let i = 0; i < 200; i++) {
+    /* Her own brief beats the zone and the fronted moment. */
+    assert.equal(duelOf(rng, { ...S, ball: 3, moment: 'fronted', defIns: { GK: 'stay_goalside' } }, 'GS', 4).stance, 'goal');
+    /* Forced onto her weak side: the duel carries it, the stance is her own. */
+    assert.equal(duelOf(rng, { ...S, defIns: { WD: 'force_her_weak_side' } }, 'WA', 3).weak, 'on');
+    /* Told to stay goal-side, she is there even on their break. */
+    assert.equal(duelOf(rng, { ...S, counter: true, clock: 0, defIns: { WD: 'stay_goalside' } }, 'WA', 3).stance, 'goal');
+    assert.equal(duelOf(rng, { ...S, counter: true, clock: 0 }, 'WA', 3).stance, 'none');
+  }
+  /* Two tiers short, she is caught half in front: every lead is out of her sight. */
+  const m = duelOf(rng, { ...S, defence: lost(S.defence, 'WD', 'denyFront'), defIns: { WD: 'stay_goalside' } }, 'WA', 3);
+  assert.equal(m.stance, 'muddled');
+  assert.equal(m.contest, 'blind');
+  const att = (bib, need) => sure(h.onCourt, bib, need);
+  /* Show for the ball: the plain lead, no guesswork, no disguise. Against a
+     given stance she makes the same lead every time; left to herself, a girl
+     who cannot time a lead varies it. */
+  const leads = (ins, attack) => {
+    const seen = {};
+    for (let i = 0; i < 200; i++) { const d = duelOf(rng, { ...S, attack, ins }, 'WA', 3); (seen[d.stance] ||= new Set()).add(d.lead); }
+    return seen;
+  };
+  for (const set of Object.values(leads({ WA: 'show_for_it' }, att('WA', 'leadTiming')))) assert.equal(set.size, 1);
+  /* Showing for the ball she never runs away from it (the ball is behind her), and the duel says so. */
+  for (let i = 0; i < 50; i++) { const d = duelOf(rng, { ...S, attack: att('WA', 'leadTiming'), ins: { WA: 'show_for_it' } }, 'WA', 3); assert.notEqual(d.lead, 'forward'); assert.equal(d.shows, true); }
+  assert.ok(Object.values(leads({}, lost(h.onCourt, 'WA', 'leadTiming'))).some((set) => set.size > 1));
+  for (let i = 0; i < 200; i++) {
+    /* Work the circle: never the body battle. */
+    const w = duelOf(rng, { ...S, ball: 3, attack: att('GS', 'circleWork'), ins: { GS: 'work_the_circle' } }, 'GS', 4);
+    if (w.stance === 'goal' || w.stance === 'front') assert.notEqual(w.contest, 'body');
+  }
+});
+
+/* The review of December 2026 removed thirteen instructions. None may come
+   back by accident, and nothing in the chain may still ask for one. */
+test('removed instructions are gone, and switching is the defence\'s own understanding', async () => {
+  const { INSTRUCTIONS } = await import('../src/content.js');
+  const { INS_EFFECT, K } = await import('../src/chain.js');
+  const gone = ['turn_and_go_back', 'organise_the_cover', 'turn_and_find', 'box_out', 'take_it_high', 'take_the_call',
+    'switch_call', 'trade_early', 'clear_early', 'time_your_lead', 'double_lead', 'hold_the_front', 'read_the_feeder', 'watch_the_gap',
+    'wait_for_the_better_ball', 'throw_it_early', 'look_up_first', 'front_her', 'cover_across', 'hold_width', 'give_her_room'];
+  for (const k of gone) { assert.equal(INSTRUCTIONS[k], undefined, k); assert.equal(INS_EFFECT[k], undefined, k); }
+  for (const k of Object.keys(INSTRUCTIONS)) assert.ok(INS_EFFECT[k], `${k} says what it does`);
+  for (const k of ['INS_BOX', 'INS_SWITCH', 'INS_DECOY', 'INS_TIMING_W', 'WAIT_CLOSE', 'EARLY_GO', 'HURRY_WILD', 'HURRY_Q', 'DOUBLE_SEP', 'DOUBLE_LEAVE', 'WIDE_PULL', 'WIDE_WILD', 'WIDE_CLOSE', 'ROOM_SPACE', 'ROOM_LANE']) assert.equal(K[k], undefined, k);
+  assert.ok(K.SWITCH_READ > 0);
+});
+
+test('a brief without the ball moves her: go only on the break', () => {
+  const S = (offA, extra = {}) => ({ ball: 1, atkEmphasis: null, offA, counter: false, passes: 0, ...extra });
+  const plain = placeOf(S({}), 'WA');
+  assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }), 'WA'), plain, 'defends in her usual place');
+  assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }, { counter: true }), 'WA'), plain + 1, 'gone on the break');
+  assert.equal(placeOf(S({ WA: { key: 'go_at_once' } }, { counter: true, passes: K.BREAK_PASSES }), 'WA'), plain, 'the break is over');
+});
+
+test('forcing wide is a habit of the skilled marker, and "force her onto her weak side" turns it off', async () => {
+  const { duelOf } = await import('../src/chain.js');
+  const tier = (t) => ({ player: { understanding: { denyFront: t }, hidden: {} }, fatigue: 0 });
+  assert.equal(channelOf(tier(1)), 0);
+  assert.ok(channelOf(tier(2)) > 0 && channelOf(tier(2)) < channelOf(tier(3)));
+  assert.equal(channelOf(tier(3)), 1);
+  const h = squad(11, 11, 'H'), a = squad(12, 11, 'A');
+  const skilled = { ...a.onCourt, WD: { ...a.onCourt.WD, player: { ...a.onCourt.WD.player, understanding: { ...a.onCourt.WD.player.understanding, denyFront: 3 } } } };
+  const S = { attack: h.onCourt, defence: skilled, ball: 2, situation: null, clock: 1, ins: {}, defIns: {} };
+  const rng = mulberry32(4);
+  let chans = 0;
+  for (let i = 0; i < 100; i++) {
+    if (duelOf(rng, S, 'WA', 3).channel) chans++;
+    assert.equal(duelOf(rng, { ...S, defIns: { WD: 'force_her_weak_side' } }, 'WA', 3).channel, null);
+  }
+  assert.equal(chans, 100);
 });

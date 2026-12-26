@@ -7,6 +7,8 @@
 
 export {
   DEFAULT_TACTICS,
+  GA_ROLE_CHOICES,
+  gaRoleOf,
   HAND_LEFT_RATE,
   INSTRUCTIONS,
   POS_CLUSTER,
@@ -115,7 +117,7 @@ export {
   aiMatchPlayers,
   aiTrain,
   applyGraduation,
-  applyInstructionLearning,
+  instructionNews,
   applyMatchExperience,
   applySeniorMovement,
   applyMovement,

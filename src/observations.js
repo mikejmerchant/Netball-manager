@@ -10,6 +10,18 @@
    understanding are not, so they are never mentioned.
 
    Pure: reads the match object, changes nothing. */
+import { K } from './chain.js';
+
+/* What a watcher notices depends on the level being watched. The adult game
+   on the court (K.GEO) has shooters scoring nearly nine in ten and about
+   twice the turnovers a quarter of the junior game, so a shooter "on fire"
+   or a girl "being read" takes more there: the same remark at the same
+   rarity. Presentation only: nothing here changes a match. */
+const SIDELINE = {
+  junior: { hot: 0.75, cold: 0.45, oursCold: 0.5, oursHot: 0.8, oursHotGoals: 4, read: [3, 2], wonBack: 3, quietBack: 1, count: 1 },
+  adult: { hot: 0.95, cold: 0.75, oursCold: 0.75, oursHot: 0.95, oursHotGoals: 8, read: [6, 4], wonBack: 5, quietBack: 2, count: 0.5 },
+};
+const sideline = () => (K.GEO ? SIDELINE.adult : SIDELINE.junior);
 
 const OPPOSITE = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
 const POS_ORDER = ['GS', 'GA', 'WA', 'C', 'WD', 'GD', 'GK'];
@@ -176,6 +188,7 @@ export function quarterObservations(m) {
   const ours = onCourt(m, 'home');
   const theirs = onCourt(m, 'away');
   const notes = [];
+  const lv = sideline();
   /* `kind` keeps the list varied: one note of each kind at most. */
   let kind = '';
   const add = (who, weight, tone, text) => notes.push({ who, weight, tone, text, kind });
@@ -196,16 +209,16 @@ export function quarterObservations(m) {
     kind = 'their-shooter';
     if ((pos === 'GK' || pos === 'GD') && (os.shots || 0) >= 4) {
       const pc = os.goals / os.shots;
-      if (pc >= 0.75) {
+      if (pc >= lv.hot) {
         const why = heightGap >= HEIGHT_GAP
           ? `She has a good few centimetres on ${me.name}, who can’t get a hand near the ball.`
           : speedGap >= SPEED_GAP
             ? `She is getting away from ${me.name} before the feed comes in.`
             : `${me.name} had her last quarter, and she is still getting clean looks at the post.`;
-        add(me.id, 6 + os.goals / 2, 'warn', `${oppName[0].toUpperCase()}${oppName.slice(1)}, ${opp.name}, has ${os.goals} from ${os.shots}. ${why}`);
+        add(me.id, 6 + lv.count * os.goals / 2, 'warn', `${oppName[0].toUpperCase()}${oppName.slice(1)}, ${opp.name}, has ${os.goals} from ${os.shots}. ${why}`);
         continue;
       }
-      if (pc <= 0.45 && (ms.rebounds || ms.intercepts)) {
+      if (pc <= lv.cold && (ms.rebounds || ms.intercepts)) {
         add(me.id, 3, 'good', `${me.name} is making ${oppName} work for every shot: ${os.goals} from ${os.shots} so far.`);
         continue;
       }
@@ -213,7 +226,7 @@ export function quarterObservations(m) {
 
     /* Pace in the mid-court: the example everybody gives. */
     kind = 'pace';
-    if (defender && pos !== 'GK' && speedGap >= SPEED_GAP && wonBack <= 1) {
+    if (defender && pos !== 'GK' && speedGap >= SPEED_GAP && wonBack <= lv.quietBack) {
       add(me.id, 5.5 + speedGap / 2, 'warn',
         `${oppName[0].toUpperCase()}${oppName.slice(1)}, ${opp.name}, is ${speedGap >= SPEED_GAP + 2 ? 'super fast' : 'quick'}. She is always two steps ahead of ${me.name}, who ${wonBack ? 'has won the ball only once' : 'hasn’t won a ball'} this match.`);
       continue;
@@ -226,8 +239,8 @@ export function quarterObservations(m) {
 
     /* Being read: their defender keeps picking off our player's passes. */
     kind = 'read';
-    if ((ms.turnovers || 0) >= 3 && ((os.intercepts || 0) + (os.forced || 0)) >= 2) {
-      add(me.id, 5 + ms.turnovers / 2, 'warn',
+    if ((ms.turnovers || 0) >= lv.read[0] && ((os.intercepts || 0) + (os.forced || 0)) >= lv.read[1]) {
+      add(me.id, 5 + lv.count * ms.turnovers / 2, 'warn',
         `${oppName[0].toUpperCase()}${oppName.slice(1)}, ${opp.name}, has won our ball ${times((os.intercepts || 0) + (os.forced || 0))} now, and ${me.name} has given it away ${times(ms.turnovers)} this match.`);
       continue;
     }
@@ -236,25 +249,25 @@ export function quarterObservations(m) {
     kind = 'our-shooter';
     if ((pos === 'GS' || pos === 'GA') && (ms.shots || 0) >= 4) {
       const pc = ms.goals / ms.shots;
-      if (pc < 0.5) {
+      if (pc < lv.oursCold) {
         const why = heightGap >= HEIGHT_GAP
           ? `${oppName[0].toUpperCase()}${oppName.slice(1)} is taller and is getting a hand up to everything.`
           : (os.rebounds || 0) >= 2
             ? `${opp.name} has taken ${os.rebounds} rebounds off the misses.`
             : 'The shots look rushed.';
-        add(me.id, 4 + (ms.shots - ms.goals) / 2, 'warn', `${me.name} has ${ms.goals} from ${ms.shots}. ${why}`);
+        add(me.id, 4 + lv.count * (ms.shots - ms.goals) / 2, 'warn', `${me.name} has ${ms.goals} from ${ms.shots}. ${why}`);
         continue;
       }
-      if (pc >= 0.8 && ms.goals >= 4) {
-        add(me.id, 2 + ms.goals / 4, 'good', `${me.name} is shooting well: ${ms.goals} from ${ms.shots}.`);
+      if (pc >= lv.oursHot && ms.goals >= lv.oursHotGoals) {
+        add(me.id, 2 + lv.count * ms.goals / 4, 'good', `${me.name} is shooting well: ${ms.goals} from ${ms.shots}.`);
         continue;
       }
     }
 
     /* Our defender on top. */
     kind = 'winning-ball';
-    if (defender && wonBack >= 3) {
-      add(me.id, 2 + wonBack / 2, 'good', `${me.name} has won the ball ${times(wonBack)} and has ${oppName}, ${opp.name}, rattled.`);
+    if (defender && wonBack >= lv.wonBack) {
+      add(me.id, 2 + lv.count * wonBack / 2, 'good', `${me.name} has won the ball ${times(wonBack)} and has ${oppName}, ${opp.name}, rattled.`);
       continue;
     }
 

@@ -10,7 +10,8 @@ import {
   TEMPERAMENTS, moodOf, mirror, paperStrength, cohesionOf, PLAY_SCRIPTS,
 } from './chain.js';
 import { squad, PLAYS, HABITS, TEAM_TACTICS } from './chain-fixtures.js';
-import { mulberry32, INSTRUCTIONS } from './content.js';
+import { GRID } from './court-grid.js';
+import { mulberry32, INSTRUCTIONS, GA_ROLE_CHOICES } from './content.js';
 import { MOMENTS } from './emulate.js';
 
 const $ = (id) => document.getElementById(id);
@@ -48,7 +49,8 @@ function buildSquads() {
 
 const planOf = (side) => {
   const p = ui.plan[side];
-  return (p.attackStyle || p.defenceStyle) ? { attackStyle: p.attackStyle || null, defenceStyle: p.defenceStyle || null } : null;
+  return (p.attackStyle || p.defenceStyle || p.gaRole)
+    ? { attackStyle: p.attackStyle || null, defenceStyle: p.defenceStyle || null, gaRole: p.gaRole || null } : null;
 };
 const sharpOf = (v) => Object.fromEntries([...PLAYS, ...Object.values(HABITS), ...TEAM_TACTICS].map((k) => [k, v]));
 const habitsOf = (side) => (ui.plan[side].playbook ? HABITS : null);
@@ -118,7 +120,7 @@ function newPossession() {
   ui.possCount++;
   const rng = mulberry32((readCfg().seed * 7919 + ui.possCount * 104729) >>> 0);
   const spec = startSpec();
-  ui.poss = resolveChain(rng, homeCtx(), spec);
+  ui.poss = resolveChain(rng, { ...homeCtx(), court: true }, spec);
   ui.poss.startSpec = spec;
   ui.step = 0;
   renderAll();
@@ -129,7 +131,7 @@ function rerunSame() {
   const rng = mulberry32((readCfg().seed * 7919 + ui.possCount * 104729) >>> 0);
   const at = ui.step;
   const spec = ui.poss.startSpec || startSpec();
-  ui.poss = resolveChain(rng, homeCtx(), spec);
+  ui.poss = resolveChain(rng, { ...homeCtx(), court: true }, spec);
   ui.poss.startSpec = spec;
   ui.step = Math.min(at, ui.poss.chain.length - 1);
   renderAll();
@@ -385,7 +387,51 @@ function renderGraph() {
 const ROWS = { GS: 0, GA: 1, WA: 2, C: 3, WD: 4, GD: 5, GK: 6 };
 const PASS_STATES = new Set(['RELEASE', 'CLEAR', 'FEED']);
 const PASS_ENDS = new Set(['TIPPED', 'PRESSED', 'WAYWARD', 'LANE_INT', 'CONTESTED', 'DROPPED', 'FEED_LOST', 'CAUGHT', 'CIRCLE', 'PENALTY']);
+/* The court board (court-grid.js): 12 rows by 5 channels, the cell each
+   player is in at this step (a marker drawn just goal-side of her player),
+   the court's lines on the cells' edges, and each player's path so far. */
+function renderGrid(frames) {
+  const svg = $('courtSvg');
+  const x0 = 10, w = 600, top = 20, h = 260;
+  const X = (m) => x0 + (m / GRID.L) * w, Y = (m) => top + (m / GRID.W) * h;
+  const cw = w / GRID.ROWS, ch = h / GRID.CHANNELS;
+  let s = `<rect x="${x0}" y="${top}" width="${w}" height="${h}" fill="#e9f3e3" stroke="#6b8e5a"/>`;
+  /* The circles, as their cells: rows 0-1 and 10-11, channels 1-3. */
+  for (const r0 of [0, GRID.ROWS - 2]) s += `<rect x="${x0 + r0 * cw}" y="${top + ch}" width="${2 * cw}" height="${3 * ch}" fill="#dcebd3"/>`;
+  for (let r = 1; r < GRID.ROWS; r++) {
+    const third = r === 4 || r === 8;
+    s += `<line x1="${x0 + r * cw}" y1="${top}" x2="${x0 + r * cw}" y2="${top + h}" stroke="#6b8e5a" stroke-dasharray="${third ? '' : '2 4'}" opacity="${third ? 1 : 0.45}"/>`;
+  }
+  for (let c = 1; c < GRID.CHANNELS; c++) s += `<line x1="${x0}" y1="${top + c * ch}" x2="${x0 + w}" y2="${top + c * ch}" stroke="#6b8e5a" stroke-dasharray="2 4" opacity="0.45"/>`;
+  ['defending third', 'centre third', 'attacking third'].forEach((t, i) => { s += `<text x="${x0 + (i + 0.5) * (w / 3)}" y="${top - 6}" font-size="10" fill="#6b7280" text-anchor="middle">${t}</text>`; });
+  const now = frames[frames.length - 1];
+  /* Paths so far. */
+  for (const [side, col] of [['atk', 'var(--home)'], ['def', 'var(--away)']]) {
+    for (const bib of Object.keys(now[side])) {
+      const pts = frames.map((f) => f[side][bib]).filter(Boolean).map(([x, y]) => `${X(x).toFixed(1)},${Y(y).toFixed(1)}`).join(' ');
+      s += `<polyline points="${pts}" fill="none" stroke="${col}" stroke-width="1.2" opacity="0.35"/>`;
+    }
+  }
+  const carrier = ui.poss.chain[ui.step].carrier;
+  for (const bib of Object.keys(now.def)) {
+    const [x, y] = now.def[bib];
+    s += `<circle cx="${X(x)}" cy="${Y(y)}" r="9" fill="var(--away)" opacity=".9"><title>Orange ${bib}, cell ${(now.cells?.def?.[bib] || []).join(', ')}</title></circle>`;
+    s += `<text x="${X(x)}" y="${Y(y) + 3}" font-size="8" fill="#fff" text-anchor="middle">${bib}</text>`;
+  }
+  for (const bib of Object.keys(now.atk)) {
+    const [x, y] = now.atk[bib];
+    const hasBall = bib === carrier;
+    s += `<circle cx="${X(x)}" cy="${Y(y)}" r="11" fill="var(--home)" stroke="${hasBall ? '#facc15' : '#fff'}" stroke-width="${hasBall ? 4 : 1.5}"><title>Blue ${bib}, cell ${(now.cells?.atk?.[bib] || []).join(', ')}</title></circle>`;
+    s += `<text x="${X(x)}" y="${Y(y) + 3.5}" font-size="9" fill="#fff" text-anchor="middle" font-weight="700">${bib}</text>`;
+  }
+  s += `<circle cx="${X(now.ball[0])}" cy="${Y(now.ball[1]) - 14}" r="4.5" fill="#facc15" stroke="#92400e"/>`;
+  s += `<text x="${x0 + w}" y="${top + h + 14}" font-size="10" fill="#6b7280" text-anchor="end">court board: ${now.t}s of the chain's clock</text>`;
+  svg.innerHTML = s;
+}
+
 function renderCourt() {
+  const frames = ui.poss ? ui.poss.chain.slice(0, ui.step + 1).map((t) => t.court).filter(Boolean) : [];
+  if (frames.length) return renderGrid(frames);
   const svg = $('courtSvg');
   const x0 = 10, w = 600, top = 20, h = 260;
   const third = w / 3;
@@ -508,7 +554,7 @@ function candidatesTable(t) {
 function chooseHtml(t) {
   return `<div class="kv" style="margin-top:6px"><b>Vision</b><span>${t.vision} → sees ${t.sees} option${t.sees === 1 ? '' : 's'}, ${t.brief?.startsWith('take_the_safe_ball') ? 'freest first (safe ball)' : 'forward ones first'}</span>
     <b>ballChoice tier</b><span>${t.tier} of 3</span>
-    <b>Loss weight</b><span>×${t.lossWeight}${t.lossWeight > 1 ? ' (patient plan, defensive emphasis or safe-ball brief)' : ''}</span>
+    <b>Loss weight</b><span>×${t.lossWeight}${t.lossWeight > 1 ? ' (patient plan or safe-ball brief)' : ''}</span>
     <b>Lets go if</b><span>seen value − value of keeping it (${t.holdValue}) ≥ ${t.threshold}</span>
     <b>Value of the ball</b><span>×${t.vScale} for this side's shooters${t.stale < 1 ? `, ×${t.stale} stale (gone round the edge)` : ''}</span>
     ${t.brief ? `<b>Her brief</b><span>${esc(t.brief)}</span>` : ''}
@@ -681,7 +727,8 @@ function openMatchPossession(i) {
 /* ---- team plans and player instructions --------------------------------- */
 
 const ATTACK_STYLES = [['', 'No plan'], ['patient', 'Patient build-up'], ['fast', 'Fast break']];
-const DEFENCE_STYLES = [['', 'No plan'], ['oneOnOne', 'One-on-one'], ['zone', 'Zone'], ['pressureFeed', 'Pressure the feed']];
+const DEFENCE_STYLES = [['', 'No plan'], ['oneOnOne', 'One-on-one'], ['zone', 'Zone'], ['pressureFeed', 'Protect the circle edge']];
+const GA_ROLES = Object.entries(GA_ROLE_CHOICES).map(([k, r]) => [k === 'secondary' ? '' : k, r.label]);
 const EMPHASES = [['', 'Balanced'], ['attack', 'Attack'], ['defence', 'Defence']];
 const opts = (list, v) => list.map(([k, l]) => `<option value="${k}"${k === v ? ' selected' : ''}>${esc(l)}</option>`).join('');
 
@@ -691,6 +738,7 @@ function renderPlans() {
     const el = $(side === 'home' ? 'planHome' : 'planAway');
     el.innerHTML = `<label>Attacking plan<select data-f="attackStyle">${opts(ATTACK_STYLES, p.attackStyle)}</select></label>
       <label>Defensive plan<select data-f="defenceStyle">${opts(DEFENCE_STYLES, p.defenceStyle)}</select></label>
+      <label>GA<select data-f="gaRole">${opts(GA_ROLES, p.gaRole || '')}</select></label>
       <label>Emphasis<select data-f="emphasis">${opts(EMPHASES, p.emphasis)}</select></label>
       <label title="Plan familiarity, 0-100: how well they know their plan and each other's runs. It decides how often they call the right play, how far the plan pulls (30% at 30 or less, in full from 90) and their cohesion on every pass, in attack and defence (0 at 55).">Familiarity %<input type="number" min="0" max="100" step="5" data-f="fam" value="${p.fam}"></label>
       <label title="Sharpness of the set plays, habits and team tactics, 0-100: how well they run them once called.">Sharpness %<input type="number" min="0" max="100" step="5" data-f="sharp" value="${p.sharp}"></label>
@@ -1292,7 +1340,7 @@ function renderDrill() {
 const K_GROUPS = {
   SEP_SLOPE: 'Separation', PLAY_SUITED: 'Set plays (drilling: sharpness)', COH_SEP: 'Cohesion (drilling: familiarity)', RELEASE_BASE: 'An ordinary pass',
   CLEAR_PRESS: 'Defensive third: the clear', FEED_TIP: 'Attacking third: the feed', V_D_CIRCLE: 'The choice',
-  SHOT_BASE: 'The shot', TEMPER: 'Temperament', PATIENT_WAIT: 'Team plan', EMPH_SEP: 'Sideline emphasis', INS_W1: 'Player instructions',
+  SHOT_BASE: 'The shot', TEMPER: 'Temperament', PATIENT_WAIT: 'Team plan', INTENT_SHORT: 'Team intent (sideline priority)', INS_W1: 'Player instructions',
 };
 
 function renderConsts() {
