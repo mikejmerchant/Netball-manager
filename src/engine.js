@@ -300,3 +300,13 @@ export {
   cupWeek, cupThisSeason, cupDue, cupPickOf, cupCandidates, setCupSlot, setCupPowerPlay,
   clearCupPick, cupLineupFor, runCup,
 } from './cup.js';
+
+/* The professional club (finance.js): registered here, as the cup is. */
+import { registerFinance } from './career.js';
+import { financeWeek, financeSeasonEnd, financeSeasonStart } from './finance.js';
+registerFinance({ week: financeWeek, seasonEnd: financeSeasonEnd, seasonStart: financeSeasonStart });
+export {
+  PRO_TIER, START_FUND, CONTRACT_SEASONS, RENEW_SEASONS, DEBT_SEASONS_TO_DROP, PRO_DIVISIONS,
+  askingWage, money, financeOf, isPro, proOffer, goPro, ensureContracts, wageBill, contractOf,
+  forecast, signingTargets, canSign, offerContract, releasePlayer,
+} from './finance.js';

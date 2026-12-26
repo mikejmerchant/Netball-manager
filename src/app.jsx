@@ -121,6 +121,8 @@ import {
   positionRating,
   CUP_NAME, FAST5_POS, cupWeek, cupThisSeason, cupPickOf, cupCandidates, setCupSlot, setCupPowerPlay,
   clearCupPick, cupLineupFor,
+  START_FUND, PRO_DIVISIONS, CONTRACT_SEASONS, DEBT_SEASONS_TO_DROP, money, isPro, proOffer, goPro,
+  wageBill, contractOf, forecast, signingTargets, canSign, offerContract, releasePlayer,
 } from './engine.js';
 import { loadOptions, storeOptions, ENGINE_CHOICES } from './options.js';
 import { recordMatch, seasonHonours, seasonTopScorer, leaders } from './records.js';
@@ -1082,7 +1084,7 @@ const SQUAD_LAYOUTS = [
 const TAB_NAME = {
   news: 'News', squad: 'Squad', training: 'Training', lineup: 'Line-up', match: 'Match', recap: 'Week review', notebook: 'Notebook',
   league: 'League', season: 'Season', record: 'Record', replays: 'Replays', club: 'Club', help: 'Help',
-  cup: 'Fast5 Cup',
+  cup: 'Fast5 Cup', finances: 'Finances',
 };
 /* A match decided by this many goals or fewer (a draw included) counts as
    close: the Week review shows the team worn out rather than celebrating or
@@ -1092,7 +1094,7 @@ const CLOSE_MATCH = 3;
 const TAB_ICON = {
   news: '🗞️', squad: '👥', training: '🏃', lineup: '📋', match: '🏐', recap: '📰', notebook: '📓',
   league: '🏆', season: '📅', record: '📖', replays: '🔁', club: '🏠', help: '❓',
-  cup: '🏅',
+  cup: '🏅', finances: '💷',
 };
 
 /* ============================================================
@@ -2219,6 +2221,200 @@ const FOCUS_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac'
 /* THE FAST5 CUP. Before it: the side for the day, picked from anyone at the
    club, with the assistant filling any bib left empty, and the power play
    quarter. After it: the day's results and what each of her players did. */
+/* ---- FINANCES: the board's offer, the budget, contracts and signings ---- */
+const MONEY_LABEL = {
+  board: 'From the board', sponsor: 'Sponsor', gate: 'Gate money', prize: 'Prize money',
+  wages: 'Wages', running: 'Running costs',
+};
+
+function MoneyRows({ rows, S, sign }) {
+  return (
+    <div>
+      {Object.entries(rows).filter(([, v]) => v).map(([k, v]) => (
+        <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: fs(11.5), color: fg('#C4B49A'), padding: '3px 0',
+                              borderBottom: `1px solid ${bd('#2C251C')}` }}>
+          <span>{MONEY_LABEL[k] || k}</span><span>{sign}{money(v)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* The year's accounts, in the season review. */
+function SeasonAccounts({ f, S }) {
+  const note = { fontSize: fs(11), color: fg('#8A7758'), margin: '6px 0 0', lineHeight: lh(1.5) };
+  return (
+    <div style={{ ...S.panel, border: `1px solid ${f.dropped ? bd('#7A3B2E') : bd('#3E5A3A')}` }}>
+      <h2 style={S.h}>The accounts</h2>
+      <div style={{ display: 'grid', gridTemplateColumns: cols('1fr 1fr', { tablet: '1fr' }), gap: 12 }}>
+        <div><div style={{ fontSize: fs(10), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 3 }}>In</div><MoneyRows rows={f.income} S={S} sign="" /></div>
+        <div><div style={{ fontSize: fs(10), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 3 }}>Out</div><MoneyRows rows={f.costs} S={S} sign="" /></div>
+      </div>
+      <p style={{ fontSize: fs(13), color: fg('#E8DCC6'), margin: '10px 0 0' }}>
+        The season {f.net >= 0 ? 'made' : 'lost'} {money(Math.abs(f.net))}. In the bank: <strong style={{ color: f.balance < 0 ? fg('#E08A6E') : fg('#A8D49A') }}>{money(f.balance)}</strong>.
+      </p>
+      {f.dropped ? (
+        <p style={note}>Two seasons in debt. The board has taken the club back to semi-professional: the wages stop.
+          {f.left.length ? ` ${f.left.map((x) => x.name).join(', ')} ${f.left.length === 1 ? 'has' : 'have'} left for clubs that can pay.` : ' Everyone has stayed.'}</p>
+      ) : f.debtSeasons > 0 ? (
+        <p style={note}>The club is in debt. Another season like this and the board will take it back to semi-professional.</p>
+      ) : null}
+      {f.renewed.length > 0 && (
+        <p style={note}>Contracts renewed for two seasons: {f.renewed.map((r) => `${r.name} (${money(r.from)} → ${money(r.to)})`).join(', ')}.</p>
+      )}
+    </div>
+  );
+}
+
+function FinanceTab({ league, you, S, onChange, onOpen }) {
+  const [reply, setReply] = useState(null);
+  const [seasons, setSeasons] = useState(2);
+  const [showAll, setShowAll] = useState(false);
+  const note = { fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5) };
+  const offer = proOffer(league);
+  const f = league.finance;
+  useEffect(() => {
+    if (offer.open && !(f && f.seenOffer === league.seasonNo)) {
+      league.finance = { ...(f || { pro: false }), seenOffer: league.seasonNo };
+      onChange();
+    }
+  });
+  const act = (res) => { setReply(res.ok ? (res.news && res.news[0] && res.news[0].text) : res.error); onChange(); };
+  const replyLine = reply && <p style={{ fontSize: fs(12), color: fg('#E3C98A'), margin: '0 0 10px' }}>{reply}</p>;
+  const fc = forecast(league);
+  const forecastPanel = (title) => (
+    <div style={{ ...S.panel, marginTop: 12 }}>
+      <h2 style={S.h}>{title}</h2>
+      <p style={note}>At today&rsquo;s wages, with the usual crowds and a mid-table finish.</p>
+      <div style={{ display: 'grid', gridTemplateColumns: cols('1fr 1fr', { tablet: '1fr' }), gap: 12 }}>
+        <MoneyRows rows={{ sponsor: fc.sponsor, gate: fc.gate, prize: fc.prize }} S={S} sign="" />
+        <MoneyRows rows={{ wages: fc.wages, running: fc.running }} S={S} sign="" />
+      </div>
+      <p style={{ fontSize: fs(12.5), color: fc.net < 0 ? fg('#E08A6E') : fg('#A8D49A'), margin: '8px 0 0' }}>
+        {fc.net < 0 ? `A loss of ${money(-fc.net)}` : `A profit of ${money(fc.net)}`} over the season.
+      </p>
+    </div>
+  );
+
+  if (!isPro(league)) {
+    return (
+      <div style={{ maxWidth: 760 }}>
+        <div style={S.panel}>
+          <h2 style={S.h}>A semi-professional club</h2>
+          {replyLine}
+          <p style={note}>
+            Nobody at {you.name} is paid. The players train after work, the club runs on subs and volunteers, and there is no budget to
+            worry about. A professional club pays its first team, signs players from other clubs, and has to balance the books.
+          </p>
+          {offer.open ? (
+            <>
+              <p style={{ fontSize: fs(12.5), color: fg('#E8DCC6'), lineHeight: lh(1.5), margin: '0 0 10px' }}>
+                The board is ready to make the club professional. It will put in {money(START_FUND)} to start, and the first team will all
+                sign two-season contracts at their asking wages. Players can then be signed from other clubs in the registration windows.
+                Two seasons in a row in debt and the club goes back to semi-professional.
+              </p>
+              <button style={S.btn(true)} onClick={() => act(goPro(league))}>Go professional</button>
+            </>
+          ) : (
+            <p style={{ ...note, color: fg('#C4B49A') }}>{offer.why}</p>
+          )}
+        </div>
+        {offer.open && forecastPanel('What a professional season would look like')}
+        {(f && f.history && f.history.length > 0) && (
+          <div style={{ ...S.panel, marginTop: 12 }}>
+            <h2 style={S.h}>Past accounts</h2>
+            {f.history.slice(-5).reverse().map((h) => (
+              <div key={h.seasonNo} style={{ fontSize: fs(11.5), color: fg('#C4B49A'), lineHeight: lh(1.6) }}>
+                Season {h.seasonNo}, {h.division}: {h.net >= 0 ? 'made' : 'lost'} {money(Math.abs(h.net))}{h.dropped ? ' · went back to semi-professional' : ''}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const season = f.season && f.season.seasonNo === league.seasonNo ? f.season : { income: {}, costs: {} };
+  const squad = registeredOf(you);
+  const signBlock = canSign(league);
+  const win = registrationWindow(league);
+  const targets = signingTargets(league);
+  const shown = showAll ? targets : targets.slice(0, 12);
+  const recordOf = (t) => {
+    const st = t.club.seasonStats && t.club.seasonStats[t.player.id];
+    if (!st || !st.matches) return t.reserve ? 'in their reserves' : 'not played yet';
+    return `${st.matches} match${st.matches === 1 ? '' : 'es'}${st.goals ? `, ${st.goals} goals` : ''}${st.intercepts ? `, ${st.intercepts} int.` : ''}`;
+  };
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(280px, 1fr) minmax(300px, 1.2fr)'), gap: 12 }}>
+      <div>
+        <div style={S.panel}>
+          <h2 style={S.h}>The budget · season {league.seasonNo}</h2>
+          {replyLine}
+          <p style={{ fontSize: fs(22), fontWeight: 700, color: f.balance < 0 ? fg('#E08A6E') : fg('#F5E9D4'), margin: '0 0 2px' }}>{money(f.balance)}</p>
+          <p style={note}>In the bank.{f.debtSeasons ? ` The club ended last season in debt: ${DEBT_SEASONS_TO_DROP - f.debtSeasons} more season${DEBT_SEASONS_TO_DROP - f.debtSeasons === 1 ? '' : 's'} like it and the board takes it back to semi-professional.` : ''}</p>
+          <div style={{ display: 'grid', gridTemplateColumns: cols('1fr 1fr', { tablet: '1fr' }), gap: 12 }}>
+            <div><div style={{ fontSize: fs(10), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 3 }}>In so far</div><MoneyRows rows={season.income} S={S} sign="" /></div>
+            <div><div style={{ fontSize: fs(10), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 3 }}>Out so far</div><MoneyRows rows={season.costs} S={S} sign="" /></div>
+          </div>
+          {f.lastCrowd ? <p style={{ ...note, margin: '8px 0 0' }}>Last home crowd: {f.lastCrowd.toLocaleString('en-GB')}, at {money((PRO_DIVISIONS[league.division] || PRO_DIVISIONS.D2).ticket)} a ticket.</p> : null}
+        </div>
+        {forecastPanel('The season ahead')}
+        <div style={{ ...S.panel, marginTop: 12 }}>
+          <h2 style={S.h}>Contracts · {money(wageBill(league))} a season</h2>
+          <p style={note}>Every first-team player is paid. A player brought up from the reserves signs for two seasons at her asking wage; one stood down stops being paid. When a contract ends it renews for two seasons at what she is worth then.</p>
+          {squad.map((p) => {
+            const k = contractOf(league, p.id);
+            return (
+              <div key={p.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 1.4fr) 80px 90px auto', gap: 8, alignItems: 'center', fontSize: fs(11.5),
+                                       padding: '5px 0', borderBottom: `1px solid ${bd('#2C251C')}`, color: fg('#C4B49A') }}>
+                <button onClick={() => onOpen && onOpen(p.id)} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', color: fg('#E8DCC6'), cursor: 'pointer', font: 'inherit' }}>
+                  {p.pos} · {p.name}
+                </button>
+                <span>{k ? money(k.wage) : '—'}</span>
+                <span style={{ color: fg('#8A7758') }}>{k ? (k.until <= league.seasonNo ? 'ends this season' : `to season ${k.until}`) : ''}</span>
+                {win.open ? <button style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10.5) }} onClick={() => act(releasePlayer(league, p.id))}>Let go</button> : <span />}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div>
+        <div style={S.panel}>
+          <h2 style={S.h}>Signings</h2>
+          <p style={note}>
+            Offer a contract to a player at another club in the division, at her asking wage. There is no fee and no haggling: she says yes or no,
+            and gives one answer each window. A player who is unhappy, or not getting a game, is more likely to come; the best player at a club above you, less.
+          </p>
+          {signBlock && <p style={{ ...note, color: fg('#E3C98A') }}>{signBlock}</p>}
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', margin: '0 0 8px', fontSize: fs(11), color: fg('#8A7758') }}>
+            Contract length:
+            {CONTRACT_SEASONS.map((n) => (
+              <button key={n} style={{ ...S.btn(seasons === n), padding: '3px 8px', fontSize: fs(10.5) }} onClick={() => setSeasons(n)}>{n} season{n === 1 ? '' : 's'}</button>
+            ))}
+          </div>
+          {shown.map((t) => {
+            const asked = f.offers && f.offers[t.player.id] === `${league.seasonNo}:${league.week}`;
+            return (
+              <div key={t.player.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 1.5fr) minmax(110px, 1fr) 70px auto', gap: 8, alignItems: 'center',
+                                              fontSize: fs(11.5), padding: '5px 0', borderBottom: `1px solid ${bd('#2C251C')}`, color: fg('#C4B49A') }}>
+                <span style={{ color: fg('#E8DCC6') }}>{t.player.pos} · {t.player.name} <span style={{ color: fg('#7A6849') }}>{t.player.age}</span></span>
+                <span style={{ color: fg('#8A7758') }}>{t.club.name} · {recordOf(t)}</span>
+                <span>{money(t.asking)}</span>
+                <button disabled={!!signBlock || asked} style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10.5), opacity: signBlock || asked ? 0.45 : 1 }}
+                        onClick={() => act(offerContract(league, t.player.id, seasons))}>{asked ? 'Said no' : 'Offer'}</button>
+              </div>
+            );
+          })}
+          {targets.length > 12 && (
+            <button style={{ ...S.btn(false), marginTop: 8 }} onClick={() => setShowAll(!showAll)}>{showAll ? 'Show fewer' : `Show all ${targets.length}`}</button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CupTab({ league, you, S, onChange, onOpen }) {
   const played = cupThisSeason(league);
   const week = cupWeek(league);
@@ -4214,6 +4410,8 @@ export default function NetballManager() {
   const squad = you.team.players;
   /* The Fast5 Cup wants attention in its week (pick the side) and the week
      after (the results). */
+  // The board's offer, the first time it is on the table each season.
+  const financesNews = proOffer(league).open && !(league.finance && league.finance.seenOffer === league.seasonNo);
   const cupNews = (league.week === cupWeek(league) && !cupThisSeason(league))
     || (!!cupThisSeason(league) && league.week === cupThisSeason(league).week + 1);
   const m = matchRef.current;
@@ -6019,7 +6217,7 @@ export default function NetballManager() {
         {dyslexic() && (() => {
           /* Dyslexia mode: the tabs in two labelled rows, each with an icon and
              a plain name, and the word "New" where classic shows a dot. */
-          const isNew = (t) => (t === 'lineup' && m && m.awaitingLineup) || (t === 'season' && seasonReport) || (t === 'recap' && recap) || (t === 'cup' && cupNews);
+          const isNew = (t) => (t === 'lineup' && m && m.awaitingLineup) || (t === 'season' && seasonReport) || (t === 'recap' && recap) || (t === 'cup' && cupNews) || (t === 'finances' && financesNews);
           const row = (label, ids) => (
             <div role="group" aria-label={label} style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 6 }}>
               <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), width: 92, ...(isMobile() ? { flexBasis: '100%' } : {}) }}>{label}</span>
@@ -6036,7 +6234,7 @@ export default function NetballManager() {
           return (
             <div style={{ marginBottom: 12 }}>
               {row('This week', ['news', 'squad', 'training', 'lineup', 'match', 'recap', 'cup', 'notebook'])}
-              {row('Club', ['league', 'season', 'record', 'replays', 'club', 'help'])}
+              {row('Club', ['league', 'season', 'record', 'replays', 'finances', 'club', 'help'])}
             </div>
           );
         })()}
@@ -6047,7 +6245,7 @@ export default function NetballManager() {
           ? { display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'nowrap', overflowX: 'auto', position: 'sticky', top: 0, zIndex: 20,
               background: bg('#191510'), margin: '0 -8px 10px', padding: '6px 8px', borderBottom: `1px solid ${bd('#2C251C')}` }
           : { display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
-          {['news', 'squad', 'training', 'lineup', 'match', 'recap', 'cup', 'notebook', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
+          {['news', 'squad', 'training', 'lineup', 'match', 'recap', 'cup', 'notebook', 'replays', 'league', 'season', 'record', 'finances', 'club', 'help'].map((t) => (
             <button key={t} onClick={() => setTab(t)} data-tab={t} style={{
               ...(isMobile() ? { flex: '0 0 auto', whiteSpace: 'nowrap' } : {}),
               ...S.btn(tab === t),
@@ -6055,11 +6253,13 @@ export default function NetballManager() {
               ...(t === 'season' && seasonReport ? { borderColor: bd('#C08A3E') } : {}),
               ...(t === 'recap' && recap ? { borderColor: bd('#C08A3E') } : {}),
               ...(t === 'cup' && cupNews ? { borderColor: bd('#C08A3E') } : {}),
+              ...(t === 'finances' && financesNews ? { borderColor: bd('#C08A3E') } : {}),
             }}>
               {up(t.toUpperCase())}{t === 'lineup' && m && m.awaitingLineup ? ' •' : ''}
               {t === 'season' && seasonReport ? ' •' : ''}
               {t === 'recap' && recap ? ' •' : ''}
               {t === 'cup' && cupNews ? ' •' : ''}
+              {t === 'finances' && financesNews ? ' •' : ''}
             </button>
           ))}
         </div>
@@ -6067,6 +6267,8 @@ export default function NetballManager() {
 
         {/* ============ SQUAD DASHBOARD ============ */}
         {tab === 'help' && <HelpTab S={S} />}
+        {tab === 'finances' && <FinanceTab league={league} you={you} S={S} onOpen={openPlayer}
+                                        onChange={() => { setLeague({ ...league }); force((n) => n + 1); }} />}
         {tab === 'cup' && <CupTab league={league} you={you} S={S} onOpen={openPlayer}
                                   onChange={() => { setLeague({ ...league }); force((n) => n + 1); }} />}
 
@@ -8091,6 +8293,9 @@ export default function NetballManager() {
                       </div>
                     </div>
                   ));
+          const moneyPart = seasonReport && seasonReport.report.finance && (
+            <SeasonAccounts f={seasonReport.report.finance} S={S} />
+          );
           const retiredPart = seasonReport && ((seasonReport.report.retired || []).length > 0 && (
                     <div style={S.panel}>
                       <h2 style={S.h}>Retiring</h2>
@@ -8352,6 +8557,7 @@ export default function NetballManager() {
               <Steps key={league.seasonNo} S={S} finish={nextSeasonBtn} steps={[
                 { id: 'summary', title: 'How it went', body: summaryPart },
                 newOppPart && { id: 'new', title: seasonReport.report.levelChange ? 'A new league' : 'New faces', body: newOppPart },
+                moneyPart && { id: 'finances', title: 'The accounts', body: moneyPart },
                 retiredPart && { id: 'retired', title: 'Retiring', body: retiredPart },
                 trustPart && { id: 'way-out', title: 'On the way out', body: trustPart },
                 leavingPart && { id: 'leaving', title: 'Leaving the club', body: leavingPart },
@@ -8378,6 +8584,8 @@ export default function NetballManager() {
                   {summaryPart}
 
                   {newOppPart}
+
+                  {moneyPart}
 
                   {retiredPart}
 

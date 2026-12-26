@@ -841,6 +841,34 @@ export const HELP_ENTRIES = [
     see: ['development-places', 'playing-up', 'promotion'],
   },
   {
+    id: 'pro-club', term: 'Going professional', section: 'Your club',
+    text: [
+      'Your club starts semi-professional: nobody is paid, the players train after work, and there is no budget. Once the club reaches the National League, the board offers to make it professional. The offer is on the FINANCES tab at the start of each season, before the first match.',
+      'If you accept, the board puts in £80,000 and everyone in the first team signs a two-season contract at her asking wage. The FINANCES tab shows the money in the bank, what has come in and gone out this season, and a forecast for the season ahead.',
+      'Money comes in from a sponsor at the start of each season, gate money from each home league match (bigger crowds when the team is winning), and prize money at the end of the season for where you finish. It goes out on the first team’s wages and the club’s running costs, week by week. The higher the division, the bigger the sponsor, the crowds and the prizes.',
+      'If the club ends a season with less than nothing in the bank it is in debt. Two seasons in debt in a row and the board takes the club back to semi-professional: the wages stop, and some of the players who came for the money leave. The board will not offer again until the season after next.',
+    ],
+    see: ['contracts', 'signings', 'promotion'],
+  },
+  {
+    id: 'contracts', term: 'Contracts and wages', section: 'Your club',
+    text: [
+      'At a professional club everyone in the first team is paid; the reserves are not. A contract is a wage for a season and a length, one to three seasons. A player’s asking wage depends on how good she is, and is a little higher in her prime.',
+      'A player brought up from the reserves signs for two seasons at her asking wage. A player stood down to the reserves stops being paid. When a contract ends it renews for two seasons at what she is worth by then, so a player who has improved costs more.',
+      'In a registration window you can let a player go: her contract ends and she leaves the club. The first team cannot go below ten.',
+    ],
+    see: ['pro-club', 'signings', 'stand-down'],
+  },
+  {
+    id: 'signings', term: 'Signing players', section: 'Your club',
+    text: [
+      'A professional club can sign players from the other clubs in its division, in a registration window, if there is room in the first team. Open the FINANCES tab, pick a contract length and press Offer.',
+      'There is no transfer fee and no haggling: the offer is her asking wage. She says yes or no, and gives one answer each window. A player who is unhappy at her club, or stuck in its reserves, is more likely to come. The best player at a club above you in the table is less likely to.',
+      'The list shows each player’s club and what she has done this season. Her asking wage is the club’s best guide to how good she is.',
+    ],
+    see: ['pro-club', 'contracts', 'taster'],
+  },
+  {
     id: 'promotion', term: 'Promotion and relegation', section: 'League and seasons',
     text: [
       'At the end of a season, clubs near the top of a division can go up to the division above. This is promotion. Clubs near the bottom can go down to the division below. This is relegation. The season review tells you where your club goes next.',

@@ -6649,6 +6649,8 @@ function advanceSeason(league) {
   const rng = makeSeededRng((league.seasonNo * 7919) ^ 0x2545F491);
   const table = leagueTable(league);
   const report = { graduated: false, movements: [], growth: [], band: null, agedOut: 0 };
+  // The year's accounts, on the final table, before anyone moves.
+  report.finance = FINANCE ? FINANCE.seasonEnd(league, table) : null;
 
   /* A YEAR OLDER. Everyone gets a year older at the end of the season,
      wherever she is: every club's first team, the reserves, players taking
@@ -6870,6 +6872,7 @@ function advanceSeason(league) {
     }
   }
   league.fixtures = buildFixtures(league.clubs.map((c) => c.id));
+  if (FINANCE) FINANCE.seasonStart(league);
   return report;
 }
 
@@ -7525,6 +7528,15 @@ function registerMatchEngine(engine) {
 
 /* THE FAST5 CUP. Registered from outside too (engine.js registers cup.js),
    so this file does not depend on it: `{ due(league, week), run(league) }`. */
+/* The professional club's money (finance.js): wages and the gate each week,
+   the accounts and the debt rule at the season's end, the sponsor at the
+   next season's start. Registered by engine.js; null leaves the semi-pro
+   game as it was. */
+let FINANCE = null;
+function registerFinance(f) {
+  FINANCE = f && typeof f.week === 'function' ? f : null;
+}
+
 let CUP_RUNNER = null;
 function registerCup(runner) {
   CUP_RUNNER = runner && typeof runner.run === 'function' ? runner : null;
@@ -8184,6 +8196,10 @@ function completeWeeklyLifecycle(rng, league, managedMatch) {
     cup = ran.cup;
     matchNews.push(...ran.news);
   }
+  if (FINANCE) {
+    const paid = FINANCE.week(league, { home: fixture.home === you.id });
+    if (paid) matchNews.push(...paid.news);
+  }
 
   lifecycle.fixturesComplete = true;
   managedMatch.completedLeagueWeek = { seasonNo: completedSeasonNo, week: completedWeek };
@@ -8401,7 +8417,7 @@ function fatigueOf(m, playerId, isHome) {
 export {
   aiLineup,
   FIRST_TEAM_MIN, FIRST_TEAM_MAX, DEV_PLACES,
-  developmentOf, registrationWindow, standDown, promote, canPromote, developmentWeek,
+  developmentOf, registrationWindow, registerFinance, moveToFirstTeam, removeFromClub, standDown, promote, canPromote, developmentWeek,
   tasterSession, inviteFromTaster, squadProblem, outlookOf, renewOutlook,
   registeredOf, playUpOptions, callUp, autoCallUps, cancelCallUp, schoolVisit,
   devPlacesOf, askForHelper, helperAskBlock, squadMood,
