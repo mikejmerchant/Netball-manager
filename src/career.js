@@ -2696,7 +2696,7 @@ function rememberPlan(league, club, plan, seasonNo, week) {
   if (!club || !plan) return;
   league.planMemory = league.planMemory || {};
   league.planMemory[club.id] = {
-    plan: { attackStyle: plan.attackStyle, defenceStyle: plan.defenceStyle }, seasonNo, week,
+    plan: { attackStyle: plan.attackStyle, defenceStyle: plan.defenceStyle, ...(plan.gaRole ? { gaRole: plan.gaRole } : {}) }, seasonNo, week,
   };
 }
 

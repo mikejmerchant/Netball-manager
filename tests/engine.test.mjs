@@ -343,12 +343,15 @@ const FINGERPRINT = {
    Updated 26 Dec 2026: "protect the circle edge" is a real plan on the court.
    Only bc7 moves: its away club is the one here that plays it. The size of
    that move is chance: over 280 pairs of club matches the side playing it let
-   in 1.0 ± 0.5 fewer goals than one on one (docs/pressure-the-feed.md). */
+   in 1.0 ± 0.5 fewer goals than one on one (docs/pressure-the-feed.md).
+   Updated 26 Dec 2026: each computer's coach chooses a role for its GA
+   (content.js coachGaRole). The engine is unchanged: with every GA a second
+   shooter, ab42 and bc7 are still 43-46 and 46-42. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 43, away: 46 },
-  bc7: { home: 46, away: 42 },
-  managed7: { home: 45, away: 47 },
-  wary10: { home: 30, away: 58 },
+  ab42: { home: 32, away: 35 },
+  bc7: { home: 21, away: 47 },
+  managed7: { home: 43, away: 32 },
+  wary10: { home: 35, away: 39 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

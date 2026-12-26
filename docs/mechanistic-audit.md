@@ -2956,13 +2956,13 @@ accuracies are goals over all shots; the paper's are medians.
 
 **What the gaps are**
 
-1. **GS and GA split: a team tactic, not a mechanism.** No club ever sets a GA
-   role (`atkPlan.gaRole`), so every team plays its GA as a second shooter. The
-   same matches with other roles (48 each):
+1. **GS and GA split: a team tactic, not a mechanism.** When this was measured
+   no club set a GA role (`atkPlan.gaRole`), so every team played its GA as a
+   second shooter. The same matches with other roles (48 each):
 
    | GA role, both teams | GS goals | GA goals | GS shots | GA shots | Team goals |
    |---|---|---|---|---|---|
-   | none (now) | 55 | 8 | 63 | 8 | 63.2 |
+   | none | 55 | 8 | 63 | 8 | 63.2 |
    | dual | 39 | 23 | 48 | 25 | 63.9 |
    | scorer | 23.5 | 40 | 31 | 42.5 | 64.0 |
    | evidence | 34 | 16.5 | 40 | 22.5 | 60 to 63 |
@@ -2997,4 +2997,60 @@ This is a whole-team parameter in the sense above, but the table holds nothing
 on unequal teams, so there is nothing to adjust it by.
 
 **Decision:** no adjustment. The totals and the GS's accuracy agree with the
-evidence, and the largest gap belongs to a team choice that no club makes yet.
+evidence, and the largest gap belongs to a team choice that no club makes yet
+(since built: next section).
+
+## Clubs choose their GA's role (26 Dec 2026)
+
+The designer asked for it. The role is now the third part of a team plan
+(`gaRole`), beside the attacking and defending styles. The engine is not
+changed: with both teams' role set to `secondary`, the first match of the
+evidence report comes out as it did before.
+
+- **The manager** chooses on the plan screen, "Your GA". A plan without a role
+  plays her as the second shooter, so careers already saved carry on as they
+  were.
+- **A computer's coach** (`coachGaRole`, content.js) picks from the seven she
+  starts with, for the whole match, by plain comparisons:
+
+  | Her GA, beside her GS and WA | Role |
+  |---|---|
+  | shoots better and holds better than the GS | main shooter (scorer) |
+  | does one of the two better | two shooters (dual) |
+  | neither, but feeds better than the WA | playmaker |
+  | neither, but gets free better than the WA | attacking link |
+  | none of these, and leads better than she shoots | decoy |
+  | none of these | second shooter (secondary) |
+
+  If she both feeds and gets free better, the bigger difference decides. There
+  are no weights or odds, and none may be fitted.
+- **It is not drilled.** The role is left out of `tacticsKey`, so changing it
+  costs no familiarity and no confusion. The old attacking channel was dropped
+  because every change of it was a new, undrilled plan.
+- **Scouting:** the opponent's role shows once a match starts, and is
+  remembered with the plan.
+
+What clubs pick follows from their players: two shooters 45%, link 17%,
+playmaker 14%, second shooter 10%, decoy 10%, main shooter 5% (400 of the
+game's first leagues; professional squads are within about 3 points). Link and
+decoy cost goals in every matchup tried when they were built. As decided then,
+that is neither tested nor tuned, and coaches may still choose them.
+
+The evidence report again, 144 matches (the Help page shows these):
+
+| | Before | Clubs choose | Evidence |
+|---|---|---|---|
+| Goals, one team | 63.2 ± 0.5 | 62.8 ± 0.5 | 60 to 63 (derived) |
+| Goals, both teams | 126.4 ± 1.0 | 125.7 ± 0.9 | 120 to 126 (derived) |
+| GS goals, median (middle half) | 55 (47 to 62) | 48 (37 to 58) | 34 (25.3 to 42) |
+| GA goals, median (middle half) | 8 (5 to 12) | 13 (6 to 22) | 16.5 (11 to 23) |
+| GS / GA shots, median | 63 / 8 | 54 / 14.5 | 40 / 22.5 |
+| GS / GA accuracy | 87.0 / 92.9% | 86.8 / 93.0% | 86.3 / 76.9% |
+| Mean winning margin | 13.4 ± 0.8 | 13.0 ± 0.8 | 7.6 points |
+
+In the game's own first league (60 matches, the same clubs and seeds both
+ways) goals a match are 97.3 with clubs choosing and 99.8 without, a difference
+of 2.4 ± 1.2; possessions and margins are the same within the error.
+
+The GA's share moved toward the evidence without being aimed at it. What is
+left is not to be closed by changing the coach's rule.

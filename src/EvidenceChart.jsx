@@ -39,7 +39,7 @@ const PLOTS = [
     title: 'Goals and shots in a match', min: 0, max: 80, step: 20, unit: '', sameAt: 48,
     labels: {
       'team_goals|traditional_60min': ['Team goals', 8, 18, 'start'], 'GS_goals|combined_competitions': ['GS goals', -8, -8, 'end'],
-      'GS_attempts|combined_competitions': ['GS shots', 0, -10, 'middle'], 'GA_goals|combined_competitions': ['GA goals', 0, 21, 'middle'],
+      'GS_attempts|combined_competitions': ['GS shots', 0, -10, 'middle'], 'GA_goals|combined_competitions': ['GA goals', 8, 19, 'start'],
       'GA_attempts|combined_competitions': ['GA shots', 10, 4, 'start'], 'winning_margin|SSN_2023': ['Margin', -8, -10, 'start'],
       'shooter_goals|elite_club': ['Any shooter', 12, 12, 'start'], 'shooter_goals|international': null, 'shooter_goals|national_league': null,
     },
@@ -145,7 +145,7 @@ export default function EvidenceChart() {
           </tbody>
         </table>
       </div>
-      <p style={note}>GS and GA: in the game, every team uses its GA as a second shooter, so most of the shots go to the GS. Real teams use their GA in many ways.</p>
+      <p style={note}>GS and GA: each team in the game uses its GA in the way that suits its players. Even so, more of the shots go to the GS than in real netball.</p>
       <p style={note}>GA accuracy: the game’s GA takes most of her shots from close in, and nearly all of those go in. So she misses less often than a real GA.</p>
       <p style={note}>Winning margin: this depends on how evenly matched the teams are. Super Netball clubs are closely matched, and their figure counts two-point Super Shots.</p>
       <p style={note}>The game’s numbers come from {EVIDENCE.matches} matches. The two teams in each match are of the same standard, a professional one, and the computer runs both.</p>
