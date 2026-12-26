@@ -117,6 +117,21 @@ const ALIAS = { LINEUP: 'line-?up' };
 const button = (p, name) => p.getByRole('button', {
   name: new RegExp(`^${ALIAS[name] || name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\s*(·\\s*new|•))?$`, 'i'),
 });
+/* Go to a page of the game: its place in the main row, then the page in the
+   row under it. NAV in src/app.jsx is the map this follows. */
+const PLACE = {
+  news: 'news', squad: 'squad', training: 'training', lineup: 'match', match: 'match', recap: 'match', replays: 'match',
+  league: 'league', cup: 'league', season: 'league', record: 'league', club: 'club', finances: 'club',
+};
+const go = async (p, tab, view) => {
+  if (PLACE[tab]) { await p.locator(`[data-nav="${PLACE[tab]}"]`).click(); await p.waitForTimeout(200); }
+  const page = p.locator(`[data-tab="${tab}"]${view ? `[data-view="${view}"]` : ''}`).first();
+  if (await page.count()) await page.click();
+  await p.waitForTimeout(300);
+};
+const training = async (p, id) => { await p.locator(`[data-training="${id}"]`).click(); await p.waitForTimeout(250); };
+/* Speeds: Watch, Fast or Fastest. */
+const speed = (p, name) => p.getByRole('button', { name: `${name} speed` }).click();
 /* The panel a heading sits in, and the layout grid a whole screen sits in. */
 const panelOf = (p, text) => p.locator('h2', { hasText: text }).first().locator('xpath=..');
 const gridOf = (p, text) => p.locator('h2', { hasText: text }).first()
@@ -160,14 +175,18 @@ async function walkSteps(p, name, endOnLast = false) {
   if (!DYSLEXIC) return;
   const nav = p.locator('nav[aria-label="Steps"]').first();
   if (!(await nav.count())) { problems.push(`${name}: no steps found`); return; }
-  const n = (await nav.locator('button').count()) - 1;   // the last is "Show all"
+  // "Show all on one page" joins the row once every step has been read.
+  const stepButtons = nav.locator('button').filter({ hasNotText: /^(Show all on one page|One step at a time)$/ });
+  const n = await stepButtons.count();
   for (let k = 0; k < n; k++) {
-    await nav.locator('button').nth(k).click();
+    // A later step opens only from the one before it, with Next.
+    if (k > 0) await p.getByRole('button', { name: /^Next: / }).first().click();
+    else await stepButtons.first().click();
     await p.waitForTimeout(200);
     if (AUDIT) for (const pr of await audit(p, p.locator('body'))) problems.push(`${name} step ${k + 1}: ${pr}`);
     if (RAW) fs.writeFileSync(path.join(RAW, `${name}-step${k + 1}.png`), await p.screenshot({ fullPage: true }));
   }
-  await nav.locator('button').nth(endOnLast ? n - 1 : 0).click();
+  await stepButtons.nth(endOnLast ? n - 1 : 0).click();
   await p.waitForTimeout(150);
 }
 
@@ -208,30 +227,32 @@ try {
   await p.click('text=Alderley Arrows');
   await p.click('button:has-text("START WITH")');
   await p.waitForTimeout(600);
-  await shot(button(p, 'SQUAD').locator('xpath=..'), 'tabs');
+  await p.locator('[data-nav="squad"]').click(); await p.waitForTimeout(200);
+  try {
+    const a = await p.locator('nav[aria-label="Main"]').boundingBox(), b = await p.locator('nav[aria-label="Squad pages"]').boundingBox();
+    await save('tabs', await p.screenshot({ clip: { x: a.x, y: 0, width: a.width, height: b.y + b.height + 6 } }));
+  } catch (e) { failed.push('tabs'); console.log('FAIL tabs -', e.message.split('\n')[0]); }
 
-  await button(p, 'SQUAD').click(); await p.waitForTimeout(300);
-  // Dyslexia mode has no "everything at once" layout: pick each view in turn.
-  const view = async (name) => { if (DYSLEXIC) { await button(p, name).click(); await p.waitForTimeout(250); } };
-  await view('Squads');
+  await go(p, 'squad', 'squads');
   await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-preseason');
-  await view('Players');
-  await shot(panelOf(p, 'Squad ·'), 'squad-table');
+  await go(p, 'squad', 'players');
+  await shot(panelOf(p, 'Players ·'), 'squad-table');
   if (DYSLEXIC) {
     // Every column group of the squad table.
-    const groups = panelOf(p, 'Squad ·').locator('[role="group"][aria-label="Columns"] button');
+    const groups = panelOf(p, 'Players ·').locator('[role="group"][aria-label="Columns"] button');
     for (let k = 0; k < await groups.count(); k++) {
       await groups.nth(k).click(); await p.waitForTimeout(120);
       if (AUDIT) for (const pr of await audit(p, p.locator('body'))) problems.push(`squad-table group ${k + 1}: ${pr}`);
     }
   }
-  await p.locator('table tbody tr').first().click(); await p.waitForTimeout(300);
-  // A row opens her player page over the screen; close it to picture the
-  // details panel she is now chosen in.
-  if (await p.locator('[data-player-page]').count()) {
-    await p.locator('[data-player-page] button', { hasText: /back/i }).first().click(); await p.waitForTimeout(250);
+  // A row opens her player page over the screen.
+  await p.locator('table tbody tr[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(300);
+  // The page scrolls inside its own window, so picture what is on screen.
+  if (DYSLEXIC) await shot(p.locator('[data-player-page]'), 'player-detail');
+  else {
+    const box = await p.locator('[data-player-page] > div').boundingBox();
+    await save('player-detail', await p.screenshot({ clip: { x: box.x, y: 0, width: box.width, height: 1000 } }));
   }
-  await shot(p.locator('table').first().locator('xpath=ancestor::div[3]').locator(':scope > div').nth(1), 'player-detail');
   await walkSteps(p, 'player-detail');
   // Checking in, and answering her; then the captain and looking-after controls.
   await p.getByRole('button', { name: /check in$/i }).first().click(); await p.waitForTimeout(300);
@@ -254,8 +275,7 @@ try {
   await p.locator('select[aria-label="Show entries about"]').selectOption('');
   await p.waitForTimeout(200);
   await check(panelOf(p, 'Notebook'), 'club-notebook');
-  await button(p, 'SQUAD').click(); await p.waitForTimeout(300);
-  await view('Squads');
+  await go(p, 'squad', 'squads');
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
   await p.locator('button:has-text("STAND DOWN")').last().click(); await p.waitForTimeout(250);
@@ -268,40 +288,19 @@ try {
     await p.waitForTimeout(300);
     await shot(p.locator('div', { hasText: 'A word with her?' }).filter({ hasText: 'You: be straight with her.' }).last(), 'word-with-her');
   }
-  // The layout button: switch to the Player layout, picture the bar and the
-  // picker beside a player's details, then go back to the default Overview.
-  if (DYSLEXIC) { await view('Player'); }
-  else for (let i = 0; i < 3; i++) { await p.getByRole('button', { name: 'Change layout' }).click(); await p.waitForTimeout(200); }
-  if (DYSLEXIC) await shot(p.locator('[role="group"][aria-label="View"]').locator('xpath=..'), 'squad-layouts');
-  else try {
-    const bar = await p.getByRole('button', { name: 'Change layout' }).locator('xpath=..').boundingBox();
-    await p.evaluate(() => window.scrollTo(0, 0));
-    const box = await p.getByRole('button', { name: 'Change layout' }).locator('xpath=..').boundingBox();
-    await save('squad-layouts', await p.screenshot({ clip: { x: box.x, y: box.y, width: Math.max(bar.width, 900), height: 520 } }));
-  } catch (e) { failed.push('squad-layouts'); console.log('FAIL squad-layouts -', e.message.split('\n')[0]); }
-  if (!DYSLEXIC) { await button(p, 'Overview').click(); await p.waitForTimeout(200); }
-  // The whole-club table.
-  if (AUDIT && DYSLEXIC) {
-    await view('Whole club'); await check(p.locator('body'), 'whole club');
-    // Her own page, opened from a row of the whole-club table.
+  // The other pages of the Squad tab.
+  await go(p, 'squad', 'stars');
+  await shot(panelOf(p, 'Squad stars'), 'squad-layouts');
+  if (DYSLEXIC) {
+    await go(p, 'squad', 'players');
     await p.locator('table tbody tr[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(300);
     await check(p.locator('[data-player-page]'), 'player page');
-    // Each of its steps, if it is laid out in steps.
-    const nav = p.locator('[data-player-page] nav[aria-label="Steps"]').first();
-    if (await nav.count()) {
-      const n = (await nav.locator('button').count()) - 1;
-      for (let k = 0; k < n; k++) {
-        await nav.locator('button').nth(k).click(); await p.waitForTimeout(150);
-        await check(p.locator('[data-player-page]'), `player page step ${k + 1}`);
-        if (RAW) fs.writeFileSync(path.join(RAW, `player-page-step${k + 1}.png`), await p.screenshot());
-      }
-    }
     await p.keyboard.press('Escape'); await p.waitForTimeout(250);
     if (await p.locator('[data-player-page]').count()) problems.push('player page: Escape did not close it');
   }
 
   // TRAINING: the week bar and the four area pages.
-  await button(p, 'TRAINING').click(); await p.waitForTimeout(300);
+  await go(p, 'training');
   const clipBetween = async (topLoc, bottomLoc, name, maxH = 640) => {
     try {
       await topLoc.scrollIntoViewIfNeeded();
@@ -311,23 +310,23 @@ try {
     } catch (e) { failed.push(name); console.log('FAIL', name, '-', e.message.split('\n')[0]); }
   };
   const weekBar = p.locator('text=Squad session:').first().locator('xpath=../../..');
-  await clipBetween(weekBar, panelOf(p, 'Instead of training'), 'training-week', 560);
-  await button(p, 'PLAYERS').click(); await p.waitForTimeout(250);
+  await clipBetween(weekBar, p.locator('text=Squad sessions').first().locator('xpath=..'), 'training-week', 560);
   await p.click('button:has-text("Shooting practice")'); await p.waitForTimeout(150);
   await shot(p.locator('text=Squad sessions').first().locator('xpath=..'), 'training-session');
-  await button(p, 'THE TEAM').click(); await p.waitForTimeout(250);
+  await training(p, 'team');
   await shot(panelOf(p, 'The playbook'), 'playbook-training');
-  await button(p, 'THE PLAN').click(); await p.waitForTimeout(250);
-  await clipBetween(panelOf(p, 'How well the team knows'), panelOf(p, 'Which plan to practise'), 'training-plan', 700);
-  await button(p, 'PLAYERS').click(); await p.waitForTimeout(250);
+  await training(p, 'plan');
+  await shot(panelOf(p, 'Which plan to practise'), 'training-plan');
+  await training(p, 'fitness'); await check(p.locator('body'), 'training fitness');
+  await training(p, 'players');
   await p.click("button:has-text(\"RUN THIS WEEK'S TRAINING\")"); await p.waitForTimeout(400);
-  await button(p, 'THIS WEEK').click(); await p.waitForTimeout(250);
+  // It opens the report by itself.
   await shot(panelOf(p, 'Session report'), 'session-report');
   // The week's news has its own tab, where every new week starts.
-  await button(p, 'NEWS').click(); await p.waitForTimeout(250);
+  await go(p, 'news');
   await shot(panelOf(p, 'News'), 'news');
 
-  await button(p, 'LINEUP').click(); await p.waitForTimeout(300);
+  await go(p, 'lineup', 'overview');
   await p.click('text=Empty — tap to fill'); await p.waitForTimeout(250);
   await shot(panelOf(p, 'Team sheet'), 'team-sheet-picker');
   await p.click('text=Empty — tap to fill').catch(() => {});
@@ -337,22 +336,15 @@ try {
   await shot(panelOf(p, 'Match instructions'), 'instructions');
   await shot(panelOf(p, 'Scouting'), 'scouting');
 
-  // The Team sheet layout with GS being chosen, then back to Overview.
-  // Dyslexia mode has no Team sheet layout: picture its View buttons, and
-  // lay the steps out on one page so PLAY MATCH can be reached.
-  if (DYSLEXIC) {
-    await shot(p.locator('[role="group"][aria-label="View"]').locator('xpath=..'), 'lineup-layouts');
-    await p.getByRole('button', { name: 'Show all on one page' }).first().click(); await p.waitForTimeout(250);
-  } else {
-    await button(p, 'Team sheet').click(); await p.waitForTimeout(250);
-    await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(200);
-    await shot(gridOf(p, 'Player statistics'), 'lineup-layouts');
-    await panelOf(p, 'Team sheet').locator('div[style*="cursor: pointer"]').first().click(); await p.waitForTimeout(150);
-    await button(p, 'Overview').click(); await p.waitForTimeout(250);
-  }
+  // The match plan, then back. In dyslexia mode, lay the steps out on one
+  // page so PLAY MATCH can be reached.
+  await go(p, 'lineup', 'match');
+  await shot(panelOf(p, 'Match plan'), 'lineup-layouts');
+  await go(p, 'lineup', 'overview');
+  if (DYSLEXIC) await walkSteps(p, 'lineup again', true);
 
   await p.click('button:has-text("PLAY MATCH")'); await p.waitForTimeout(300);
-  await button(p, '4×').click(); await p.waitForTimeout(9000);
+  await speed(p, 'Fast'); await p.waitForTimeout(9000);
   await button(p, 'PAUSE').click(); await p.waitForTimeout(300);
   await shot(gridOf(p, 'Commentary'), 'match');
   // Dyslexia mode shows the commentary or the stats, one at a time.
@@ -361,7 +353,7 @@ try {
   if (DYSLEXIC) { await button(p, 'Commentary').click(); await p.waitForTimeout(200); }
   await shot(panelOf(p, 'Commentary'), 'commentary');
   await button(p, 'PLAY').click();
-  await button(p, '20×').click();
+  await speed(p, 'Fastest');
   await p.waitForSelector('button:has-text("START QUARTER 2")', { timeout: 120000 });
   await shot(panelOf(p, 'Pick your seven'), 'quarter-break');
   // Not every break has notes from the sideline: take the first that does.
@@ -380,7 +372,7 @@ try {
     // The Priority row: choosing one should reach the match (it runs in a
     // worker) and come back in the line under the score.
     if (q === 3 && await p.locator('[data-emphasis]').count()) {
-      await p.locator('[data-emphasis] button', { hasText: 'Prioritise attack' }).first().click();
+      await p.locator('[data-emphasis]').getByRole('button', { name: 'Prioritise attack' }).click();
       // The rest of the match is played again first, which takes a second or two.
       await p.locator('text=/prioritising attack/').first().waitFor({ timeout: 30000 }).catch(() => {});
       const said = await p.locator('h2', { hasText: /End of Q|Half time/ }).first().locator('xpath=../..').innerText();
@@ -390,13 +382,13 @@ try {
     }
     await fillTeamSheet(p);
     await p.click(`button:has-text("START QUARTER ${q}")`); await p.waitForTimeout(250);
-    await button(p, '20×').click();
+    await speed(p, 'Fastest');
   }
   await p.waitForSelector('text=THE WEEK IN REVIEW', { timeout: 180000 });
   await shot(p.locator('text=Full time.').locator('xpath=ancestor::div[2]'), 'full-time');
-  await button(p, 'REPLAYS').click(); await p.waitForTimeout(400);
+  await go(p, 'replays');
   await shot(gridOf(p, 'Key moments'), 'replays');
-  await button(p, 'MATCH').click(); await p.waitForTimeout(300);
+  await go(p, 'match');
   await p.click('text=THE WEEK IN REVIEW'); await p.waitForTimeout(400);
   await shot(gridOf(p, 'From the changing room'), 'recap');
   await walkSteps(p, 'recap', true);
@@ -410,31 +402,33 @@ try {
   }
   // Individual focus is its own sub-tab. Pictured after the first match, so
   // the rows have a match of form to show; then back to the week's page.
-  await button(p, 'TRAINING').click(); await p.waitForTimeout(300);
-  await button(p, 'PLAYERS').click(); await p.waitForTimeout(250);
+  await go(p, 'training');
   try {
     await panelOf(p, 'Individual focus ·').scrollIntoViewIfNeeded();
     const box = await panelOf(p, 'Individual focus ·').locator('xpath=..').boundingBox();
     await save('individual-focus', await p.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, 470) } }));
   } catch (e) { failed.push('individual-focus'); console.log('FAIL individual-focus -', e.message.split('\n')[0]); }
-  await button(p, 'THIS WEEK').click(); await p.waitForTimeout(250);
-  await button(p, 'LEAGUE').click(); await p.waitForTimeout(300);
+  await go(p, 'league');
   await shot(gridOf(p, 'Recent results'), 'league');
-  await button(p, 'RECORD').click(); await p.waitForTimeout(300);
+  await go(p, 'record');
   await shot(gridOf(p, 'Manager record'), 'record');
-  await button(p, 'CLUB').click(); await p.waitForTimeout(300);
+  await go(p, 'club');
   await shot(gridOf(p, 'Club name'), 'club');
+  // Checked, not pictured: the finances, the cup, and the settings menu.
+  await go(p, 'finances'); await check(p.locator('body'), 'finances');
+  await go(p, 'cup'); await check(p.locator('body'), 'cup');
+  await p.locator('[data-menu]').click(); await p.waitForTimeout(200); await check(p.locator('[data-menu-panel]'), 'settings menu');
   await p.close();
 
   /* ---- Season 4 pre-season: open trials, a player from another club, volunteers -------- */
   p = await open('season4.json');
-  await button(p, 'SQUAD').click(); await p.waitForTimeout(400);
+  await go(p, 'squad', 'squads');
   await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-arrivals');
   await p.close();
 
   /* ---- The end of season 1: the season review ------------------------- */
   p = await open('seasonend.json');
-  await button(p, 'SEASON').click(); await p.waitForTimeout(400);
+  await go(p, 'season');
   if (DYSLEXIC) {
     await walkSteps(p, 'season-review', true);
     await shot(p.locator('nav[aria-label="Steps"]').first().locator('xpath=..'), 'season-review');
@@ -443,7 +437,7 @@ try {
   }
   // Help entries added lately, checked as they read.
   if (AUDIT) {
-    await button(p, 'Help').click(); await p.waitForTimeout(300);
+    await go(p, 'help');
     for (const term of ['Coaching a zone', 'From the sideline', 'Priority', 'Coaching shooting', 'The game and real netball']) {
       await p.fill('input[placeholder="Search…"]', term); await p.waitForTimeout(200);
       await p.getByRole('button', { name: term, exact: true }).first().click(); await p.waitForTimeout(250);

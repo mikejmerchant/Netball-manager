@@ -47,7 +47,10 @@ export const HELP_ENTRIES = [
     text: [
       'You are the coach of a semi-professional women’s netball club. Every player is an adult, 18 or over. A season is a set of league matches, one each week.',
       'Each week you run a training session, pick your team and play the match. Then you read the week in review, and the next week begins.',
-      'The tabs along the top take you to each part of the game. You can open them in any order. Some things only open at the right point in the week.',
+      'There are six tabs, each with a picture: News, Squad, Training, Match, League and Club. Squad, Match, League and Club have more than one page. Their pages are in the row underneath. You can open them in any order. Some things only open at the right point in the week.',
+      'Match has everything about match day, in order: Line-up, Match plan, Court, Week review and Replays. League has the Table, the Fast5 Cup, the Season and the Record. Club has Name and kit, and Finances.',
+      'A tab with something waiting for you is marked. Tap it to go straight there.',
+      'Three buttons are at the top of every screen: the Notebook, this Help, and settings. Settings has the reading settings, the match engine, SAVE and QUIT.',
     ],
     see: ['week', 'new-game', 'saving'],
   },
@@ -64,11 +67,11 @@ export const HELP_ENTRIES = [
   {
     id: 'saving', term: 'Saving and loading', section: 'Getting started',
     text: [
-      'The game saves itself as you play: a moment after every change, when you close or leave the page, and at the end of every week. It does not save during a match. You can also press SAVE at the top of the screen at any time, except during a match.',
+      'The game saves itself as you play: a moment after every change, when you close or leave the page, and at the end of every week. It does not save during a match. You can also press SAVE in settings, at the top of every screen, except during a match.',
       'Saves are kept in the web browser on this device. To carry on, choose LOAD GAME on the title screen and pick your save.',
       'If you clear the browser’s data, its saves are deleted. Another device or browser cannot see them. To keep a copy, press DOWNLOAD beside a save on the LOAD GAME screen. The save is put in a file on your device.',
       'To carry on from a file, on this device or another one, choose LOAD GAME, then LOAD FROM A FILE…, and pick the file. The game copies it into this browser as a new save and opens it. It never replaces a save you already have.',
-      'QUIT takes you back to the title screen. It asks first, in case you pressed it by mistake. If a match is being played when you quit, that match is lost and you start the week again from the line-up.',
+      'QUIT, in settings, takes you back to the title screen. It asks first, in case you pressed it by mistake. If a match is being played when you quit, that match is lost and you start the week again from the line-up.',
     ],
     see: ['new-game', 'reading'],
   },
@@ -79,14 +82,13 @@ export const HELP_ENTRIES = [
       'Dyslexia-friendly mode makes the game easier to read. The text is bigger with more space around it, on a soft background instead of the dark one.',
       'Nothing is written in capitals or in italics. Words you can tap to explain have a small ⓘ after them.',
       'Busy screens are split up. The week in review, the line-up, a quarter break, a player’s details and the end of a season are shown one step at a time. Press Next and Back, or tap the name of a step.',
-      'Steps are read in order, so nothing gets missed. A step’s name only works once you have seen the steps before it. The button that ends the screen, such as FINISH WEEK or PLAY MATCH, and Show all on one page, appear once you reach the last step. A player’s details are the exception: there you can jump to any step.',
-      'When a player cannot play, the Match day box at the top of the Line-up tab says why, such as Mia Price is away with family, out for 2 matches. The squad tables and her own page also write the reason out. In the player lists you only see one word, such as Away, so the names stay easy to scan.',
+      'Steps are read in order, so nothing gets missed. A step’s name only works once you have seen the steps before it. The button that ends the screen, such as FINISH WEEK or PLAY MATCH, and Show all on one page, appear once you reach the last step. Two screens let you jump to any step: a player’s details, and the line-up at a quarter break, where START QUARTER is always showing.',
+      'When a player cannot play, the Match day box at the top of the Line-up page says why, such as Mia Price is away with family, out for 2 matches. The squad tables and her own page also write the reason out. In the player lists you only see one word, such as Away, so the names stay easy to scan.',
       'At the end of a season, each award has a step of its own.',
       'Wide tables, like the squad table, show one group of columns at a time. Press a group’s name, such as Attacking or Defending, to see its columns. Column headings are written in full, so Pts is Points and GF is Goals for.',
-      'During a match you see the commentary or the match stats, one at a time. Press Commentary or Match stats to switch. The newest line of commentary is highlighted. Matches start at the slowest speed, 1×.',
-      'In training, each session shows a short summary. Choose one to read all about it. The week’s news is shown five stories at a time. Press Older and Newer to turn the page.',
-      'The tabs are in two rows: This week, and Club. On the Squad tab you choose a view: Squads, Players, Player, Stars or Whole club. On the Line-up tab you choose Step by step, Plan or Match plan.',
-      'Turn it on or off on the title screen, with the Aa button at the top of every screen, or on the Club tab. The game remembers your choice on this device. It is not part of a saved game.',
+      'During a match you see the commentary or the match stats, one at a time. Press Commentary or Match stats to switch. The newest line of commentary is highlighted. Matches start at the slowest speed.',
+      'The week’s news is shown five stories at a time. Press Older and Newer to turn the page.',
+      'Turn it on or off on the title screen, or in settings at the top of every screen. The game remembers your choice on this device. It is not part of a saved game.',
       'When it is on, you can choose a background: cream, peach, pale blue or soft dark. You can also choose a font: Verdana or OpenDyslexic.',
       'Pictures help you find things without reading. Each player at your club has her own animal face beside her name, and each skill has its own picture, such as 🎯 for Shooting. Turn Player faces or Skill pictures off under Pictures in the reading settings.',
       'Skill scores in the squad tables are shown as coloured bars, with the number beside them. Players are shown with their first name and the first letter of their surname, such as Hope R.',
@@ -122,7 +124,7 @@ export const HELP_ENTRIES = [
     id: 'session-report', term: 'Session report', section: 'The week',
     image: 'session-report', caption: 'The session report after a week’s training.',
     text: [
-      'After you run the week’s training, the assistant coach’s report appears at the top of the Training tab.',
+      'After you run the week’s training, the assistant coach’s report opens on the Training tab. It has a page of its own there, called Report.',
       'The first line says how the session went. Below it you can see who got better this week and at what, and who did well or looked tired. It also says how much more this kind of session can teach the squad, and who missed it.',
       'The Squad column compares your first team with the first teams of the other clubs in your division. It shows the skills where your team is ahead of most teams and behind most teams. It also shows which parts of the game your team understands best and least.',
       'The report is the coach’s view of one week. It stays on the Training tab until the next week begins.',
@@ -132,7 +134,7 @@ export const HELP_ENTRIES = [
   {
     id: 'availability', term: 'Availability', section: 'The week',
     text: [
-      'Some weeks a player cannot play. She might be injured, on holiday, or suspended. Players who cannot play are greyed out in the squad list, with one word to say why. You cannot pick them. The Match day box on the Line-up tab gives the full reason.',
+      'Some weeks a player cannot play. She might be injured, on holiday, or suspended. Players who cannot play are greyed out in the squad list, with one word to say why. You cannot pick them. The Match day box on the Line-up page gives the full reason.',
       'A player with a lot on this year, or whose heart is not in it, misses more matches than most. When that leaves the first team short, it is a chance to bring a development player up.',
       'The news tells you who is missing this week.',
     ],
@@ -149,14 +151,14 @@ export const HELP_ENTRIES = [
   /* ---- Training ---------------------------------------------------------- */
   {
     id: 'training-areas', term: 'The Training tab', section: 'Training',
-    image: 'training-week', caption: 'The Training tab: this week’s choices along the top, then the sub-tabs.',
+    image: 'training-week', caption: 'The Training tab: this week’s choices along the top, then the pages.',
     text: [
       'Training builds four things in your squad. The Training tab has a page for each one:',
       'PLAYERS: what each player can do. This means her skills and her bad habits.',
       'THE TEAM: what the team can do together. This means its understanding and its playbook.',
       'THE PLAN: how well the team knows its team plan.',
       'FITNESS: how fresh the players are.',
-      'THIS WEEK shows the assistant coach’s session report and the university visit. The week’s news is on its own News tab.',
+      'Once the week’s training is done, there is also a Report page: the assistant coach’s session report.',
       'The bar along the top shows this week’s choices: the squad session, whether the team plan is being practised, and how many players’ extra work you have chosen. You can press RUN THIS WEEK’S TRAINING from any page.',
     ],
     see: ['training', 'individual-focus', 'playbook', 'team-plan-drill', 'conditioning-rest'],
@@ -166,7 +168,7 @@ export const HELP_ENTRIES = [
     image: 'training-session', caption: 'Choosing a squad session on the Players page.',
     text: [
       'Each week the whole squad has one session together. Choose it from one of the four pages. PLAYERS has sessions on skills, and the understanding and habits that go with them. THE TEAM has sessions on playing together, or a move from the playbook. THE PLAN has practising a team plan. FITNESS has a fitness session. Choosing one session replaces any other.',
-      'Each session says what the players do in it and which part of netball it helps. The tags at the bottom of each card say what it works on: skills, understanding or bad habits.',
+      'Each session has a short summary. Choose one to read what the players do in it and which part of netball it helps. The tags at the bottom of each card say what it works on: skills, understanding or bad habits.',
       'When you are ready, press RUN THIS WEEK’S TRAINING. Training happens once a week, before the match.',
     ],
     see: ['training-areas', 'individual-focus', 'playbook', 'school-visit'],
@@ -188,7 +190,7 @@ export const HELP_ENTRIES = [
     text: [
       'The playbook is a list of moves your team can learn. Some are set plays. Some are ways for the whole team to stand. Some are moves for one player. Each says what it is and when to use it.',
       'It is on THE TEAM page of the Training tab. Practising a move is that week’s squad session. Press WATCH to see how it should look on court.',
-      'Once your team has learned a move, it appears in the Playbook panel on the Line-up tab. There you choose which moves to use in the match.',
+      'Once your team has learned a move, it appears in the Playbook panel on the Line-up page. There you choose which moves to use in the match.',
       'Other coaches build their playbooks too, and learn more moves as the seasons go on. The commentary names a move when a team uses one.',
     ],
     see: ['training', 'team-plan', 'team-sheet'],
@@ -198,8 +200,8 @@ export const HELP_ENTRIES = [
     image: 'training-plan', caption: 'The plan page of the Training tab.',
     text: [
       'This is on THE PLAN page of the Training tab. To work on a team plan, choose Practise the team plan as the week’s squad session.',
-      'Next to it is every team plan, and how well your team knows each one. The team practises the plan on the Line-up tab, unless you tap another one. So you can get ready for a later match without changing the plan on the team sheet. If you have played this week’s opponents before, it says which plan they used last time.',
-      'Under each plan is a short description of how it attacks and defends.',
+      'Under it is a picture of every team plan, with a bar for how well your team knows each one. The team practises the plan on the team sheet, marked with a bib, unless you tap another one. So you can get ready for a later match without changing the plan on the team sheet. If you have played this week’s opponents before, it says which plan they used last time.',
+      'Below the pictures is a short description of how the chosen plan attacks and defends.',
       'Playing a plan in matches teaches it too, and every instruction you give the players on the team sheet adds to that. The week in review says how much the match settled the plan in. Matches take a plan only so far; training makes it second nature.',
     ],
     see: ['team-plan', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'training-areas', 'changing-plan', 'instructions'],
@@ -215,7 +217,7 @@ export const HELP_ENTRIES = [
   {
     id: 'school-visit', term: 'University visit', section: 'Training',
     text: [
-      'This is on the THIS WEEK page of the Training tab, under Instead of training. Instead of training together this week, the coaches run a session at a university or college club. More players come to your next open trials.',
+      'This is on THE TEAM page of the Training tab, under Instead of training. Instead of training together this week, the coaches run a session at a university or college club. More players come to your next open trials.',
       'The squad does not have a squad session that week.',
     ],
     see: ['taster', 'training'],
@@ -384,34 +386,30 @@ export const HELP_ENTRIES = [
     id: 'team-sheet', term: 'Team sheet', section: 'Match day',
     image: 'team-sheet-picker', caption: 'Tap a position, then tap a player to put her there.',
     text: [
-      'On the Line-up tab, tap an empty position to see the squad. Tap a player to put her in that position. The numbers next to each name are the skills that position uses most. Most positions show three. GA and WA show four.',
+      'On the Line-up page, tap an empty position to see the squad. Tap a player to put her in that position. The numbers next to each name are the skills that position uses most. Most positions show three. GA and WA show four.',
       'Tap the × next to a player to take her off the team sheet. You must fill all seven positions before you can play.',
       'When the team sheet is full, press PLAY MATCH.',
     ],
     see: ['positions', 'team-plan', 'instructions', 'playing-match', 'lineup-layouts'],
   },
   {
-    id: 'lineup-layouts', term: 'Line-up tab layouts', section: 'Match day',
-    image: 'lineup-layouts', caption: 'The Team sheet layout, choosing a player for GS.',
+    id: 'lineup-layouts', term: 'Match plan', section: 'Match day',
+    image: 'lineup-layouts', caption: 'The match plan: every quarter on one sheet.',
     text: [
-      'The Line-up tab can be set out in three ways, called layouts. Press the LAYOUT button at the top of the tab to go to the next one, or tap a name beside it to go straight there.',
-      'Overview: everything at once. The team sheet, team plan, playbook, scouting and match instructions.',
-      'Team sheet: the team sheet next to a table of every first-team player’s numbers. These are position, height, hand, all twelve skills, mood, condition, and this season’s matches, goals, assists, intercepts and rebounds. It also shows energy: before a match, once training has been run, the energy she will start with; during a match, how much she has left. During a match it shows quarters played too.',
-      'To use it, tap a position on the team sheet, then tap a row in the table to put her there. The skills that position uses most are highlighted. Point at or tap a heading to see what it means. Tapping it also sorts the table.',
-      'Plan: the team plan, playbook, scouting, match instructions and the players not picked, spread across the screen.',
-      'Match plan: every quarter on one sheet. There is a row for each position and a column for each quarter. Choose a player in each box. Quarter 1 is your team sheet. Press Same as Q1 to copy the quarter before.',
+      'Match plan is a page of the Match tab, beside Line-up. It has every quarter on one sheet. There is a row for each position and a column for each quarter. Choose a player in each box. Quarter 1 is your team sheet. Press Same as Q1 to copy the quarter before.',
       'At each quarter break, the team sheet is filled in from the match plan. Anyone who cannot play is left out, and the player who was there before stays on. You can still change the team before you press START QUARTER.',
       'Under the sheet, Quarters each shows how many quarters every player will play, so nobody spends the whole match on the bench by mistake.',
-      'The game remembers your choice on this device.',
     ],
     see: ['team-sheet', 'skills', 'squad-layouts'],
   },
   {
     id: 'team-plan', term: 'Team plan', section: 'Match day',
-    image: 'team-plan', caption: 'The team plan on the Line-up tab.',
+    image: 'team-plan', caption: 'The team plan on the Line-up page.',
     text: [
-      'The team plan is how your team sets out to play. It has an attacking style, a defending style and a role for your GA. In attack: building up slowly, or a fast break. In defence: each player marking one opponent, guarding an area (a zone), or protecting the edge of the circle. Tap a button in each row to choose. Point at or tap a style to read more about it. The Coach’s handbook has the coaching principles of each way of defending.',
-      'The number at the top shows how well your team knows the plan you have chosen.',
+      'The team plan is how your team sets out to play. There are six, each with its own picture. Tap one to choose it.',
+      'In the pictures, an orange dot is an attacker and a red dot with a cross is a defender. The top row builds up patiently. The bottom row, with the lightning bolt, is the fast break. The three columns are the ways to defend: each player marking one opponent, guarding areas (a zone), or protecting the edge of the circle.',
+      'What the chosen plan means is written below the pictures. The Coach’s handbook has the coaching principles of each way of defending.',
+      'The bar and number under each plan show how well your team knows it.',
       'You only know another team’s plan once you have played them. The scouting report says what they played last time.',
     ],
     see: ['team-plan-drill', 'ga-role', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'changing-plan', 'scouting', 'playbook'],
@@ -419,7 +417,7 @@ export const HELP_ENTRIES = [
   {
     id: 'ga-role', term: 'Your GA’s role', section: 'Match day',
     text: [
-      'Team plan on the Line-up tab has a row called Your GA. It sets how your team uses its GA. There are six ways:',
+      'Team plan on the Line-up page has a set of pictures called Your GA. It sets how your team uses its GA. The GA is the filled bib. There are six ways:',
       'Second shooter: the GS is the main shooter. Your GA goes into the circle early and shoots when the chance is hers.',
       'Two shooters: GS and GA share the place under the post. It goes to whichever of them can win it.',
       'Main shooter: your GA takes the place under the post. The GS holds at the top of the circle.',
@@ -435,17 +433,17 @@ export const HELP_ENTRIES = [
   {
     id: 'changing-plan', term: 'Changing the plan in a match', section: 'Match day',
     text: [
-      'You can change the team plan on the Line-up tab during a match, or at a quarter break.',
+      'You can change the team plan on the Line-up page during a match, or at a quarter break.',
     ],
     see: ['team-plan', 'priority', 'quarter-break'],
   },
   {
     id: 'priority', term: 'Priority', section: 'Match day',
     text: [
-      'Team plan on the Line-up tab has a row called Priority. It tells the team where to put the effort. Set it before the match to start that way, or change it during the match.',
+      'Team plan on the Line-up page has a row called Priority. It tells the team where to put the effort. Set it before the match to start that way, or change it during the match.',
       'Balanced: everyone does their usual job at both ends.',
-      'Prioritise attack: players push forward so more of your attacks end in a shot. It leaves more space behind them when you lose the ball.',
-      'Prioritise defence: players stay back so every shot against you is harder. Your own attacks have less support.',
+      'Attack: players push forward so more of your attacks end in a shot. It leaves more space behind them when you lose the ball.',
+      'Defence: players stay back so every shot against you is harder. Your own attacks have less support.',
       'You can change it at any time, before or during a match. It is not part of the team plan, so it does not need practising. It lasts until the final whistle, so every new week starts as Balanced.',
     ],
     see: ['team-plan', 'changing-plan', 'sideline-notes'],
@@ -464,9 +462,9 @@ export const HELP_ENTRIES = [
     id: 'scouting', term: 'Scouting', section: 'Match day',
     image: 'scouting', caption: 'The scouting report on this week’s opponents.',
     text: [
-      'On the Line-up tab, the scouting report tells you about this week’s opponents and which of their players to watch.',
+      'On the Line-up page, the scouting report tells you about this week’s opponents and which of their players to watch.',
       'You cannot know another team’s plan until you have played them. If you have, the report says which plan they used last time, when that was, and what tends to work against it. Coaches do change their plans, so it may be out of date.',
-      'Once a match starts, you can see how they are playing. It is shown under Team plan on the Line-up tab and at each quarter break. The week in review records it too.',
+      'Once a match starts, you can see how they are playing. It is shown under Team plan on the Line-up page and at each quarter break. The week in review records it too.',
     ],
     see: ['team-plan'],
   },
@@ -475,8 +473,8 @@ export const HELP_ENTRIES = [
     image: 'match', caption: 'The match screen: the court, the score, match stats and commentary.',
     text: [
       'The court shows the important moments: goals, and some of the times a team lost the ball. The clock moves on between them.',
-      'PAUSE stops the match. PLAY starts it again. The buttons 1× to 20× change the speed.',
-      '"Slow in circle" slows things down when the ball is near the goal.',
+      'The first button stops the match and starts it again. The three arrow buttons set the speed: Watch, Fast and Fastest.',
+      'At Watch and Fast, things slow down when the ball is in the circle. At Fastest they do not.',
     ],
     see: ['match-stats', 'commentary', 'quarter-break', 'kits-on-court'],
   },
@@ -501,7 +499,7 @@ export const HELP_ENTRIES = [
     id: 'match-so-far', term: 'The match so far', section: 'Match day',
     image: 'quarter-break-panel', caption: 'The match so far, at the end of the first quarter.',
     text: [
-      'At each quarter break, the top of the Line-up tab shows the score, the score in each quarter, and the team plan each team is using.',
+      'At each quarter break, the top of the Line-up page shows the score, the score in each quarter, and the team plan each team is using.',
       'From the sideline: a few things your assistant noticed about the players on court last quarter. See From the sideline.',
       'So far: the two teams’ numbers side by side. Goals and attempts, shooting, centre pass to goal, gains, turnovers and penalties.',
       'Their players so far: players on the other team who have scored a goal, made an intercept or won a rebound.',
@@ -525,7 +523,7 @@ export const HELP_ENTRIES = [
     id: 'energy', term: 'Energy', section: 'Match day',
     text: [
       'Shown as a bar and a percentage next to a player during a match. 100% means fully fresh. It goes down while she plays and comes back while she rests.',
-      'Before a match, the Line-up tab shows the energy each player will start with. A player who played a lot last week starts a little tired, so you can see this when you pick the team. It appears once the week’s training has been run, because training decides it.',
+      'Before a match, the Line-up page shows the energy each player will start with. A player who played a lot last week starts a little tired, so you can see this when you pick the team. It appears once the week’s training has been run, because training decides it.',
     ],
     see: ['quarter-break', 'condition'],
   },
@@ -560,7 +558,7 @@ export const HELP_ENTRIES = [
       'After the final whistle, press THE WEEK IN REVIEW. It shows the score and what the players and supporters said. It shows the match numbers for both teams and the score in each quarter.',
       'It also lists everyone who played, with their goals, assists, intercepts, rebounds, balls won (Won), how the player they marked did (Mkd), turnovers (TO) and penalties against them (Pen).',
       'Choose your Coach’s Player of the Match by tapping one of the names. Then press FINISH WEEK to move on to next week. You can also finish the week without choosing one.',
-      'Earlier weeks stay on the Recap tab. Tap a week in the row along the top to look back at it. The last 30 weeks are kept with your saved game.',
+      'Earlier weeks stay on the Week review page. Tap a week in the row along the top to look back at it. The last 30 weeks are kept with your saved game.',
     ],
     see: ['coachs-player', 'players-player', 'week'],
   },
@@ -597,7 +595,7 @@ export const HELP_ENTRIES = [
     id: 'replays', term: 'Replays', section: 'Match day',
     image: 'replays', caption: 'Watching a key moment again.',
     text: [
-      'The Replays tab lists key moments from the match. Tap one to watch it again. REPLAY plays it from the start. The arrows move one frame at a time. The slider moves through it.',
+      'The Replays page lists key moments from the match. Tap one to watch it again. REPLAY plays it from the start. The arrows move one frame at a time. The slider moves through it.',
       'Tick "Marking" to show lines between each defender and the player she is marking.',
     ],
     see: ['playing-match'],
@@ -667,8 +665,8 @@ export const HELP_ENTRIES = [
   {
     id: 'playing-up', term: 'Calling up a reserve', section: 'Squads',
     text: [
-      'If fewer than nine first-team players can play in a week, a box appears on the Line-up tab. Press CALL UP to bring a reserve into the first team for that match. CANCEL undoes it before the match.',
-      'If more than two first-team players are out in a week, the club calls players up from the reserves by itself when the week starts: one for each player out beyond two, up to two. It picks a player who plays the same position as a missing player if it can. The Match day box on the Line-up tab says who is out, why, and who has been called up.',
+      'If fewer than nine first-team players can play in a week, a box appears on the Line-up page. Press CALL UP to bring a reserve into the first team for that match. CANCEL undoes it before the match.',
+      'If more than two first-team players are out in a week, the club calls players up from the reserves by itself when the week starts: one for each player out beyond two, up to two. It picks a player who plays the same position as a missing player if it can. The Match day box on the Line-up page says who is out, why, and who has been called up.',
       'Up to two reserves can be called up for a match. Each can be called up three times a season at most. She goes back to the reserves after the week, unless you register her in a registration window.',
     ],
     see: ['availability', 'register'],
@@ -727,7 +725,7 @@ export const HELP_ENTRIES = [
     id: 'notebook', term: 'Notebook', section: 'Squads',
     text: [
       'Players remember what you tell them. The notebook helps you remember too.',
-      'There is one notebook for the whole club, on the 📓 NOTEBOOK tab. It lists, newest first, what each player said when you checked in and what you answered, each word with her, position talks and how they went, and when she was registered, stood down, made captain or asked to look after someone. Each line shows who it is about.',
+      'There is one notebook for the whole club, behind the notebook button at the top of every screen. It lists, newest first, what each player said when you checked in and what you answered, each word with her, position talks and how they went, and when she was registered, stood down, made captain or asked to look after someone. Each line shows who it is about.',
       'To keep a line in view, type it in the box at the top, choose who it is about (the club, or a player), and press PIN A NOTE. Pinned lines stay at the top of the notebook. A player\'s newest pinned line also shows above her words when you check in. Press PIN or UNPIN beside any line. Only your own notes can be deleted, with DELETE.',
       'Use Show to see only one player, or only the club. 📓 NOTEBOOK at the top of a player\'s details opens the notebook showing just her.',
       'There is also a space for your plans and notes on the opposition. It is saved when you click away.',
@@ -740,7 +738,7 @@ export const HELP_ENTRIES = [
     id: 'word-with-her', term: 'A word with her', section: 'Squads',
     text: [
       'At a hard moment you can say something to a player straight away: when you stand her down, when you take the armband from her, and when a first-team player has been short of court time. That means she has played fewer than two quarters a match over her last three matches she was free for, or has not started any of her last four. You hear about it after the match, at most two players a week, and not again about the same player for four matches.',
-      'A box appears asking "A word with her?" on the Squad tab, on her player page and, when she has been short of court time, on the Line-up tab. Choose one of the five answers you can give at a check-in, or SKIP IT. Her reaction appears underneath.',
+      'A box appears asking "A word with her?" on the Squad tab, on her player page and, when she has been short of court time, on the Line-up page. Choose one of the five answers you can give at a check-in, or SKIP IT. Her reaction appears underneath.',
       'It does not use up her check-in for the week. It is written in the notebook.',
     ],
     image: 'word-with-her', caption: 'A word with a player just stood down.',
@@ -749,7 +747,7 @@ export const HELP_ENTRIES = [
   {
     id: 'match-day-fatigue', term: 'Tiredness on match day', section: 'Squads',
     text: [
-      'Tiredness carries over from one match to the next. A week’s rest gets back most of a player’s energy, but not all of it. So someone who played every quarter last week starts with some tiredness already in her legs. The Match day panel on the Line-up tab shows how tired each player is. Sitting on the bench does not get rid of all of it either.',
+      'Tiredness carries over from one match to the next. A week’s rest gets back most of a player’s energy, but not all of it. So someone who played every quarter last week starts with some tiredness already in her legs. The Match day panel on the Line-up page shows how tired each player is. Sitting on the bench does not get rid of all of it either.',
       'Now and then a player turns up more tired than the week explains: ill but determined to play, covering a late shift, at the office finishing a report, or out dancing. She tells you why, in the week’s news, in the Match day panel and in the commentary at the first whistle. She starts with more tiredness in her legs, so think about whether she should start.',
       'Dedicated players do this rarely. Distracted ones do it more often.',
     ],
@@ -788,21 +786,17 @@ export const HELP_ENTRIES = [
     see: ['positions', 'position-talk', 'mood'],
   },
   {
-    id: 'squad-layouts', term: 'Squad tab layouts', section: 'Squads',
-    image: 'squad-layouts', caption: 'The Player layout, with everyone at the club listed on the left.',
+    id: 'squad-layouts', term: 'Squad tab pages', section: 'Squads',
+    image: 'squad-layouts', caption: 'The Stars page: every player as a star diagram.',
     text: [
-      'The Squad tab can be set out in six ways, called layouts. Press the LAYOUT button at the top of the tab to go to the next one, or tap a name beside it to go straight there.',
-      'Overview: everything at once. The Squads panel, the squad table and a player’s details.',
-      'Squads: the first team, reserves and open trials, with a little more about each first-team player.',
-      'Players: the squad table across the whole screen. Tap a player to open her in the Player layout.',
-      'Player: one player’s details, with everyone at the club listed beside them, including the reserves. Tap a name to see her.',
+      'The Squad tab has three pages: Players, Stars and Squads.',
+      'Players: one table of every player at the club, first team and reserves, with every skill, her understanding, habits, mood, condition and this season’s numbers. Tap a player to open her page. On a phone, swipe the table sideways; the names stay at the left.',
       'Stars: every player as a star diagram. The further a point reaches, the better she is at it. The dashed line is the squad average, so a point past the line is better than most. Choose 5 skill areas or All 12 skills. Choose a skill under Compare and the best players come first, with the score shown large.',
+      'Squads: the first team, reserves and open trials. This is where you check in with players, and where you move them between squads.',
       'Each player\'s own page also shows her five skill areas as a star, above her skill bars.',
-      'Whole club: one wide table of every player, first team and reserves, with every skill, her understanding, habits, mood, condition and this season’s numbers. On a phone, swipe it sideways; the names stay at the left.',
-      'Point at or tap the layout names, or anything with a dotted line under it, to see what it means.',
-      'The game remembers your choice on this device.',
+      'The game remembers the last page you used on this device.',
     ],
-    see: ['squads', 'squad-table', 'player-detail'],
+    see: ['squad-table', 'player-detail', 'squads'],
   },
   {
     id: 'mood', term: 'Mood', section: 'Squads',
@@ -824,9 +818,9 @@ export const HELP_ENTRIES = [
   /* ---- League and seasons ---------------------------------------------- */
   {
     id: 'league', term: 'League table', section: 'League and seasons',
-    image: 'league', caption: 'The League tab.',
+    image: 'league', caption: 'The League Table page.',
     text: [
-      'The League tab shows your division’s table, this week’s matches and recent results. P is played, W won, D drawn, L lost, GF goals for, GA goals against, GD goal difference (goals for minus goals against), PTS points.',
+      'The League Table page shows your division’s table, this week’s matches and recent results. P is played, W won, D drawn, L lost, GF goals for, GA goals against, GD goal difference (goals for minus goals against), PTS points.',
     ],
     see: ['promotion'],
   },
@@ -835,7 +829,7 @@ export const HELP_ENTRIES = [
     text: [
       'Once a season, on the Sunday after the halfway week, the eight clubs in your division play the Fast5 Cup: a one-day knockout, with the quarter-finals, semi-finals and final all on the day. It does not count in the league.',
       'It is Fast5: five a side (GS, GA, C, GD and GK) and four six-minute quarters. Each bib has a starter and can have a sub, who plays the second and fourth quarters. Long shots are worth 2 or 3 points. Each side names a power play quarter, in which its goals count double. A draw is settled by golden goal.',
-      'Pick the side on the FAST5 CUP tab, from anyone at the club: the first team or the reserves. It is a first-team match for a reserve, and a chance to see what she can do the week before the mid-season window. Any bib you leave empty, the assistant fills: starters from the first team, subs from the reserves.',
+      'Pick the side on the Fast5 Cup page, from anyone at the club: the first team or the reserves. It is a first-team match for a reserve, and a chance to see what she can do the week before the mid-season window. Any bib you leave empty, the assistant fills: starters from the first team, subs from the reserves.',
       'Everyone who plays gains match experience in her bib, and tires a little for the next week. A reserve who is picked is glad to be noticed. Afterwards the tab shows the results, and what each of your players did.',
     ],
     see: ['development-places', 'playing-up', 'promotion'],
@@ -843,8 +837,8 @@ export const HELP_ENTRIES = [
   {
     id: 'pro-club', term: 'Going professional', section: 'Your club',
     text: [
-      'Your club starts semi-professional: nobody is paid, the players train after work, and there is no budget. Once the club reaches the National League, the board offers to make it professional. The offer is on the FINANCES tab at the start of each season, before the first match.',
-      'If you accept, the board puts in £80,000 and everyone in the first team signs a two-season contract at her asking wage. The FINANCES tab shows the money in the bank, what has come in and gone out this season, and a forecast for the season ahead.',
+      'Your club starts semi-professional: nobody is paid, the players train after work, and there is no budget. Once the club reaches the National League, the board offers to make it professional. The offer is on the Finances page at the start of each season, before the first match.',
+      'If you accept, the board puts in £80,000 and everyone in the first team signs a two-season contract at her asking wage. The Finances page shows the money in the bank, what has come in and gone out this season, and a forecast for the season ahead.',
       'Money comes in from a sponsor at the start of each season, gate money from each home league match (bigger crowds when the team is winning), and prize money at the end of the season for where you finish. It goes out on the first team’s wages and the club’s running costs, week by week. The higher the division, the bigger the sponsor, the crowds and the prizes.',
       'If the club ends a season with less than nothing in the bank it is in debt. Two seasons in debt in a row and the board takes the club back to semi-professional: the wages stop, and some of the players who came for the money leave. The board will not offer again until the season after next.',
     ],
@@ -862,7 +856,7 @@ export const HELP_ENTRIES = [
   {
     id: 'signings', term: 'Signing players', section: 'Your club',
     text: [
-      'A professional club can sign players from the other clubs in its division, in a registration window, if there is room in the first team. Open the FINANCES tab, pick a contract length and press Offer.',
+      'A professional club can sign players from the other clubs in its division, in a registration window, if there is room in the first team. Open the Finances page, pick a contract length and press Offer.',
       'There is no transfer fee and no haggling: the offer is her asking wage. She says yes or no, and gives one answer each window. A player who is unhappy at her club, or stuck in its reserves, is more likely to come. The best player at a club above you in the table is less likely to.',
       'The list shows each player’s club and what she has done this season. Her asking wage is the club’s best guide to how good she is.',
     ],
@@ -888,9 +882,9 @@ export const HELP_ENTRIES = [
   },
   {
     id: 'season-review', term: 'Season review', section: 'League and seasons',
-    image: 'season-review', caption: 'The Season tab at the end of a season.',
+    image: 'season-review', caption: 'The Season page at the end of a season.',
     text: [
-      'After the last match of the season, the Season tab shows where your club finished and where it goes next. It also shows the awards, who is leaving or retiring, and each player’s numbers for the season. When you have read it, press ON TO NEXT SEASON.',
+      'After the last match of the season, the Season page shows where your club finished and where it goes next. It also shows the awards, who is leaving or retiring, and each player’s numbers for the season. When you have read it, press ON TO NEXT SEASON.',
       'The Reserves part shows who stood out, and each player’s picks of the weekly game and improvements in training.',
       'Between seasons there is a summer break. Everyone starts the new season fresh, and knocks have healed. A suspension still has to be served.',
       'On the way out tells you how some of the players said goodbye at the end of the season.',
@@ -909,15 +903,15 @@ export const HELP_ENTRIES = [
   {
     id: 'coach-of-the-month', term: 'Coach of the Month', section: 'League and seasons',
     text: [
-      'Given after every four matches. The news tells you whether you won it. The Record tab shows each month’s results and whether you won it.',
+      'Given after every four matches. The news tells you whether you won it. The Record page shows each month’s results and whether you won it.',
     ],
     see: ['record'],
   },
 
   /* ---- Records ----------------------------------------------------------- */
   {
-    id: 'record', term: 'Record tab', section: 'Records',
-    image: 'record', caption: 'The Record tab.',
+    id: 'record', term: 'Record', section: 'Records',
+    image: 'record', caption: 'The Record page.',
     text: [
       'Your results as a coach: your career and this season in numbers, every finished season, the trophy cabinet, club records, all-time leaders and Coach of the Month.',
     ],
@@ -929,7 +923,7 @@ export const HELP_ENTRIES = [
       'Now and then a week makes the papers. When it does, the paper spins in at the end of the week, with your club’s dress as the photo.',
       'Big wins, shock results, going top of the league, a shooter’s big day, records, winning streaks and Coach of the Month can all make the news. Not every time: a big story always does, a smaller one only sometimes. Titles, promotion, stepping up a level and county call-ups are reported at the end of the season. Bad news makes the papers too.',
       'The bigger the moment, the bigger the paper. The Local and County Leagues are in the local Courier. The Regional and National Leagues are in Centre Pass, the netball weekly. The Premiership is in the National Chronicle. A title goes one paper up, and Premiership champions are on the cover of COURTSIDE, the world’s netball magazine.',
-      'This week’s paper is at the top of the News tab. Every paper the club has made is kept on the Record tab, under In the papers. Tap one to read it again.',
+      'This week’s paper is at the top of the News tab. Every paper the club has made is kept on the Record page, under In the papers. Tap one to read it again.',
     ],
     see: ['record', 'trophy-cabinet'],
   },
@@ -951,19 +945,19 @@ export const HELP_ENTRIES = [
 
   /* ---- Your club ----------------------------------------------------------- */
   {
-    id: 'club', term: 'Club tab', section: 'Your club',
+    id: 'club', term: 'Name and kit', section: 'Your club',
     image: 'club', caption: 'Changing the club name, kit and players’ names.',
     text: [
       'Change your club’s name, its kit, and your players’ names. The kit is saved as you design it. For the club name and players’ names, make your changes, then press SAVE CHANGES. UNDO puts the names back as they were.',
       'You cannot make changes while a match is being played.',
-      'The reading settings are on this tab too, below the club’s details.',
+      'The reading settings are in settings, at the top of every screen.',
     ],
     see: ['kit', 'club-name', 'reading'],
   },
   {
     id: 'club-name', term: 'Club name', section: 'Your club',
     text: [
-      'Type a new name on the Club tab.',
+      'Type a new name on the Name and kit page of the Club tab.',
     ],
     see: ['club', 'age-groups'],
   },
@@ -999,8 +993,9 @@ export const HELP_ENTRIES = [
     text: [
       'On the Squad tab. Tap any column heading to sort the squad by it. Tap again to reverse the order. Tap the small ? next to a heading to see what it means. Tap a player to open her player page.',
       'Pos: usual position. This is the one she thinks of as hers, also shown as Prefers. It can change over her career. All means she is an all-rounder, happy to play anywhere. Age. Ht: height, compared with other players: very short, short, medium, tall or very tall. Hand: L for left-handed, R for right-handed.',
-      'Sh Shooting · Ld Leading · Fd Feed · Vi Vision · Ac Accuracy · Mk Marking · In Intercepting · Rb Rebounding · Sp Speed · St Stamina.',
-      'Mood: how she feels about the club. Cond: condition, how fresh she is this week.',
+      'Suits: the average of the skills her usual position uses most.',
+      'Sh Shooting · Rb Rebounding · Ho Holding · Ld Leading · Dr Driving · Fd Feed · Vi Vision · De Decisions · Ac Accuracy · Mk Marking · In Intercepting · Sp Speed · St Stamina. After them come what she understands about the game, from 0 to 3, and how many bad habits she has.',
+      'Mood: how she feels about the club. Cond: condition, how fresh she is this week. P, G and Int: league matches, goals and intercepts this season.',
     ],
     see: ['skills', 'player-detail', 'mood', 'condition'],
   },
@@ -1027,11 +1022,11 @@ export const HELP_ENTRIES = [
     id: 'player-detail', term: 'Player details', section: 'Words and numbers',
     image: 'player-detail', caption: 'A player’s details on the Squad tab.',
     text: [
-      'Tap a player in any squad list (the squad table, the Squads panel or the Whole club table) to open her player page over the whole screen. Press BACK to close it.',
+      'Tap a player in any squad list (the squad table or the Squads panel) to open her player page over the whole screen. Press BACK to close it.',
       'It shows her usual position, age, height, hand and condition, and this week: her squad, whether she can play, and where she is on the team sheet. Then her personal training, which you can change there, her season so far, her mood, her skills, what she understands about the game, and her bad habits.',
       'Bad habits show in matches. When one costs the ball or a goal, the commentary names the player.',
       'At the top of her details are CHECK IN, the captain and looking-after controls, and TALK ABOUT HER POSITION.',
-      'Reserves have a player page too: tap their name in the Squads panel or the Whole club table.',
+      'Reserves have a player page too: tap their name in the squad table or the Squads panel.',
     ],
     see: ['squad-table', 'skills', 'understanding', 'mood', 'squad-layouts', 'checking-in', 'captain', 'looking-after', 'position-talk'],
   },

@@ -307,6 +307,13 @@ explained where they appear.
   were retaken. The dyslexia audit is clean in cream (Verdana) and soft dark
   (OpenDyslexic).
 
+## 8. One map for both modes (26 December 2026)
+
+The two rows of tabs, the Squad and Line-up views and the separate reading
+and options panels described above were replaced by six tabs with pictures,
+the same in both modes. See [interface-review.md](interface-review.md) and
+vignettes V17 and V18 in the log.
+
 ## Sources
 
 - [Dyslexia Scotland: Dyslexia-friendly typed formats](https://dyslexiascotland.org.uk/dyslexia-friendly-typed-formats)

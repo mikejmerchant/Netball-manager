@@ -15,14 +15,9 @@ html[data-device="mobile"], html[data-device="tablet"] { -webkit-tap-highlight-c
 html[data-device="mobile"] body { overflow-x: hidden; }
 html[data-device="mobile"] img, html[data-device="mobile"] svg { max-width: 100%; }
 
-/* The tab strip on a phone: one row that scrolls sideways. */
-.nm-tabstrip { scrollbar-width: none; }
-.nm-tabstrip::-webkit-scrollbar { display: none; }
-
-/* Touch screens: buttons in the tab strip and layout bar big enough to tap. */
-html[data-device="mobile"] .nm-tabstrip button,
-html[data-device="tablet"] .nm-tabstrip button { min-height: 40px; }
-html[data-device="mobile"] .nm-layoutbar button { min-height: 34px; }
+/* Touch screens: the tabs and pages big enough to tap. */
+html[data-device="mobile"] .nm-nav button,
+html[data-device="tablet"] .nm-nav button { min-height: 40px; }
 
 /* Text inputs at 16px on phones, so iOS does not zoom in when one is tapped. */
 html[data-device="mobile"] input[type="text"], html[data-device="mobile"] input:not([type]),

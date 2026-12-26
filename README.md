@@ -112,6 +112,6 @@ changes, and written onto `<html data-device="…">` for `src/responsive.css`.
 Screens pick their layout with `cols(desktopColumns, { tablet, mobile })` and
 `pick({ desktop, tablet, mobile })`. Desktop always gets exactly what it is
 given, so the desktop game is unchanged. On a phone the side-by-side panels
-stack into one column, the tabs become one sticky row that scrolls sideways,
+stack into one column, the six tabs stay at the top of the screen,
 wide tables scroll inside their panel, and the match screen puts the score and
 controls above a court sized to fit beside them.

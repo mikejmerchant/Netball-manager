@@ -1,0 +1,31 @@
+/* A picture whose name is misspelt draws nothing, and no error says so. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+const icons = read('icons.jsx');
+const app = read('app.jsx');
+const glyphs = new Set([...icons.slice(icons.indexOf('const GLYPHS'), icons.indexOf('\n};')).matchAll(/^ {2}([a-z0-9]+): </gm)].map((m) => m[1]));
+const block = (from) => { const i = app.indexOf(from); return app.slice(i, app.indexOf('\n];', i)); };
+
+test('every picture the game asks for by name is drawn', () => {
+  const nav = block('const NAV = [');
+  const asked = [
+    ...[...nav.matchAll(/\{ id: '(\w+)'/g)].map((m) => m[1]),
+    ...[...nav.matchAll(/icon: '(\w+)'/g)].map((m) => m[1]),
+    ...[...block('const TRAINING_AREAS = [').matchAll(/icon: '(\w+)'/g)].map((m) => m[1]),
+    ...[...app.matchAll(/<Icon name="(\w+)"/g)].map((m) => m[1]),
+    // Chosen while the game runs.
+    'pause', 'play', 'speed1', 'speed2', 'speed3', 'balanced', 'attack', 'defence', 'commentary', 'stats', 'notebook', 'help', 'review',
+  ];
+  assert.ok(asked.length > 30);
+  assert.deepEqual(asked.filter((n) => !glyphs.has(n)), []);
+});
+
+test('every page is under one tab, and there are at most six tabs', () => {
+  const nav = block('const NAV = [');
+  assert.ok([...nav.matchAll(/\{ id: '/g)].length <= 6);
+  const pages = [...nav.matchAll(/\{ tab: '(\w+)'(?:, view: '(\w+)')?/g)].map((m) => `${m[1]}:${m[2] || ''}`);
+  assert.equal(new Set(pages).size, pages.length);
+});

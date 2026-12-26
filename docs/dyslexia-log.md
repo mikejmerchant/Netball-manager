@@ -471,6 +471,58 @@ own.
 
 ---
 
+## V17. Six places instead of fifteen, and plans as pictures (26 December 2026)
+
+**Observation.** The designer asked to *"reduce menu and interface options
+wherever possible"*, in both modes, and to *"replace text with recognisable
+game specific icons. For faster navigation"*, with a sheet of court drawings
+for the team plans.
+
+**Hypothesis.** Finding the right tab among fifteen is the same task as
+finding *Shooting* among twelve headings (V1): a search among similar words.
+Fewer places, each with its own shape, should be found without reading. A plan
+is about where players go, so a court drawing says it more directly than a
+name does.
+
+**Change.**
+- Six tabs (News, Squad, Training, Match, League, Club), each a large picture
+  over one word. The pages inside a tab are one row below it. The same in both
+  modes.
+- The Notebook and Help are picture buttons at the top of every screen. This
+  revises V14, which put the Notebook in the main row: it is still one tap from
+  anywhere, without being a seventh tab.
+- The six team plans are court drawings with their name and how well the team
+  knows them. The GA's six roles are drawn at the goal circle.
+- Repeated or overlapping layouts were taken out. See
+  [interface-review.md](interface-review.md).
+
+**Outcome.** *To be reported.* Questions to watch:
+- Can she go to the league table, or last week's review, without being told
+  which tab it is under?
+- Can she tell the six plan pictures apart with the names covered?
+- Does she miss any layout that went?
+
+---
+
+## V18. Start quarter under every step (26 December 2026)
+
+**Observation.** V10 put the finishing button at the end of the steps and asked
+us to *"watch whether that becomes tiresome"* at quarter breaks. Walking
+through a match with the audit tool, it took four or more presses of Next at
+each of three breaks before the match could go on. This was seen in testing,
+not reported by the reader.
+
+**Hypothesis.** Reading in order matters the first time. At a quarter break
+the plan has been read already, and only the change matters.
+
+**Change.** At a quarter break the line-up steps can be opened in any order,
+and Start quarter is under each of them. Before the match, V10 still holds.
+
+**Outcome.** *To be reported.* Watch whether she stops looking at the team
+plan at breaks altogether.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
