@@ -10,5 +10,5 @@ export const SHOTS = [
   'team-sheet-picker', 'lineup-layouts', 'team-plan', 'instructions', 'scouting',
   'match', 'match-stats', 'commentary', 'quarter-break', 'quarter-break-panel', 'sideline-notes', 'full-time',
   'replays', 'recap', 'league', 'season-review', 'record', 'club',
-  'squads-festival', 'squads-arrivals',
+  'squads-arrivals',
 ];

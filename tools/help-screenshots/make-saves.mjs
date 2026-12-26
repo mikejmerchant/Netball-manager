@@ -1,7 +1,6 @@
-/* Builds the two saved games the Help screenshots need, by playing careers
+/* Builds the saved games the Help screenshots need, by playing careers
    headlessly through the real engine:
 
-     .saves/week4.json      season 1, week 4 — a development festival has been played
      .saves/season4.json    season 4 pre-season — the squad has just moved up an age
                             group: girls coming up from the younger team, a player
                             from another club, parent helpers
@@ -10,8 +9,8 @@
 
    Run from the project root:  node tools/help-screenshots/make-saves.mjs
    Deterministic: the same code gives the same saves. If a game change means a
-   save no longer shows what its screenshot needs (for example no festival has
-   been played by week 4), change the seed or club below until it does. */
+   save no longer shows what its screenshot needs (for example no parent
+   helpers by season 4), change the seed or club below until it does. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -100,14 +99,6 @@ const write = (name, league) => {
     { rngState: null, week: { trainingDone: false } });
   fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify(save));
 };
-
-/* Season 1, week 4: one festival played (week 3). */
-{
-  const c = makeCareer(31, 7);
-  while (c.league.week < 4) playWeek(c);
-  write('week4', c.league);
-  console.log(`week4.json: festivals played ${(c.you.festivals || []).length}`);
-}
 
 /* The end of season 1: every match played, the season closed the way the game
    closes it (awards, departures, birthdays), and the review not yet read. */

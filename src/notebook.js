@@ -7,8 +7,14 @@
    trust, no expectations, no numbers from the trust plan.
 
      club.notebook = {
-       club: { text },                         general notes, free text
+       club: { text, log: [entry] },           general notes: free text, and
+                                               lines about no one player
        pages: { [playerId]: { text, log: [entry] } },
+
+   The manager sees one notebook (the Notebook tab): every page's entries in
+   one list, newest first, each marked with the girl it is about. Pages are
+   only how the entries are filed, so a girl's own lines can still be found
+   (the check-in shows her latest pinned line).
        next,                                   the next entry id
      }
      entry = { n, seasonNo, week, kind, her?, you?, reaction?, outcome?,
@@ -37,6 +43,7 @@ export function notebookOf(club) {
   if (!club.notebook) club.notebook = { club: { text: '' }, pages: {}, next: 1 };
   const nb = club.notebook;
   if (!nb.club) nb.club = { text: '' };
+  if (!nb.club.log) nb.club.log = [];
   if (!nb.pages) nb.pages = {};
   if (!nb.next) nb.next = 1;
   return nb;
@@ -104,13 +111,29 @@ export function setClubText(club, text) {
 export function addNote(league, club, playerId, text, pinned = true) {
   const t = clip(String(text ?? '').trim(), NOTE_LINE_MAX);
   if (!t) return null;
-  const e = logEntry(league, club, playerId, { kind: 'note', text: t });
+  const e = playerId ? logEntry(league, club, playerId, { kind: 'note', text: t }) : clubNote(league, club, t);
   if (e && pinned) e.pinned = true;
   return e;
 }
 
+/* A line about the club as a whole (no player). Kept for good, like any
+   note the manager wrote. */
+function clubNote(league, club, text) {
+  const nb = notebookOf(club);
+  const e = { n: nb.next++, seasonNo: league.seasonNo, week: league.week, kind: 'note', text };
+  nb.club.log.push(e);
+  return e;
+}
+
+/* The page an entry is filed on: a girl's, or the club's when playerId is
+   empty. */
+function logOf(club, playerId) {
+  if (!club.notebook) return null;
+  return playerId ? club.notebook.pages[playerId] : notebookOf(club).club;
+}
+
 export function togglePin(club, playerId, n) {
-  const page = club.notebook && club.notebook.pages[playerId];
+  const page = logOf(club, playerId);
   const e = page && page.log.find((x) => x.n === n);
   if (!e) return false;
   if (e.pinned) delete e.pinned; else e.pinned = true;
@@ -118,7 +141,7 @@ export function togglePin(club, playerId, n) {
 }
 
 export function removeNote(club, playerId, n) {
-  const page = club.notebook && club.notebook.pages[playerId];
+  const page = logOf(club, playerId);
   if (!page) return;
   page.log = page.log.filter((e) => !(e.n === n && e.kind === 'note'));
 }
@@ -143,4 +166,24 @@ export function entrySummary(e) {
   if (e.kind === 'note' || e.kind === 'talk' || e.kind === 'role' || e.kind === 'squad') return e.text || '';
   if (e.kind === 'word') return [e.text, e.you ? `You: ${e.you}.` : ''].filter(Boolean).join(' ');
   return [e.her, e.you ? `You: ${e.you}.` : ''].filter(Boolean).join(' ');
+}
+
+/* The whole notebook in one list: every girl's entries and the club's own
+   lines, each with the id of the girl it is about (null for the club).
+   Pinned first, then the rest, newest first. `only` keeps one girl's (or,
+   with 'club', the club's own lines). Also the longer notes written on
+   girls' pages, for the notebook to show beside the club's. */
+export function allEntries(club, only = null) {
+  const nb = club.notebook;
+  if (!nb) return { pinned: [], log: [], pageTexts: [] };
+  const rows = [];
+  const pageTexts = [];
+  if (!only || only === 'club') for (const e of (nb.club && nb.club.log) || []) rows.push({ e, playerId: null });
+  for (const [id, page] of Object.entries(nb.pages || {})) {
+    if (only && only !== id) continue;
+    for (const e of page.log || []) rows.push({ e, playerId: id });
+    if (page.text) pageTexts.push({ playerId: id, text: page.text });
+  }
+  rows.sort((a, b) => b.e.n - a.e.n);
+  return { pinned: rows.filter((r) => r.e.pinned), log: rows.filter((r) => !r.e.pinned), pageTexts };
 }

@@ -36,7 +36,9 @@ export const FONTS = [
   { id: 'opendyslexic', label: 'OpenDyslexic', note: 'Heavier letter bottoms' },
 ];
 
-export const DEFAULT_READING = { on: false, tint: 'cream', font: 'verdana' };
+/* faces and skillIcons: the picture clues in dyslexia mode, a face beside
+   each girl's name and a picture beside each skill. Both on unless turned off. */
+export const DEFAULT_READING = { on: false, tint: 'cream', font: 'verdana', faces: true, skillIcons: true };
 
 export function loadReading() {
   try {
@@ -46,6 +48,8 @@ export function loadReading() {
       on: !!raw.on,
       tint: TINTS.some((t) => t.id === raw.tint) ? raw.tint : DEFAULT_READING.tint,
       font: FONTS.some((f) => f.id === raw.font) ? raw.font : DEFAULT_READING.font,
+      faces: raw.faces !== false,
+      skillIcons: raw.skillIcons !== false,
     };
   } catch {
     return { ...DEFAULT_READING };
@@ -91,13 +95,16 @@ let cache = new Map();
 let outputs = new Set();   // colours already translated: passing one in again changes nothing
 
 export function setReading(r) {
-  if (r.on === reading.on && r.tint === reading.tint && r.font === reading.font) return;
+  if (r.on === reading.on && r.tint === reading.tint && r.font === reading.font
+      && r.faces === reading.faces && r.skillIcons === reading.skillIcons) return;
   reading = { ...r };
   cache = new Map();
   outputs = new Set();
 }
 
 export const dyslexic = () => reading.on;
+export const showFaces = () => reading.on && reading.faces !== false;
+export const showSkillIcons = () => reading.on && reading.skillIcons !== false;
 export const palette = () => PALETTES[reading.tint] || PALETTES.cream;
 
 /* ---------- Colour arithmetic ---------- */

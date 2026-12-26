@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
 import { checkIn, replyToCheckIn, wordWithHer } from '../src/checkin.js';
 import {
-  pageEntries, pinnedLine, addNote, togglePin, removeNote, setPageText, setClubText, logEntry, notebookOf,
+  pageEntries, allEntries, pinnedLine, addNote, togglePin, removeNote, setPageText, setClubText, logEntry, notebookOf,
   NOTEBOOK_TEXT_MAX, NOTE_LINE_MAX,
 } from '../src/notebook.js';
 
@@ -126,4 +126,25 @@ test('the notebook survives a save', () => {
   const club = back.league.clubs.find((c) => c.id === you.id);
   assert.equal(club.notebook.club.text, 'Work on centre passes.');
   assert.equal(club.notebook.pages[a.id].text, 'Wants to try C one day.');
+});
+
+test('the one notebook: every girl\'s entries and the club\'s own lines in one list, newest first', () => {
+  const { L, you, a, b, c } = busy();
+  const club = addNote(L, you, null, 'Book the sports hall for half term');
+  assert.ok(club && club.pinned, 'a line about the club is pinned');
+  const all = allEntries(you);
+  const ids = new Set([...all.pinned, ...all.log].map((r) => r.playerId));
+  for (const id of [a.id, b.id, c.id, null]) assert.ok(ids.has(id), `entries about ${id ?? 'the club'} are in it`);
+  for (const list of [all.pinned, all.log]) {
+    for (let i = 1; i < list.length; i++) assert.ok(list[i - 1].e.n > list[i].e.n, 'newest first');
+  }
+  assert.equal(all.pinned[0].playerId, null, 'the newest pin, the club line, comes first');
+  assert.deepEqual(all.pageTexts, [{ playerId: a.id, text: 'Wants to try C one day.' }]);
+  const onlyA = allEntries(you, a.id);
+  assert.ok([...onlyA.pinned, ...onlyA.log].every((r) => r.playerId === a.id), 'Show can narrow it to one girl');
+  const onlyClub = allEntries(you, 'club');
+  assert.deepEqual([...onlyClub.pinned, ...onlyClub.log].map((r) => r.e.text), ['Book the sports hall for half term']);
+  assert.equal(togglePin(you, null, club.n), false, 'a club line can be unpinned');
+  removeNote(you, null, club.n);
+  assert.equal(allEntries(you, 'club').log.length, 0, 'and deleted');
 });

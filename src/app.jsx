@@ -2,7 +2,7 @@
    Changing anything the player sees? The Help tab must change with it:
    update src/help.js and re-run `npm run help:shots`.
    See docs/HELP_MAINTENANCE.md. */
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo, createContext, useContext } from 'react';
 import {
   ABSENCE_CATEGORY_LABEL,
   ABSENCE_REASONS,
@@ -79,10 +79,10 @@ import {
   briefsForPosition,
   isAvailable,
   leagueTable,
-  registrationWindow, standDown, promote, tasterSession, inviteFromTaster, squadProblem,
+  registrationWindow, standDown, promote, canPromote, tasterSession, inviteFromTaster, squadProblem,
   developmentOf, FIRST_TEAM_MIN, FIRST_TEAM_MAX, DEV_PLACES,
-  registeredOf, playUpOptions, callUp, cancelCallUp, isFestivalWeek,
-  devPlacesOf, askForHelper,
+  registeredOf, playUpOptions, callUp, autoCallUps, cancelCallUp,
+  devPlacesOf, askForHelper, helperAskBlock,
   lineupProblems,
   lineupValid,
   listSaves,
@@ -106,7 +106,7 @@ import {
   tick,
   captainOf, setCaptain, mentorOf, menteeOf, setMentor, personalityWeek,
   positionTalk, positionTalkStatus, reviewPositionTalks, heightBand, heightWord,
-  trustWeek, trustSnapshot, managedSquadWeek, isRegularStarter, trustOnCourt, seasonTrustLines,
+  trustWeek, trustSnapshot, managedSquadWeek, trustOnCourt, seasonTrustLines,
   ARRIVAL_LABEL, startFatigue,
   writeSave,
   TACTICS,
@@ -123,17 +123,20 @@ import { recordMatch, seasonHonours, seasonTopScorer, leaders } from './records.
 import KitDesigner from './KitDesigner.jsx';
 import PaperPopup, { PressStrip } from './Newspaper.jsx';
 import KitScene from './KitScene.jsx';
+import AwardPicture from './AwardPicture.jsx';
 import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
 import { checkIn, replyToCheckIn, REPLIES, roleReaction, wordWithHer } from './checkin.js';
 import {
-  pageEntries, pinnedLine, setPageText, setClubText, addNote, togglePin, removeNote,
+  allEntries, pinnedLine, setPageText, setClubText, addNote, togglePin, removeNote,
   notebookOf, logEntry, NOTEBOOK_TEXT_MAX, NOTE_LINE_MAX,
 } from './notebook.js';
 import { quarterObservations } from './observations.js';
-import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, palette, TINTS, FONTS } from './theme.js';
+import { placeInQuarter, lineupFromPlan } from './matchplan.js';
+import { assignFaces, faceOf } from './faces.js';
+import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, showFaces, showSkillIcons, palette, TINTS, FONTS } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
 
 /* ============================================================
@@ -720,7 +723,7 @@ function MatchStats({ m, S }) {
            played most, even if the AI rotated her through other bibs. */
         const pos = Object.keys(e.positions).filter((p) => p === 'GS' || p === 'GA')
           .sort((a, b) => e.positions[b] - e.positions[a])[0] || 'GS';
-        return { name: byId.get(e.playerId)?.name || '—', pos, g: e.stats.goals, s: e.stats.shots };
+        return { id: e.playerId, name: byId.get(e.playerId)?.name || '—', pos, g: e.stats.goals, s: e.stats.shots };
       })
       .sort((a, b) => b.g - a.g || b.s - a.s);
   };
@@ -757,7 +760,7 @@ function MatchStats({ m, S }) {
             ) : shooters(side).map((x) => (
               <div key={x.name} style={{ fontSize: fs(10.5), color: fg('#C4B49A'), display: 'flex', gap: 5 }}>
                 <span style={{ color: fg('#7A6849'), width: wd(18) }}>{x.pos}</span>
-                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{x.name}</span>
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Face p={x} />{x.name}</span>
                 <span style={{ color: fg('#E8DCC6') }}>{x.g}/{x.s}</span>
                 <span style={{ color: fg('#7A6849'), width: wd(30), textAlign: 'right' }}>{pct(x.g, x.s)}</span>
               </div>
@@ -833,13 +836,110 @@ export function EnergyPip({ fatigue, showPct = true }) {
   );
 }
 
+/* DYSLEXIA MODE: a picture for every skill, so a reader can find Shooting
+   by its target without reading every heading. Each one is different from
+   the others, and they appear everywhere the skill is named in this mode. */
+const SKILL_EMOJI = {
+  shooting: '🎯', leading: '🙋', holding: '💪', driving: '🚀', accuracy: '👌', vision: '👀',
+  feed: '🍽️', marking: '🧲', intercepting: '✂️', rebounding: '🦘', speed: '⚡', stamina: '🔋',
+};
+const skillIcon = (k) => (showSkillIcons() ? SKILL_EMOJI[k] || null : null);
+
+/* Which training sessions build a skill, most first, so every skill says
+   how to train it (no session's name has to be guessed: "speed" lives in
+   Speed, footwork and leading, and a little in Conditioning). */
+const MAIN_WEIGHT = 0.6;
+function trainedIn(k) {
+  const rows = TRAINING_KEYS.filter((t) => TRAINING[t].skills && TRAINING[t].skills[k])
+    .map((t) => ({ label: TRAINING[t].label, w: TRAINING[t].skills[k] }))
+    .sort((a, b) => b.w - a.w);
+  if (!rows.length) return '';
+  return `Trained in: ${rows.map((r) => (r.w >= MAIN_WEIGHT ? r.label : `${r.label} (a little)`)).join(', ')}.`;
+}
+/* A session's skills, most first, as words: "Speed, Driving, Leading (a little)". */
+function sessionSkills(id) {
+  const sk = TRAINING[id] && TRAINING[id].skills;
+  if (!sk) return [];
+  return Object.entries(sk).sort((a, b) => b[1] - a[1]).map(([k, w]) => ({ k, label: SKILL_INFO[k] ? SKILL_INFO[k].label : k, main: w >= MAIN_WEIGHT }));
+}
+const sessionOption = (id) => {
+  const sk = sessionSkills(id);
+  return sk.length ? `${TRAINING[id].label} (${sk.map((x) => x.label.toLowerCase()).join(', ')})` : TRAINING[id].label;
+};
+
+/* DYSLEXIA MODE: "Hope R", not "Hope Rayner": less to read in every list.
+   If two girls in `among` would both come out as "Hope R", both keep their
+   full names so they can still be told apart. */
+/* DYSLEXIA MODE: her face (faces.js), before her name. The manager's club
+   comes from `you` or, on screens that are not passed it, from ClubCtx.
+   Girls from other clubs have no face, so this draws nothing for them. */
+const ClubCtx = createContext(null);
+function Face({ you, p }) {
+  const ctx = useContext(ClubCtx);
+  const f = showFaces() ? faceOf(you || ctx, p) : '';
+  return f ? <span aria-hidden="true" style={{ fontSize: '1.3em', marginRight: 6, lineHeight: 1 }}>{f}</span> : null;
+}
+
+/* DYSLEXIA MODE: a line of text (match commentary) with each of the
+   manager's girls' faces put before her name wherever it appears. */
+const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function WithFaces({ text }) {
+  const club = useContext(ClubCtx);
+  if (!showFaces() || !club || !club.faces || typeof text !== 'string') return text;
+  const members = [...club.team.players, ...(club.development || [])].filter((p) => club.faces[p.id]);
+  if (!members.length) return text;
+  const byName = new Map(members.map((p) => [p.name, club.faces[p.id]]));
+  const re = new RegExp(`(${[...byName.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|')})`, 'g');
+  return text.split(re).map((bit, i) => (byName.has(bit)
+    ? <React.Fragment key={i}><span aria-hidden="true" style={{ fontSize: '1.2em', marginRight: 4 }}>{byName.get(bit)}</span>{bit}</React.Fragment>
+    : bit));
+}
+
+function shortName(name, among) {
+  if (!dyslexic() || !name) return name;
+  const cut = (n) => {
+    const parts = n.trim().split(/\s+/);
+    return parts.length < 2 ? n : `${parts.slice(0, -1).join(' ')} ${parts[parts.length - 1][0]}`;
+  };
+  const s = cut(name);
+  if (among && among.some((o) => o && o !== name && cut(o) === s)) return name;
+  return s;
+}
+
+/* DYSLEXIA MODE: a number in a table cell drawn as a heat-map bar. The
+   whole cell is tinted in the colour of its score and a solid bar fills it
+   from the left, so neighbouring cells sit edge to edge and a column reads
+   at a glance. Six steps from burnt orange (low) through gold to deep blue
+   (high): far enough apart to tell neighbours apart, and orange against
+   blue stays clear for colour-blind readers. The number is always shown.
+   `max` is 20 for skills and 100 for mood and condition. */
+const HEAT = [
+  [6, '#B35806'], [8, '#E08214'], [10, '#F2B630'], [12, '#7FB8DA'], [14, '#3A84C2'], [Infinity, '#1B4F8F'],
+];
+const heatColour = (v, max = 20) => { const x = (v * 20) / max; return HEAT.find(([top]) => x <= top)[1]; };
+/* The cell holding a MeterCell gives it the whole space: no padding. */
+const METER_TD = { padding: 0, height: 1 };
+function MeterCell({ value, max = 20 }) {
+  const v = Math.round(value || 0);
+  const col = heatColour(v, max);
+  return (
+    <span style={{ display: 'flex', alignItems: 'stretch', minWidth: 74, height: '100%', minHeight: 34, background: `${col}38` }}>
+      <span style={{ flex: '0 0 auto', minWidth: wd(26), padding: '0 5px', display: 'flex', alignItems: 'center', justifyContent: 'flex-end',
+                     color: fg('#E8DCC6'), fontWeight: 700 }}>{v}</span>
+      <span aria-hidden="true" style={{ flex: 1, display: 'flex' }}>
+        <span style={{ width: `${Math.max(0, Math.min(1, v / max)) * 100}%`, background: col }} />
+      </span>
+    </span>
+  );
+}
+
 function Bar({ value }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-      <div style={{ flex: 1, height: 5, background: bg('#2A241E'), borderRadius: 2, overflow: 'hidden' }}>
-        <div style={{ width: `${(value / 20) * 100}%`, height: '100%', background: ac(attrColour(value)) }} />
+      <div style={{ flex: 1, height: dyslexic() ? 14 : 5, background: dyslexic() ? `${heatColour(value)}38` : bg('#2A241E'), borderRadius: 2, overflow: 'hidden' }}>
+        <div style={{ width: `${(value / 20) * 100}%`, height: '100%', background: dyslexic() ? heatColour(value) : ac(attrColour(value)) }} />
       </div>
-      <span style={{ width: wd(16), textAlign: 'right', fontSize: fs(11), color: ac(attrColour(value)), fontWeight: 700 }}>{value}</span>
+      <span style={{ width: wd(16), textAlign: 'right', fontSize: fs(11), color: dyslexic() ? fg('#E8DCC6') : ac(attrColour(value)), fontWeight: 700 }}>{value}</span>
     </div>
   );
 }
@@ -966,17 +1066,24 @@ const SQUAD_LAYOUTS = [
     tip: 'The squad table across the whole screen, so every column fits. Tap a player to open her in the Player layout.' },
   { id: 'player', label: 'Player', note: 'One player in detail',
     tip: 'One player’s details, shown large. Everyone at the club is listed beside them, including the development group. Tap a name to see her.' },
+  { id: 'stars', label: 'Stars', note: 'Every player as a star, to compare at a glance',
+    tip: 'Every player as a star diagram: the further a point reaches, the better she is at it. Choose a skill area to compare, and the best come first.' },
   { id: 'club', label: 'Whole club', note: 'Every characteristic, first team and development group',
     tip: 'One wide table of every player at the club, first team and development group: all twelve skills, understanding, habits, mood, condition and this season’s numbers. On a small screen it scrolls sideways.' },
 ];
 
 /* The tabs' names and icons in dyslexia mode. */
 const TAB_NAME = {
-  news: 'News', squad: 'Squad', training: 'Training', lineup: 'Line-up', match: 'Match', recap: 'Week review',
+  news: 'News', squad: 'Squad', training: 'Training', lineup: 'Line-up', match: 'Match', recap: 'Week review', notebook: 'Notebook',
   league: 'League', season: 'Season', record: 'Record', replays: 'Replays', club: 'Club', help: 'Help',
 };
+/* A match decided by this many goals or fewer (a draw included) counts as
+   close: the Week review shows the team worn out rather than celebrating or
+   beaten. */
+const CLOSE_MATCH = 3;
+
 const TAB_ICON = {
-  news: '🗞️', squad: '👥', training: '🏃', lineup: '📋', match: '🏐', recap: '📰',
+  news: '🗞️', squad: '👥', training: '🏃', lineup: '📋', match: '🏐', recap: '📰', notebook: '📓',
   league: '🏆', season: '📅', record: '📖', replays: '🔁', club: '🏠', help: '❓',
 };
 
@@ -984,9 +1091,10 @@ const TAB_ICON = {
    DYSLEXIA-MODE BUILDING BLOCKS
 
    Steps: a busy screen shown one section at a time. A numbered row of the
-   steps (each a button, so any step can be reached directly), the current
-   section, and Back / Next. "Show all on one page" lays every section out in
-   order for anyone who prefers the long view. The caller gives Steps a `key`
+   steps, the current section, and Back / Next. Steps are read in order: a
+   step's button opens once the steps before it have been shown, and "Show
+   all on one page" (every section in order, for the long view) once all of
+   them have. The caller gives Steps a `key`
    that changes when the content does (a new week, another player), so it
    starts again at step 1.
 
@@ -996,14 +1104,24 @@ const TAB_ICON = {
    Both are used only in dyslexia-friendly mode; the classic screens keep
    their single pages.
    ============================================================ */
-function Steps({ steps, S, finish = null }) {
+function Steps({ steps, S, finish = null, ordered = true }) {
   const live = steps.filter(Boolean);
   const [at, setAt] = useState(0);
+  /* ordered: the steps are read in turn. A step can be reached once every
+     step before it has been shown, and the long view and the finishing
+     button (`finish`) come only after the last. A reader in a hurry
+     otherwise skipped straight past whole sections (dyslexia log, V9).
+     Reference pages, such as a player's details, pass ordered={false}. */
+  const [seen, setSeen] = useState(0);
   const [all, setAll] = useState(false);
   const top = useRef(null);
   const cur = Math.min(at, live.length - 1);
+  const open = (k) => !ordered || k <= seen;
+  const allSeen = !ordered || seen >= live.length - 1;
   const go = (k) => {
+    if (!open(k) && k !== cur + 1) return;
     setAt(k);
+    setSeen((n) => Math.max(n, k));
     setAll(false);
     const el = top.current;
     if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: 'start' });
@@ -1018,14 +1136,18 @@ function Steps({ steps, S, finish = null }) {
       <nav aria-label="Steps" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginBottom: 12 }}>
         {live.map((s, k) => (
           <button key={s.id} onClick={() => go(k)} aria-current={!all && k === cur ? 'step' : undefined}
-                  style={{ ...S.btn(!all && k === cur), padding: '7px 11px', fontSize: fs(11) }}>
-            <span aria-hidden="true" style={{ fontWeight: 800, marginRight: 6 }}>{k < cur && !all ? '✓' : k + 1}</span>
+                  disabled={!open(k)} title={open(k) ? undefined : 'Read the steps before this one first'}
+                  style={{ ...S.btn(!all && k === cur), padding: '7px 11px', fontSize: fs(11),
+                           ...(open(k) ? {} : { opacity: 0.45, cursor: 'not-allowed' }) }}>
+            <span aria-hidden="true" style={{ fontWeight: 800, marginRight: 6 }}>{(ordered ? k <= seen && k !== cur : k < cur) && !all ? '✓' : k + 1}</span>
             {s.title}
           </button>
         ))}
-        <button onClick={() => setAll((a) => !a)} style={linkBtn}>
-          {all ? 'One step at a time' : 'Show all on one page'}
-        </button>
+        {allSeen && (
+          <button onClick={() => setAll((a) => !a)} style={linkBtn}>
+            {all ? 'One step at a time' : 'Show all on one page'}
+          </button>
+        )}
       </nav>
       {all ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -1098,6 +1220,7 @@ function GroupedTable({ groups, rows, rowKey, first, onRowClick, rowStyle, sort,
               {group.cols.map((c) => (
                 <th key={c.key} style={{ ...th(sort && sort.key === c.key), ...(c.extra || c.key === 'height' ? { borderLeft: `1px solid ${bd('#2C251C')}` } : {}) }}
                     onClick={sort && c.sortable !== false ? () => sort.toggle(c.key) : undefined}>
+                  {c.icon && <span aria-hidden="true" style={{ display: 'block', fontSize: '1.6em', lineHeight: 1.2, marginBottom: 2 }}>{c.icon}</span>}
                   {c.tip ? (
                     <Info title={c.label} body={c.tip} note={c.note} passThrough width={300}>
                       <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{c.label}</span>
@@ -1167,8 +1290,8 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
   const skill = (k) => {
     const info = SKILL_INFO[k];
     return {
-      key: k, label: info.label, tip: `${info.short}. ${info.text}`, note: `${info.matters} Matters most for: ${info.key.join(', ')}.`,
-      cell: (p) => p.attr[k], style: (p) => ({ color: ac(attrColour(p.attr[k])), fontWeight: 700 }),
+      key: k, label: info.label, icon: skillIcon(k), tip: `${info.short}. ${info.text}`, note: `${info.matters} Matters most for: ${info.key.join(', ')}. ${trainedIn(k)}`,
+      cell: (p) => <MeterCell value={p.attr[k]} />, style: () => METER_TD,
     };
   };
   const heightCol = { key: 'height', label: 'Height', tip: HEIGHT_TIP,
@@ -1181,7 +1304,7 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
         { key: 'pos', label: 'Plays', tip: 'The position she usually plays.',
           cell: (p) => prefLabel(p), style: (p) => ({ color: ac(prefColour(p)), fontWeight: 700 }) },
         { key: `fit:${pos}`, label: 'Suits', tip: `The average of the skills a ${pos} uses most: ${POS_KEY_ATTRS[pos].join(', ')}. Sort by it to find your best ${pos}.`,
-          cell: (p) => posKeyAvg(p, pos), style: (p) => ({ color: ac(attrColour(posKeyAvg(p, pos))), fontWeight: 800 }) },
+          cell: (p) => <MeterCell value={posKeyAvg(p, pos)} />, style: () => METER_TD },
         ...POS_KEY_ATTRS[pos].map(skill),
         ...POS_TABLE_EXTRA[pos].filter((k) => !POS_KEY_ATTRS[pos].includes(k))
           .map((k) => (k === 'height' ? heightCol : { ...skill(k), extra: true })),
@@ -1195,11 +1318,9 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
       { key: 'hand', label: 'Hand', tip: 'Which hand she favours: L for left, R for right.',
         cell: (p) => handOf(p), style: (p) => ({ color: handOf(p) === 'L' ? ac('#C9A34E') : fg('#8A7758'), fontWeight: handOf(p) === 'L' ? 700 : 400 }) },
       { key: 'morale', label: 'Mood', tip: 'How happy she is at the club, out of 100.',
-        cell: (p) => morale(p),
-        style: (p) => { const v = morale(p); return { color: ac(v < 25 ? '#E5645A' : v < 40 ? '#E09A5A' : v < 60 ? '#C9A34E' : '#7FA98A'), fontWeight: v < 40 ? 700 : 400 }; } },
+        cell: (p) => <MeterCell value={morale(p)} max={100} />, style: () => METER_TD },
       { key: 'condition', label: 'Condition', tip: 'How fresh she is, out of 100. Below about 45 she needs a rest.',
-        cell: (p) => Math.round(you.avail[p.id].condition),
-        style: (p) => { const c = you.avail[p.id].condition; return { color: ac(c > 70 ? '#7FA98A' : c > 45 ? '#C9A34E' : '#D08A7A') }; } },
+        cell: (p) => <MeterCell value={you.avail[p.id].condition} max={100} />, style: () => METER_TD },
     ] },
     { id: 'scoring', set: 'Other views', label: 'Scoring', cols: ['shooting', 'rebounding'].map(skill) },
     { id: 'attacking', set: 'Other views', label: 'Attacking', cols: ['holding', 'leading', 'driving', 'feed'].map(skill) },
@@ -1218,15 +1339,273 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
                     const av = you.avail[p.id];
                     return (
                       <>
-                        {p.name}
+                        <Face you={you} p={p} />{shortName(p.name, rows.map((r) => r.name))}
                         {!isAvailable(av) && (
-                          <span style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
-                            {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                          <span title={absenceWhy(av)} style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
+                            {absenceShort(av)}
                           </span>
                         )}
                       </>
                     );
                   } }} />
+  );
+}
+
+/* ============================================================
+   STAR DIAGRAMS (dyslexia log, vignette 7)
+   A player's skills as a spoke chart, so her strengths are a shape rather
+   than a row of numbers. Five spokes by default, one per skill area (the
+   average of its skills), because five points make a shape the eye can
+   take in at once; twelve, one per skill, on request. Behind each star, a
+   dashed outline of the squad average, so "better than most" is where her
+   shape pokes out past the line.
+   The scale does not start at 0: almost every skill sits between 7 and 15,
+   and on a 0 to 20 scale every girl was the same round blob. Twelve skills
+   run from 4 to 18; five areas, being averages, bunch up even more, so they
+   run from 6 to 15. The numbers are always one tap away on her page.
+   ============================================================ */
+const AREA_EMOJI = { Scoring: '🎯', Attacking: '🏃‍♀️', Passing: '🤝', Defending: '🛡️', Physical: '👟' };
+const AREA_SHORT = { Scoring: 'Sco', Attacking: 'Att', Passing: 'Pas', Defending: 'Def', Physical: 'Phy' };
+/* [low, high, rings] for twelve spokes and for five. */
+const STAR_SCALE = { skills: [4, 18, [8, 12, 16]], areas: [6, 15, [8, 11, 14]] };
+
+/* The spokes for a mode: [{ key, label, icon, short, value(p) }]. */
+function starSpokes(mode) {
+  if (mode === 'skills') {
+    return SKILL_GROUPS.flatMap((g) => g.keys).map((k) => ({
+      key: k, label: SKILL_INFO[k].label, icon: SKILL_EMOJI[k], short: BOARD_ABBR[k], value: (p) => p.attr[k] || 0,
+    }));
+  }
+  return SKILL_GROUPS.map((g) => ({
+    key: g.label, label: g.label, icon: AREA_EMOJI[g.label], short: AREA_SHORT[g.label],
+    value: (p) => g.keys.reduce((a, k) => a + (p.attr[k] || 0), 0) / g.keys.length,
+  }));
+}
+
+function StarDiagram({ p, spokes, average, size = 170, focus = null, colour }) {
+  const n = spokes.length;
+  const pad = 22;
+  const c = size / 2;
+  const R = c - pad;
+  const icons = showSkillIcons();
+  const ang = (i) => (-Math.PI / 2) + (i * 2 * Math.PI) / n;
+  const [lo, hi, rings] = STAR_SCALE[n > 6 ? 'skills' : 'areas'];
+  const rad = (v) => R * Math.max(0.06, Math.min(1, (v - lo) / (hi - lo)));
+  const pt = (i, r) => [c + r * Math.cos(ang(i)), c + r * Math.sin(ang(i))];
+  const shape = (vals) => vals.map((v, i) => pt(i, rad(v)).map((x) => x.toFixed(1)).join(',')).join(' ');
+  const vals = spokes.map((s) => s.value(p));
+  const col = colour || '#3A84C2';
+  return (
+    <svg viewBox={`0 0 ${size} ${size}`} width="100%" style={{ maxWidth: size, display: 'block', margin: '0 auto' }}
+         role="img" aria-label={`Skills of ${p.name}: ${spokes.map((s, i) => `${s.label} ${Math.round(vals[i])}`).join(', ')}`}>
+      {rings.map((v) => (
+        <polygon key={v} points={shape(spokes.map(() => v))} fill="none" stroke={bd('#3A3125')} strokeWidth="1" opacity="0.6" />
+      ))}
+      {spokes.map((s, i) => {
+        const [x, y] = pt(i, R);
+        return <line key={s.key} x1={c} y1={c} x2={x} y2={y} stroke={bd('#3A3125')} strokeWidth={focus === s.key ? 2.5 : 1} opacity={focus && focus !== s.key ? 0.35 : 0.8} />;
+      })}
+      {average && <polygon points={shape(average)} fill="none" stroke={fg('#8A7758')} strokeWidth="1.5" strokeDasharray="4 3" />}
+      <polygon points={shape(vals)} fill={col} fillOpacity={focus ? 0.18 : 0.3} stroke={col} strokeWidth="2" strokeLinejoin="round" />
+      {vals.map((v, i) => {
+        const [x, y] = pt(i, rad(v));
+        const on = focus === spokes[i].key;
+        return <circle key={i} cx={x} cy={y} r={on ? 6 : 3.5} fill={heatColour(v)} stroke={fg('#E8DCC6')} strokeWidth={on ? 1.5 : 0.8} opacity={focus && !on ? 0.5 : 1} />;
+      })}
+      {spokes.map((s, i) => {
+        const [x, y] = pt(i, R + 12);
+        const dim = focus && focus !== s.key;
+        return (
+          <text key={s.key} x={x} y={y} textAnchor="middle" dominantBaseline="central" aria-hidden="true"
+                style={{ fontSize: icons ? (n > 6 ? 11 : 14) : 9, fill: fg('#8A7758'), fontWeight: 700, opacity: dim ? 0.35 : 1 }}>
+            {icons ? s.icon : s.short}
+          </text>
+        );
+      })}
+    </svg>
+  );
+}
+
+/* THE SQUAD AS STARS: one card per girl, to scan the squad's strengths.
+   Choose a skill area under Compare and every star lights up that spoke,
+   the cards line up best first, and each card shows the score large. */
+function StarOverview({ you, onOpen, S }) {
+  const [mode, setMode] = useState('areas');     // 'areas' | 'skills'
+  const [focus, setFocus] = useState(null);
+  const spokes = starSpokes(mode);
+  const first = you.team.players;
+  const dev = you.development || [];
+  const all = [...first, ...dev];
+  const names = all.map((q) => q.name);
+  const average = first.length ? spokes.map((s) => first.reduce((a, q) => a + s.value(q), 0) / first.length) : null;
+  const fspoke = focus && spokes.find((s) => s.key === focus);
+  const order = (list) => (fspoke
+    ? [...list].sort((a, b) => fspoke.value(b) - fspoke.value(a) || a.name.localeCompare(b.name))
+    : [...list].sort((a, b) => POS_ORDER.indexOf(preferredPos(a)) - POS_ORDER.indexOf(preferredPos(b)) || a.name.localeCompare(b.name)));
+  const icons = showSkillIcons();
+  const chip = (on) => ({ ...S.btn(on), padding: '6px 10px', fontSize: fs(11) });
+  const card = (p) => {
+    const v = fspoke ? fspoke.value(p) : null;
+    return (
+      <button key={p.id} onClick={() => onOpen(p)} title={`Open ${p.name}’s page`}
+              style={{ background: dyslexic() ? (palette().raised || bg('#1C1712')) : '#1C1712', border: `1px solid ${bd('#3A3125')}`, borderRadius: 8, padding: '8px 8px 6px',
+                       cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'inherit', display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: fs(12), color: fg('#E8DCC6'), fontWeight: 700, minWidth: 0 }}>
+          <Face you={you} p={p} />
+          <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shortName(p.name, names)}</span>
+          <span style={{ fontSize: fs(11), color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
+        </div>
+        <StarDiagram p={p} spokes={spokes} average={average} focus={focus} colour={ac(prefColour(p))} />
+        {fspoke && (
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: fs(16), fontWeight: 800, color: fg('#E8DCC6') }}>
+            {icons && <span aria-hidden="true">{fspoke.icon}</span>}
+            <span style={{ display: 'inline-block', minWidth: 34, textAlign: 'center', padding: '1px 6px', borderRadius: 5, background: `${heatColour(v)}38`, borderBottom: `4px solid ${heatColour(v)}` }}>{Math.round(v)}</span>
+          </div>
+        )}
+      </button>
+    );
+  };
+  const grid = (list) => (
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isMobile() ? 150 : 175}px, 1fr))`, gap: 8 }}>
+      {order(list).map(card)}
+    </div>
+  );
+  return (
+    <div style={S.panel}>
+      <h2 style={S.h}>Squad stars · {first.length} players</h2>
+      <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5), maxWidth: '65ch' }}>
+        Each star is one player. The further a point reaches, the better she is at it. The dashed line is the squad average. Tap a player to see her in detail.
+      </p>
+      <div role="group" aria-label="Spokes" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+        <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), minWidth: wd(70) }}>Show:</span>
+        <button onClick={() => { setMode('areas'); setFocus(null); }} aria-pressed={mode === 'areas'} style={chip(mode === 'areas')}>5 skill areas</button>
+        <button onClick={() => { setMode('skills'); setFocus(null); }} aria-pressed={mode === 'skills'} style={chip(mode === 'skills')}>All 12 skills</button>
+      </div>
+      <div role="group" aria-label="Compare" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
+        <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), minWidth: wd(70) }}>Compare:</span>
+        <button onClick={() => setFocus(null)} aria-pressed={!focus} style={chip(!focus)}>Everything</button>
+        {spokes.map((s) => (
+          <button key={s.key} onClick={() => setFocus(focus === s.key ? null : s.key)} aria-pressed={focus === s.key} style={chip(focus === s.key)}>
+            {icons && <span aria-hidden="true" style={{ marginRight: 5 }}>{s.icon}</span>}{s.label}
+          </button>
+        ))}
+      </div>
+      {fspoke && (
+        <p style={{ fontSize: fs(11), color: fg('#B39B78'), margin: '0 0 8px' }}>Best at {fspoke.label} first.</p>
+      )}
+      {grid(first)}
+      {dev.length > 0 && (
+        <>
+          <h3 style={{ ...S.h, fontSize: fs(12), margin: '16px 0 8px' }}>Development group · {dev.length}</h3>
+          {grid(dev)}
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ============================================================
+   THE MATCH PLAN (dyslexia log, vignette 8)
+   Who plays where in every quarter, on one sheet: a row for each position,
+   a column for each quarter. The first quarter is the team sheet itself.
+   The others are a plan: at each quarter break the team sheet is filled in
+   from it (anyone no longer available is left out), and she can still
+   change it before pressing Start quarter. A last row counts each girl's
+   quarters, so nobody is left on the bench all match by accident.
+   ============================================================ */
+function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, playPart, S }) {
+  const squad = you.team.players;
+  const names = squad.map((q) => q.name);
+  const byId = new Map(squad.map((p) => [p.id, p]));
+  const ok = (id) => you.avail[id] && isAvailable(you.avail[id]);
+  const label = (p) => `${showFaces() ? `${faceOf(you, p)} ` : ''}${shortName(p.name, names)}`;
+  const editable = (q) => currentQ !== null && q >= currentQ;
+  const quarters = [1, 2, 3, 4];
+  const count = (id) => quarters.filter((q) => POS_ORDER.some((pos) => plan[q] && plan[q][pos] === id)).length;
+  const th = { padding: '8px 6px', fontSize: fs(11), color: fg('#8A7758'), textAlign: 'left', fontWeight: 700, whiteSpace: 'nowrap' };
+  const td = { padding: '4px 4px', borderTop: `1px solid ${bd('#2C251C')}` };
+  const select = {
+    width: '100%', minWidth: isMobile() ? 118 : 140, padding: '7px 6px', borderRadius: 5, font: 'inherit', fontSize: fs(12),
+    background: palette().raised || bg('#1C1712'), color: fg('#E8DCC6'), border: `1px solid ${bd('#4A3F30')}`,
+  };
+  return (
+    <div style={S.panel}>
+      <h2 style={S.h}>Match plan</h2>
+      <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5), maxWidth: '65ch' }}>
+        Plan who plays where in every quarter. Quarter 1 is your team sheet. At each quarter break, the team sheet is filled in from this plan. You can still change it before the quarter starts.
+      </p>
+      <div className="nm-scroll-x">
+        <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+          <thead>
+            <tr>
+              <th style={th}>Position</th>
+              {quarters.map((q) => (
+                <th key={q} style={{ ...th, ...(q === currentQ ? { color: fg('#E3C98A') } : {}) }}>
+                  Quarter {q}{q === currentQ ? ' · next' : currentQ !== null && q < currentQ ? ' · played' : ''}
+                  {q > 1 && editable(q) && (
+                    <button onClick={() => onCopy(q)} title={`Copy quarter ${q - 1} into quarter ${q}`}
+                            style={{ ...S.btn(false), display: 'block', marginTop: 4, padding: '3px 8px', fontSize: fs(10), fontWeight: 400 }}>
+                      Same as Q{q - 1}
+                    </button>
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {POS_ORDER.map((pos) => (
+              <tr key={pos}>
+                <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                  <span style={{ display: 'inline-grid', placeItems: 'center', width: 34, height: 26, borderRadius: 4, background: bg(POSITIONS[pos].colour), color: fg('#191510'), fontWeight: 800, fontSize: fs(11) }}>{pos}</span>
+                  {!isMobile() && <span style={{ marginLeft: 8, fontSize: fs(11), color: fg('#8A7758') }}>{POSITIONS[pos].name}</span>}
+                </td>
+                {quarters.map((q) => {
+                  const id = plan[q] && plan[q][pos];
+                  const p = id && byId.get(id);
+                  const out = p && !ok(id);
+                  return (
+                    <td key={q} style={{ ...td, ...(q === currentQ ? { background: `${palette().raised || bg('#1C1712')}` } : {}) }}>
+                      {editable(q) ? (
+                        <select value={id || ''} onChange={(e) => onSet(q, pos, e.target.value)} aria-label={`Quarter ${q}, ${pos}`}
+                                style={{ ...select, ...(out ? { borderColor: ac('#B44A3E') } : !id ? { borderStyle: 'dashed' } : {}) }}>
+                          <option value="">— choose —</option>
+                          {squad.filter((x) => ok(x.id) || x.id === id).map((x) => (
+                            <option key={x.id} value={x.id}>{label(x)} · {prefLabel(x)}{ok(x.id) ? '' : ' (out)'}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span style={{ fontSize: fs(12), color: fg('#C4B49A'), padding: '7px 6px', display: 'block' }}>{p ? label(p) : '—'}</span>
+                      )}
+                      {out && <span style={{ display: 'block', fontSize: fs(10), color: ac('#B44A3E') }}>{absenceLabel(you.avail[id])}</span>}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h3 style={{ ...S.h, fontSize: fs(12), margin: '16px 0 6px' }}>Quarters each</h3>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isMobile() ? 150 : 190}px, 1fr))`, gap: '4px 14px' }}>
+        {squad.map((p) => {
+          const n = count(p.id);
+          return (
+            <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: fs(12), opacity: ok(p.id) ? 1 : 0.6 }}>
+              <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: n ? fg('#E8DCC6') : ac('#B44A3E') }}>
+                <Face you={you} p={p} />{shortName(p.name, names)}
+              </span>
+              <span aria-label={`${n} of 4 quarters`} style={{ display: 'inline-flex', gap: 3 }}>
+                {quarters.map((q) => (
+                  <span key={q} aria-hidden="true" style={{ width: 12, height: 12, borderRadius: 3, background: q <= n ? heatColour(6 + n * 3) : 'transparent', border: `1px solid ${bd('#4A3F30')}` }} />
+                ))}
+              </span>
+              <span style={{ minWidth: 14, textAlign: 'right', fontWeight: 700 }}>{ok(p.id) ? n : 'out'}</span>
+            </div>
+          );
+        })}
+      </div>
+      {playPart}
+    </div>
   );
 }
 
@@ -1245,12 +1624,10 @@ function ClubTable({ you, onOpen, S }) {
   const [show, setShow] = useState('all');   // 'all' | 'first' | 'dev'
   const first = you.team.players;
   const dev = you.development || [];
-  const fest = you.festivalStats || {};
   const stats = you.seasonStats || {};
-  const isDev = (p) => dev.some((d) => d.id === p.id);
   const cond = (p) => (you.avail[p.id] ? you.avail[p.id].condition : 100);
   const mood = (p) => (you.morale && you.morale[p.id] ? you.morale[p.id].value : MORALE_START);
-  const playedOf = (p) => (isDev(p) ? (fest[p.id] && fest[p.id].matches) || 0 : (stats[p.id] && stats[p.id].matches) || 0);
+  const playedOf = (p) => (stats[p.id] && stats[p.id].matches) || 0;
   const valueOf = (p, key) => {
     if (key === 'name') return p.name;
     if (key === 'pos') return POS_ORDER.indexOf(preferredPos(p));
@@ -1264,8 +1641,8 @@ function ClubTable({ you, onOpen, S }) {
     if (key === 'morale') return mood(p);
     if (key === 'condition') return cond(p);
     if (key === 'played') return playedOf(p);
-    if (key === 'goals') return isDev(p) ? (fest[p.id] && fest[p.id].goals) || 0 : (stats[p.id] && stats[p.id].goals) || 0;
-    if (key === 'intercepts') return isDev(p) ? (fest[p.id] && fest[p.id].intercepts) || 0 : (stats[p.id] && stats[p.id].intercepts) || 0;
+    if (key === 'goals') return (stats[p.id] && stats[p.id].goals) || 0;
+    if (key === 'intercepts') return (stats[p.id] && stats[p.id].intercepts) || 0;
     return 0;
   };
   const sorted = (list) => [...list].sort((a, b) => {
@@ -1295,6 +1672,7 @@ function ClubTable({ you, onOpen, S }) {
   const sep = { borderLeft: `1px solid ${bd('#3A3125')}` };
   const td = { padding: '6px 5px', textAlign: 'right', whiteSpace: 'nowrap' };
   const nCols = 7 + skills.length + UNDERSTANDING_KEYS.length + 6;
+  const allNames = [...first, ...dev].map((p) => p.name);
   return (
     <div style={S.panel}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 6 }}>
@@ -1330,16 +1708,16 @@ function ClubTable({ you, onOpen, S }) {
               {head('height', 'Ht', 'Height', HEIGHT_TIP)}
               {head('hand', 'H', 'Hand', 'L for left-handed, R for right-handed.')}
               <th style={{ width: 0, padding: 0 }} />
-              {skills.map((k) => head(k, BOARD_ABBR[k], `${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`, SKILL_INFO[k].text,
+              {skills.map((k) => head(k, dyslexic() ? <>{skillIcon(k) && <span aria-hidden="true" style={{ display: 'block', fontSize: '1.5em', lineHeight: 1.2 }}>{skillIcon(k)}</span>}{SKILL_INFO[k].label}</> : BOARD_ABBR[k], `${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`, SKILL_INFO[k].text,
                 groupStart.has(k) ? sep : {}))}
               {UNDERSTANDING_KEYS.map((k, i) => head(k, CLUB_UND_ABBR[k] || UNDERSTANDING[k].label.slice(0, 4), UNDERSTANDING[k].label,
                 `${UNDERSTANDING[k].why || ''} Tier 0: ${UNDERSTANDING[k].tiers[0]} Tier 3: ${UNDERSTANDING[k].tiers[3]}`, i === 0 ? sep : {}))}
               {head('lapses', 'Habits', 'Lapses', 'How many bad habits she still has. Training can get rid of them.')}
               {head('morale', 'Mood', 'Mood', 'How happy she is at the club, out of 100.', sep)}
               {head('condition', 'Cond', 'Condition', 'How fresh she is, out of 100. Below about 45 she needs a rest.')}
-              {head('played', 'P', 'Played', 'League matches this season. For the development group, festival matches.')}
-              {head('goals', 'G', 'Goals', 'Goals this season (festival goals for the development group).')}
-              {head('intercepts', 'Int', 'Intercepts', 'Intercepts this season (at festivals for the development group).')}
+              {head('played', 'P', 'Played', 'League matches this season, including any a development player played up for.')}
+              {head('goals', 'G', 'Goals', 'League goals this season.')}
+              {head('intercepts', 'Int', 'Intercepts', 'League intercepts this season.')}
             </tr>
           </thead>
           {groups.map((g) => (
@@ -1365,12 +1743,12 @@ function ClubTable({ you, onOpen, S }) {
                   <tr key={p.id} onClick={() => onOpen(p)} style={{ cursor: 'pointer', opacity: out && !dyslexic() ? 0.6 : 1 }}>
                     <td style={stick({ padding: '6px 5px', color: fg('#E8DCC6'), borderTop: `1px solid ${bd('#2C251C')}`,
                                        maxWidth: nameW, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
-                      <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{p.name}</span>
+                      <Face you={you} p={p} /><span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{shortName(p.name, allNames)}</span>
                       {you.captainId === p.id && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>(C)</span>}
                       {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 4 }}>up</span>}
                       {out && (
-                        <span style={{ display: 'block', fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
-                          {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                        <span title={absenceWhy(av)} style={{ display: 'block', fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), ...(dyslexic() ? { whiteSpace: 'normal' } : {}) }}>
+                          {absenceShort(av)}
                         </span>
                       )}
                     </td>
@@ -1386,8 +1764,8 @@ function ClubTable({ you, onOpen, S }) {
                     <td style={{ borderTop: `1px solid ${bd('#2C251C')}`, padding: 0 }} />
                     {skills.map((k) => (
                       <td key={k} style={{ ...td, borderTop: `1px solid ${bd('#2C251C')}`, color: ac(attrColour(p.attr[k])),
-                                           fontWeight: (POS_KEY_ATTRS[pos] || []).includes(k) ? 800 : 600, ...(groupStart.has(k) ? sep : {}) }}>
-                        {p.attr[k]}
+                                           fontWeight: (POS_KEY_ATTRS[pos] || []).includes(k) ? 800 : 600, ...(groupStart.has(k) ? sep : {}), ...(dyslexic() ? METER_TD : {}) }}>
+                        {dyslexic() ? <MeterCell value={p.attr[k]} /> : p.attr[k]}
                       </td>
                     ))}
                     {UNDERSTANDING_KEYS.map((k, i) => {
@@ -1514,6 +1892,8 @@ const LINEUP_LAYOUTS = [
     tip: 'The team sheet, next to a table of every player’s skills, mood, condition and numbers this season. Tap a position, then a player in the table, to put her there.' },
   { id: 'plan', label: 'Plan', note: 'Team plan, playbook, scouting and instructions',
     tip: 'The team plan, playbook, scouting report, match instructions and the players not picked, across the whole screen.' },
+  { id: 'match', label: 'Match plan', note: 'Who plays where in each quarter, on one sheet',
+    tip: 'Every quarter on one sheet: a row for each position and a column for each quarter. Quarter 1 is the team sheet; the others fill in the team sheet at each quarter break.' },
 ];
 
 // Every skill, grouped as in a player's details: scoring, attacking,
@@ -1639,11 +2019,11 @@ function LineupBoard({ squad, you, lineup, pickingFor, onAssign, m, played, trai
                     background: pickingFor && lineup[pickingFor] === p.id ? bg('#33291A') : 'transparent',
                   }}>
                 <td style={{ padding: '5px 4px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
-                  {p.name}
+                  <Face you={you} p={p} />{p.name}
                   {p.playingUp && <span style={{ color: fg('#E3C98A'), fontSize: fs(9), marginLeft: 5 }}>playing up</span>}
                   {out && (
-                    <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
-                      {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                    <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5, ...(dyslexic() ? { display: 'block', marginLeft: 0, whiteSpace: 'normal' } : {}) }}>
+                      {absenceShort(av)}
                     </span>
                   )}
                 </td>
@@ -1945,7 +2325,7 @@ function IndividualFocusPage({ league, you, squad, individual, setIndividual, tr
                                border: `1px solid ${individual[p.id] ? bd('#6B5325') : bd('#3E342A')}`, borderRadius: 4, padding: '4px 5px' }}>
                 <option value="">{(() => { const own = ownFocusFor(p, squadSession); return own ? `Her choice: ${TRAINING[own].label}` : '— none —'; })()}</option>
                 {TRAINING_KEYS.map((k) => (
-                  <option key={k} value={k}>{TRAINING[k].label}</option>
+                  <option key={k} value={k}>{sessionOption(k)}</option>
                 ))}
               </select>
             </div>
@@ -1966,7 +2346,7 @@ const ALL_PLANS = ['patient', 'fast'].flatMap((a) => ['oneOnOne', 'zone', 'press
    the manager learns that from what happens in matches. */
 const TRAINING_AREAS = [
   { id: 'players', tab: 'Players', title: 'What each girl can do',
-    intro: 'Her skills, and the bad habits she still has. Choose a squad session here. Each one works mainly on skills. Some also work on understanding and bad habits: the tags on each card say which. Every player also does extra work of her own in Individual focus, below. You can choose it, or leave it to her. And every quarter she plays teaches her something about the position she plays.' },
+    intro: 'Her skills, and the bad habits she still has. Choose a squad session here. Each one works mainly on skills. Some also work on understanding and bad habits. The tags on each card name the skills it trains, the main ones first. Every player also does extra work of her own in Individual focus, below. You can choose it, or leave it to her. And every quarter she plays teaches her something about the position she plays.' },
   { id: 'team', tab: 'The team', title: 'What the team can do',
     intro: 'The moves the team practises together, and how well the girls understand the game. For this week’s squad session, choose a session here, or practise a move from the playbook. Girls also learn in matches: every quarter teaches the parts of the game her position lives with.' },
   { id: 'plan', tab: 'The plan', title: 'How well the team knows its plan',
@@ -2000,7 +2380,15 @@ function SessionCard({ id, picked, locked, onPick, S }) {
       )}
       {/* What it builds: skills, understanding, bad habits. */}
       <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 7 }}>
-        {sessionBuilds(id).map((b) => (
+        {/* The skills by name, most first, so a reader looking for one
+            (speed, say) can find the session that trains it. */}
+        {sessionSkills(id).map(({ k, label, main }) => (
+          <span key={k} style={{ fontSize: fs(9.5), fontWeight: main ? 700 : 500, letterSpacing: ls('0.4px'), padding: '1px 6px', borderRadius: 3,
+                                 border: `1px solid ${picked ? bd('#6B5325') : bd('#3E342A')}`, color: picked ? fg('#2A2114') : fg(main ? '#C4B49A' : '#8A7758') }}>
+            {skillIcon(k) && <span aria-hidden="true" style={{ marginRight: 4 }}>{skillIcon(k)}</span>}{label}{main ? '' : ' (a little)'}
+          </span>
+        ))}
+        {sessionBuilds(id).filter((b) => b !== 'skills').map((b) => (
           <span key={b} style={{ fontSize: fs(9.5), fontWeight: 600, letterSpacing: ls('0.4px'), padding: '1px 6px', borderRadius: 3,
                                  border: `1px solid ${picked ? bd('#6B5325') : bd('#3E342A')}`, color: picked ? fg('#2A2114') : fg('#8A7758') }}>
             {b}
@@ -2224,7 +2612,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                 {theirs.map(({ e, p }) => (
                   <div key={p.id} style={{ display: 'flex', gap: 7, fontSize: fs(11), padding: '2px 0' }}>
                     <span style={{ width: wd(52), color: ac(POSITIONS[p.pos]?.colour), fontWeight: 700, fontSize: fs(10) }}>{bibs(e)}</span>
-                    <span style={{ flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
+                    <span style={{ flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
                     <span style={{ color: fg('#8A7758'), fontSize: fs(10) }}>
                       {[e.stats.shots ? `${e.stats.goals}/${e.stats.shots} shooting` : null,
                         e.stats.intercepts ? `${e.stats.intercepts} int` : null,
@@ -2267,10 +2655,10 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                   return (
                     <tr key={id} style={{ borderTop: `1px solid ${bd('#2C251C')}`, opacity: out ? 0.45 : 1 }}>
                       <td style={{ ...td, textAlign: 'left', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
-                        {p.name}
+                        <Face p={p} />{p.name}
                         {out && (
-                          <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
-                            {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                          <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5, ...(dyslexic() ? { display: 'block', marginLeft: 0, whiteSpace: 'normal' } : {}) }}>
+                            {absenceShort(av)}
                           </span>
                         )}
                       </td>
@@ -2339,8 +2727,8 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                     <>
                       {r.p.name}
                       {r.av && !isAvailable(r.av) && (
-                        <span style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[r.av.reason]?.colour) }}>
-                          {r.av.reason === 'knock' ? r.av.knock : ABSENCE_REASONS[r.av.reason]?.label}
+                        <span title={absenceWhy(r.av)} style={{ display: 'block', fontSize: fs(10), color: ac(ABSENCE_REASONS[r.av.reason]?.colour) }}>
+                          {absenceShort(r.av)}
                         </span>
                       )}
                     </>
@@ -2409,7 +2797,7 @@ function PlayerPicker({ you, selected, onSelect, S }) {
             <Info title={title} width={240}
                   body={title === 'First team'
                     ? 'The players registered for league matches.'
-                    : 'The players who train together each week and play at festivals.'}
+                    : 'The players who train together each week and play their own games.'}
                   note="Tap a name to see her details.">
               <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{title} · {list.length}</span>
             </Info>
@@ -2426,7 +2814,7 @@ function PlayerPicker({ you, selected, onSelect, S }) {
                         color: on ? fg('#F5E9D4') : fg('#C4B49A'),
                       }}>
                 <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
-                <span style={{ flex: 1 }}>{p.name}</span>
+                <span style={{ flex: 1 }}><Face you={you} p={p} />{shortName(p.name, [...you.team.players, ...(you.development || [])].map((q) => q.name))}</span>
                 {mo && (
                   <Info passThrough title={`Mood: ${moodWord(mo.value).t}`} width={220}
                         body="How she feels about being at the club, in one word: Happy, Settled, Unsettled or Unhappy.">
@@ -2573,15 +2961,16 @@ function NotebookText({ value, onSave, label }) {
   );
 }
 
-function NotebookEntry({ e, onPin, onRemove, S }) {
+function NotebookEntry({ e, who, onPin, onRemove, S }) {
   const tone = e.outcome === 'good' ? ac('#9FD8A8') : e.outcome === 'bad' ? ac('#E5A99B') : fg('#C4B49A');
   return (
     <div style={{ padding: '7px 0', borderBottom: `1px solid ${bd('#2A241C')}`, fontSize: fs(11.5), lineHeight: lh(1.5) }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline' }}>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+        {who && <strong style={{ color: fg('#E8DCC6'), fontSize: fs(12) }}>{who}</strong>}
         <span style={{ flex: 1, fontSize: fs(9.5), color: fg('#8A7758'), letterSpacing: ls('0.6px'), textTransform: tt('uppercase') }}>
           {e.pinned ? '📌 ' : ''}{NOTE_KIND[e.kind]} · season {e.seasonNo}, week {e.week}
         </span>
-        <button onClick={() => onPin(e.n)} title={e.pinned ? 'Unpin it' : 'Pin it to the top of her page'}
+        <button onClick={() => onPin(e.n)} title={e.pinned ? 'Unpin it' : 'Pin it to the top of the notebook'}
                 style={{ ...S.btn(false), padding: '2px 7px', fontSize: fs(9.5) }}>{up(e.pinned ? 'UNPIN' : 'PIN')}</button>
         {e.kind === 'note' && (
           <button onClick={() => onRemove(e.n)} title="Delete your note"
@@ -2601,43 +2990,82 @@ function NotebookEntry({ e, onPin, onRemove, S }) {
   );
 }
 
-function PlayerNotebook({ league, you, player, onChange, S }) {
+/* The one notebook, on its own tab: everything that was said and done with
+   every girl, and the manager's own lines, in one list. Each entry is marked
+   with the girl it is about. Show can narrow it to one girl (a player's
+   NOTEBOOK button opens it that way). */
+function NotebookTab({ league, you, only, setOnly, onChange, S }) {
   const [line, setLine] = useState('');
+  const [about, setAbout] = useState('');
   const [more, setMore] = useState(false);
-  useEffect(() => { setLine(''); setMore(false); }, [player.id]);
-  const page = pageEntries(you, player.id);
-  const first = player.name.split(' ')[0];
-  const log = more ? page.log : page.log.slice(0, NOTE_SHOW);
-  const pin = (n) => { togglePin(you, player.id, n); onChange(); };
-  const remove = (n) => { removeNote(you, player.id, n); onChange(); };
-  const add = () => { if (addNote(league, you, player.id, line)) { setLine(''); onChange(); } };
+  useEffect(() => { setMore(false); setAbout(only && only !== 'club' ? only : ''); }, [only]);
+  const nb = notebookOf(you);
+  const people = [...you.team.players, ...(you.development || [])];
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const { pinned, log: all, pageTexts } = allEntries(you, only);
+  const log = more ? all : all.slice(0, NOTE_SHOW);
+  const who = (id) => {
+    if (!id) return <span>🏠 The club</span>;
+    const p = byId.get(id);
+    return p ? <span><Face you={you} p={p} />{p.name}</span> : <span>A former player</span>;
+  };
+  const pin = (id) => (n) => { togglePin(you, id, n); onChange(); };
+  const remove = (id) => (n) => { removeNote(you, id, n); onChange(); };
+  const add = () => { if (addNote(league, you, about || null, line)) { setLine(''); onChange(); } };
+  const field = {
+    padding: '5px 8px', borderRadius: 5, background: bg('#17130E'), color: fg('#EDE2CC'),
+    border: `1px solid ${bd('#4A3D2A')}`, fontFamily: 'inherit', fontSize: fs(11.5),
+  };
+  const row = ({ e, playerId }) => (
+    <NotebookEntry key={e.n} e={e} who={only && only !== 'club' ? null : who(playerId)} onPin={pin(playerId)} onRemove={remove(playerId)} S={S} />
+  );
+  const shownTexts = pageTexts.filter((t) => byId.has(t.playerId));
   return (
-    <div style={{ ...S.panel, margin: '0 0 12px', padding: '10px 12px' }}>
-      <h3 style={{ ...S.h, fontSize: fs(13), marginBottom: 6 }}>📓 Notebook: {first}</h3>
-      <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 6 }}>
-        What was said, and when. Players remember what you tell them.
+    <div style={{ ...S.panel, marginBottom: 12, maxWidth: 820 }}>
+      <h2 style={S.h}>📓 Notebook</h2>
+      <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginBottom: 8, lineHeight: lh(1.5) }}>
+        What was said, and when, with every player, and your own notes. Players remember what you tell them.
       </div>
-      <div style={{ display: 'flex', gap: 6 }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         <input value={line} maxLength={NOTE_LINE_MAX} onChange={(e) => setLine(e.target.value)}
                onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
-               placeholder={`A line to remember, e.g. told ${first} she'd start next week`} aria-label="A line to pin"
-               style={{
-                 flex: 1, padding: '5px 8px', borderRadius: 5, background: bg('#17130E'), color: fg('#EDE2CC'),
-                 border: `1px solid ${bd('#4A3D2A')}`, fontFamily: 'inherit', fontSize: fs(11.5),
-               }} />
+               placeholder="A line to remember, e.g. told Mia she'd start next week" aria-label="A line to pin"
+               style={{ ...field, flex: '1 1 260px' }} />
+        <select value={about} onChange={(e) => setAbout(e.target.value)} aria-label="Who the line is about" style={field}>
+          <option value="">About: the club</option>
+          {people.map((p) => <option key={p.id} value={p.id}>About: {p.name}</option>)}
+        </select>
         <button onClick={add} style={{ ...S.btn(true), padding: '4px 10px', fontSize: fs(10) }}>{up('PIN A NOTE')}</button>
       </div>
-      {page.pinned.map((e) => <NotebookEntry key={e.n} e={e} onPin={pin} onRemove={remove} S={S} />)}
-      <NotebookText label={`Your notes on ${first}`} value={page.text} S={S}
-                    onSave={(t) => { setPageText(you, player.id, t); onChange(); }} />
+      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 10 }}>
+        <span style={{ fontSize: fs(10.5), color: fg('#8A7758') }}>Show:</span>
+        <select value={only || ''} onChange={(e) => setOnly(e.target.value || null)} aria-label="Show entries about" style={field}>
+          <option value="">Everyone</option>
+          <option value="club">The club only</option>
+          {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
+      </div>
+      {pinned.map(row)}
+      {!only && (
+        <NotebookText label="Plans, things to try, notes on the opposition" value={nb.club.text} S={S}
+                      onSave={(t) => { setClubText(you, t); onChange(); }} />
+      )}
+      {shownTexts.length > 0 && (!only || only !== 'club') && (
+        <div style={{ marginTop: 6 }}>
+          {shownTexts.map(({ playerId, text }) => (
+            <NotebookText key={playerId} label={<>Longer notes on {who(playerId)}</>} value={text} S={S}
+                          onSave={(t) => { setPageText(you, playerId, t); onChange(); }} />
+          ))}
+        </div>
+      )}
       <div style={{ marginTop: 10 }}>
-        {log.length === 0 && page.pinned.length === 0 && (
+        {log.length === 0 && pinned.length === 0 && (
           <div style={{ fontSize: fs(11), color: fg('#8A7758') }}>Nothing yet. Check-ins, talks and squad moves are written here as they happen.</div>
         )}
-        {log.map((e) => <NotebookEntry key={e.n} e={e} onPin={pin} onRemove={remove} S={S} />)}
-        {!more && page.log.length > NOTE_SHOW && (
+        {log.map(row)}
+        {!more && all.length > NOTE_SHOW && (
           <button onClick={() => setMore(true)} style={{ ...S.btn(false), padding: '3px 9px', fontSize: fs(10), marginTop: 6 }}>
-            {up(`SHOW ALL ${page.log.length}`)}
+            {up(`SHOW ALL ${all.length}`)}
           </button>
         )}
       </div>
@@ -2645,36 +3073,36 @@ function PlayerNotebook({ league, you, player, onChange, S }) {
   );
 }
 
-function ClubNotebook({ you, onChange, S }) {
-  const nb = notebookOf(you);
-  const pinned = [...you.team.players, ...(you.development || [])]
-    .map((p) => ({ p, line: pinnedLine(you, p.id) })).filter((x) => x.line);
-  return (
-    <div style={{ ...S.panel, marginBottom: 12, maxWidth: 720 }}>
-      <h2 style={S.h}>📓 Club notebook</h2>
-      <NotebookText label="Plans, things to try, notes on the opposition" value={nb.club.text} S={S}
-                    onSave={(t) => { setClubText(you, t); onChange(); }} />
-      {pinned.length > 0 && (
-        <div style={{ marginTop: 10 }}>
-          <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 3 }}>Pinned on players' pages</div>
-          {pinned.map(({ p, line }) => (
-            <div key={p.id} style={{ fontSize: fs(11.5), lineHeight: lh(1.5), padding: '3px 0' }}>
-              📌 <strong>{p.name}</strong>: {line}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
+/* Why she cannot play, in a few words for a list, and in full for a hint:
+   the knock, the excuse she gave, or the label, and how long she is out. */
+const absenceLabel = (av) => (av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label) || 'Unavailable';
+/* Why she is out, as shown beside her name. Classic mode: one word, with the
+   reason in the tooltip. Dyslexia mode: the reason in full, because a
+   tooltip is easy to miss and does not open on a touch screen without a tap. */
+function absenceShort(av) {
+  const label = absenceLabel(av);
+  if (!dyslexic()) return label;
+  const why = absenceWhy(av);
+  return why.toLowerCase().startsWith(label.toLowerCase()) ? capFirst(why) : `${label}: ${why}`;
+}
+function absenceWhy(av) {
+  const n = av.matchesOut || 0;
+  const forN = n > 1 ? `, out for ${n} matches` : '';
+  if (av.reason === 'knock') return `${av.knock}${forN}`;
+  if (av.reason === 'suspended') return `suspended${forN}`;
+  if (av.excuse) return `${av.excuse}${forN}`;
+  return (ABSENCE_REASONS[av.reason]?.label || 'unavailable').toLowerCase() + forN;
 }
 
 /* A WORD WITH HER (trust plan, phase 3). At the hard moments (stood down,
-   left out after starting regularly, the armband taken) the manager can say
+   short of court time for three matches, the armband taken) the manager can say
    something, with the same five replies as a check-in, or skip it. It does
    not use up her check-in. Nothing here says what she now expects. */
 const WORD_INTRO = {
   stoodDown: (f) => `You have just stood ${f} down. A word with her?`,
-  dropped: (f) => `${f} has started the last three matches and is not in your seven. A word with her?`,
+  dropped: (f, w) => (w && w.why === 'notStarting'
+    ? `${f} has not started any of her last four matches. A word with her?`
+    : `${f} has had less than two quarters a match in her last three. A word with her?`),
   stripped: (f) => `You have just taken the armband from ${f}. A word with her?`,
 };
 function WordWithHer({ word, player, onWord, onSkip, S }) {
@@ -2688,7 +3116,7 @@ function WordWithHer({ word, player, onWord, onSkip, S }) {
       background: bg('#2A2318'), border: `1px solid ${bd('#4A3D2A')}`, color: fg('#EDE2CC'),
       fontSize: fs(12), lineHeight: lh(1.5), ...(dyslexic() ? { maxWidth: '65ch' } : {}),
     }}>
-      🗨️ {WORD_INTRO[word.moment](first)}
+      🗨️ {WORD_INTRO[word.moment](first, word)}
       {!reply && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
           {REPLIES.map((r) => (
@@ -2721,6 +3149,11 @@ function WordWithHer({ word, player, onWord, onSkip, S }) {
    quarter last week starts a little tired); the odd girl turns up worse than
    the week explains, and says why. */
 function MatchDayPanel({ you, S }) {
+  /* Who cannot play, and why, first: the reasons live here, beside who is
+     arriving tired, rather than in the player lists, where they crowded the
+     names (dyslexia log, V11). Then anyone called up to cover. */
+  const missing = you.team.players.filter((p) => you.avail && you.avail[p.id] && !isAvailable(you.avail[p.id]));
+  const up = you.team.players.filter((p) => p.playingUp);
   const tired = [];
   const carrying = [];
   for (const p of you.team.players) {
@@ -2730,11 +3163,36 @@ function MatchDayPanel({ you, S }) {
     if (av.arrival) tired.push({ p, av, f });
     else if (f >= 5) carrying.push({ p, f });
   }
-  if (!tired.length && !carrying.length) return null;
+  if (!tired.length && !carrying.length && !missing.length && !up.length) return null;
   carrying.sort((a, b) => b.f - a.f);
+  const row = { padding: '5px 0', borderBottom: `1px solid ${bd('#2A241C')}`, fontSize: fs(11.5), lineHeight: lh(1.45) };
   return (
     <div style={{ ...S.panel, marginBottom: 12 }}>
       <h2 style={S.h}>Match day</h2>
+      {missing.length > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 2 }}>Cannot play this week · {missing.length}</div>
+          {missing.map((p) => (
+            <div key={p.id} style={{ ...row, color: ac(ABSENCE_REASONS[you.avail[p.id].reason]?.colour || '#A89A7C') }}>
+              <strong style={{ color: fg('#E8DCC6') }}><Face you={you} p={p} />{p.name}</strong>{' '}
+              <span>{absenceWhy(you.avail[p.id])}.</span>
+            </div>
+          ))}
+        </div>
+      )}
+      {up.length > 0 && (
+        <div style={{ marginBottom: 8 }}>
+          <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 2 }}>Playing up from the development group · {up.length}</div>
+          {up.map((p) => (
+            <div key={p.id} style={{ ...row, color: fg('#E3C98A') }}>
+              <strong style={{ color: fg('#E8DCC6') }}><Face you={you} p={p} />{p.name}</strong> ({prefLabel(p)}) will play for the first team this week.
+            </div>
+          ))}
+        </div>
+      )}
+      {(tired.length > 0 || carrying.length > 0) && missing.length + up.length > 0 && (
+        <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginBottom: 2 }}>Arriving tired</div>
+      )}
       {tired.map(({ p, av, f }) => (
         <div key={p.id} style={{ padding: '5px 0', borderBottom: `1px solid ${bd('#2A241C')}`, fontSize: fs(11.5), lineHeight: lh(1.45), color: fg('#E3C98A') }}>
           <strong style={{ color: fg('#E8DCC6') }}>{p.name}</strong> {av.arrival.text}.
@@ -2898,7 +3356,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
     <button onClick={() => onOpen(p)} title={`Open ${p.name}’s page`}
             style={{ background: 'transparent', border: 'none', padding: 0, margin: 0, font: 'inherit', color: 'inherit',
                      cursor: 'pointer', textAlign: 'left', borderBottom: `1px dotted ${bd('#4A3F30')}` }}>
-      {p.name}
+      <Face you={you} p={p} />{shortName(p.name, [...you.team.players, ...(you.development || [])].map((q) => q.name))}
     </button>
   );
   const win = registrationWindow(league);
@@ -2906,12 +3364,17 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
   const places = devPlacesOf(you);
   const helpers = you.helpers || [];
   const askedThisWindow = you.helperAskKey === `${league.seasonNo}:${league.week}`;
+  /* Asking for a helper: at a window, or whenever the group is full. */
+  const devFull = dev.length >= places;
+  const helperBlock = helperAskBlock(league, you);
+  const canAskHelper = helpers.length < 2 && (win.open || devFull);
   const first = you.team.players;
   const registered = first.filter((p) => !p.playingUp);
+  /* A development girl can be registered at a window, or in any week the
+     first team is short of twelve. */
+  const canReg = !canPromote(league, you);
+  const shortWeek = !win.open && canReg;
   const taster = league.taster && league.taster.key === `${league.seasonNo}:${league.week}` ? league.taster : null;
-  const fest = (you.festivalStats || {});
-  const festivalsThisSeason = (you.festivals || []).filter((f) => f.seasonNo === league.seasonNo);
-  const nextFestival = (() => { for (let w = league.week; w <= league.fixtures.length; w++) if (isFestivalWeek(w)) return w; return null; })();
   const problem = squadProblem(league);
   const mor = (p) => (you.morale && you.morale[p.id] ? you.morale[p.id] : null);
   const keyAvg = (p) => {
@@ -2935,10 +3398,12 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
     <div style={{ ...S.panel, marginBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
         <h2 style={{ ...S.h, margin: 0 }}>Squads</h2>
-        <span style={{ fontSize: fs(11), color: win.open ? fg('#9FD8A8') : fg('#8A7758') }}>
+        <span style={{ fontSize: fs(11), color: win.open || shortWeek ? fg('#9FD8A8') : fg('#8A7758') }}>
           {win.open
             ? `${win.label} is open this week.`
-            : win.nextWeek
+            : shortWeek
+              ? `The first team has ${registered.length} of ${FIRST_TEAM_MAX}: you can register a development player this week.`
+              : win.nextWeek
               ? `Squads are fixed until the mid-season window in week ${win.nextWeek}.`
               : 'Squads are fixed until pre-season.'}
         </span>
@@ -2979,7 +3444,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                   <button onClick={() => onStandDown(p.id)} style={small(registered.length > FIRST_TEAM_MIN)}
                           title="Move her to the development group">{up("STAND DOWN")}</button>
                 )}
-                {win.open && p.playingUp && (
+                {canReg && p.playingUp && (
                   <button onClick={() => onPromote(p.id)} style={small(registered.length < FIRST_TEAM_MAX)}
                           title="Register her for the first team">{up("REGISTER")}</button>
                 )}
@@ -2992,17 +3457,18 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
           <div style={{ fontSize: fs(10), color: fg('#B39B78'), letterSpacing: ls('1px'), textTransform: tt('uppercase'), marginBottom: 4 }}>
             Development group · {dev.length}/{places}
           </div>
-          {(helpers.length > 0 || win.open) && (
+          {(helpers.length > 0 || canAskHelper) && (
             <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: fs(10.5), color: fg('#8A7758'), margin: '0 0 4px' }}>
               <span style={{ flex: 1 }}>
                 {helpers.length
-                  ? `Helping: ${helpers.map((h) => `${h.of.split(' ')[0]}’s ${h.parent}`).join(', ')}`
+                  ? `Helping: ${helpers.map((h) => `${h.of.split(' ')[0]}’s ${h.parent}`).join(', ')}.`
                   : 'No parent helpers yet.'}
+                {devFull && helpers.length < 2 && ' The group is full: a parent helper would make room for two more.'}
               </span>
-              {win.open && helpers.length < 2 && (
-                <button onClick={onAskHelper} disabled={askedThisWindow}
-                        style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10), opacity: askedThisWindow ? 0.35 : 1 }}
-                        title="Ask the parents if anyone can help run the development group">
+              {canAskHelper && (
+                <button onClick={onAskHelper} disabled={!!helperBlock}
+                        style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10), opacity: helperBlock ? 0.35 : 1 }}
+                        title={helperBlock || 'Ask the parents if anyone can help run the development group'}>
                   {askedThisWindow ? up('ASKED') : up('ASK FOR A HELPER')}
                 </button>
               )}
@@ -3021,10 +3487,6 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                   {nameBtn(p)}
                   <span style={{ color: fg('#6B5B42'), marginLeft: 6, fontSize: fs(10) }}>
                     {heightWord(p).toLowerCase()} · {preferredPos(p)} {keyAvg(p)}
-                    {fest[p.id] && fest[p.id].matches > 0 && (
-                      <> · {fest[p.id].matches} fest{fest[p.id].shots ? ` · ${fest[p.id].goals}/${fest[p.id].shots}` : ''}
-                        {fest[p.id].intercepts ? ` · ${fest[p.id].intercepts} int` : ''}</>
-                    )}
                   </span>
                 </span>
                 {mo && (
@@ -3033,7 +3495,7 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
                   </span>
                 )}
                 {talk(p)}
-                {win.open && (
+                {canReg && (
                   <button onClick={() => onPromote(p.id)} style={small(registered.length < FIRST_TEAM_MAX)}
                           title="Register her for the first team">{up("REGISTER")}</button>
                 )}
@@ -3041,28 +3503,8 @@ function SquadsPanel({ league, you, onStandDown, onPromote, onInvite, onAskHelpe
             );
           })}
           <div style={{ fontSize: fs(10), color: fg('#6B5B42'), marginTop: 6, lineHeight: lh(1.45) }}>
-            The group trains every week and finishes with a game.
-            {nextFestival ? ` Next festival: week ${nextFestival}.` : ''}
+            The group trains every week and finishes with a game. They play their own matches away from the league.
           </div>
-          {festivalsThisSeason.length > 0 && (
-            <div style={{ marginTop: 8 }}>
-              <div style={{ fontSize: fs(10), color: fg('#B39B78'), letterSpacing: ls('1px'), textTransform: tt('uppercase'), marginBottom: 3 }}>
-                Festivals this season
-              </div>
-              {festivalsThisSeason.map((f, i) => {
-                const weHome = f.home === you.name;
-                const us = weHome ? f.score.home : f.score.away;
-                const them = weHome ? f.score.away : f.score.home;
-                return (
-                  <div key={i} style={{ fontSize: fs(10.5), color: fg('#C4B49A'), display: 'flex', gap: 6, padding: '2px 0' }}>
-                    <span style={{ color: fg('#6B5B42'), width: wd(34) }}>Wk {f.week}</span>
-                    <span style={{ flex: 1 }}>v {weHome ? f.away : f.home}</span>
-                    <span style={{ color: ac(us > them ? fg('#9FD8A8') : us < them ? fg('#E5A99B') : fg('#E3C98A')) }}>{us}–{them}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
         </div>
 
         {taster && (
@@ -3130,6 +3572,18 @@ const kitDesignOf = (club) => {
   const { primary, secondary } = kitOf(club);
   return cleanDesign({ accent: secondary, ...(club.kit || {}), primary, secondary });
 };
+
+/* Both sides' kit designs as worn in a fixture: the away side may have
+   changed into its change kit, which is worn plain. */
+function matchDesigns(you, opponent, atHome) {
+  const k = atHome ? matchKits(you, opponent) : matchKits(opponent, you);
+  const worn = (club, colours, changed) => (changed
+    ? cleanDesign({ primary: colours.primary, secondary: colours.secondary, accent: colours.secondary, pattern: 'plain' })
+    : kitDesignOf(club));
+  return atHome
+    ? { ours: worn(you, k.home, false), theirs: worn(opponent, k.away, k.awayChanged) }
+    : { ours: worn(you, k.away, k.awayChanged), theirs: worn(opponent, k.home, false) };
+}
 
 function ClubEditor({ you, opponent, atHome, locked, onSave, onKit, S }) {
   const fresh = () => ({
@@ -3333,6 +3787,33 @@ function ReadingSettings({ reading, onChange, S, compact = false }) {
               ))}
             </div>
           </div>
+          <div>
+            <div style={label}>Pictures</div>
+            <div style={{ display: 'grid', gap: 8 }}>
+              {[
+                ['faces', 'Player faces', '🦊', 'A different animal face beside each girl’s name.'],
+                ['skillIcons', 'Skill pictures', '🎯', 'A picture beside each skill, such as 🎯 for Shooting.'],
+              ].map(([key, title, icon, note]) => {
+                const v = reading[key] !== false;
+                return (
+                  <div key={key}>
+                    <div style={{ fontSize: fs(11), color: fg('#E8DCC6'), marginBottom: 4 }}>
+                      <span aria-hidden="true" style={{ marginRight: 6 }}>{icon}</span>{title}
+                    </div>
+                    <div role="group" aria-label={title} style={{ display: 'flex', gap: 6 }}>
+                      <button onClick={() => onChange({ [key]: false })} aria-pressed={!v}
+                              style={{ ...S.btn(!v), flex: 1, padding: '8px 10px' }}>{up('OFF')}</button>
+                      <button onClick={() => onChange({ [key]: true })} aria-pressed={v}
+                              style={{ ...S.btn(v), flex: 1, padding: '8px 10px' }}>{up('ON')}</button>
+                    </div>
+                    {!compact && (
+                      <p style={{ fontSize: fs(10.5), color: fg('#8A7758'), margin: '4px 0 0', lineHeight: lh(1.5) }}>{note}</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </>
       )}
     </div>
@@ -3413,6 +3894,13 @@ export default function NetballManager() {
   const [fileMsg, setFileMsg] = useState(null);   // the load screen: how a save file went
   const fileInput = useRef(null);
   const [seasonReport, setSeasonReport] = useState(null);
+  /* Both sides' kits for a cutting's photo, as worn that day. A cutting
+     from before photos, or about no match, or against a club no longer in
+     the league, has the club in its own kit and the other side as painted. */
+  const pressKitsOf = (c) => {
+    const opp = c && c.opponentId && league && league.clubs.find((x) => x.id === c.opponentId);
+    return opp && you ? matchDesigns(you, opp, c.atHome !== false) : { ours: you ? kitDesignOf(you) : null, theirs: null };
+  };
   /* The cutting spinning in over the screen (Newspaper.jsx), if any. */
   const [paper, setPaper] = useState(null);
 
@@ -3453,6 +3941,11 @@ export default function NetballManager() {
   const [sortDir, setSortDir] = useState(1);
 
   const [lineup, setLineup] = useState(() => emptyLineup());
+  /* The match plan: each quarter's planned line-up, { 1: {...}, 2: ..., 4: ... }.
+     The quarter being picked now always matches the team sheet. */
+  const [quarterPlan, setQuarterPlan] = useState({});
+  const quarterPlanRef = useRef(quarterPlan);
+  quarterPlanRef.current = quarterPlan;
   const [instructions, setInstructions] = useState({});
   const [pickingFor, setPickingFor] = useState(null);
   const [instructingId, setInstructingId] = useState(null);
@@ -3518,7 +4011,13 @@ export default function NetballManager() {
     for (const listener of liveFrameListenersRef.current) listener(frame);
   }, []);
 
-  const you = useMemo(() => playerClub(league) || league.clubs[0], [league]);
+  const you = useMemo(() => {
+    const club = playerClub(league) || league.clubs[0];
+    // Every girl's face for dyslexia mode (faces.js). Idempotent, and saved
+    // with the club so she keeps it.
+    assignFaces(club);
+    return club;
+  }, [league]);
   const squad = you.team.players;
   const m = matchRef.current;
   const matchSummary = m ? managedMatchSummary(m) : null;
@@ -3622,6 +4121,11 @@ export default function NetballManager() {
       }
       return next;
     });
+
+    /* More than two first-team girls out: the club calls up development
+       girls by itself (career.js autoCallUps). The coach can still send
+       them back from the team sheet. */
+    news.push(...autoCallUps(league).news);
 
     setLeague({ ...league });
     setWeekNews(news);
@@ -3753,6 +4257,10 @@ export default function NetballManager() {
     force((n) => n + 1);
   }, [you, opponent]);
 
+  /* A WORD WITH HER, at the hard moments. One entry per girl and moment this
+     week: { id, moment, key, why?, reply?, skipped? }. */
+  const [words, setWords] = useState([]);
+
   const finishWeek = useCallback(() => {
     const mm = matchRef.current;
     if (!mm || !mm.finished || !fixture) return;
@@ -3781,7 +4289,20 @@ export default function NetballManager() {
     const managed = managedMatchSummary(mm);
     const result = managed.result;
     const oppName = opponent ? (opponent.name || opponent.team.name) : 'the opposition';
-    managedSquadWeek(next, you, mm, { playedWeek, playedSeason, oppName, fixtureAvailability, result });
+    const { shortOfTime } = managedSquadWeek(next, you, mm, { playedWeek, playedSeason, oppName, fixtureAvailability, result });
+    /* Short of court time over her last three matches: a word with her this
+       coming week, on the Squad tab and her page. */
+    if (shortOfTime && shortOfTime.length) {
+      const key = `${next.seasonNo}:${next.week}`;
+      setWords((prev) => [...prev.filter((w) => w.key === key && !shortOfTime.some((x) => x.id === w.id && w.moment === 'dropped')),
+        ...shortOfTime.map((x) => ({ id: x.id, moment: 'dropped', key, why: x.why }))]);
+      for (const x of shortOfTime) {
+        const p = squad.find((q) => q.id === x.id);
+        if (p) news.push({ kind: 'morale', text: x.why === 'notStarting'
+          ? `${p.name} has not started any of her last four matches. A word with her?`
+          : `${p.name} has had less than two quarters a match lately. A word with her?` });
+      }
+    }
     // Warn once, clearly, when someone is drifting away
     for (const p of squad) {
       const mor = you.morale[p.id];
@@ -3829,10 +4350,12 @@ export default function NetballManager() {
     const motm = coachOfTheMonth(next);
     if (motm) {
       if (motm.earned) {
-        news.push({
+        // At the top of the week's news, with its picture.
+        news.unshift({
           kind: 'award',
           // Facts only: the measure it was judged on stays hidden.
           text: `You are Coach of the Month. ${motm.won} of your last ${motm.played} won.`,
+          picture: 'coach-of-the-month',
         });
       } else {
         news.push({
@@ -3930,6 +4453,8 @@ export default function NetballManager() {
         tier: tierBefore, division: divisionBefore, divisionLabel: divLabelBefore,
         us: managed.ourScore, them: managed.theirScore,
         opponent: opponent ? baseClubName(opponent.name || opponent.team.name) : 'the opposition',
+        opponentId: opponent ? opponent.id : null,
+        atHome: managed.atHome,
         posBefore, oppPos,
         posAfter: seasonFacts ? null : tableAfter.findIndex((c) => c.isPlayer) + 1,
         haul: top && topPlayer && top.goals >= HAUL_GOALS ? { name: topPlayer.name, goals: top.goals } : null,
@@ -3946,6 +4471,7 @@ export default function NetballManager() {
     setLeague(next);
     setWeekNews(news);
     setLineup(emptyLineup());
+    setQuarterPlan({});
     setInstructions({});
     /* A priority lasts until the final whistle: next week starts balanced. */
     const { emphasis: _done, ...nextTactics } = tactics;
@@ -3969,7 +4495,7 @@ export default function NetballManager() {
           rngState: rngRef.current.state ? rngRef.current.state() : null,
           week: {
             trainingDone: false, teamSession: null, individual: carried,
-            lineup: emptyLineup(), instructions: {}, weekNews: news,
+            lineup: emptyLineup(), quarterPlan: {}, instructions: {}, weekNews: news,
             tactics: nextTactics, planToDrill,
           },
         }
@@ -3986,10 +4512,35 @@ export default function NetballManager() {
   useEffect(() => {
     if (m && m.awaitingLineup) {
       setRunning(false);
-      setLineup({ ...m.homeLineup });
+      // The match plan, if there is one for this quarter, fills the team sheet.
+      const planned = quarterPlanRef.current[m.quarter];
+      setLineup(planned ? lineupFromPlan(planned, m.homeLineup, you.avail) : { ...m.homeLineup });
       setTab('lineup');
     }
   }, [m && m.awaitingLineup]);
+
+  /* The quarter being picked now (1 before the match, the next quarter at a
+     break, none while a quarter is being played) keeps its column of the
+     match plan in step with the team sheet. Only a change to the team sheet
+     writes it, so the break above can read the plan before it is touched. */
+  const planQ = m ? (m.awaitingLineup && !m.finished ? m.quarter : null) : 1;
+  const planQRef = useRef(planQ);
+  planQRef.current = planQ;
+  useEffect(() => {
+    const q = planQRef.current;
+    if (!q) return;
+    setQuarterPlan((pl) => (pl[q] && POS_ORDER.every((pos) => (pl[q][pos] || null) === (lineup[pos] || null))
+      ? pl : { ...pl, [q]: { ...lineup } }));
+  }, [lineup]);
+  const setPlanCell = useCallback((q, pos, id) => {
+    if (q === planQRef.current) setLineup((lu) => placeInQuarter(lu, pos, id || null));
+    else setQuarterPlan((pl) => ({ ...pl, [q]: placeInQuarter(pl[q], pos, id || null) }));
+  }, []);
+  const copyPlanQuarter = useCallback((q) => {
+    const from = quarterPlanRef.current[q - 1] || emptyLineup();
+    if (q === planQRef.current) setLineup({ ...emptyLineup(), ...from });
+    else setQuarterPlan((pl) => ({ ...pl, [q]: { ...emptyLineup(), ...from } }));
+  }, []);
 
   useEffect(() => {
     if (!running || workerModeRef.current) return;
@@ -4115,6 +4666,7 @@ export default function NetballManager() {
     setRehearsalFrame(0);
     setIndividual({});
     setLineup(emptyLineup());
+    setQuarterPlan({});
     setInstructions({});
     setTactics(DEFAULT_TACTICS);
     setPlanToDrill(null);
@@ -4154,11 +4706,11 @@ export default function NetballManager() {
       manager,
       {
         rngState: rngRef.current.state ? rngRef.current.state() : null,
-        week: { trainingDone, teamSession, individual, lineup, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook },
+        week: { trainingDone, teamSession, individual, lineup, quarterPlan, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook },
       }
     );
     return writeSave(saveSlot, payload);
-  }, [saveSlot, manager, league, you, trainingDone, teamSession, individual, lineup, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook]);
+  }, [saveSlot, manager, league, you, trainingDone, teamSession, individual, lineup, quarterPlan, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook]);
 
   const saveGame = useCallback(() => {
     const res = writeCurrent();
@@ -4246,21 +4798,21 @@ export default function NetballManager() {
     setLeague({ ...league });
     force((n) => n + 1);
   }, [league]);
-  /* A WORD WITH HER, at the hard moments. One entry per girl and moment this
-     week: { id, moment, key, reply?, skipped? }. */
-  const [words, setWords] = useState([]);
+  /* A WORD WITH HER: `words` is declared above finishWeek, which offers one. */
   const weekKey = `${league.seasonNo}:${league.week}`;
   const offerWord = useCallback((id, moment) => {
     setWords((prev) => [...prev.filter((w) => w.key === weekKey && !(w.id === id && w.moment === moment)), { id, moment, key: weekKey }]);
   }, [weekKey]);
-  const wordFor = (id, moment) => words.find((w) => w.id === id && w.moment === moment && w.key === weekKey) || null;
   const onWord = useCallback((id, moment, replyId) => {
     const p = [...you.team.players, ...(you.development || [])].find((x) => x.id === id);
     if (!p) return;
     const r = wordWithHer(league, you, p, moment, replyId);
     if (!r.ok) return;
-    setWords((prev) => [...prev.filter((w) => !(w.id === id && w.moment === moment)),
-      { id, moment, key: weekKey, reply: { id: r.id, text: r.text, outcome: r.outcome } }]);
+    setWords((prev) => {
+      const was = prev.find((w) => w.id === id && w.moment === moment) || {};
+      return [...prev.filter((w) => !(w.id === id && w.moment === moment)),
+        { id, moment, key: weekKey, why: was.why, reply: { id: r.id, text: r.text, outcome: r.outcome } }];
+    });
     setLeague({ ...league });
     force((n) => n + 1);
   }, [league, you, weekKey]);
@@ -4273,8 +4825,7 @@ export default function NetballManager() {
   });
   /* THE NOTEBOOK. Which pages are open; editing it redraws and is saved
      with the career. */
-  const [notebookFor, setNotebookFor] = useState(null);
-  const [clubNotebook, setClubNotebook] = useState(false);
+  const [notebookOnly, setNotebookOnly] = useState(null);
   const onNotebookChange = useCallback(() => { setLeague({ ...league }); force((n) => n + 1); }, [league]);
   const onStandDown = useCallback((id) => {
     const res = standDown(league, id);
@@ -4402,8 +4953,8 @@ export default function NetballManager() {
   useEffect(() => {
     if (screen !== 'playing') return;
     developmentOf(you);
-    /* Squads for the whole league: AI clubs run development groups and
-       festivals too. Saves from before carry on with it from here. */
+    /* Squads for the whole league: AI clubs run development groups
+       too. Saves from before carry on with it from here. */
     league.squads = true;
     const key = `${league.seasonNo}:${league.week}`;
     if (registrationWindow(league).open && !(league.taster && league.taster.key === key)) {
@@ -4446,6 +4997,8 @@ export default function NetballManager() {
     setIndividual(Object.fromEntries(Object.entries(w.individual || {})
       .map(([id, k]) => [id, currentSession(k)]).filter(([, k]) => k)));
     setLineup(w.lineup || emptyLineup());
+    // Saves from before the match plan have none.
+    setQuarterPlan(w.quarterPlan && typeof w.quarterPlan === 'object' ? w.quarterPlan : {});
     setInstructions(w.instructions || {});
     setWeekNews(w.weekNews || []);
     // Plans saved before the attacking channel was retired may still carry it.
@@ -4481,7 +5034,7 @@ export default function NetballManager() {
         {
           rngState: rngRef.current.state ? rngRef.current.state() : null,
           week: {
-            trainingDone, teamSession, individual, lineup, instructions,
+            trainingDone, teamSession, individual, lineup, quarterPlan, instructions,
             weekNews, tactics, planToDrill, tacticDrill, playbook,
           },
         }
@@ -4491,7 +5044,7 @@ export default function NetballManager() {
       refreshSaves();
     }
   }, [
-    league, saveSlot, manager, trainingDone, teamSession, individual, lineup,
+    league, saveSlot, manager, trainingDone, teamSession, individual, lineup, quarterPlan,
     instructions, weekNews, tactics, planToDrill, refreshSaves, tacticDrill, playbook,
   ]);
 
@@ -4795,10 +5348,10 @@ export default function NetballManager() {
                 const headerPart = (
 <>
 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <h2 style={{ ...S.h, flex: 1 }}>{selected.name}</h2>
-                    <button onClick={() => setNotebookFor((x) => (x === selected.id ? null : selected.id))}
-                            aria-pressed={notebookFor === selected.id} title="What was said, and your notes on her"
-                            style={{ ...S.btn(notebookFor === selected.id), padding: '4px 9px', fontSize: fs(10), marginBottom: 10 }}>
+                    <h2 style={{ ...S.h, flex: 1 }}><Face you={you} p={selected} />{selected.name}</h2>
+                    <button onClick={() => { setNotebookOnly(selected.id); setProfileId(null); setTab('notebook'); }}
+                            title="Open the notebook at what was said with her"
+                            style={{ ...S.btn(false), padding: '4px 9px', fontSize: fs(10), marginBottom: 10 }}>
                       {up("📓 NOTEBOOK")}
                     </button>
                     <button onClick={() => onCheckIn(selected.id)} title="Ask her how she is getting on"
@@ -4806,11 +5359,10 @@ export default function NetballManager() {
                       {up("💬 CHECK IN")}
                     </button>
                   </div>
-                  {notebookFor === selected.id && <PlayerNotebook league={league} you={you} player={selected} onChange={onNotebookChange} S={S} />}
                   {chat && chat.id === selected.id && <ChatBubble chat={chat} onReply={onReply} pinned={pinnedLine(you, chat.id)} S={S} />}
                   <ClubRoles you={you} player={selected} onCaptain={onCaptain} onMentor={onMentor}
                              reply={roleChat && (roleChat.id === selected.id || roleChat.other === selected.id) ? roleChat : null} S={S} />
-                  {wordsShown((w) => w.moment === 'stripped')}
+                  {wordsShown((w) => w.moment === 'stripped' || (w.moment === 'dropped' && w.id === selected.id))}
                   <PositionTalk league={league} player={selected} onTalk={onPositionTalk}
                                 reply={posChat && posChat.id === selected.id ? posChat : null} S={S} />
                   <div style={{ fontSize: fs(11), color: fg('#B39B78'), marginBottom: 12 }}>
@@ -4857,7 +5409,16 @@ export default function NetballManager() {
                       </div>
                     );
                   })();
-                const skillsPart = SKILL_GROUPS.map((g) => (
+                const skillsStar = (
+                  <div key="star" style={{ maxWidth: 260, margin: '0 auto 12px' }}>
+                    <StarDiagram p={selected} spokes={starSpokes('areas')} size={240} colour={ac(prefColour(selected))}
+                                 average={you.team.players.length ? starSpokes('areas').map((sp) => you.team.players.reduce((a, q) => a + sp.value(q), 0) / you.team.players.length) : null} />
+                    <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), textAlign: 'center', marginTop: 4 }}>
+                      Her five skill areas. The dashed line is the squad average.
+                    </div>
+                  </div>
+                );
+                const skillsPart = [skillsStar, ...SKILL_GROUPS.map((g) => (
                     <div key={g.label} style={{ marginBottom: 10 }}>
                       <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 5 }}>
                         {g.label}
@@ -4866,17 +5427,17 @@ export default function NetballManager() {
                         <div key={k} style={{ display: 'grid', gridTemplateColumns: dyslexic() ? (isMobile() ? '118px 1fr' : '160px 1fr') : '82px 1fr', gap: 8, alignItems: 'center', marginBottom: 3 }}>
                           <Info title={`${SKILL_INFO[k].label} — ${SKILL_INFO[k].short}`}
                                 body={SKILL_INFO[k].text}
-                                note={`${SKILL_INFO[k].matters} Matters most for: ${SKILL_INFO[k].key.join(', ')}.`}>
+                                note={`${SKILL_INFO[k].matters} Matters most for: ${SKILL_INFO[k].key.join(', ')}. ${trainedIn(k)}`}>
                             <span style={{
                               fontSize: fs(10), color: fg('#C4B49A'), textTransform: tt('capitalize'),
                               borderBottom: `1px dotted ${bd('#4A3F30')}`,
-                            }}>{k}</span>
+                            }}>{skillIcon(k) ? <><span aria-hidden="true" style={{ fontSize: '1.3em', marginRight: 6 }}>{skillIcon(k)}</span>{SKILL_INFO[k].label}</> : k}</span>
                           </Info>
                           <Bar value={selected.attr[k]} />
                         </div>
                       ))}
                     </div>
-                  ));
+                  ))];
                 const understandingPart = (
 <div style={{ marginTop: 12, paddingTop: 10, borderTop: `1px solid ${bd('#372E23')}` }}>
                     <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7FA98A'), textTransform: tt('uppercase'), marginBottom: 8 }}>
@@ -5002,7 +5563,7 @@ export default function NetballManager() {
                 return (
                   <>
                     {headerPart}
-                    <Steps key={selected.id} S={S} steps={[
+                    <Steps key={selected.id} S={S} ordered={false} steps={[
                       { id: 'week', title: 'This week', body: weekPart },
                       { id: 'skills', title: 'Skills', body: <>{moralePart}{skillsPart}</> },
                       { id: 'understanding', title: 'Understanding', body: <>{understandingPart}{lapsesPart}</> },
@@ -5021,7 +5582,6 @@ export default function NetballManager() {
     const out = av && !isAvailable(av);
     const onAt = POS_ORDER.find((pos) => lineup[pos] === p.id);
     const st = (you.seasonStats || {})[p.id] || {};
-    const fe = (you.festivalStats || {})[p.id] || {};
     const f = isFirst ? recentForm(league, p) : null;
     const squadSession = teamSession && TRAINING[teamSession] ? teamSession : null;
     const own = isFirst ? ownFocusFor(p, squadSession) : null;
@@ -5036,7 +5596,7 @@ export default function NetballManager() {
           {you.captainId === p.id ? ' · captain' : ''}
           {' · '}
           {out
-            ? <span style={{ color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>{av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}</span>
+            ? <span title={absenceWhy(av)} style={{ color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>{absenceShort(av)}</span>
             : <span style={{ color: fg('#9FD8A8') }}>available</span>}
           {isFirst && (onAt
             ? <> · on the team sheet at <strong style={{ color: ac(POSITIONS[onAt].colour) }}>{onAt}</strong></>
@@ -5059,7 +5619,7 @@ export default function NetballManager() {
                     style={{ width: '100%', maxWidth: 360, fontSize: fs(11), background: bg('#2A2319'), color: chosen ? fg('#E8DCC6') : fg('#8A7758'),
                              border: `1px solid ${chosen ? bd('#6B5325') : bd('#3E342A')}`, borderRadius: 4, padding: '5px 6px' }}>
               <option value="">{own ? `Her choice: ${TRAINING[own].label}` : '— none —'}</option>
-              {TRAINING_KEYS.map((k) => <option key={k} value={k}>{TRAINING[k].label}</option>)}
+              {TRAINING_KEYS.map((k) => <option key={k} value={k}>{sessionOption(k)}</option>)}
             </select>
             {chosen && TRAINING[chosen].blurb && (
               <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), lineHeight: lh(1.45), marginTop: 5 }}>{TRAINING[chosen].blurb}</div>
@@ -5104,9 +5664,9 @@ export default function NetballManager() {
           </>
         ) : (
           <div style={line}>
-            {fe.matches
-              ? `${fe.matches} festival match${fe.matches === 1 ? '' : 'es'}${fe.shots ? ` · ${fe.goals}/${fe.shots} shooting` : ''}${fe.intercepts ? ` · ${fe.intercepts} intercepts` : ''}`
-              : 'No festival matches yet this season.'}
+            {st.matches
+              ? `Played up in ${st.matches} league match${st.matches === 1 ? '' : 'es'} this season.`
+              : 'Plays her own matches with the development group.'}
           </div>
         )}
       </div>
@@ -5117,6 +5677,7 @@ export default function NetballManager() {
     ? [...you.team.players, ...(you.development || [])].find((x) => x.id === profileId) : null;
 
   return (
+    <ClubCtx.Provider value={you}>
     <div style={S.page} className={dyslexic() ? 'dx-root' : undefined}>
       {profilePlayer && (
         <div role="dialog" aria-modal="true" aria-label={`${profilePlayer.name}: player page`} data-player-page
@@ -5178,7 +5739,7 @@ export default function NetballManager() {
         </div>
 
         {paper && (
-          <PaperPopup cutting={paper} kit={kitDesignOf(you)} onClose={() => setPaper(null)}
+          <PaperPopup cutting={paper} kit={pressKitsOf(paper).ours} opponentKit={pressKitsOf(paper).theirs} onClose={() => setPaper(null)}
                       closeLabel={dyslexic() ? 'Read all about it! Close' : 'READ ALL ABOUT IT!'} />
         )}
 
@@ -5247,7 +5808,7 @@ export default function NetballManager() {
           );
           return (
             <div style={{ marginBottom: 12 }}>
-              {row('This week', ['news', 'squad', 'training', 'lineup', 'match', 'recap'])}
+              {row('This week', ['news', 'squad', 'training', 'lineup', 'match', 'recap', 'notebook'])}
               {row('Club', ['league', 'season', 'record', 'replays', 'club', 'help'])}
             </div>
           );
@@ -5259,7 +5820,7 @@ export default function NetballManager() {
           ? { display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'nowrap', overflowX: 'auto', position: 'sticky', top: 0, zIndex: 20,
               background: bg('#191510'), margin: '0 -8px 10px', padding: '6px 8px', borderBottom: `1px solid ${bd('#2C251C')}` }
           : { display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
-          {['news', 'squad', 'training', 'lineup', 'match', 'recap', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
+          {['news', 'squad', 'training', 'lineup', 'match', 'recap', 'notebook', 'replays', 'league', 'season', 'record', 'club', 'help'].map((t) => (
             <button key={t} onClick={() => setTab(t)} data-tab={t} style={{
               ...(isMobile() ? { flex: '0 0 auto', whiteSpace: 'nowrap' } : {}),
               ...S.btn(tab === t),
@@ -5292,16 +5853,9 @@ export default function NetballManager() {
         {tab === 'squad' && (
           <LayoutBar layout={sqLayout} onCycle={cycleSquadLayout} onPick={setSquadLayout} S={S} />
         )}
-        {tab === 'squad' && (
-          <div style={{ marginBottom: 10 }}>
-            <button onClick={() => setClubNotebook((x) => !x)} aria-pressed={clubNotebook}
-                    title="Your notes on the club, and what you have pinned"
-                    style={{ ...S.btn(clubNotebook), padding: '5px 10px', fontSize: fs(10.5) }}>
-              {up('📓 CLUB NOTEBOOK')}
-            </button>
-          </div>
+        {tab === 'notebook' && (
+          <NotebookTab league={league} you={you} only={notebookOnly} setOnly={setNotebookOnly} onChange={onNotebookChange} S={S} />
         )}
-        {tab === 'squad' && clubNotebook && <ClubNotebook you={you} onChange={onNotebookChange} S={S} />}
 
         {tab === 'squad' && (sqLayout === 'overview' || sqLayout === 'squads') && (
           <>
@@ -5319,7 +5873,7 @@ export default function NetballManager() {
                 border: `1px solid ${squadMsg.bad ? bd('#3E2A22') : bd('#3A3125')}`,
               }}>{squadMsg.text}</div>
             )}
-            {wordsShown((w) => w.moment === 'stoodDown')}
+            {wordsShown((w) => w.moment === 'stoodDown' || w.moment === 'dropped')}
           </>
         )}
 
@@ -5327,7 +5881,11 @@ export default function NetballManager() {
           <ClubTable you={you} onOpen={openPlayer} S={S} />
         )}
 
-        {tab === 'squad' && sqLayout !== 'squads' && sqLayout !== 'club' && (
+        {tab === 'squad' && sqLayout === 'stars' && (
+          <StarOverview you={you} onOpen={openPlayer} S={S} />
+        )}
+
+        {tab === 'squad' && sqLayout !== 'squads' && sqLayout !== 'club' && sqLayout !== 'stars' && (
           <div style={{ display: 'grid', gap: 12, gridTemplateColumns: cols(
             sqLayout === 'players' ? 'minmax(300px, 1fr)'
               : sqLayout === 'player' ? (dyslexic() ? 'minmax(260px, 340px) minmax(300px, 1fr)' : 'minmax(200px, 270px) minmax(300px, 1fr)')
@@ -5397,7 +5955,7 @@ export default function NetballManager() {
                           {abbr}
                           <Info title={`${info.label} — ${info.short}`}
                                 body={info.text}
-                                note={`${info.matters} Matters most for: ${info.key.join(', ')}.`}>
+                                note={`${info.matters} Matters most for: ${info.key.join(', ')}. ${trainedIn(k)}`}>
                             <span style={S.q}>?</span>
                           </Info>
                         </th>
@@ -5435,8 +5993,8 @@ export default function NetballManager() {
                         <td style={{ padding: '6px 4px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
                           {p.name}
                           {out && (
-                            <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5 }}>
-                              {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                            <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour), marginLeft: 5, ...(dyslexic() ? { display: 'block', marginLeft: 0, whiteSpace: 'normal' } : {}) }}>
+                              {absenceShort(av)}
                             </span>
                           )}
                         </td>
@@ -5513,13 +6071,18 @@ export default function NetballManager() {
                  : n.kind === 'arrival' ? fg('#E3C98A')
                  : n.kind === 'flounder' ? fg('#D08A7A') : fg('#C4B49A')),
           }}>
+            {n.picture === 'coach-of-the-month' && (
+              <AwardPicture name="coach-of-the-month" maxWidth={640}
+                            alt="The Coach of the Month trophy and certificate, on a table at the side of the court."
+                            style={{ margin: '4px 0 8px', borderRadius: 4 }} />
+            )}
             {dyslexic() && NEWS_MARK[n.kind] && <span aria-hidden="true" style={{ marginRight: 6, fontWeight: 700 }}>{NEWS_MARK[n.kind]}</span>}
             {n.kind === 'press' && (league.press || []).some((c) => c.id === n.cuttingId) ? (() => {
               /* This week's paper: the cutting itself, small. Tap to read it again. */
               const c = league.press.find((x) => x.id === n.cuttingId);
               return (
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
-                  <PressStrip cuttings={[c]} kit={kitDesignOf(you)} onOpen={setPaper} />
+                  <PressStrip cuttings={[c]} kit={kitDesignOf(you)} kitsOf={pressKitsOf} onOpen={setPaper} />
                   <span style={{ flex: 1, minWidth: 140 }}>
                     <strong style={{ color: fg('#E8DCC6') }}>In the papers.</strong> {c.outlet}: “{c.headline}”
                     <span style={{ display: 'block', fontSize: fs(10), color: fg('#8A7758'), marginTop: 3 }}>Tap the paper to read it.</span>
@@ -5875,15 +6438,10 @@ export default function NetballManager() {
 
         {tab === 'lineup' && !m && !seasonOver && <MatchDayPanel you={you} S={S} />}
         {tab === 'lineup' && !m && !seasonOver && (() => {
-          /* Regular starters, available and not in the seven: a word with her. */
-          const inSeven = new Set(Object.values(lineup).filter(Boolean));
-          const out = you.team.players.filter((p) => you.avail && you.avail[p.id] && isAvailable(you.avail[p.id])
-            && isRegularStarter(you, p) && !inSeven.has(p.id));
-          const shown = out.map((p) => {
-            const w = wordFor(p.id, 'dropped') || { id: p.id, moment: 'dropped', key: weekKey };
-            return w.skipped ? null : <WordWithHer key={p.id} word={w} player={p} onWord={onWord} onSkip={onSkipWord} S={S} />;
-          }).filter(Boolean);
-          return shown.length ? <div style={{ ...S.panel, marginBottom: 12 }}><h2 style={S.h}>Left out</h2>{shown}</div> : null;
+          /* Short of court time over her last three matches (noted after the
+             last match, career.js noteCourtTime): a word with her. */
+          const shown = wordsShown((w) => w.moment === 'dropped').filter(Boolean);
+          return shown.length ? <div style={{ ...S.panel, marginBottom: 12 }}><h2 style={S.h}>Short of court time</h2>{shown}</div> : null;
         })()}
 
         {tab === 'lineup' && (() => {
@@ -5904,6 +6462,12 @@ export default function NetballManager() {
                   </button>
                 ) : null
               );
+            if (luLayout === 'match') {
+              return (
+                <MatchPlanSheet you={you} plan={{ ...quarterPlan, ...(planQ ? { [planQ]: lineup } : {}) }} currentQ={planQ}
+                                onSet={setPlanCell} onCopy={copyPlanQuarter} playPart={playPart} S={S} />
+              );
+            }
             const sheetPart = luLayout !== 'plan' && (
             <div style={S.panel}>
               <h2 style={S.h}>
@@ -5917,20 +6481,20 @@ export default function NetballManager() {
                 return (
                   <div style={{ background: bg('#2A2114'), border: `1px solid ${bd('#6B5325')}`, borderRadius: 5, padding: '9px 11px', marginBottom: 10 }}>
                     <div style={{ fontSize: fs(11), color: fg('#E3C98A'), marginBottom: 6, lineHeight: lh(1.45) }}>
-                      Only {pu.available} first-team players are available this week.
+                      {pu.absent > 2 ? `${pu.absent} first-team players are out this week, so girls from the development group are brought up. ` : ''}Only {pu.available} first-team players are available.
                       {pu.slots > 0 ? ` Up to ${pu.slots} more from the development group can play for the first team.` : ''}
                     </div>
                     {pu.called.map((p) => (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: fs(11), padding: '3px 0' }}>
                         <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
-                        <span style={{ flex: 1, color: fg('#E8DCC6') }}>{p.name} <span style={{ color: fg('#E3C98A'), fontSize: fs(10) }}>playing up</span></span>
+                        <span style={{ flex: 1, color: fg('#E8DCC6') }}><Face p={p} />{p.name} <span style={{ color: fg('#E3C98A'), fontSize: fs(10) }}>playing up</span></span>
                         <button onClick={() => onCancelCallUp(p.id)} style={{ ...S.btn(false), padding: '3px 8px', fontSize: fs(10) }}>{up("CANCEL")}</button>
                       </div>
                     ))}
                     {pu.slots > 0 && pu.eligible.map((p) => (
                       <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: fs(11), padding: '3px 0' }}>
                         <span style={{ width: wd(22), fontSize: fs(10), fontWeight: 700, color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
-                        <span style={{ flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
+                        <span style={{ flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
                         <button onClick={() => onCallUp(p.id)} style={{ ...S.btn(true), padding: '3px 8px', fontSize: fs(10) }}>{up("PLAY UP")}</button>
                       </div>
                     ))}
@@ -5980,10 +6544,10 @@ export default function NetballManager() {
                         {p ? (
                           <>
                             <div style={{ fontSize: fs(12), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              {p.name}
+                              <Face you={you} p={p} />{p.name}
                             </div>
                             <div style={{ fontSize: fs(10), color: fg('#7A6849'), display: 'flex', alignItems: 'center', gap: 6, ...(dyslexic() ? { flexWrap: 'wrap', columnGap: 12 } : {}) }}>
-                              <span style={dyslexic() ? { flexBasis: '100%' } : undefined}>{POS_KEY_ATTRS[pos].map((k) => `${dyslexic() ? k : k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
+                              <span style={dyslexic() ? { flexBasis: '100%' } : undefined}>{POS_KEY_ATTRS[pos].map((k) => `${dyslexic() ? `${skillIcon(k) ? `${skillIcon(k)} ` : ''}${k}` : k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
                               {handOf(p) === 'L' && (
                                 <span style={{ color: fg('#C9A34E'), fontWeight: 700 }}>left</span>
                               )}
@@ -6035,10 +6599,10 @@ export default function NetballManager() {
                                    display: 'flex', alignItems: 'center', gap: 7, padding: '5px 6px',
                                    fontSize: fs(11), cursor: out ? 'not-allowed' : 'pointer', borderRadius: 4,
                                    background: cand.id === lineup[pos] ? bg('#33291A') : 'transparent',
-                                   opacity: out ? 0.4 : onCourt && onCourt !== pos ? 0.65 : 1,
+                                   opacity: out ? (dyslexic() ? 0.8 : 0.4) : onCourt && onCourt !== pos ? 0.65 : 1,
                                  }}>
                               <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {cand.name}
+                                <Face p={cand} />{cand.name}
                               </span>
                               <span style={{ fontSize: fs(10), color: fg('#6B5B42') }}>{cand.pos}</span>
                               {/* Only the unusual hand is marked. Writing "R"
@@ -6054,7 +6618,7 @@ export default function NetballManager() {
                               ))}
                               {!out && showEnergy && <EnergyPip fatigue={lineupFatigue(m, you.avail, cand.id)} showPct={false} />}
                               {m && <span style={{ fontSize: fs(9), color: fg('#6B5B42'), width: wd(20), textAlign: 'right' }}>{q}/4</span>}
-                              {out && <span style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>out</span>}
+                              {out && <span title={absenceWhy(av)} style={{ fontSize: fs(9), color: ac(ABSENCE_REASONS[av.reason]?.colour || '#A89A7C'), whiteSpace: 'nowrap' }}>{absenceLabel(av)}</span>}
                               {onCourt && onCourt !== pos && <span style={{ fontSize: fs(9), color: fg('#8A7758') }}>swap</span>}
                             </div>
                           );
@@ -6078,11 +6642,8 @@ export default function NetballManager() {
                   }}>
                     {problems.map((pr, i) => (
                       <div key={i} style={{ marginBottom: 4 }}>
-                        {pr.player ? pr.player.name : 'A player'} is named at {pr.pos} but is unavailable
-                        {pr.av.reason === 'knock' ? ` (${pr.av.knock})`
-                         : pr.av.reason === 'suspended' ? ' (suspended)'
-                         : pr.av.reason === 'absent' ? ' (not available — see the news)'
-                         : pr.av.excuse ? ` (${pr.av.excuse})` : ''}. Pick someone else.
+                        {pr.player ? <><Face p={pr.player} />{pr.player.name}</> : 'A player'} is named at {pr.pos} but is unavailable
+                        {` (${absenceWhy(pr.av)})`}. Pick someone else.
                       </div>
                     ))}
                     {empty > 0 && (
@@ -6092,7 +6653,8 @@ export default function NetballManager() {
                 );
               })()}
 
-              {playPart}
+              {/* Step by step: Play comes at the end of the steps, not here. */}
+              {!(dyslexic() && luLayout === 'overview') && playPart}
             </div>
             );
             const boardPart = luLayout === 'sheet' && (
@@ -6292,7 +6854,7 @@ export default function NetballManager() {
                             <div key={pos} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 0' }}>
                               <span style={{ fontSize: fs(10), color: ac(POSITIONS[pos].colour), fontWeight: 700, width: wd(24) }}>{pos}</span>
                               <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A'), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {p.name}
+                                <Face p={p} />{p.name}
                               </span>
                               <select value={playbook.player[pos] || ''}
                                       onChange={(e) => setPlaybook((pb) => {
@@ -6408,7 +6970,7 @@ export default function NetballManager() {
                       <div onClick={() => setInstructingId(instructingId === pos ? null : pos)}
                            style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer' }}>
                         <span style={{ fontSize: fs(10), color: ac(POSITIONS[pos].colour), fontWeight: 700, width: wd(24) }}>{pos}</span>
-                        <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
+                        <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
                         <span style={{ fontSize: fs(10), color: cur ? fg('#E3C98A') : fg('#6B5B42') }}>
                           {cur && INSTRUCTIONS[cur] ? INSTRUCTIONS[cur].label : 'no instruction'}
                         </span>
@@ -6523,10 +7085,10 @@ export default function NetballManager() {
                       borderBottom: `1px solid ${bd('#2C251C')}`, opacity: out && !dyslexic() ? 0.55 : 1,
                     }}>
                       <span style={{ fontSize: fs(10), color: fg('#6B5B42'), width: wd(24) }}>{prefLabel(p)}</span>
-                      <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}>{p.name}</span>
+                      <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
                       {out ? (
-                        <span style={{ fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
-                          {av.reason === 'knock' ? av.knock : ABSENCE_REASONS[av.reason]?.label}
+                        <span title={absenceWhy(av)} style={{ fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
+                          {absenceLabel(av)}
                         </span>
                       ) : (
                         <span style={{ fontSize: fs(10), color: av.condition > 70 ? fg('#7FA98A') : fg('#C9A34E') }}>
@@ -6603,14 +7165,14 @@ export default function NetballManager() {
                     </div>
                     {sf ? (
                       <>
-                        <div style={{ color: fg('#E8DCC6') }}>{sf.shooter.player.name} ({sf.shooter.pos}) shooting</div>
+                        <div style={{ color: fg('#E8DCC6') }}><Face p={sf.shooter.player} />{sf.shooter.player.name} ({sf.shooter.pos}) shooting</div>
                         <div style={{ color: fg('#8A7758') }}>
                           Chance {Math.round(sf.p * 100)}%
-                          {sf.defender ? ` · contested by ${sf.defender.player.name}` : ' · unopposed'}
+                          {sf.defender ? <> · contested by <Face p={sf.defender.player} />{sf.defender.player.name}</> : ' · unopposed'}
                         </div>
                       </>
                     ) : cm.kind === 'holding' ? (
-                      <div style={{ color: fg('#E8DCC6') }}>{cm.player.player.name} ({cm.player.pos}) has it in the D</div>
+                      <div style={{ color: fg('#E8DCC6') }}><Face p={cm.player.player} />{cm.player.player.name} ({cm.player.pos}) has it in the D</div>
                     ) : (
                       <div style={{ color: fg('#E8DCC6') }}>Feed going into the circle</div>
                     )}
@@ -6667,7 +7229,7 @@ export default function NetballManager() {
                         {/* Each team's Players' Player of the Match, chosen by the other team. */}
                         {m.awards && ['home', 'away'].map((side) => m.awards[side] && m.awards[side].ppom && (
                           <div key={side} style={{ fontSize: fs(11), color: fg('#E3C98A'), marginBottom: 6, lineHeight: lh(1.45) }}>
-                            🏅 {m.awards[side].ppom.team} Players’ Player of the Match: <strong>{m.awards[side].ppom.name}</strong> ({m.awards[side].ppom.pos})
+                            🏅 {m.awards[side].ppom.team} Players’ Player of the Match: <strong><Face p={{ id: m.awards[side].ppom.playerId }} />{m.awards[side].ppom.name}</strong> ({m.awards[side].ppom.pos})
                             <span style={{ color: fg('#A8977A') }}>, chosen by {m.awards[side].ppom.chosenBy}{m.awards[side].ppom.line ? `. She ${m.awards[side].ppom.line}.` : ''}</span>
                           </div>
                         ))}
@@ -6724,7 +7286,7 @@ export default function NetballManager() {
                       background: e.side ? kitSide(m.kits, e.side === 'home').primary : 'transparent',
                       border: e.side ? `2px solid ${kitSide(m.kits, e.side === 'home').secondary}` : '2px solid transparent',
                     }} />
-                    {e.text}
+                    <WithFaces text={e.text} />
                   </div>
                 ))}
               </div>
@@ -6847,6 +7409,17 @@ export default function NetballManager() {
           {view ? (() => {
             /* The sections, each built once. Classic mode lays them out in two
                columns; dyslexia mode shows them as steps. */
+            /* The team after the final whistle, in the club's kit: worn out
+               after a close one, celebrating a clear win, beaten after a clear
+               defeat. */
+            const close = Math.abs(view.ourScore - view.theirScore) <= CLOSE_MATCH;
+            const afterScene = close ? 'team-exhausted' : view.won ? 'team-celebrates' : 'team-defeated';
+            const afterAlt = close ? `${you.name}, worn out after a close match.`
+              : view.won ? `${you.name} celebrate the win.` : `${you.name} walk off after the defeat.`;
+            /* Each side in the kit it wore that day: a scene with the other
+               team in it shows them in theirs. */
+            const oppClub = league.clubs.find((c) => c.name === view.opponent);
+            const afterKits = oppClub ? matchDesigns(you, oppClub, view.atHome) : { ours: kitDesignOf(you), theirs: null };
             const resultPart = (
 <div style={{
                   ...S.panel,
@@ -6883,6 +7456,9 @@ export default function NetballManager() {
                     <span><strong style={{ color: fg('#E8DCC6') }}>{view.stats.intercepts}</strong> interceptions</span>
                     <span><strong style={{ color: fg('#E8DCC6') }}>{view.stats.turnovers}</strong> turnovers</span>
                   </div>
+                  <KitScene key={afterScene} scene={afterScene} kit={afterKits.ours} opponent={afterKits.theirs}
+                            maxWidth={480} alt={afterAlt}
+                            style={{ margin: '12px auto 0', borderRadius: 4 }} />
                 </div>
 );
             /* The other team's two awards: their Players' Player of the Match,
@@ -7223,6 +7799,9 @@ export default function NetballManager() {
                     {seasonReport.awards.managerOfSeason && (
                       <div style={{ marginTop: 10, padding: '8px 10px', borderRadius: 5,
                                     background: bg('#2A2A18'), border: `1px solid ${bd('#6B6325')}`, fontSize: fs(12), color: fg('#E3D98A') }}>
+                        <AwardPicture name="coach-of-the-season" maxWidth={560}
+                                      alt="The Coach of the Season trophy and certificate, on a table at the side of the court."
+                                      style={{ margin: '0 auto 8px', borderRadius: 4 }} />
                         {AWARDS.MANAGER_OF_SEASON.name} — you won the division.
                       </div>
                     )}
@@ -7437,33 +8016,24 @@ export default function NetballManager() {
                     {up("ON TO NEXT SEASON →")}
                   </button>
           );
-          /* THE DEVELOPMENT GROUP'S SEASON: its festivals, and each girl's
-             games, honours and progress. At the end of a season, from the copy
+          /* THE DEVELOPMENT GROUP'S SEASON: each girl's honours and
+             progress. At the end of a season, from the copy
              kept with the awards; before then, from the season so far. */
           const devSeason = (seasonReport && seasonReport.awards && seasonReport.awards.development)
             || (league.squads ? {
-              festivals: (you.festivals || []).filter((f) => f.seasonNo === league.seasonNo).map((f) => {
-                const weHome = f.home === you.name;
-                return { week: f.week, opponent: weHome ? f.away : f.home, us: weHome ? f.score.home : f.score.away, them: weHome ? f.score.away : f.score.home };
-              }),
               players: (you.development || []).map((p) => {
-                const st = (you.festivalStats || {})[p.id] || {};
                 const h = (you.devHonours || {})[p.id] || {};
-                return { id: p.id, name: p.name, pos: preferredPos(p), age: p.age ?? 12, matches: st.matches || 0, goals: st.goals || 0,
-                         shots: st.shots || 0, intercepts: st.intercepts || 0, rebounds: st.rebounds || 0, picks: h.session || 0,
-                         potf: h.festival || 0, improvements: (you.dev[p.id] && you.dev[p.id].seasonImprovements) || 0 };
+                return { id: p.id, name: p.name, pos: preferredPos(p), age: p.age ?? 12, picks: h.session || 0,
+                         improvements: (you.dev[p.id] && you.dev[p.id].seasonImprovements) || 0 };
               }),
             } : null);
           const devPart = devSeason && (() => {
-            const { festivals, players } = devSeason;
-            const w = festivals.filter((f) => f.us > f.them).length;
-            const l = festivals.filter((f) => f.us < f.them).length;
-            const d = festivals.length - w - l;
-            const top = (k) => [...players].filter((r) => r[k] > 0).sort((a, b) => b[k] - a[k])[0];
-            const scorer = top('goals'), interceptor = top('intercepts'), picked = top('picks'), festStar = top('potf'), improver = top('improvements');
+            const { players } = devSeason;
+            const top = (k) => [...players].filter((r) => (r[k] || 0) > 0).sort((a, b) => b[k] - a[k])[0];
+            const picked = top('picks'), improver = top('improvements');
             const line = { fontSize: fs(11.5), color: fg('#C4B49A'), lineHeight: lh(1.55), margin: '0 0 4px' };
             const who = (r, what) => <><strong style={{ color: fg('#F5E9D4') }}>{r.name}</strong> {what}</>;
-            const rows = [...players].sort((a, b) => (b.potf * 3 + b.picks) - (a.potf * 3 + a.picks) || b.goals - a.goals);
+            const rows = [...players].sort((a, b) => (b.picks || 0) - (a.picks || 0) || (b.improvements || 0) - (a.improvements || 0));
             return (
               <div style={S.panel}>
                 <h2 style={S.h}>Development group</h2>
@@ -7472,36 +8042,16 @@ export default function NetballManager() {
                 ) : (
                   <>
                     <p style={line}>
-                      {players.length} girl{players.length === 1 ? '' : 's'} in the group.{' '}
-                      {festivals.length
-                        ? <>Festivals: played {festivals.length}, won {w}, drew {d}, lost {l}.</>
-                        : 'No festivals played.'}
+                      {players.length} girl{players.length === 1 ? '' : 's'} in the group.
                     </p>
-                    {festStar && <p style={line}>{who(festStar, `was Player of the festival ${festStar.potf === 1 ? 'once' : `${festStar.potf} times`}.`)}</p>}
                     {picked && <p style={line}>{who(picked, `was the pick of the weekly game ${picked.picks === 1 ? 'once' : `${picked.picks} times`}, more than anyone.`)}</p>}
-                    {scorer && <p style={line}>{who(scorer, `scored the most festival goals: ${scorer.goals}${scorer.shots ? ` from ${scorer.shots} shots` : ''}.`)}</p>}
-                    {interceptor && <p style={line}>{who(interceptor, `made the most festival interceptions: ${interceptor.intercepts}.`)}</p>}
                     {improver && <p style={line}>{who(improver, 'came on the most in training this season.')}</p>}
-                    {festivals.length > 0 && (
-                      <div style={{ margin: '8px 0 10px' }}>
-                        {festivals.map((f, i) => (
-                          <div key={i} style={{ fontSize: fs(10.5), color: fg('#C4B49A'), display: 'flex', gap: 6, padding: '2px 0' }}>
-                            <span style={{ color: fg('#6B5B42'), width: wd(40) }}>Wk {f.week}</span>
-                            <span style={{ flex: 1 }}>v {f.opponent}</span>
-                            <span style={{ color: ac(f.us > f.them ? '#9FD8A8' : f.us < f.them ? '#E5A99B' : '#E3C98A') }}>{f.us}–{f.them}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
                     <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
                       <thead>
                         <tr style={{ color: fg('#7A6849'), fontSize: fs(9), textTransform: tt('uppercase'), letterSpacing: ls('0.6px') }}>
                           <th style={{ textAlign: 'left', padding: '4px 3px' }}>Player</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Festival games' : 'Fest'}</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Goals' : 'Gls'}</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Intercepts' : 'Int'}</th>
-                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Player of the festival' : 'PotF'}</th>
                           <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Pick of the week' : 'Pick'}</th>
+                          <th style={{ textAlign: 'right', padding: '4px 3px' }}>{dyslexic() ? 'Improvements' : 'Impr'}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -7510,11 +8060,8 @@ export default function NetballManager() {
                             <td style={{ padding: '5px 3px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
                               {r.name} <span style={{ color: fg('#6B5B42'), fontSize: fs(9) }}>{r.pos} · {r.age}</span>
                             </td>
-                            <td style={{ padding: '5px 3px', textAlign: 'right', color: fg('#8A7758') }}>{r.matches}</td>
-                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.goals ? fg('#C9E08A') : fg('#5C4E3A') }}>{r.goals}</td>
-                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.intercepts ? fg('#E8C87A') : fg('#5C4E3A') }}>{r.intercepts}</td>
-                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.potf ? fg('#E3C98A') : fg('#5C4E3A'), fontWeight: r.potf ? 700 : 400 }}>{r.potf}</td>
-                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.picks ? fg('#C4B49A') : fg('#5C4E3A') }}>{r.picks}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.picks ? fg('#C4B49A') : fg('#5C4E3A') }}>{r.picks || 0}</td>
+                            <td style={{ padding: '5px 3px', textAlign: 'right', color: r.improvements ? fg('#C9E08A') : fg('#5C4E3A') }}>{r.improvements || 0}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -7713,7 +8260,7 @@ export default function NetballManager() {
                 ) : (
                   <>
                     <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginBottom: 8 }}>Tap a paper to read it.</div>
-                    <PressStrip cuttings={league.press} kit={kitDesignOf(you)} onOpen={setPaper} />
+                    <PressStrip cuttings={league.press} kit={kitDesignOf(you)} kitsOf={pressKitsOf} onOpen={setPaper} />
                   </>
                 )}
               </div>
@@ -8077,5 +8624,6 @@ export default function NetballManager() {
         )}
       </div>
     </div>
+    </ClubCtx.Provider>
   );
 }
