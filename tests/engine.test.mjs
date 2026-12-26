@@ -318,7 +318,7 @@ const FINGERPRINT = {
    (content.js coachGaRole). The engine is unchanged: with every GA a second
    shooter, ab42 and bc7 are still 43-46 and 46-42. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 32, away: 35 },
+  ab42: { home: 34, away: 27 },   // 26 Dec 2026: the home club is Trafford Thunder now (it was Trafford Juniors); the name seeds the match. Nothing else moved.
   bc7: { home: 21, away: 47 },
   managed7: { home: 43, away: 32 },
   wary10: { home: 35, away: 39 },

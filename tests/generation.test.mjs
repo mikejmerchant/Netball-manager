@@ -38,36 +38,9 @@ test('a generated team is pinned for its seed', () => {
   ]);
 });
 
-/* An older save meets decision speed: every player gets it, inside her
-   ceiling, around her passing, and the same save always migrates the same. */
-test('an old save gains decisions, the same way every time', () => {
-  const old = () => {
-    const league = makeLeague(77);
-    for (const c of league.clubs) for (const p of c.team.players) { delete p.attr.decisions; delete p.hidden.potential.byAttr.decisions; }
-    return { version: 13, savedAt: 'x', league: JSON.parse(JSON.stringify(league)) };
-  };
-  const a = migrateSave(old()), b = migrateSave(old());
-  const players = a.league.clubs.flatMap((c) => c.team.players);
-  for (const p of players) {
-    assert.ok(p.attr.decisions >= 1 && p.attr.decisions <= 20, p.name);
-    assert.ok(p.attr.decisions <= p.hidden.potential.byAttr.decisions, `${p.name} within her ceiling`);
-    assert.ok(Math.abs(p.attr.decisions - (p.attr.vision + p.attr.accuracy) / 2) <= 7.5, `${p.name} near her passing (a late developer starts up to 4 lower)`);
-  }
-  assert.deepEqual(players.map((p) => p.attr.decisions), b.league.clubs.flatMap((c) => c.team.players).map((p) => p.attr.decisions));
-  assert.ok(new Set(players.map((p) => p.attr.decisions)).size > 3, 'not all the same');
-});
-
-/* v15: a saved week naming a removed instruction drops it; the rest stay. */
-test('an old save drops the instructions the review removed', () => {
+/* The junior game's save migrations (decisions, removed instructions) went
+   with it: the adult game reads only its own saves (saves.test.mjs). */
+test('a junior save, from version 20 or before, is not read', () => {
   const league = JSON.parse(JSON.stringify(makeLeague(5)));
-  const raw = { version: 14, savedAt: 'x', league, week: { instructions: { GK: 'box_out', WA: 'show_for_it', GS: 'read_the_feeder', C: 'take_the_safe_ball', WD: 'watch_the_gap', GD: 'force_her_wide' } } };
-  assert.deepEqual(migrateSave(raw).week.instructions, { WA: 'show_for_it', C: 'take_the_safe_ball' });
-});
-
-/* v18/v19: the seven weak instructions, removed after re-measuring. */
-test('a v17 save drops the seven weak instructions', () => {
-  const league = JSON.parse(JSON.stringify(makeLeague(5)));
-  const raw = { version: 17, savedAt: 'x', league, week: { instructions: { GK: 'cover_across', GD: 'front_her', WD: 'stay_goalside', C: 'wait_for_the_better_ball', WA: 'hold_width', GA: 'throw_it_early', GS: 'look_up_first' } } };
-  raw.week.instructions.GA = 'give_her_room';
-  assert.deepEqual(migrateSave(raw).week.instructions, { WD: 'stay_goalside' });
+  for (const version of [13, 14, 17, 20]) assert.equal(migrateSave({ version, savedAt: 'x', league }), null, `v${version}`);
 });
