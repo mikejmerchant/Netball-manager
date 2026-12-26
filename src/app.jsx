@@ -5515,7 +5515,7 @@ export default function NetballManager() {
             <img
               src="/netball-title.jpg"
               srcSet="/netball-title.jpg 1x, /netball-title@2x.jpg 2x"
-              alt="Netball Manager — a goal shooter and goal keeper contest the ball at the post"
+              alt="Netball Manager Pro — a goal shooter and goal keeper contest the ball at the post in a packed arena"
               style={{
                 display: 'block', width: '100%', height: 'auto',
                 // The art is portrait and taller than it is wide, so at the
