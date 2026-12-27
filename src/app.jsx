@@ -1920,6 +1920,11 @@ const BOARD_SEASON = [
   ['intercepts', 'Int', 'Intercepts', 'Passes from the other side that she has caught or knocked away this season.'],
   ['rebounds', 'Reb', 'Rebounds', 'Missed shots she has caught this season, at either end.'],
 ];
+/* Height is shown as a word judged against girls of her own age (heightBand
+   in career.js): centimetres mean little without knowing what is normal at
+   eleven, or at sixteen. The game still uses the real number. */
+const HEIGHT_TIP = 'How tall she is compared with other players: very short, short, medium, tall or very tall. Height helps most with shooting over a defender, defending a shot, and catching rebounds.';
+
 const BOARD_TIPS = {
   name: ['Player', 'Everyone in the first team, and anyone called up from the reserves this week. Faded players cannot play.'],
   pos: ['Position', 'The position she usually plays.'],
@@ -1931,11 +1936,6 @@ const BOARD_TIPS = {
   energy: ['Energy', 'How much she has left. 100% is fresh. Before the match, this is what she will start on: a player who played a lot this week starts a little tired.'],
   qtrs: ['Quarters', 'How many of this match’s quarters she has played so far.'],
 };
-
-/* Height is shown as a word judged against girls of her own age (heightBand
-   in career.js): centimetres mean little without knowing what is normal at
-   eleven, or at sixteen. The game still uses the real number. */
-const HEIGHT_TIP = 'How tall she is compared with other players: very short, short, medium, tall or very tall. Height helps most with shooting over a defender, defending a shot, and catching rebounds.';
 
 /* THE LINEUP STATISTICS BOARD. Everything about every player who could be
    picked, in one sortable table: skills, height, hand, mood, condition,
