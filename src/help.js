@@ -178,7 +178,7 @@ export const HELP_ENTRIES = [
     image: 'individual-focus', caption: 'Individual focus, on the Players page of the Training tab.',
     text: [
       'As well as the squad session, every player does some extra work of her own. So does every reserve, after the reserves’ own session. Individual focus is on the PLAYERS page of the Training tab, below the squad sessions: the first team, then the reserves.',
-      'Each row shows a player’s usual position and the positions you have played her in this season (in quarters). It shows all twelve of her skills. The ones her usual position uses most are underlined. It also shows her last four matches: her numbers, her best match, and any awards.',
+      'Each row shows a player’s usual position and the positions you have played her in this season (in quarters). It shows all of her skills. The ones her usual position uses most are underlined. It also shows her last four matches: her numbers, her best match, and any awards.',
       'The list at the end of her row is her extra work. If you leave it, it says "Her choice" and the session she will do: one for a skill her usual position needs, and not the same as the squad session if she can help it.',
       'To choose for her, pick a session from the list. What you choose carries on each week until you change it, including when she moves between the first team and the reserves. If she leaves the club, it is cleared. You can also set it on her own page. CLEAR ALL puts every player back to her own choice.',
     ],
@@ -787,11 +787,11 @@ export const HELP_ENTRIES = [
   },
   {
     id: 'squad-layouts', term: 'Squad tab pages', section: 'Squads',
-    image: 'squad-layouts', caption: 'The Stars page: every player as a star diagram.',
+    image: 'squad-layouts', caption: 'The Stars page, showing every skill. The ring names the skill areas.',
     text: [
       'The Squad tab has three pages: Players, Stars and Squads.',
       'Players: one table of every player at the club, first team and reserves, with every skill, her understanding, habits, mood, condition and this season’s numbers. Tap a player to open her page. On a phone, swipe the table sideways; the names stay at the left.',
-      'Stars: every player as a star diagram. The further a point reaches, the better she is at it. The dashed line is the squad average, so a point past the line is better than most. Choose 5 skill areas or All 12 skills. Choose a skill under Compare and the best players come first, with the score shown large.',
+      'Stars: every player as a star diagram. The further a point reaches, the better she is at it. The dashed line is the squad average, so a point past the line is better than most. Choose 5 skill areas or All 13 skills. With all 13, the ring round the star shows which skill area each point belongs to. Choose a skill under Compare and the best players come first, with the score shown large.',
       'Squads: the first team, reserves and open trials. This is where you check in with players, and where you move them between squads.',
       'Each player\'s own page also shows her five skill areas as a star, above her skill bars.',
       'The game remembers the last page you used on this device.',

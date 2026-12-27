@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { SKILL_GROUPS } from '../src/career.js';
 import { INSTRUCTIONS } from '../src/content.js';
 
 const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
@@ -36,4 +37,17 @@ test('every match instruction has a picture, and every sign for how well she can
   const drawn = [...icons.slice(i, icons.indexOf('\n};', i)).matchAll(/^ {2}(\w+): \(pos\)/gm)].map((m) => m[1]);
   assert.deepEqual(drawn.sort(), ['none', ...Object.keys(INSTRUCTIONS)].sort());
   assert.deepEqual(['can', 'half', 'cannot', 'up', 'down'].filter((n) => !glyphs.has(n)), []);
+});
+
+test('every skill has a picture and a short name, and every skill area a picture and a colour', () => {
+  const keysOf = (name) => {
+    const i = app.indexOf(`const ${name} = {`);
+    return [...app.slice(i, app.indexOf('};', i)).matchAll(/(\w+): '/g)].map((m) => m[1]).sort();
+  };
+  const skills = SKILL_GROUPS.flatMap((g) => g.keys).sort();
+  const areas = SKILL_GROUPS.map((g) => g.label).sort();
+  assert.deepEqual(keysOf('SKILL_EMOJI'), skills);
+  assert.deepEqual(keysOf('BOARD_ABBR'), skills);
+  assert.deepEqual(keysOf('AREA_EMOJI'), areas);
+  assert.deepEqual(keysOf('AREA_COLOUR'), areas);
 });

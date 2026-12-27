@@ -53,7 +53,7 @@ is never the only difference.
 | **All screens** | Six tabs, one row of pages under them. A tab with something waiting goes straight to it. | |
 | **News** | | The colour marks (▲ ◆ ●) could become pictures of the kind of story. |
 | **Squad: Players** | Reserves included. One table in place of two. | In dyslexia mode, 13 column buttons (7 positions, 6 areas) is still a lot. Try positions as bibs in one row, and the areas behind a second tap. |
-| **Squad: Stars** | A page of its own. | Compare has up to 13 buttons. |
+| **Squad: Stars** | A page of its own. Every point named; a ring names the skill areas. | Compare has up to 14 buttons. |
 | **Squad: Squads** | | Each row has several word buttons (Check in, Stand down, Promote). Candidates for pictures with captions. |
 | **Player's page** | The only place for a player's details. | The longest page in the game. Season, mood and roles could be steps of their own. |
 | **Training** | Intros moved behind the heading. Long descriptions only on the chosen session. The report opens by itself. | The line about the week's choices repeats what is chosen below it. Pictures for the sessions. |

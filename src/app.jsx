@@ -847,7 +847,7 @@ export function EnergyPip({ fatigue, showPct = true }) {
    by its target without reading every heading. Each one is different from
    the others, and they appear everywhere the skill is named in this mode. */
 const SKILL_EMOJI = {
-  shooting: '🎯', leading: '🙋', holding: '💪', driving: '🚀', accuracy: '👌', vision: '👀',
+  shooting: '🎯', leading: '🙋', holding: '💪', driving: '🚀', accuracy: '👌', vision: '👀', decisions: '🧠',
   feed: '🍽️', marking: '🧲', intercepting: '✂️', rebounding: '🦘', speed: '⚡', stamina: '🔋',
 };
 const skillIcon = (k) => (showSkillIcons() ? SKILL_EMOJI[k] || null : null);
@@ -1525,24 +1525,31 @@ function SquadTable({ rows, you, selected, onPick, sort, S }) {
    A player's skills as a spoke chart, so her strengths are a shape rather
    than a row of numbers. Five spokes by default, one per skill area (the
    average of its skills), because five points make a shape the eye can
-   take in at once; twelve, one per skill, on request. Behind each star, a
+   take in at once; one per skill on request. Behind each star, a
    dashed outline of the squad average, so "better than most" is where her
    shape pokes out past the line.
    The scale does not start at 0: almost every skill sits between 7 and 15,
-   and on a 0 to 20 scale every girl was the same round blob. Twelve skills
+   and on a 0 to 20 scale every girl was the same round blob. Single skills
    run from 4 to 18; five areas, being averages, bunch up even more, so they
    run from 6 to 15. The numbers are always one tap away on her page.
+
+   Every point has its name written on it, under its picture: the picture is
+   there to help the reader recognise the word, never to stand for it (V20).
+   Round the star with every skill, a ring shows which skill area each point
+   belongs to, with the area's name on it.
    ============================================================ */
 const AREA_EMOJI = { Scoring: '🎯', Attacking: '🏃‍♀️', Passing: '🤝', Defending: '🛡️', Physical: '👟' };
 const AREA_SHORT = { Scoring: 'Sco', Attacking: 'Att', Passing: 'Pas', Defending: 'Def', Physical: 'Phy' };
-/* [low, high, rings] for twelve spokes and for five. */
+/* The ring's colours. The names are written on it, so colour is only a help. */
+const AREA_COLOUR = { Scoring: '#C2497A', Attacking: '#C77A1E', Passing: '#3E9A86', Defending: '#4C82C4', Physical: '#8E72C4' };
+/* [low, high, rings] for one spoke per skill and for five. */
 const STAR_SCALE = { skills: [4, 18, [8, 12, 16]], areas: [6, 15, [8, 11, 14]] };
 
 /* The spokes for a mode: [{ key, label, icon, short, value(p) }]. */
 function starSpokes(mode) {
   if (mode === 'skills') {
-    return SKILL_GROUPS.flatMap((g) => g.keys).map((k) => ({
-      key: k, label: SKILL_INFO[k].label, icon: SKILL_EMOJI[k], short: BOARD_ABBR[k], value: (p) => p.attr[k] || 0,
+    return SKILL_GROUPS.flatMap((g) => g.keys.map((k) => [g.label, k])).map(([area, k]) => ({
+      key: k, area, label: SKILL_INFO[k].label, icon: SKILL_EMOJI[k], short: BOARD_ABBR[k], value: (p) => p.attr[k] || 0,
     }));
   }
   return SKILL_GROUPS.map((g) => ({
@@ -1551,28 +1558,119 @@ function starSpokes(mode) {
   }));
 }
 
+/* Where everything goes on a star with its names written out. The drawing is
+   STAR_W wide and is shown at about that size, so its 15px words stay 15px.
+   Spokes are shared out evenly inside each skill area; an area with one or two
+   skills gets a little more room, so its name fits on the ring. */
+const STAR_W = 340;
+const WIDE_FONT = () => ff('').startsWith('OpenDyslexic');
+function starLayout(spokes) {
+  const areas = [];
+  for (const sp of spokes) {
+    const last = areas[areas.length - 1];
+    if (sp.area && last && last.label === sp.area) last.n += 1;
+    else areas.push({ label: sp.area, n: 1 });
+  }
+  const ringed = !!spokes[0].area;
+  const weight = (a) => (ringed ? Math.max(a.n, 3) : a.n);
+  const unit = (2 * Math.PI) / areas.reduce((t, a) => t + weight(a), 0);
+  let at = -Math.PI / 2 - (weight(areas[0]) * unit) / 2;
+  const ang = [];
+  for (const a of areas) {
+    a.from = at;
+    const step = (weight(a) * unit) / a.n;
+    for (let k = 0; k < a.n; k++) ang.push(at + step * (k + 0.5));
+    at += weight(a) * unit;
+    a.to = at;
+  }
+  const R = ringed ? 68 : 78, edge = ringed ? 91 : 80;
+  /* Each name sits just outside the ring. The names straight above and below
+     go first. Then each side is filled in order, from the middle up and from
+     the middle down: a name goes level with its own spoke, or further on if
+     there is no room beside the ring there, and never past the next one. The
+     longest names are on the left, so the ring sits a little right of centre. */
+  const wide = WIDE_FONT() ? 10.2 : 8.8;
+  const c = STAR_W / 2 + (ringed && !WIDE_FONT() ? 6 : 0);
+  const h = showSkillIcons() ? 40 : 24;
+  const names = spokes.map((sp, i) => ({ w: sp.label.length * wide + (WIDE_FONT() ? 4 : 2), cos: Math.cos(ang[i]), sin: Math.sin(ang[i]) }));
+  const isPole = (q) => Math.abs(q.cos) < 0.15;
+  const poles = names.filter(isPole);
+  for (const q of poles) { q.x = c + edge * q.cos; q.y = Math.sign(q.sin) * (edge + h / 2 + 2); }
+  for (const side of [1, -1]) {
+    const room = side > 0 ? STAR_W - c : c;
+    for (const down of [1, -1]) {
+      let next = -Infinity;
+      const run = names.filter((q) => !isPole(q) && q.cos * side > 0 && (q.sin >= 0 ? 1 : -1) === down)
+        .sort((q, z) => Math.abs(q.sin) - Math.abs(z.sin));
+      for (const q of run) {
+        for (let y = Math.max(next, Math.abs(q.sin) * (edge + h / 3)); ; y += 2) {
+          const near = Math.max(0, y - h / 2);
+          let inner = near < edge ? Math.sqrt(edge * edge - near * near) + 3 : 0;
+          for (const z of poles) {
+            if (Math.sign(z.sin) === down && Math.abs(Math.abs(z.y) - y) < h) inner = Math.max(inner, z.w / 2 + (z.x - c) * side + 5);
+          }
+          if (inner + q.w > room && y < 400) continue;
+          const out = Math.min(room - q.w / 2, Math.max(inner + q.w / 2, Math.abs(q.cos) * (edge + 14)));
+          q.x = c + side * out; q.y = down * y;
+          next = y + h;
+          break;
+        }
+      }
+      /* The two nearest the middle must not meet across it. */
+      if (down === -1) {
+        const mid = names.filter((q) => !isPole(q) && q.cos * side > 0).sort((q, z) => q.y - z.y);
+        for (let k = 1; k < mid.length; k++) if (mid[k].y - mid[k - 1].y < h && mid[k].y >= 0) mid[k].y = mid[k - 1].y + h;
+      }
+    }
+  }
+  const top = Math.min(...names.map((q) => q.y)) - 22, bottom = Math.max(...names.map((q) => q.y)) + 22;
+  return { ang, areas: ringed ? areas : [], names, R, cx: c, cy: -top, height: bottom - top };
+}
+
 function StarDiagram({ p, spokes, average, size = 170, focus = null, colour }) {
   const n = spokes.length;
-  const pad = 22;
-  const c = size / 2;
-  const R = c - pad;
+  const ringId = React.useId();
   const icons = showSkillIcons();
-  const ang = (i) => (-Math.PI / 2) + (i * 2 * Math.PI) / n;
+  /* The small classic star with five points keeps its short letters. */
+  const words = dyslexic() || n > 6;
+  const L = words ? starLayout(spokes) : {
+    ang: spokes.map((_, i) => (-Math.PI / 2) + (i * 2 * Math.PI) / n), areas: [], R: size / 2 - 22, cx: size / 2, cy: size / 2, height: size,
+  };
+  const { ang, R, cx, cy } = L;
+  const width = words ? STAR_W : size;
   const [lo, hi, rings] = STAR_SCALE[n > 6 ? 'skills' : 'areas'];
   const rad = (v) => R * Math.max(0.06, Math.min(1, (v - lo) / (hi - lo)));
-  const pt = (i, r) => [c + r * Math.cos(ang(i)), c + r * Math.sin(ang(i))];
+  const polar = (a, r) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  const pt = (i, r) => polar(ang[i], r);
+  const xy = (q) => q.map((v) => v.toFixed(1)).join(' ');
+  const arc = (from, to, r, sweep) => `M${xy(polar(from, r))}A${r} ${r} 0 ${Math.abs(to - from) > Math.PI ? 1 : 0} ${sweep} ${xy(polar(to, r))}`;
   const shape = (vals) => vals.map((v, i) => pt(i, rad(v)).map((x) => x.toFixed(1)).join(',')).join(' ');
   const vals = spokes.map((s) => s.value(p));
   const col = colour || '#3A84C2';
   return (
-    <svg viewBox={`0 0 ${size} ${size}`} width="100%" style={{ maxWidth: size, display: 'block', margin: '0 auto' }}
+    <svg viewBox={`0 0 ${width} ${L.height.toFixed(0)}`} width="100%" style={{ maxWidth: words ? 400 : size, display: 'block', margin: '0 auto' }}
          role="img" aria-label={`Skills of ${p.name}: ${spokes.map((s, i) => `${s.label} ${Math.round(vals[i])}`).join(', ')}`}>
+      {L.areas.map((a) => {
+        const mid = (a.from + a.to) / 2, gap = 0.03;
+        /* Along the bottom the name runs the other way, so it is never upside down. */
+        const low = Math.sin(mid) > 0.2;
+        return (
+          <g key={a.label} aria-hidden="true">
+            <path d={arc(a.from + gap, a.to - gap, 80.5, 1)} fill="none" stroke={AREA_COLOUR[a.label]} strokeWidth="19" opacity="0.24" />
+            <path d={arc(a.from + gap, a.to - gap, 90, 1)} fill="none" stroke={AREA_COLOUR[a.label]} strokeWidth="2.5" />
+            <path id={`${ringId}${a.label}`} d={low ? arc(a.to, a.from, 86, 0) : arc(a.from, a.to, 75.5, 1)} fill="none" />
+            <text textAnchor="middle" style={{ fontSize: dyslexic() ? 15 : 14, fontWeight: 400, fill: fg('#E8DCC6'), color: fg('#E8DCC6'), letterSpacing: WIDE_FONT() ? '-0.8px' : 0 }}>
+              <textPath href={`#${ringId}${a.label}`} startOffset="50%">{a.label}</textPath>
+            </text>
+          </g>
+        );
+      })}
       {rings.map((v) => (
         <polygon key={v} points={shape(spokes.map(() => v))} fill="none" stroke={bd('#3A3125')} strokeWidth="1" opacity="0.6" />
       ))}
       {spokes.map((s, i) => {
         const [x, y] = pt(i, R);
-        return <line key={s.key} x1={c} y1={c} x2={x} y2={y} stroke={bd('#3A3125')} strokeWidth={focus === s.key ? 2.5 : 1} opacity={focus && focus !== s.key ? 0.35 : 0.8} />;
+        return <line key={s.key} x1={cx} y1={cy} x2={x} y2={y} stroke={bd('#3A3125')} strokeWidth={focus === s.key ? 2.5 : 1} opacity={focus && focus !== s.key ? 0.35 : 0.8} />;
       })}
       {average && <polygon points={shape(average)} fill="none" stroke={fg('#8A7758')} strokeWidth="1.5" strokeDasharray="4 3" />}
       <polygon points={shape(vals)} fill={col} fillOpacity={focus ? 0.18 : 0.3} stroke={col} strokeWidth="2" strokeLinejoin="round" />
@@ -1581,13 +1679,34 @@ function StarDiagram({ p, spokes, average, size = 170, focus = null, colour }) {
         const on = focus === spokes[i].key;
         return <circle key={i} cx={x} cy={y} r={on ? 6 : 3.5} fill={heatColour(v)} stroke={fg('#E8DCC6')} strokeWidth={on ? 1.5 : 0.8} opacity={focus && !on ? 0.5 : 1} />;
       })}
+      {/* A line from the ring to each name that had to sit further out. All of
+          them go under all of the names, so no line crosses a word. */}
+      {L.areas.length > 0 && spokes.map((s, i) => {
+        const { x, y, w } = L.names[i];
+        const [ax, ay] = pt(i, 93), h = icons ? 20 : 10;
+        const dx = x - ax, dy = cy + y - ay;
+        const part = 1 - Math.min(1, w / 2 / Math.abs(dx || 1), h / Math.abs(dy || 1));
+        if (Math.hypot(dx, dy) * part <= 8) return null;
+        return <line key={s.key} x1={ax} y1={ay} x2={ax + dx * part} y2={ay + dy * part} stroke={fg('#8A7758')} strokeWidth="1" opacity="0.7" />;
+      })}
       {spokes.map((s, i) => {
+        const on = focus === s.key;
+        if (words) {
+          const { x, y } = L.names[i];
+          const ink = fg(on ? '#E8DCC6' : '#A8977A');
+          return (
+            <g key={s.key} aria-hidden="true" textAnchor="middle">
+              {icons && <text x={x} y={cy + y - 10} dominantBaseline="central" style={{ fontSize: 17 }}>{s.icon}</text>}
+              <text x={x} y={cy + y + (icons ? 9 : 0)} dominantBaseline="central"
+                    style={{ fontSize: 15, fill: ink, color: ink, fontWeight: on ? 800 : 400, letterSpacing: WIDE_FONT() ? '-0.8px' : 0, stroke: dyslexic() ? palette().raised : '#1C1712', strokeWidth: 4, paintOrder: 'stroke', textDecoration: on ? 'underline' : 'none' }}>{s.label}</text>
+            </g>
+          );
+        }
         const [x, y] = pt(i, R + 12);
-        const dim = focus && focus !== s.key;
         return (
           <text key={s.key} x={x} y={y} textAnchor="middle" dominantBaseline="central" aria-hidden="true"
-                style={{ fontSize: icons ? (n > 6 ? 11 : 14) : 9, fill: fg('#8A7758'), fontWeight: 700, opacity: dim ? 0.35 : 1 }}>
-            {icons ? s.icon : s.short}
+                style={{ fontSize: 9, fill: fg('#8A7758'), fontWeight: 700, opacity: focus && !on ? 0.35 : 1 }}>
+            {s.short}
           </text>
         );
       })}
@@ -1628,6 +1747,7 @@ function StarOverview({ you, onOpen, S }) {
         {fspoke && (
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, fontSize: fs(16), fontWeight: 800, color: fg('#E8DCC6') }}>
             {icons && <span aria-hidden="true">{fspoke.icon}</span>}
+            <span style={{ fontSize: fs(12), fontWeight: 700 }}>{fspoke.label}</span>
             <span style={{ display: 'inline-block', minWidth: 34, textAlign: 'center', padding: '1px 6px', borderRadius: 5, background: `${heatColour(v)}38`, borderBottom: `4px solid ${heatColour(v)}` }}>{Math.round(v)}</span>
           </div>
         )}
@@ -1635,7 +1755,7 @@ function StarOverview({ you, onOpen, S }) {
     );
   };
   const grid = (list) => (
-    <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isMobile() ? 150 : 175}px, 1fr))`, gap: 8 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${dyslexic() ? 'min(100%, 340px)' : mode === 'skills' ? '270px' : isMobile() ? '150px' : '175px'}, 1fr))`, gap: 8 }}>
       {order(list).map(card)}
     </div>
   );
@@ -1648,7 +1768,7 @@ function StarOverview({ you, onOpen, S }) {
       <div role="group" aria-label="Spokes" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
         <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), minWidth: wd(70) }}>Show:</span>
         <button onClick={() => { setMode('areas'); setFocus(null); }} aria-pressed={mode === 'areas'} style={chip(mode === 'areas')}>5 skill areas</button>
-        <button onClick={() => { setMode('skills'); setFocus(null); }} aria-pressed={mode === 'skills'} style={chip(mode === 'skills')}>All 12 skills</button>
+        <button onClick={() => { setMode('skills'); setFocus(null); }} aria-pressed={mode === 'skills'} style={chip(mode === 'skills')}>All {starSpokes('skills').length} skills</button>
       </div>
       <div role="group" aria-label="Compare" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginBottom: 12 }}>
         <span style={{ fontSize: fs(10.5), color: fg('#8A7758'), minWidth: wd(70) }}>Compare:</span>
@@ -1779,7 +1899,7 @@ function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, playPart, S }) {
 }
 
 /* THE WHOLE CLUB, every characteristic. The first team and the development
-   group in one table: who she is, all twelve skills, her understanding of the
+   group in one table: who she is, all her skills, her understanding of the
    game (tier 0 to 3 in each area), her habits, mood, condition and what she
    has played. Far wider than a phone, so it scrolls sideways with the names
    held at the left. Tap a heading to sort (within each group); tap a player
@@ -2545,7 +2665,7 @@ function IndividualFocusPage({ league, you, squad, reserves = [], individual, se
                     gap: '0 14px', fontSize: fs(9), letterSpacing: ls('1px'), textTransform: tt('uppercase'), color: fg('#7A6849'),
                     padding: '0 0 5px', borderBottom: `1px solid ${bd('#2C251C')}` }}>
         <span>{tip('Player', 'Player', 'Her usual position, and the positions you have played her in this season, by quarters.')}</span>
-        <span>{tip('Skills', 'Skills', 'All twelve of her skills. The ones her usual position uses most are underlined.')}</span>
+        <span>{tip('Skills', 'Skills', 'All of her skills. The ones her usual position uses most are underlined.')}</span>
         <span>{tip(`Last ${FORM_MATCHES} matches`, 'Recent matches', `Her numbers over the last ${FORM_MATCHES} matches she played, her best match among them, and any awards.`)}</span>
         <span>{tip('Extra work', 'Extra work', 'Her own session this week. If you leave it, she chooses one for a skill her usual position needs. What you choose stays set until you change it.')}</span>
       </div>}
@@ -5707,7 +5827,7 @@ export default function NetballManager() {
                     );
                   })();
                 const skillsStar = (
-                  <div key="star" style={{ maxWidth: 260, margin: '0 auto 12px' }}>
+                  <div key="star" style={{ maxWidth: dyslexic() ? 380 : 260, margin: '0 auto 12px' }}>
                     <StarDiagram p={selected} spokes={starSpokes('areas')} size={240} colour={ac(prefColour(selected))}
                                  average={you.team.players.length ? starSpokes('areas').map((sp) => you.team.players.reduce((a, q) => a + sp.value(q), 0) / you.team.players.length) : null} />
                     <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), textAlign: 'center', marginTop: 4 }}>

@@ -290,6 +290,8 @@ try {
   }
   // The other pages of the Squad tab.
   await go(p, 'squad', 'stars');
+  await check(panelOf(p, 'Squad stars'), 'stars, five areas');
+  await p.getByRole('button', { name: /^All \d+ skills$/ }).click(); await p.waitForTimeout(200);
   await shot(panelOf(p, 'Squad stars'), 'squad-layouts');
   if (DYSLEXIC) {
     await go(p, 'squad', 'players');

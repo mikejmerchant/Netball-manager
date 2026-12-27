@@ -547,6 +547,34 @@ enough or as a warning, and whether the text below is read before choosing.
 
 ---
 
+## V20. The word under every picture (27 December 2026)
+
+**Observation.** *"The emojis help, but they should also be accompanied by
+the written details, so the user can learn what the emoji means. Otherwise
+they have to guess. The emoji is just to enhance recognition."* This was
+about the stars, which showed only pictures round the edge in this mode. The
+thirteenth skill, Decisions, had no picture either, so its point was blank.
+
+**Hypothesis.** A picture speeds up finding a word already known. It cannot
+teach the word by itself. Thirteen points in a row are also a long list;
+the five skill areas break it into short ones.
+
+**Change.**
+- Every point on a star has its name written under its picture, at full
+  reading size. In this mode a phone shows one star across, not two.
+- With every skill showing, a ring round the star is divided into the five
+  skill areas, each with its name written on it as well as its own colour.
+  The ring and the names are in the classic look too.
+- A name that had to move away from its point has a thin line back to it.
+- Decisions has a picture (a brain), and a test fails if a new skill is
+  added without one.
+
+**Outcome.** *To be reported.* Watch whether she uses the names less as the
+pictures become familiar, and whether the longer page makes comparing players
+harder than two stars side by side did.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
@@ -575,3 +603,5 @@ enough or as a warning, and whether the text below is read before choosing.
     the goal and the action both ways (V15).
 16. **Clear labels show gaps.** If the reader can't find how to do
     something, check that the game offers a way at all (V16).
+17. **A picture never stands alone.** Write its word beside it, every time
+    (V20).
