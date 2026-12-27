@@ -58,7 +58,7 @@ is never the only difference.
 | **Player's page** | The only place for a player's details. | The longest page in the game. Season, mood and roles could be steps of their own. |
 | **Training** | Intros moved behind the heading. Long descriptions only on the chosen session. The report opens by itself. | The line about the week's choices repeats what is chosen below it. Pictures for the sessions. |
 | **Individual focus** | | Twelve two-letter skill names for every player. The densest screen left in classic mode. |
-| **Line-up** | Plan and GA role as pictures. Priority with pictures. Contrast faults in the player picker fixed. | Match instructions are words throughout, about 20 of them. The best next set of pictures. |
+| **Line-up** | Plan, GA role and match instructions as pictures. Priority with pictures. Contrast faults in the player picker fixed. | Nothing planned. |
 | **Match plan** | Contrast faults fixed. In classic mode the players' names were pale on white, and could not be read. | |
 | **Court** | Three speeds as arrows. Slowing in the circle is automatic, except at the fastest. | |
 | **Quarter break** | In dyslexia mode, Start quarter is under every step. | |

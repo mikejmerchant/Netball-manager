@@ -523,6 +523,30 @@ plan at breaks altogether.
 
 ---
 
+## V19. One job each, as a picture (27 December 2026)
+
+**Observation.** The match instructions were the last choice on the Line-up
+page made only of words. Opening one player gave the name of each area of
+understanding, her step, a percentage, what she was working towards, a tier
+number, and *executes*, *stretched* or *flounders*. This came from the
+review of the interface, not from the reader.
+
+**Hypothesis.** The choice needs two things: what the job is, and whether she
+can do it. The rest is about her training, and is already on her own page.
+
+**Change.** Each of the six instructions is a picture at the goal circle,
+with her own bib letters on the player who does the job, and a short caption.
+Under it is one of three signs that differ in shape as well as colour: a full
+circle (*Can do it*), a half circle (*Sometimes*) or a cross (*Not ready*).
+The words about the chosen one are given once, below. In the closed list, a
+player with a job shows its picture; a player without one shows only her
+name. The same in both modes.
+
+**Outcome.** *To be reported.* Watch whether *Sometimes* is taken as good
+enough or as a warning, and whether the text below is read before choosing.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was

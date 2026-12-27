@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { INSTRUCTIONS } from '../src/content.js';
 
 const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 const icons = read('icons.jsx');
@@ -28,4 +29,11 @@ test('every page is under one tab, and there are at most six tabs', () => {
   assert.ok([...nav.matchAll(/\{ id: '/g)].length <= 6);
   const pages = [...nav.matchAll(/\{ tab: '(\w+)'(?:, view: '(\w+)')?/g)].map((m) => `${m[1]}:${m[2] || ''}`);
   assert.equal(new Set(pages).size, pages.length);
+});
+
+test('every match instruction has a picture, and every sign for how well she can do it is drawn', () => {
+  const i = icons.indexOf('const INSTRUCTION_DRAWINGS = {');
+  const drawn = [...icons.slice(i, icons.indexOf('\n};', i)).matchAll(/^ {2}(\w+): \(pos\)/gm)].map((m) => m[1]);
+  assert.deepEqual(drawn.sort(), ['none', ...Object.keys(INSTRUCTIONS)].sort());
+  assert.deepEqual(['can', 'half', 'cannot', 'up', 'down'].filter((n) => !glyphs.has(n)), []);
 });

@@ -76,7 +76,6 @@ import {
   handOf,
   HAND_LABEL,
   instructionOutcome,
-  instructionLadder,
   briefsForPosition,
   isAvailable,
   leagueTable,
@@ -131,7 +130,7 @@ import PaperPopup, { PressStrip } from './Newspaper.jsx';
 import KitScene from './KitScene.jsx';
 import AwardPicture from './AwardPicture.jsx';
 import EvidenceChart from './EvidenceChart.jsx';
-import { Icon, PlanIcon, PlanKey, GaRoleIcon } from './icons.jsx';
+import { Icon, PlanIcon, PlanKey, GaRoleIcon, InstructionIcon } from './icons.jsx';
 import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
@@ -1182,6 +1181,67 @@ function PlanPicker({ value, onPick, familiarity, onSheet = null, locked = false
         <div style={{ marginBottom: 6 }}><strong style={{ color: fg('#E8DCC6') }}>{attack.label}.</strong> {attack.text} {attack.good} {attack.bad}</div>
         <div><strong style={{ color: fg('#E8DCC6') }}>{defence.label}.</strong> {defence.text} {defence.good} {defence.bad}</div>
       </div>
+    </div>
+  );
+}
+
+/* ONE PLAYER'S MATCH INSTRUCTION. Her row shows the job she has, as a picture;
+   opening it shows the jobs her position can be given, and how well she would
+   do each. The words about the chosen one are given once, below. What she
+   understands, and how far she is from the next step, is on her own page. */
+const CAN_DO = {
+  executes: { icon: 'can', col: '#7FA98A', label: 'Can do it', text: 'She can do it.' },
+  stretched: { icon: 'half', col: '#C9A34E', label: 'Sometimes', text: 'She will manage it only some of the time.' },
+  flounders: { icon: 'cannot', col: '#D08A7A', label: 'Not ready', text: 'She is not ready: she will get it wrong, and be worse off than with none.' },
+};
+function InstructionRow({ pos, p, value, open, onOpen, onPick }) {
+  const cur = INSTRUCTIONS[value];
+  const keys = briefsForPosition(pos).flatMap((g) => g.keys);
+  const can = (k) => CAN_DO[instructionOutcome(p, k)];
+  return (
+    <div data-instruct={pos} style={{ borderBottom: `1px solid ${bd('#2C251C')}` }}>
+      <button onClick={onOpen} aria-expanded={open}
+              aria-label={`${pos}, ${p.name}: ${cur ? `${cur.label}. ${can(value).label}` : 'no instruction'}`}
+              style={{
+                display: 'flex', alignItems: 'center', gap: 8, width: '100%', minHeight: 44, padding: '4px 0', textAlign: 'left',
+                fontFamily: 'inherit', fontSize: fs(11), color: fg('#C4B49A'), background: 'none', border: 'none', cursor: 'pointer',
+              }}>
+        <span style={{ color: ac(POSITIONS[pos].colour), fontWeight: 700, width: wd(24) }}>{pos}</span>
+        <span style={{ flex: 1, minWidth: 0, lineHeight: lh(1.4) }}>
+          <Face p={p} />{p.name}
+          {cur && !open && (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6, color: fg('#E3C98A') }}>
+              <Icon name={can(value).icon} size="1em" style={{ color: ac(can(value).col) }} />{cur.label}
+            </span>
+          )}
+        </span>
+        {cur && !open && <InstructionIcon instruction={value} pos={pos} style={{ width: 72, flex: '0 0 auto' }} />}
+        <Icon name={open ? 'up' : 'down'} size="1.3em" />
+      </button>
+      {open && (
+        <div style={{ paddingBottom: 10 }}>
+          <div role="group" aria-label={`Instruction for ${p.name}`}
+               style={{ display: 'grid', gap: 6, gridTemplateColumns: `repeat(${dyslexic() && isMobile() ? 2 : 3}, minmax(0, 1fr))` }}>
+            {[null, ...keys].map((k) => {
+              const on = k ? value === k : !cur;
+              return (
+                <button key={k || 'none'} data-instruction={k || 'none'} onClick={() => onPick(k)} aria-pressed={on} style={tile(on)}>
+                  <InstructionIcon instruction={k || 'none'} pos={pos} />
+                  <span style={{ fontSize: fs(11), fontWeight: 700, lineHeight: lh(1.3), flex: 1 }}>{on && '✓ '}{k ? INSTRUCTIONS[k].label : 'No instruction'}</span>
+                  {k && (
+                    <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5, fontSize: fs(11), color: ac(can(k).col), lineHeight: lh(1.3) }}>
+                      <Icon name={can(k).icon} size="1em" />{can(k).label}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ fontSize: fs(11), color: fg('#A8977A'), marginTop: 6, lineHeight: lh(1.5), maxWidth: '65ch' }}>
+            {cur ? <>{cur.blurb} <strong style={{ color: fg('#E8DCC6') }}>{can(value).text}</strong></> : 'She plays her own game.'}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -6924,118 +6984,21 @@ export default function NetballManager() {
                 );
               })();
             const instrPart = (
-<div style={{ ...S.panel, maxHeight: 420, overflowY: 'auto' }}>
+<div style={S.panel}>
                 <h2 style={S.h}>Match instructions</h2>
-                <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 8px', lineHeight: lh(1.5) }}>
-                  Ask a player to do something specific, to cover a weakness or to answer an opponent’s strength. One step beyond her, she manages it only some of the time. Further beyond, she gets it wrong and is worse off than if you left her alone.
+                <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 8px', lineHeight: lh(1.5), maxWidth: '65ch' }}>
+                  Give a player one job, to cover a weakness or to answer an opponent’s strength. If she is not ready for it, she is worse off than with none.
                 </p>
-                {POS_ORDER.filter((pos) => lineup[pos]).map((pos) => {
-                  const p = playerById(lineup[pos]);
-                  const cur = instructions[pos];
-                  const groups = briefsForPosition(pos);
-                  if (!groups.length) return null;
-                  const dev = you.dev[p.id];
-                  return (
-                    <div key={pos} style={{ marginBottom: 7, paddingBottom: 7, borderBottom: `1px solid ${bd('#2C251C')}` }}>
-                      <div onClick={() => setInstructingId(instructingId === pos ? null : pos)}
-                           style={{ display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer' }}>
-                        <span style={{ fontSize: fs(10), color: ac(POSITIONS[pos].colour), fontWeight: 700, width: wd(24) }}>{pos}</span>
-                        <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
-                        <span style={{ fontSize: fs(10), color: cur ? fg('#E3C98A') : fg('#6B5B42') }}>
-                          {cur && INSTRUCTIONS[cur] ? INSTRUCTIONS[cur].label : 'no instruction'}
-                        </span>
-                      </div>
-
-                      {instructingId === pos && (
-                        <div style={{ marginTop: 6, paddingLeft: 30 }}>
-                          <div onClick={() => { setInstructions((v) => { const n = { ...v }; delete n[pos]; return n; }); setInstructingId(null); }}
-                               style={{ fontSize: fs(10), color: fg('#8A7758'), padding: '4px 0 7px', cursor: 'pointer' }}>
-                            {'\u2014 leave her to it \u2014'}
-                          </div>
-
-                          {groups.map(({ need, keys }) => {
-                            const lad = instructionLadder(p, dev, need);
-                            return (
-                              <div key={need} style={{ marginBottom: 9 }}>
-                                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 3 }}>
-                                  <Info title={`${lad.label} \u2014 ${lad.now}`}
-                                        body={UNDERSTANDING[need].why}
-                                        note={lad.next
-                                          ? `Next step: ${lad.next} She learns it in training, and by playing in a position that uses it.`
-                                          : 'She is on the top step. She carries out every instruction here well.'}>
-                                    <span style={{
-                                      fontSize: fs(9), color: fg('#9A8B6E'), textTransform: tt('uppercase'), letterSpacing: ls('1px'),
-                                      borderBottom: `1px dotted ${bd('#4A3F30')}`,
-                                    }}>{lad.label}</span>
-                                  </Info>
-                                  <span style={{ flex: 1 }} />
-                                  <span style={{ fontSize: fs(9), color: fg('#6B5B42') }}>step {lad.tier} of 3</span>
-                                </div>
-
-                                {/* Progress toward the next rung. Fills and the rung arrives together. */}
-                                <Info block
-                                      title={lad.next ? 'Progress to the next step' : 'Top step reached'}
-                                      body={lad.next
-                                        ? 'How close she is to the next step on this ladder. It fills with training sessions that work on it, and with every quarter she plays in a position that uses it.'
-                                        : 'She has learned everything this ladder can teach, and she carries out every instruction on it well.'}
-                                      note={lad.next
-                                        ? 'When the bar fills, she moves up a step straight away, so it never shows 100. If a bar has not moved for a long time, she has probably gone as far as she can here.'
-                                        : undefined}>
-                                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 5 }}>
-                                    <div style={{
-                                      flex: 1, height: 4, borderRadius: 2, background: bg('#241D15'),
-                                      overflow: 'hidden', border: `1px solid ${bd('#2C251C')}`,
-                                    }}>
-                                      <div style={{
-                                        width: `${lad.percent}%`, height: '100%',
-                                        background: lad.next ? bg('#7FA98A') : bg('#C08A3E'),
-                                      }} />
-                                    </div>
-                                    <span style={{ fontSize: fs(9), color: fg('#6B5B42'), width: wd(26), textAlign: 'right' }}>
-                                      {lad.percent}%
-                                    </span>
-                                  </div>
-                                </Info>
-                                <div style={{ fontSize: fs(9.5), color: fg('#6B5B42'), lineHeight: lh(1.4), marginBottom: 4 }}>
-                                  {lad.next ? `Working towards: ${lad.next}` : 'Top step reached.'}
-                                </div>
-
-                                {keys.map((k) => {
-                                  const ins = INSTRUCTIONS[k];
-                                  const outcome = instructionOutcome(p, k);
-                                  const col = outcome === 'executes' ? ac('#7FA98A')
-                                            : outcome === 'stretched' ? ac('#C9A34E') : ac('#D08A7A');
-                                  const picked = cur === k;
-                                  return (
-                                    <div key={k} onClick={() => { setInstructions((v) => ({ ...v, [pos]: k })); setInstructingId(null); }}
-                                         style={{
-                                           padding: '4px 6px', marginBottom: 2, borderRadius: 4, cursor: 'pointer',
-                                           background: picked ? bg('#33291A') : 'transparent',
-                                           border: `1px solid ${picked ? bd('#C08A3E') : 'transparent'}`,
-                                         }}>
-                                      <div style={{ display: 'flex', gap: 6, alignItems: 'baseline' }}>
-                                        <span style={{ fontSize: fs(9), color: fg('#5C4E39'), width: wd(8) }}>{ins.tier}</span>
-                                        <span style={{ fontSize: fs(11), color: fg('#E8DCC6'), flex: 1 }}>{ins.label}</span>
-                                        <span style={{ fontSize: fs(9), color: ac(col), textTransform: tt('uppercase'), letterSpacing: ls('0.5px') }}>
-                                          {outcome}
-                                        </span>
-                                      </div>
-                                      {picked && (
-                                        <div style={{ fontSize: fs(10), color: fg('#7A6849'), lineHeight: lh(1.35), paddingLeft: 14 }}>
-                                          {ins.blurb}
-                                        </div>
-                                      )}
-                                    </div>
-                                  );
-                                })}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                {POS_ORDER.filter((pos) => lineup[pos]).map((pos) => (
+                  <InstructionRow key={pos} pos={pos} p={playerById(lineup[pos])} value={instructions[pos]}
+                                  open={instructingId === pos}
+                                  onOpen={() => setInstructingId(instructingId === pos ? null : pos)}
+                                  onPick={(k) => setInstructions((v) => {
+                                    const n = { ...v };
+                                    if (k) n[pos] = k; else delete n[pos];
+                                    return n;
+                                  })} />
+                ))}
               </div>
 );
             const benchPart = (

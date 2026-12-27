@@ -333,7 +333,18 @@ try {
   await fillTeamSheet(p);
   await walkSteps(p, 'lineup');
   await shot(panelOf(p, 'Team plan').locator('xpath=..'), 'team-plan');
+  const lineupStep = async (name) => { if (DYSLEXIC) { await p.locator('nav[aria-label="Steps"] button', { hasText: name }).first().click(); await p.waitForTimeout(200); } };
+  await lineupStep('Instructions');
+  // The GA has the most to choose from. Give her one, show it, and take it back.
+  await p.click('[data-instruct="GA"] > button');
+  await p.click('[data-instruct="GA"] [data-instruction="show_for_it"]');
   await shot(panelOf(p, 'Match instructions'), 'instructions');
+  await p.click('[data-instruct="GA"] > button');
+  await check(panelOf(p, 'Match instructions'), 'instructions closed');
+  await p.click('[data-instruct="GA"] > button');
+  await p.click('[data-instruct="GA"] [data-instruction="none"]');
+  await p.click('[data-instruct="GA"] > button');
+  await lineupStep('Pick the team');
   await shot(panelOf(p, 'Scouting'), 'scouting');
 
   // The match plan, then back. In dyslexia mode, lay the steps out on one

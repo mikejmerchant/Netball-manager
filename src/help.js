@@ -450,11 +450,11 @@ export const HELP_ENTRIES = [
   },
   {
     id: 'instructions', term: 'Match instructions', section: 'Match day',
-    image: 'instructions', caption: 'Instructions for each player on the team sheet.',
+    image: 'instructions', caption: 'The instructions one player can be given, and how well she would do each.',
     text: [
-      'You can give each player on the team sheet one instruction for the match. Tap her name to see the instructions for her position and choose one. Or leave her with none.',
+      'You can give each player on the team sheet one instruction for the match. Tap her name to see a picture of each one her position can have, and choose one. Or leave her with none.',
       'An instruction belongs to the position, not the player. Whoever plays there follows it.',
-      'Use one to cover a weakness, or to answer an opponent’s strength: none is worth giving every time. She needs the understanding to carry it out. One step short, she manages it only some of the time; further short, she gets it wrong and is worse off than with none.',
+      'Use one to cover a weakness, or to answer an opponent’s strength: none is worth giving every time. She needs the understanding to carry it out, and the sign under each picture tells you if she has it: a full circle means she can do it, a half circle means only some of the time, and a cross means she is not ready, so she gets it wrong and is worse off than with none. Her understanding is on her own page.',
     ],
     see: ['team-sheet'],
   },

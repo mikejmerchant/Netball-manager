@@ -7,8 +7,10 @@
                one drawing for each way of attacking and of defending, laid
                over the same court, so all six plans come from five parts.
    GaRoleIcon  where the GA works, drawn at the goal circle.
+   InstructionIcon  one match instruction, drawn at the goal circle. The
+               player who is asked wears her own bib letters.
 
-   The two court pictures always sit on their own dark tile, in the sheet's
+   The court pictures always sit on their own dark tile, in the sheet's
    colours, so a plan looks the same in every theme and tint. Attackers are
    plain dots; defenders carry a cross, so colour is not the only difference.
    A plan is how one team does both, so neither colour means "the opposition".
@@ -78,6 +80,12 @@ const GLYPHS = {
   defence: <><path d="M12 3l7.5 2.500v6c0 4.5-3 7.5-7.5 9.5-4.5-2-7.5-5-7.5-9.500v-6z" /><path d="M8.5 9l7 7M15.5 9l-7 7" /></>,
   commentary: <><path d="M4 10v4h3l8 4.500v-13L7 10z" /><path d="M18.5 9a4 4 0 0 1 0 6M7.5 14.500l1.5 5h2.500l-1-4" /></>,
   stats: <path d="M5 20v-7M12 20V4M19 20v-11" strokeWidth="3.4" />,
+  // how well she can do it: all of the time, some of it, not yet
+  can: <circle cx="12" cy="12" r="8.5" fill="currentColor" />,
+  half: <><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5a8.5 8.5 0 0 0 0 17z" fill="currentColor" stroke="none" /></>,
+  cannot: <path d="M5 5l14 14M19 5L5 19" strokeWidth="3.4" />,
+  down: <path d="M5 9l7 7 7-7" strokeWidth="2.4" />,
+  up: <path d="M5 15l7-7 7 7" strokeWidth="2.4" />,
 };
 
 export function Icon({ name, size = '1.5em', style }) {
@@ -203,11 +211,11 @@ export function PlanIcon({ attack, defence, style }) {
 }
 
 /* A player in a lettered bib, for the GA pictures. */
-const Bib = ({ x, y, text, strong }) => (
+const Bib = ({ x, y, text, strong, ink = INK.attack }) => (
   <g>
-    <circle cx={x} cy={y} r="11" fill={strong ? INK.attack : INK.tile} stroke={INK.attack} strokeWidth="2" />
+    <circle cx={x} cy={y} r="11" fill={strong ? ink : INK.tile} stroke={ink} strokeWidth="2" />
     <text x={x} y={y + 4} textAnchor="middle" fontSize="11" fontWeight="800" fontFamily="Verdana, Arial, sans-serif"
-          fill={strong ? INK.tile : INK.attack}>{text}</text>
+          fill={strong ? INK.tile : ink}>{text}</text>
   </g>
 );
 /* The GA is the filled bib; the GS is the outlined one. The post is the small
@@ -220,15 +228,35 @@ const GA_DRAWINGS = {
   link: <><Bib x={14} y={62} text="GA" strong /><Bib x={96} y={42} text="GS" /><path d="M27 58C40 52 48 48 58 45" style={run} /><Head x={69} y={42} deg={-14} size={9} /></>,
   decoy: <><Bib x={44} y={16} text="GA" strong /><Bib x={96} y={42} text="GS" /><Defender x={67} y={20} r={7.5} /><path d="M31 15h-9" style={run} /><Head x={13} y={15} deg={180} size={9} /><circle cx="74" cy="50" r="8" fill="none" stroke={INK.attack} strokeWidth="1.6" strokeDasharray="3 3" /></>,
 };
-export function GaRoleIcon({ role, style }) {
-  return (
-    <svg viewBox="-3 -3 126 90" aria-hidden="true" focusable="false"
-         style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 6, background: INK.tile, ...style }}>
-      <g fill="none" stroke={INK.line} strokeWidth="2">
-        <path d="M0 0h110v84H0M110 4a48 38 0 0 0 0 76" />
-        <circle cx="114.5" cy="42" r="4" />
-      </g>
-      {GA_DRAWINGS[role]}
-    </svg>
-  );
-}
+/* One end of the court, with the post on the right. */
+const GoalEnd = ({ children, style }) => (
+  <svg viewBox="-3 -3 126 90" aria-hidden="true" focusable="false"
+       style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 6, background: INK.tile, ...style }}>
+    <g fill="none" stroke={INK.line} strokeWidth="2">
+      <path d="M0 0h110v84H0M110 4a48 38 0 0 0 0 76" />
+      <circle cx="114.5" cy="42" r="4" />
+    </g>
+    {children}
+  </svg>
+);
+export const GaRoleIcon = ({ role, style }) => <GoalEnd style={style}>{GA_DRAWINGS[role]}</GoalEnd>;
+
+/* The match instructions. She is the lettered bib: amber when the job is an
+   attacking one, coral when it is a defending one. */
+const Ball = ({ x, y }) => <circle cx={x} cy={y} r="4.5" fill="#F3E7CF" stroke={INK.tile} strokeWidth="1.5" />;
+const INSTRUCTION_DRAWINGS = {
+  // she stands between the attacker and the post
+  stay_goalside: (pos) => <><Attacker x={24} y={42} /><path d="M36 42h11" style={run} /><Head x={59} y={42} deg={0} size={10} /><Bib x={76} y={42} text={pos} ink={INK.defend} strong /><path d="M90 42h17" fill="none" stroke={INK.defend} strokeWidth="2.6" strokeDasharray="4 4" /></>,
+  // she shuts one side, so the attacker has to go the other way
+  force_her_weak_side: (pos) => <><Attacker x={28} y={46} /><path d="M37 40L49 32" style={run} /><path d="M52 16L63 37" fill="none" stroke={INK.defend} strokeWidth="4" strokeLinecap="round" /><Bib x={76} y={20} text={pos} ink={INK.defend} strong /><path d="M34 56C44 68 60 70 76 68" style={run} /><Head x={89} y={65} deg={-10} size={11} /></>,
+  // the near pass, not the far one
+  take_the_safe_ball: (pos) => <><Bib x={16} y={60} text={pos} strong /><path d="M31 60h12" style={pass} /><Head x={55} y={60} deg={0} size={10} /><Attacker x={66} y={60} /><path d="M27 50L46 35" fill="none" stroke={INK.line} strokeWidth="2.4" strokeDasharray="3 5" strokeLinecap="round" /><Defender x={56} y={28} /><Attacker x={86} y={16} /></>,
+  // off up the court while her marker is still turning
+  go_at_once: (pos) => <><path d="M3 34h9M1 42h11M3 50h9" fill="none" stroke={INK.attack} strokeWidth="2.4" strokeLinecap="round" /><Bib x={28} y={42} text={pos} strong /><path d="M44 38.500h36v-8l22 11.500-22 11.500v-8H44z" fill={INK.attack} /><Defender x={28} y={69} /></>,
+  // towards the player with the ball
+  show_for_it: (pos) => <><Attacker x={14} y={42} r={8} /><Ball x={25} y={35} /><Defender x={98} y={42} /><Bib x={76} y={42} text={pos} strong /><path d="M61 42H50" style={run} /><Head x={36} y={42} deg={180} size={11} /></>,
+  // round her defender to the post
+  work_the_circle: (pos) => <><Bib x={58} y={34} text={pos} strong /><Defender x={83} y={38} r={8} /><path d="M61 49C68 70 92 70 101 58" style={run} /><Head x={107} y={49} deg={-55} size={11} /></>,
+  none: (pos) => <Bib x={55} y={42} text={pos} />,
+};
+export const InstructionIcon = ({ instruction = 'none', pos, style }) => <GoalEnd style={style}>{INSTRUCTION_DRAWINGS[instruction](pos)}</GoalEnd>;
