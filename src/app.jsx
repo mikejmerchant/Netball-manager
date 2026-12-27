@@ -143,7 +143,9 @@ import {
 import { quarterObservations } from './observations.js';
 import { placeInQuarter, lineupFromPlan } from './matchplan.js';
 import { assignFaces, faceOf } from './faces.js';
-import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, showFaces, showSkillIcons, palette, TINTS, FONTS } from './theme.js';
+import { assignLooks, lookOf, HEADBANDS } from './looks.js';
+import { NetballAvatar } from './NetballAvatar.jsx';
+import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, showAnimals, showPortraits, showSkillIcons, palette, TINTS, FONTS, PICTURES } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
 
 /* ============================================================
@@ -877,28 +879,48 @@ const sessionOption = (id) => {
 /* DYSLEXIA MODE: "Hope R", not "Hope Rayner": less to read in every list.
    If two girls in `among` would both come out as "Hope R", both keep their
    full names so they can still be told apart. */
-/* DYSLEXIA MODE: her face (faces.js), before her name. The manager's club
-   comes from `you` or, on screens that are not passed it, from ClubCtx.
-   Girls from other clubs have no face, so this draws nothing for them. */
+/* THE PICTURE BEFORE A PLAYER'S NAME: her portrait or her animal face, as the
+   reading settings say. The manager's club comes from `you` or, on screens
+   that are not passed it, from ClubCtx. Players from other clubs have
+   neither, so this draws nothing for them.
+   Lists show her head only, 24px tall: the most a row holds without growing
+   (dyslexia log, V5). `size` asks for a bigger one where there is room. */
 const ClubCtx = createContext(null);
-function Face({ you, p }) {
+const LIST_FACE = 24;
+function Face({ you, p, size = LIST_FACE, gap = 6 }) {
   const ctx = useContext(ClubCtx);
-  const f = showFaces() ? faceOf(you || ctx, p) : '';
-  return f ? <span aria-hidden="true" style={{ fontSize: '1.3em', marginRight: 6, lineHeight: 1 }}>{f}</span> : null;
+  const club = you || ctx;
+  if (showPortraits()) return <Portrait you={club} p={p} size={size} view="head" style={{ marginRight: gap }} />;
+  const f = showAnimals() ? faceOf(club, p) : '';
+  return f ? <span aria-hidden="true" style={{ fontSize: size > LIST_FACE ? Math.round(size * 0.8) : '1.3em', marginRight: gap, lineHeight: 1 }}>{f}</span> : null;
 }
 
-/* DYSLEXIA MODE: a line of text (match commentary) with each of the
-   manager's girls' faces put before her name wherever it appears. */
+/* Her portrait in the club's kit. The full view has a bib, in the colour her
+   position has everywhere else in the game. Only drawn when portraits are on. */
+function Portrait({ you, p, size, view = 'full', style }) {
+  const look = showPortraits() ? lookOf(you, p) : null;
+  if (!look) return null;
+  const kit = kitOf(you);
+  const pos = view === 'full' ? preferredPos(p) : '';
+  return (
+    <NetballAvatar size={size} view={view} skin={look.skin} hairColor={look.hair} hairStyle={look.style} eyeColor={look.eyes}
+                   headbandColor={HEADBANDS[look.band] || null} position={pos} dressColor={kit.primary} trimColor={kit.secondary}
+                   bibColor={pos ? POSITIONS[pos].colour : kit.primary} bibTextColor="#191510" style={style} />
+  );
+}
+
+/* A line of text (match commentary) with the picture of each of the
+   manager's players put before her name wherever it appears. */
 const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 function WithFaces({ text }) {
   const club = useContext(ClubCtx);
-  if (!showFaces() || !club || !club.faces || typeof text !== 'string') return text;
-  const members = [...club.team.players, ...(club.development || [])].filter((p) => club.faces[p.id]);
+  if (!(showAnimals() || showPortraits()) || !club || typeof text !== 'string') return text;
+  const members = [...club.team.players, ...(club.development || [])];
   if (!members.length) return text;
-  const byName = new Map(members.map((p) => [p.name, club.faces[p.id]]));
+  const byName = new Map(members.map((p) => [p.name, p]));
   const re = new RegExp(`(${[...byName.keys()].sort((a, b) => b.length - a.length).map(escapeRe).join('|')})`, 'g');
   return text.split(re).map((bit, i) => (byName.has(bit)
-    ? <React.Fragment key={i}><span aria-hidden="true" style={{ fontSize: '1.2em', marginRight: 4 }}>{byName.get(bit)}</span>{bit}</React.Fragment>
+    ? <React.Fragment key={i}><Face you={club} p={byName.get(bit)} gap={4} />{bit}</React.Fragment>
     : bit));
 }
 
@@ -1739,7 +1761,7 @@ function StarOverview({ you, onOpen, S }) {
               style={{ background: dyslexic() ? (palette().raised || bg('#1C1712')) : '#1C1712', border: `1px solid ${bd('#3A3125')}`, borderRadius: 8, padding: '8px 8px 6px',
                        cursor: 'pointer', textAlign: 'left', font: 'inherit', color: 'inherit', display: 'flex', flexDirection: 'column', gap: 2 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: fs(12), color: fg('#E8DCC6'), fontWeight: 700, minWidth: 0 }}>
-          <Face you={you} p={p} />
+          <Face you={you} p={p} size={40} />
           <span style={{ flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{shortName(p.name, names)}</span>
           <span style={{ fontSize: fs(11), color: ac(prefColour(p)) }}>{prefLabel(p)}</span>
         </div>
@@ -1807,7 +1829,7 @@ function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, playPart, S }) {
   const names = squad.map((q) => q.name);
   const byId = new Map(squad.map((p) => [p.id, p]));
   const ok = (id) => you.avail[id] && isAvailable(you.avail[id]);
-  const label = (p) => `${showFaces() ? `${faceOf(you, p)} ` : ''}${shortName(p.name, names)}`;
+  const label = (p) => `${showAnimals() ? `${faceOf(you, p)} ` : ''}${shortName(p.name, names)}`;
   const editable = (q) => currentQ !== null && q >= currentQ;
   const quarters = [1, 2, 3, 4];
   const count = (id) => quarters.filter((q) => POS_ORDER.some((pos) => plan[q] && plan[q][pos] === id)).length;
@@ -1855,6 +1877,9 @@ function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, playPart, S }) {
                   return (
                     <td key={q} style={{ ...td, ...(q === currentQ ? { background: dyslexic() ? palette().raised : '#1C1712' } : {}) }}>
                       {editable(q) ? (
+                        /* A drop-down cannot hold a drawing, so the chosen player's portrait goes beside it. */
+                        <div style={{ display: 'flex', alignItems: 'center' }}>
+                        {p && showPortraits() && <Face you={you} p={p} gap={4} />}
                         <select value={id || ''} onChange={(e) => onSet(q, pos, e.target.value)} aria-label={`Quarter ${q}, ${pos}`}
                                 style={{ ...select, ...(out ? { borderColor: ac('#B44A3E') } : !id ? { borderStyle: 'dashed' } : {}) }}>
                           <option value="">— choose —</option>
@@ -1862,8 +1887,9 @@ function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, playPart, S }) {
                             <option key={x.id} value={x.id}>{label(x)} · {prefLabel(x)}{ok(x.id) ? '' : ' (out)'}</option>
                           ))}
                         </select>
+                        </div>
                       ) : (
-                        <span style={{ fontSize: fs(12), color: fg('#C4B49A'), padding: '7px 6px', display: 'block' }}>{p ? label(p) : '—'}</span>
+                        <span style={{ fontSize: fs(12), color: fg('#C4B49A'), padding: '7px 6px', display: 'block' }}>{p && showPortraits() && <Face you={you} p={p} gap={4} />}{p ? label(p) : '—'}</span>
                       )}
                       {out && <span style={{ display: 'block', fontSize: fs(10), color: ac('#B44A3E') }}>{absenceLabel(you.avail[id])}</span>}
                     </td>
@@ -1875,7 +1901,7 @@ function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, playPart, S }) {
         </table>
       </div>
       <h3 style={{ ...S.h, fontSize: fs(12), margin: '16px 0 6px' }}>Quarters each</h3>
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${isMobile() ? 150 : 190}px, 1fr))`, gap: '4px 14px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(auto-fill, minmax(${(isMobile() ? 150 : 190) + (showPortraits() ? 30 : 0)}px, 1fr))`, gap: '4px 14px' }}>
         {squad.map((p) => {
           const n = count(p.id);
           return (
@@ -1945,7 +1971,7 @@ function ClubTable({ you, onOpen, S }) {
   ];
   const skills = SKILL_GROUPS.flatMap((g) => g.keys);
   const groupStart = new Set(SKILL_GROUPS.map((g) => g.keys[0]));
-  const nameW = isMobile() ? 118 : 170;
+  const nameW = (isMobile() ? 118 : 170) + (showPortraits() ? 30 : 0);   // room for her portrait
   const stick = (extra = {}) => ({ position: 'sticky', left: 0, zIndex: 1, background: bg('#221C15'), ...extra });
   const head = (key, label, title, body, extra = {}) => (
     <th key={key} onClick={() => toggle(key)}
@@ -2107,7 +2133,7 @@ function PlayedTable({ view, S }) {
     <GroupedTable S={S} groups={groups} rows={view.performances} rowKey={(c) => c.player.id}
                   first={{ label: 'Player', cell: (c) => (
                     <span style={{ whiteSpace: 'nowrap' }}>
-                      {c.player.name}{' '}
+                      <Face p={c.player} />{c.player.name}{' '}
                       <span style={{ color: ac(POSITIONS[c.pos].colour), fontWeight: 700 }}>{c.pos}</span>
                     </span>
                   ) }} />
@@ -3512,7 +3538,7 @@ function WordWithHer({ word, player, onWord, onSkip, S }) {
       background: bg('#2A2318'), border: `1px solid ${bd('#4A3D2A')}`, color: fg('#EDE2CC'),
       fontSize: fs(12), lineHeight: lh(1.5), ...(dyslexic() ? { maxWidth: '65ch' } : {}),
     }}>
-      🗨️ {WORD_INTRO[word.moment](first, word)}
+      <Face p={player} size={36} />🗨️ {WORD_INTRO[word.moment](first, word)}
       {!reply && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
           {REPLIES.map((r) => (
@@ -4180,34 +4206,45 @@ function ReadingSettings({ reading, onChange, S, compact = false }) {
             </div>
           </div>
           <div>
-            <div style={label}>Pictures</div>
-            <div style={{ display: 'grid', gap: 8 }}>
-              {[
-                ['faces', 'Player faces', '🦊', 'A different animal face beside each player’s name.'],
-                ['skillIcons', 'Skill pictures', '🎯', 'A picture beside each skill, such as 🎯 for Shooting.'],
-              ].map(([key, title, icon, note]) => {
-                const v = reading[key] !== false;
-                return (
-                  <div key={key}>
-                    <div style={{ fontSize: fs(11), color: fg('#E8DCC6'), marginBottom: 4 }}>
-                      <span aria-hidden="true" style={{ marginRight: 6 }}>{icon}</span>{title}
-                    </div>
-                    <div role="group" aria-label={title} style={{ display: 'flex', gap: 6 }}>
-                      <button onClick={() => onChange({ [key]: false })} aria-pressed={!v}
-                              style={{ ...S.btn(!v), flex: 1, padding: '8px 10px' }}>{up('OFF')}</button>
-                      <button onClick={() => onChange({ [key]: true })} aria-pressed={v}
-                              style={{ ...S.btn(v), flex: 1, padding: '8px 10px' }}>{up('ON')}</button>
-                    </div>
-                    {!compact && (
-                      <p style={{ fontSize: fs(10.5), color: fg('#8A7758'), margin: '4px 0 0', lineHeight: lh(1.5) }}>{note}</p>
-                    )}
-                  </div>
-                );
-              })}
+            <div style={label}>Skill pictures</div>
+            <div role="group" aria-label="Skill pictures" style={{ display: 'flex', gap: 6 }}>
+              {[[false, 'OFF'], [true, 'ON']].map(([v, word]) => (
+                <button key={word} onClick={() => onChange({ skillIcons: v })} aria-pressed={(reading.skillIcons !== false) === v}
+                        style={{ ...S.btn((reading.skillIcons !== false) === v), flex: 1, padding: '8px 10px' }}>{up(word)}</button>
+              ))}
             </div>
+            {!compact && (
+              <p style={{ fontSize: fs(10.5), color: fg('#8A7758'), margin: '4px 0 0', lineHeight: lh(1.5) }}>
+                A picture beside each skill, such as <span aria-hidden="true">🎯</span> for Shooting.
+              </p>
+            )}
           </div>
         </>
       )}
+      {/* In both modes: what goes beside each player's name. */}
+      <div>
+        <div style={label}>Player pictures</div>
+        <div role="group" aria-label="Player pictures" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
+          {PICTURES.map((x) => {
+            const picked = reading.pictures === x.id;
+            return (
+              <button key={x.id} onClick={() => onChange({ pictures: x.id })} aria-pressed={picked} data-pictures={x.id}
+                      style={{ ...S.btn(picked), padding: '8px 4px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+                <span aria-hidden="true" style={{ height: 32, display: 'grid', placeItems: 'center', fontSize: 24, lineHeight: 1 }}>
+                  {x.id === 'portraits' ? <NetballAvatar size={32} view="head" hairStyle="puffs" headbandColor={HEADBANDS.blue} />
+                    : x.id === 'animals' ? '🦊' : '–'}
+                </span>
+                {x.label}
+              </button>
+            );
+          })}
+        </div>
+        {!compact && (
+          <p style={{ fontSize: fs(10.5), color: fg('#8A7758'), margin: '6px 0 0', lineHeight: lh(1.5) }}>
+            {(PICTURES.find((x) => x.id === reading.pictures) || PICTURES[0]).note}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
@@ -4394,6 +4431,7 @@ export default function NetballManager() {
     // Every girl's face for dyslexia mode (faces.js). Idempotent, and saved
     // with the club so she keeps it.
     assignFaces(club);
+    assignLooks(club);      // and her portrait, the same way (looks.js)
     return club;
   }, [league]);
   const squad = you.team.players;
@@ -5764,8 +5802,9 @@ export default function NetballManager() {
                    column; dyslexia mode as three steps. */
                 const headerPart = (
 <>
-<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <h2 style={{ ...S.h, flex: 1 }}><Face you={you} p={selected} />{selected.name}</h2>
+<div style={{ display: 'flex', alignItems: 'center', gap: 8, ...(showPortraits() && isMobile() ? { flexWrap: 'wrap' } : {}) }}>
+                    <Portrait you={you} p={selected} size={isMobile() ? 80 : 112} style={{ borderRadius: 8, margin: '0 6px 10px 0' }} />
+                    <h2 style={{ ...S.h, flex: 1 }}>{showAnimals() && <Face you={you} p={selected} />}{selected.name}</h2>
                     <button onClick={() => { setNotebookOnly(selected.id); setProfileId(null); setTab('notebook'); }}
                             title="Open the notebook at what was said with her"
                             style={{ ...S.btn(false), padding: '4px 9px', fontSize: fs(10), marginBottom: 10 }}>
@@ -6701,11 +6740,12 @@ export default function NetballManager() {
                           background: bg(POSITIONS[pos].colour), color: fg('#191510'), font: ft('800 11px ui-sans-serif'),
                         }}>{pos}</span>
                       </Info>
+                      {p && showPortraits() && <Face you={you} p={p} size={36} gap={0} />}
                       <div style={{ flex: 1, minWidth: 0 }}>
                         {p ? (
                           <>
                             <div style={{ fontSize: fs(12), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                              <Face you={you} p={p} />{p.name}
+                              {showAnimals() && <Face you={you} p={p} />}{p.name}
                             </div>
                             <div style={{ fontSize: fs(10), color: fg('#7A6849'), display: 'flex', alignItems: 'center', gap: 6, ...(dyslexic() ? { flexWrap: 'wrap', columnGap: 12 } : {}) }}>
                               <span style={dyslexic() ? { flexBasis: '100%' } : undefined}>{POS_KEY_ATTRS[pos].map((k) => `${dyslexic() ? `${skillIcon(k) ? `${skillIcon(k)} ` : ''}${k}` : k.slice(0, 2)} ${p.attr[k]}`).join(' · ')}</span>
@@ -7526,7 +7566,7 @@ export default function NetballManager() {
                       Players’ Player of the Match, chosen by {view.opponent}
                     </div>
                     <div style={{ fontSize: fs(15), color: fg('#F5E9D4') }}>
-                      {view.oppChoice.player.name}
+                      <Face p={view.oppChoice.player} />{view.oppChoice.player.name}
                       <span style={{ fontSize: fs(11), color: ac(POSITIONS[view.oppChoice.pos].colour), marginLeft: 7 }}>
                         {view.oppChoice.pos}
                       </span>
@@ -7592,7 +7632,7 @@ export default function NetballManager() {
                         </span>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontSize: fs(12.5), color: fg('#E8DCC6') }}>
-                            {c.player.name}
+                            <Face p={c.player} />{c.player.name}
                             {theirPick && <span style={{ fontSize: fs(10), color: fg('#E3C98A'), marginLeft: 8 }}>🏅 Chosen by {view.opponent}</span>}
                           </div>
                           <div style={{ fontSize: fs(10.5), color: fg('#A8977A'), lineHeight: lh(1.45) }}>
@@ -7614,7 +7654,7 @@ export default function NetballManager() {
                     <h2 style={S.h}>Coach's Player of the Match</h2>
                     {view.playersPlayer ? (
                       <div style={{ fontSize: fs(13), color: fg('#E8DCC6') }}>
-                        {view.playersPlayer.name}
+                        <Face p={view.playersPlayer} />{view.playersPlayer.name}
                         <span style={{ fontSize: fs(11), color: ac(POSITIONS[view.playersPlayer.pos]?.colour), marginLeft: 7 }}>{view.playersPlayer.pos}</span>
                       </div>
                     ) : (
@@ -7709,7 +7749,7 @@ export default function NetballManager() {
                       {view.performances.map((c) => (
                         <tr key={c.player.id} style={{ borderTop: `1px solid ${bd('#2C251C')}` }}>
                           <td style={{ padding: '5px 3px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
-                            {c.player.name}{' '}
+                            <Face p={c.player} />{c.player.name}{' '}
                             <span style={{ color: ac(POSITIONS[c.pos].colour), fontSize: fs(9) }}>{c.pos}</span>
                           </td>
                           <td style={{ padding: '5px 3px', textAlign: 'right', color: fg('#8A7758') }}>{c.quarters}</td>

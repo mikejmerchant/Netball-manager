@@ -575,6 +575,37 @@ harder than two stars side by side did.
 
 ---
 
+## V21. Trial: drawn portraits in place of animal faces (27 December 2026)
+
+**Request.** To see whether profile pictures make the game better, and
+whether they cut down reading.
+
+**Hypothesis.** A drawn person is a better match for "a player" than a fox,
+so she may be remembered sooner, and may make the squad feel like people. The
+risk is the one in V3: human faces look alike at list size.
+
+**Change.** A trial, with the animals one tap away.
+- *Player pictures* in the settings: **Portraits**, **Animals** or **None**.
+  It now works with the mode off as well as on. Portraits is the setting to
+  start with. A reader who had turned faces off keeps them off.
+- Portraits are pixel art from the designer's generator. Hair was made
+  deeper, and each of the six styles given its own outline, because at 24px
+  hair is what can be seen.
+- Looks are shared out, not left to chance: a newcomer gets the look least
+  like her club-mates', with hair shape counting most (V3's principle).
+- Lists show the head only, 24px tall (V5). Bigger where there is room: the
+  line-up rows, the star cards, and her own page, where the bib shows too.
+- The bib's W is five pixels wide. At three, WD read as HD.
+- Nothing on the match court (V4).
+
+**Outcome.** *To be reported.* Things to try: ask her to find a player in the
+squad table with Portraits, then with Animals, and time both. After a few
+matches, cover the names on the line-up and ask who is who. Watch for two
+players she mixes up, and whether losing an animal she already knew is a
+step back.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was

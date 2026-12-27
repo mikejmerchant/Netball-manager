@@ -36,9 +36,15 @@ export const FONTS = [
   { id: 'opendyslexic', label: 'OpenDyslexic', note: 'Heavier letter bottoms' },
 ];
 
-/* faces and skillIcons: the picture clues in dyslexia mode, a face beside
-   each girl's name and a picture beside each skill. Both on unless turned off. */
-export const DEFAULT_READING = { on: false, tint: 'cream', font: 'verdana', faces: true, skillIcons: true };
+/* pictures: what goes beside each player's name, in both modes: her drawn
+   portrait (NetballAvatar.jsx), an animal face (faces.js) or nothing.
+   skillIcons: a picture beside each skill, in dyslexia mode only. */
+export const PICTURES = [
+  { id: 'portraits', label: 'Portraits', note: 'A drawing of each player, in your kit.' },
+  { id: 'animals', label: 'Animals', note: 'A different animal for each player.' },
+  { id: 'none', label: 'None', note: 'Names only.' },
+];
+export const DEFAULT_READING = { on: false, tint: 'cream', font: 'verdana', pictures: 'portraits', skillIcons: true };
 
 export function loadReading() {
   try {
@@ -48,7 +54,9 @@ export function loadReading() {
       on: !!raw.on,
       tint: TINTS.some((t) => t.id === raw.tint) ? raw.tint : DEFAULT_READING.tint,
       font: FONTS.some((f) => f.id === raw.font) ? raw.font : DEFAULT_READING.font,
-      faces: raw.faces !== false,
+      // `faces` is the on/off switch from before portraits: off stays off.
+      pictures: PICTURES.some((x) => x.id === raw.pictures) ? raw.pictures
+        : raw.faces === false ? 'none' : DEFAULT_READING.pictures,
       skillIcons: raw.skillIcons !== false,
     };
   } catch {
@@ -96,14 +104,15 @@ let outputs = new Set();   // colours already translated: passing one in again c
 
 export function setReading(r) {
   if (r.on === reading.on && r.tint === reading.tint && r.font === reading.font
-      && r.faces === reading.faces && r.skillIcons === reading.skillIcons) return;
+      && r.pictures === reading.pictures && r.skillIcons === reading.skillIcons) return;
   reading = { ...r };
   cache = new Map();
   outputs = new Set();
 }
 
 export const dyslexic = () => reading.on;
-export const showFaces = () => reading.on && reading.faces !== false;
+export const showAnimals = () => reading.pictures === 'animals';
+export const showPortraits = () => reading.pictures === 'portraits';
 export const showSkillIcons = () => reading.on && reading.skillIcons !== false;
 export const palette = () => PALETTES[reading.tint] || PALETTES.cream;
 

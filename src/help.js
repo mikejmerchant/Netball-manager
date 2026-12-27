@@ -90,11 +90,21 @@ export const HELP_ENTRIES = [
       'The week’s news is shown five stories at a time. Press Older and Newer to turn the page.',
       'Turn it on or off on the title screen, or in settings at the top of every screen. The game remembers your choice on this device. It is not part of a saved game.',
       'When it is on, you can choose a background: cream, peach, pale blue or soft dark. You can also choose a font: Verdana or OpenDyslexic.',
-      'Pictures help you find things without reading. Each player at your club has her own animal face beside her name, and each skill has its own picture, such as 🎯 for Shooting. Turn Player faces or Skill pictures off under Pictures in the reading settings.',
+      'Pictures help you find things without reading. Each skill has its own picture, such as 🎯 for Shooting. Turn Skill pictures off in the reading settings.',
       'Skill scores in the squad tables are shown as coloured bars, with the number beside them. Players are shown with their first name and the first letter of their surname, such as Hope R.',
       'Colours that mean something, like good and bad news or how strong a skill is, use blue and orange instead of green and red. They always come with a number, a word or a mark too.',
     ],
-    see: ['basics', 'club'],
+    see: ['basics', 'player-pictures', 'club'],
+  },
+  {
+    id: 'player-pictures', term: 'Player pictures', section: 'Getting started',
+    text: [
+      'A picture beside each player’s name helps you find her without reading. She keeps the same picture for as long as she is at your club.',
+      'Choose what you see under Player pictures in settings, or on the title screen. Portraits are drawings of your players. Animals gives each player her own animal face. None shows names only.',
+      'In lists you see a portrait’s head and hair. On her own page you see her in your club’s kit, with a bib showing the position she usually plays. If you change the kit, the portraits change too.',
+      'Only players at your club have a picture, in the first team and the reserves. You can change the setting at any time.',
+    ],
+    see: ['reading', 'player-detail', 'club'],
   },
 
   /* ---- The week -------------------------------------------------------- */
