@@ -35,7 +35,7 @@ const league = E.makeLeague(4242);
 const [home, away] = league.clubs.filter((c) => !c.isPlayer);
 const lineup = aiLineup(home.team, home.avail, null);
 const start = (plan, opts = {}) => E.createMatch(home.team, away.team, plan, 77, lineup, {}, away.avail,
-  { headless: true, managedAvail: home.avail, opponentTactics: away.tactics, engine: 'chain', ...opts });
+  { headless: true, managedAvail: home.avail, opponentTactics: away.tactics, ...opts });
 
 test('the computer chooses for its own teams only, and the club’s plan is left as it was', () => {
   const plan = { ...home.tactics }, theirs = { ...away.tactics };
@@ -45,7 +45,6 @@ test('the computer chooses for its own teams only, and the club’s plan is left
   assert.deepEqual(away.tactics, theirs);
   assert.ok(GA_ROLE_CHOICES[start(plan, { homeIsAI: true }).tactics.gaRole], 'both, when the computer runs both');
   assert.equal(start(plan, { opponentTactics: { ...theirs, gaRole: 'link' } }).awayTactics.gaRole, 'link', 'a role already in the plan stays');
-  assert.equal(start(plan, { engine: 'emulate' }).awayTactics.gaRole, undefined, 'the older engine plays no roles');
 });
 
 test('changing only the GA’s role is no change of plan: it needs no practice and confuses nobody', () => {

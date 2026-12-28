@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import * as K from '../src/engine.js';
 import * as C from '../src/content.js';
 import * as E from '../src/emulate-match.js';
-import { emphasisEdge } from '../src/emulate.js';
 import { quarterObservations } from '../src/observations.js';
 import { K as CHAIN_K, resolveChain } from '../src/chain.js';
 import { squad, PLAYS } from '../src/chain-fixtures.js';
@@ -28,16 +27,6 @@ function setup(seed, emphasis) {
     { managedVenue: 'home', opponentTactics: opp.tactics });
   return { m, pick };
 }
-
-test('the priority trades one end for the other, and pays most where the unit is on top', () => {
-  assert.equal(emphasisEdge(null, null, 0.1), 0);
-  assert.ok(emphasisEdge('attack', null, 0) > 0, 'pushing forward helps your own attack');
-  assert.ok(emphasisEdge(null, 'attack', 0) > 0, 'and leaves space for theirs');
-  assert.ok(emphasisEdge('defence', null, 0) < 0, 'sitting back costs your attack');
-  assert.ok(emphasisEdge(null, 'defence', 0) < 0, 'and makes their shots harder');
-  assert.ok(emphasisEdge('attack', null, 0.2) > emphasisEdge('attack', null, 0));
-  assert.ok(emphasisEdge(null, 'defence', -0.2) < emphasisEdge(null, 'defence', 0));
-});
 
 test('changing the priority mid-match is no change of plan, and changes what happens next', () => {
   const { m, pick } = setup(3);

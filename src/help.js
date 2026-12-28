@@ -50,7 +50,7 @@ export const HELP_ENTRIES = [
       'There are six tabs, each with a picture: News, Squad, Training, Match, League and Club. Squad, Match, League and Club have more than one page. Their pages are in the row underneath. You can open them in any order. Some things only open at the right point in the week.',
       'Match has everything about match day, in order: Line-up, Match plan, Court, Week review and Replays. League has the Table, the Fast5 Cup, the Season and the Record. Club has Name and kit, and Finances.',
       'A tab with something waiting for you is marked. Tap it to go straight there.',
-      'Three buttons are at the top of every screen: the Notebook, this Help, and settings. Settings has the reading settings, the match engine, SAVE and QUIT.',
+      'Three buttons are at the top of every screen: the Notebook, this Help, and settings. Settings has the reading settings, SAVE and QUIT.',
     ],
     see: ['week', 'new-game', 'saving'],
   },

@@ -23,7 +23,7 @@ export function matchPool(size = Math.min(8, Math.max(1, os.availableParallelism
     return w;
   });
   return {
-    /* A match: { home, away, seed, engine } for two of the computer's clubs. */
+    /* A match: { home, away, seed } for two of the computer's clubs. */
     play: (job) => new Promise((done) => { waiting.push({ job, done }); next(); }),
     close: () => Promise.all(workers.map((w) => w.terminate())),
   };

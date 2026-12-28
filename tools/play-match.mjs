@@ -32,7 +32,6 @@ function managed({ you, opp, seed, venue, week, seasonNo }) {
 }
 
 parentPort.on('message', (job) => {
-  E.setMatchEngine(job.engine);
   const { rng: _r, ...match } = job.you ? managed(job) : E.playAIMatch(job.home, job.away, job.seed);
   parentPort.postMessage(match);
 });

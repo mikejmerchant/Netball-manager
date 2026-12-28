@@ -1,13 +1,11 @@
-/* Compare the pass-chain prototype (src/chain.js) with the live possession
-   model (src/emulate.js) on the same generated squads.
+/* Match figures for the pass chain (src/chain.js) on generated squads.
 
      node tools/chain-compare.mjs [matches=300] [seed=1]
 
-   Prints the calibration targets side by side: goals, shots, shooting
+   Prints goals, shots, shooting
    accuracy, turnovers and their kinds, passes and seconds per possession,
    and how the result moves with strength and drilling. */
 import { mulberry32 } from '../src/content.js';
-import { playMatch } from '../src/emulate.js';
 import { playChainMatch } from '../src/chain.js';
 import { squad, cfgFor, drillOpts } from '../src/chain-fixtures.js';
 
@@ -15,17 +13,16 @@ const N = +(process.argv[2] || 300);
 const SEED = +(process.argv[3] || 1);
 
 function run(label, mk) {
-  const acc = { emu: [], chain: [] };
+  const acc = { chain: [] };
   for (let i = 0; i < N; i++) {
     const { cfg } = mk(i);
-    const e = playMatch({ ...cfg, seed: SEED * 7919 + i });
     const c = playChainMatch(cfg, mulberry32(SEED * 104729 + i));
-    acc.emu.push(e); acc.chain.push(c);
+    acc.chain.push(c);
   }
   const sum = (list, f) => list.reduce((s, m) => s + f(m), 0) / list.length;
   const row = (name, f, fmt = (x) => x.toFixed(1)) => console.log(
-    `  ${name.padEnd(28)} ${fmt(sum(acc.emu, f)).padStart(8)} ${fmt(sum(acc.chain, f)).padStart(8)}`);
-  console.log(`\n${label}  (${N} matches)          emulate    chain`);
+    `  ${name.padEnd(28)} ${fmt(sum(acc.chain, f)).padStart(8)}`);
+  console.log(`\n${label}  (${N} matches)`);
   row('goals / match', (m) => m.score.home + m.score.away);
   row('home margin', (m) => m.score.home - m.score.away);
   row('shots / side', (m) => (m.stats.home.shots + m.stats.away.shots) / 2);

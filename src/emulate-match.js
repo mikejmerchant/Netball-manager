@@ -6,19 +6,17 @@
    underneath it to change, so none of it does.
 
    This module exposes the same functions with the same signatures, backed by
-   `emulate.js` and `picture.js` instead of the simulation.
+   the pass chain (`chain-live.js`) and `picture.js` instead of the simulation.
 
    HOW A MATCH RUNS HERE. The whole thing is resolved the instant it is
-   created — `playMatch` is probability, not physics, so 112 possessions take
-   under a millisecond. What remains is playback: the highlights are replayed as
+   created: the pass chain is probability, not physics. What remains is playback: the highlights are replayed as
    animation and the rest is skipped, with the clock jumping over them. That is
    what was asked for — everything that leads to a goal, enough breakdowns to
    show why a tactic is failing, and none of the uneventful middle.
 
    THE SAFETY PROPERTY SURVIVES. The model decided everything before the first
    frame was drawn, so playback cannot influence a result. `tick` only walks
-   through what is already recorded. `tests/emulate_guard.mjs` holds the same
-   property one level down, between `picture.js` and `emulate.js`.
+   through what is already recorded.
 
    WHAT IS DIFFERENT FROM THE SIMULATION, and visible to a player:
      - The match is decided when it starts. Pausing, changing tactics mid-match
@@ -35,7 +33,6 @@ import {
   familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf, briefSuits, coachJudgement,
   playersPlayerScore, coachGaRole,
 } from './content.js';
-import { POSSESSIONS_PER_QUARTER } from './emulate.js';
 
 /* `OPPOSITE` lives in `match.js` and `emptyLineup` in `career.js`, and this
    module imports from neither: the emulation branch shares the content tables
@@ -43,7 +40,7 @@ import { POSSESSIONS_PER_QUARTER } from './emulate.js';
    independently. Both are one line. */
 const OPPOSITE = { GS: 'GK', GA: 'GD', WA: 'WD', C: 'C', WD: 'WA', GD: 'GA', GK: 'GS' };
 const emptyLineup = () => Object.fromEntries(POS_ORDER.map((p) => [p, null]));
-import { playMatch, notability } from './emulate.js';
+import { POSSESSIONS_PER_QUARTER, notability } from './emulate.js';
 import { playChainLive } from './chain-live.js';
 import { K as CHAIN_K } from './chain.js';
 import {
@@ -255,14 +252,14 @@ function quarterCost(a, quarter, m) {
      explosive cuts and the GA leads constantly to hold her place in the
      circle. Weighted by the share of this quarter's possessions her side
      played with each priority (a computer side changes its mind). */
-  if (m && m.engine !== 'emulate') {
+  if (m) {
     const sh = intentShare(m, a.isHome ? 'home' : 'away', quarter);
     if (a.pos === 'GA') base *= 1 + sh.defence * (SCREEN_WORK - 1);
     if (a.pos === 'GA' || a.pos === 'WA') base *= 1 + sh.attack * (HIGH_WORK - 1);
   }
   /* Told to go the moment her side wins it: the sprint up the court. */
   const briefs = m ? (a.isHome ? m.instructions : m.awayInstructions) : null;
-  if (briefs && briefs[a.pos] === 'go_at_once' && m.engine !== 'emulate') base *= BREAK_WORK;
+  if (briefs && briefs[a.pos] === 'go_at_once') base *= BREAK_WORK;
   /* The bad habit of fading late: the last quarter costs her more. */
   return quarter === 4 && (a.player.lapses || []).includes('fades_late') ? base * FADES_LATE : base;
 }
@@ -480,8 +477,7 @@ function resolveRest(m) {
   const homeTrust = trusting.length ? trusting.reduce((t, a) => t + a.trust, 0) / trusting.length : null;
   /* What has already been played stays played. */
   const keep = m.possessions.filter((p) => p.quarter < m.quarter || p.credited);
-  const play = m.engine === 'emulate' ? playMatch : playChainLive;
-  const full = play({
+  const full = playChainLive({
     seed: (m.seed + m.resolveCount * 7919) >>> 0,
     home: { onCourt: onCourt(m.home) },
     away: { onCourt: onCourt(m.away) },
@@ -497,12 +493,12 @@ function resolveRest(m) {
     homeTrust,
     /* A side the computer runs picks its own priority from the score and the
        clock, possession by possession (chain-live.js's aiIntent). */
-    homeEmphasis: m.engine !== 'emulate' && m.homeIsAI ? 'auto' : emphasisOf(m.tactics),
-    awayEmphasis: m.engine === 'emulate' ? null : m.awayPriority ? emphasisOf({ emphasis: m.awayPriority }) : 'auto',
+    homeEmphasis: m.homeIsAI ? 'auto' : emphasisOf(m.tactics),
+    awayEmphasis: m.awayPriority ? emphasisOf({ emphasis: m.awayPriority }) : 'auto',
     /* Each girl's brief. Only the chain plays them out pass by pass. */
     homeInstructions: m.instructions || {}, awayInstructions: m.awayInstructions || {},
-    /* The chain starts the re-roll from the real score; emulate ignores it. */
-    past: m.engine === 'emulate' ? undefined : keep,
+    /* The chain starts the re-roll from the real score. */
+    past: keep,
     untilQuarter: m.headless ? m.quarter : undefined,
     fromQuarter: m.quarter,
     /* The managed side is always `home` in this object, so the side playing
@@ -696,24 +692,10 @@ function paintFrame(m, seg) {
 
 /* ---- THE PUBLIC INTERFACE ----------------------------------------------- */
 
-/* WHICH ENGINE PLAYS THE MATCH. 'chain' is the pass-chain state machine
-   (chain.js, through chain-live.js): every pass, catch and choice played
-   out. 'emulate' is the possession emulation (emulate.js) the game shipped
-   with. A match keeps the engine it started with; `setMatchEngine` sets the
-   default for matches created after it, the AI's fixtures included. */
-export const MATCH_ENGINES = ['chain', 'emulate'];
-let DEFAULT_ENGINE = 'chain';
-export function setMatchEngine(engine) {
-  if (MATCH_ENGINES.includes(engine)) DEFAULT_ENGINE = engine;
-  return DEFAULT_ENGINE;
-}
-export const matchEngine = () => DEFAULT_ENGINE;
-
 /* A computer's side sets out with its GA in the role that suits the seven it
-   starts with, for the whole match, unless its plan already names one. Only
-   the pass chain plays roles out. */
-function withGaRole(plan, team, lineup, engine) {
-  if (engine === 'emulate' || plan.gaRole) return plan;
+   starts with, for the whole match, unless its plan already names one. */
+function withGaRole(plan, team, lineup) {
+  if (plan.gaRole) return plan;
   const wears = (bib) => team.players.find((p) => p.id === lineup[bib]);
   return { ...plan, gaRole: coachGaRole({ GS: wears('GS'), GA: wears('GA'), WA: wears('WA') }) };
 }
@@ -723,12 +705,13 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
   const o = opts || {};
   const pb = o.playbook || {};
   const awayLu = aiLineup(opponentTeam, opponentAvail, null);
-  const engine = MATCH_ENGINES.includes(o.engine) ? o.engine : DEFAULT_ENGINE;
-  const plan = o.homeIsAI ? withGaRole(tactics || DEFAULT_TACTICS, managedTeam, managedLineup, engine) : tactics || DEFAULT_TACTICS;
-  const awayPlan = withGaRole(o.opponentTactics || o.awayTactics || DEFAULT_TACTICS, opponentTeam, awayLu, engine);
+  const plan = o.homeIsAI ? withGaRole(tactics || DEFAULT_TACTICS, managedTeam, managedLineup) : tactics || DEFAULT_TACTICS;
+  const awayPlan = withGaRole(o.opponentTactics || o.awayTactics || DEFAULT_TACTICS, opponentTeam, awayLu);
 
   const m = {
-    engine,
+    /* Which engine played it: the awards (content.js playersPlayerScore) read
+       matches from before 12 Dec 2026, which carry none, by another table. */
+    engine: 'chain',
     seed: seed >>> 0,
     rng: mulberry32(seed >>> 0),
     resolveCount: 0,
@@ -1147,9 +1130,8 @@ function creditPossession(m, p) {
     m.run = m.run.side === side ? { side, n: m.run.n + 1 } : { side, n: 1 };
   } else if (p.outcome === 'miss') {
     s.shots++;
-    /* The rebound goes to the shooter's marker, as the picture shows. */
     so.rebounds++;
-    const e = partOf(other, them, OPPOSITE[plan.shooter]);
+    const e = partOf(other, them, p.reboundBy || OPPOSITE[plan.shooter]);
     if (e) e.stats.rebounds++;
   } else {
     s.turnovers++;
@@ -1194,7 +1176,11 @@ function creditPossession(m, p) {
     if (e) {
       e.stats.shots++; if (p.made) e.stats.goals++;
       // A second chance: she missed, won it back, and put it away.
-      if (p.putback) { e.stats.shots++; e.stats.rebounds++; }
+      if (p.putback) { e.stats.shots++; if (!p.wonBack) e.stats.rebounds++; }
+    }
+    for (const w of p.wonBack || []) {
+      const r = partOf(side, squad, w.by);
+      if (r) r.stats.rebounds++;
     }
     // The defender marking her (GK on GS, GD on GA) faced the shot.
     const d = partOf(other, them, OPPOSITE[p.shooter]);
@@ -1448,8 +1434,13 @@ function recordEvent(m, p) {
 
   if (p.outcome === 'goal') {
     const feeder = plan.feeder && plan.feeder !== p.shooter ? agentAt(m, side, plan.feeder) : null;
+    const back = p.wonBack && p.wonBack[p.wonBack.length - 1];
     text = p.putback
-      ? `GOAL — ${who(m, side, p.shooter)} misses, wins her own rebound and puts it away`
+      ? back && back.by !== p.shooter
+        ? `GOAL — ${who(m, side, p.shooter)}, after ${who(m, side, back.by)} wins the rebound`
+        : back && back.from !== p.shooter
+          ? `GOAL — ${who(m, side, p.shooter)} wins the rebound from ${who(m, side, back.from)}'s miss and puts it away`
+          : `GOAL — ${who(m, side, p.shooter)} misses, wins her own rebound and puts it away`
       : `GOAL — ${who(m, side, p.shooter)}`
         + (feeder ? `, fed by ${feeder.player.name}` : '');
     if (p.lapse) {
@@ -1459,7 +1450,7 @@ function recordEvent(m, p) {
     if (label) text += ` · ${label}`;
   } else if (p.outcome === 'miss') {
     gainer = other;
-    const marker = OPPOSITE[p.shooter];
+    const marker = p.reboundBy || OPPOSITE[p.shooter];
     text = `${who(m, side, p.shooter)} ${p.rushed ? 'rushes the shot and misses' : pickBy(p, ['misses', 'hits the ring', 'can\'t make it count'])}`
       + ` — rebound ${who(m, other, marker)}`
       + (label ? ` · ${label}` : '');
