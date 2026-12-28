@@ -101,7 +101,7 @@ export const HELP_ENTRIES = [
     text: [
       'A picture beside each player’s name helps you find her without reading. She keeps the same picture for as long as she is at your club.',
       'Choose what you see under Player pictures in settings, or on the title screen. Portraits are drawings of your players. Animals gives each player her own animal face. None shows names only.',
-      'In lists you see a portrait’s head and hair. On her own page you see her in your club’s kit, with a bib showing the position she usually plays. If you change the kit, the portraits change too.',
+      'In lists you see a portrait’s head and hair. On her own page you see her in your club’s kit, with a bib showing the position she usually plays. Bibs and headbands are in your kit’s colours. If you change the kit, the portraits change too.',
       'Only players at your club have a picture, in the first team and the reserves. You can change the setting at any time.',
     ],
     see: ['reading', 'player-detail', 'club'],

@@ -143,7 +143,7 @@ import {
 import { quarterObservations } from './observations.js';
 import { placeInQuarter, lineupFromPlan } from './matchplan.js';
 import { assignFaces, faceOf } from './faces.js';
-import { assignLooks, lookOf, HEADBANDS } from './looks.js';
+import { assignLooks, lookOf, bandColour } from './looks.js';
 import { NetballAvatar } from './NetballAvatar.jsx';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, showAnimals, showPortraits, showSkillIcons, palette, TINTS, FONTS, PICTURES } from './theme.js';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
@@ -895,8 +895,9 @@ function Face({ you, p, size = LIST_FACE, gap = 6 }) {
   return f ? <span aria-hidden="true" style={{ fontSize: size > LIST_FACE ? Math.round(size * 0.8) : '1.3em', marginRight: gap, lineHeight: 1 }}>{f}</span> : null;
 }
 
-/* Her portrait in the club's kit. The full view has a bib, in the colour her
-   position has everywhere else in the game. Only drawn when portraits are on. */
+/* Her portrait in the club's kit. Everything she wears is the strip: the
+   bib is the main colour edged in the trim, like her circle on court, and a
+   headband is one or the other. Only drawn when portraits are on. */
 function Portrait({ you, p, size, view = 'full', style }) {
   const look = showPortraits() ? lookOf(you, p) : null;
   if (!look) return null;
@@ -904,8 +905,8 @@ function Portrait({ you, p, size, view = 'full', style }) {
   const pos = view === 'full' ? preferredPos(p) : '';
   return (
     <NetballAvatar size={size} view={view} skin={look.skin} hairColor={look.hair} hairStyle={look.style} eyeColor={look.eyes}
-                   headbandColor={HEADBANDS[look.band] || null} position={pos} dressColor={kit.primary} trimColor={kit.secondary}
-                   bibColor={pos ? POSITIONS[pos].colour : kit.primary} bibTextColor="#191510" style={style} />
+                   headbandColor={bandColour(look, kit)} position={pos} dressColor={kit.primary} trimColor={kit.secondary}
+                   bibColor={kit.primary} bibTextColor={textOn(kit.primary)} style={style} />
   );
 }
 
@@ -4231,7 +4232,7 @@ function ReadingSettings({ reading, onChange, S, compact = false }) {
               <button key={x.id} onClick={() => onChange({ pictures: x.id })} aria-pressed={picked} data-pictures={x.id}
                       style={{ ...S.btn(picked), padding: '8px 4px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                 <span aria-hidden="true" style={{ height: 32, display: 'grid', placeItems: 'center', fontSize: 24, lineHeight: 1 }}>
-                  {x.id === 'portraits' ? <NetballAvatar size={32} view="head" hairStyle="puffs" headbandColor={HEADBANDS.blue} />
+                  {x.id === 'portraits' ? <NetballAvatar size={32} view="head" hairStyle="puffs" headbandColor="#2F7DE0" />
                     : x.id === 'animals' ? '🦊' : '–'}
                 </span>
                 {x.label}

@@ -44,8 +44,13 @@ export const EYE_COLORS = {
 
 export const HAIR_STYLES = ['ponytail', 'braids', 'bun', 'puffs', 'plaits', 'crop'];
 
-/* Court headbands: plain, bright and unlike any hair colour. */
-export const HEADBANDS = { white: '#F4F1EA', red: '#E0382E', blue: '#2F7DE0', green: '#25A35A', pink: '#F06FB0' };
+/* A headband is part of the team strip: the kit's main colour or its trim. */
+export const BANDS = ['main', 'trim'];
+/* Looks saved by the first version of the portraits name a colour instead. */
+const OLD_BANDS = { red: 'main', green: 'main', pink: 'main', blue: 'trim', white: 'trim' };
+const bandOf = (look) => OLD_BANDS[look.band] || look.band || null;
+/** The colour of her headband in this kit, or null if she wears none. */
+export const bandColour = (look, kit) => ({ main: kit.primary, trim: kit.secondary })[bandOf(look)] || null;
 
 const SKINS = Object.keys(SKIN_PALETTES);
 /* Every pairing of hair and skin can come up; the usual ones come up more. */
@@ -93,7 +98,7 @@ function tryLook(r) {
     style: oneOf(HAIR_STYLES, r),
     hair: byOdds(HAIR_ODDS[skin], r),
     eyes: byOdds(EYE_ODDS[skin], r),
-    band: r() < 0.45 ? oneOf(Object.keys(HEADBANDS), r) : null,
+    band: r() < 0.6 ? oneOf(BANDS, r) : null,
   };
 }
 
@@ -104,8 +109,7 @@ export function lookDistance(a, b) {
   const style = a.style === b.style ? 0 : 3;
   const hair = Math.min(2, Math.abs(DARKNESS[a.hair] - DARKNESS[b.hair]));
   const skin = Math.min(2, Math.abs(SKINS.indexOf(a.skin) - SKINS.indexOf(b.skin)) * 0.7);
-  // Two players without a headband are less alike than two in the same one.
-  const band = a.band !== b.band ? 2 : a.band ? 0 : 1;
+  const band = bandOf(a) === bandOf(b) ? 0 : 1.5;
   return style + hair + skin + band;
 }
 
