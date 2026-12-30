@@ -686,6 +686,29 @@ to a reader who would skip them.
 **Outcome.** *To be reported.* Ask whether the voice is one she can listen
 to, whether the speed is right, and where else she looked for the button.
 
+### V25: the match in pictures
+
+**What was asked.** Make the numbers during and after a match more
+graphical: bars for who did what, scaled to the most on either team, to see
+where the team is being beaten; and help with choosing the Coach's Player of
+the Match. Both modes. Everyone who played can be chosen, not only those with
+three quarters or more. Shade the bars by quarter.
+
+**What changed.**
+- Match stats, the quarter break and the week in review show the same bars:
+  us to the left, them to the right. Tapping a row shows the players.
+- Each bar runs from pale (quarter 1) to full colour (quarter 4).
+- Lost the ball and Penalties sit apart, under *Fewer is better*.
+- The Player of the Match list is a star for each player who played, with
+  the number she stood out for in large print and what she did in words.
+- Three tables went: match numbers (twice) and Everyone who played.
+
+**What was tried and dropped.** The opponent's star laid over hers: players
+change positions between quarters, so it often compared the wrong two.
+
+**Outcome.** *To be reported.* Ask whether the shading helps or is one thing
+too many, and whether the stars make choosing quicker.
+
 ---
 
 ## Principles so far
@@ -724,3 +747,5 @@ to, whether the speed is right, and where else she looked for the button.
     one fact, and open the rest for one person at a time (V23).
 20. **Where the words are the fun, offer them aloud rather than cutting
     them** (V24).
+21. **For a comparison, show lengths side by side and keep the number at
+    the end.** Say in words when longer is worse (V25).

@@ -502,8 +502,7 @@ export const HELP_ENTRIES = [
     text: [
       'At each quarter break, the top of the Line-up page shows the score, the score in each quarter, and the team plan each team is using.',
       'From the sideline: a few things your assistant noticed about the players on court last quarter. See From the sideline.',
-      'So far: the two teams’ numbers side by side. Goals and attempts, shooting, centre pass to goal, gains, turnovers and penalties.',
-      'Their players so far: players on the other team who have scored a goal, made an intercept or won a rebound.',
+      'So far: bars for each team, the same as Match stats. Tap a row to see which players did it, on both teams.',
       'Your players: one row for each of your players. Next is her position for the next quarter. Played is the positions she has played so far.',
       'Then come quarters played, energy, goals out of shots (G/Sh), assists (Ast), intercepts (Int), rebounds (Reb), balls won (Won), how the player she marked did (Mkd), turnovers (TO) and penalties against her (Pen). Players who cannot play are faded.',
       'Press HIDE DETAILS to show only the score. Point at or tap anything with a dotted line under it to see what it means.',
@@ -532,14 +531,12 @@ export const HELP_ENTRIES = [
     id: 'match-stats', term: 'Match stats', section: 'Match day',
     image: 'match-stats', caption: 'Match stats, updated as the match is played.',
     text: [
-      'The numbers for both teams, updated during the match:',
-      'Goals / attempts: goals scored out of shots taken. Shooting: the same as a percentage.',
-      'Centre pass to goal: when a team started with its own centre pass, how often it scored.',
-      'Goals from turnovers: goals scored after winning the ball back.',
-      'Gains: how many times the team won the ball. This is intercepts plus rebounds.',
-      'Turnovers: how many times the team lost the ball without taking a shot.',
-      'Penalties: penalties and free passes given against the team.',
-      'Underneath, each team’s shooters are listed with their goals and attempts.',
+      'Bars for both teams, updated during the match. Your bar grows to the left and theirs grows to the right. The longer bar has more, and the exact number is at the end.',
+      'Tap a row to see who did it, with your players beside theirs. The longest bar is the most by any one player on either team. The row also shows the numbers for each quarter.',
+      'Each bar is shaded by quarter. The faintest part is quarter 1 and the strongest is quarter 4. This shows when a team got on top.',
+      'Goals set up: passes that led straight to a goal. Passes into the circle: also called feeds. Won the ball back: the player she was marking threw it away or held it too long.',
+      'Own centre passes that became goals: when a team started with its own centre pass, how often it scored.',
+      'Lost the ball and Penalties are under Fewer is better. A long bar there is bad news.',
     ],
     see: ['commentary', 'penalties'],
   },
@@ -556,9 +553,8 @@ export const HELP_ENTRIES = [
     id: 'recap', term: 'The week in review', section: 'Match day',
     image: 'recap', caption: 'The week in review.',
     text: [
-      'After the final whistle, press THE WEEK IN REVIEW. It shows the score and what the players and supporters said. It shows the match numbers for both teams and the score in each quarter.',
-      'It also lists everyone who played, with their goals, assists, intercepts, rebounds, balls won (Won), how the player they marked did (Mkd), turnovers (TO) and penalties against them (Pen).',
-      'Choose your Coach’s Player of the Match by tapping one of the names. Then press FINISH WEEK to move on to next week. You can also finish the week without choosing one.',
+      'After the final whistle, press THE WEEK IN REVIEW. It shows the score and what the players and supporters said. It shows the score in each quarter, and the match numbers for both teams as bars. See Match stats.',
+      'Choose your Coach’s Player of the Match by tapping one of the stars. Then press FINISH WEEK to move on to next week. You can also finish the week without choosing one.',
       'Earlier weeks stay on the Week review page. Tap a week in the row along the top to look back at it. The last 30 weeks are kept with your saved game.',
     ],
     see: ['coachs-player', 'players-player', 'week'],
@@ -577,8 +573,9 @@ export const HELP_ENTRIES = [
   {
     id: 'coachs-player', term: 'Coach’s Player of the Match', section: 'Match day',
     text: [
-      'Your own award, to the player on your side you thought was best. Everyone who played is listed in the week in review, from GS to GK. Tap a name to choose her, or finish the week without awarding it. The other team’s coach chooses one of their own players, shown in the week in review.',
-      'Under each name it says where she played and what she did there, for example “Played 4 quarters at Goal Keeper. Intercepted 6 passes, caught 9 rebounds and the Goal Shooter she marked scored 15 of 24 shots.”',
+      'Your own award, to the player on your side you thought was best. Everyone who played has a star in the week in review, from GS to GK, however long she played. Tap one to choose her, or finish the week without awarding it. The other team’s coach chooses one of their own players, shown in the week in review.',
+      'The star shows what she did in this match. Further out means she did more. The edge is the most by anyone on either team. The number in large print is what she stood out for.',
+      'Some good work does not show on a star, such as keeping a shooter quiet. Read the words beside it too, for example “Intercepted 6 passes, caught 9 rebounds and the Goal Shooter she marked scored 15 of 24 shots.”',
       'The player the other team chose as your Players’ Player of the Match is marked in the list, and shown in a box above it.',
     ],
     see: ['players-player', 'recap', 'won-marked'],
@@ -586,7 +583,7 @@ export const HELP_ENTRIES = [
   {
     id: 'won-marked', term: 'Won and Marked', section: 'Words and numbers',
     text: [
-      'Two columns in the week in review and at quarter breaks.',
+      'Two columns in the table of your players at quarter breaks.',
       'Won: the ball was won because the player she was marking threw it away or held on to it too long.',
       'Marked (Mkd): how the player she marked did. For GK and GD, it is the goals and shots of the shooter she marked. 7/12 means seven goals from twelve shots. For WD, it is how many times the WA she marked passed into the circle (a feed). 21f means twenty-one feeds.',
     ],

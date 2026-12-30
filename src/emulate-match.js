@@ -29,6 +29,7 @@
      - A possession is the atomic unit, so there is no ball-by-ball detail
        between the beats of a pattern. */
 
+import { markQuarter } from './match-bars.js';
 import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
@@ -1554,6 +1555,8 @@ function endQuarter(m) {
   /* The running score at each hooter, for the quarter-break panel and the
      quarter-by-quarter line. */
   m.quarterScores = [...(m.quarterScores || []), { home: m.score.home, away: m.score.away }];
+  /* And everyone's running totals, so the match bars can shade each quarter. */
+  m.quarterMarks = [...(m.quarterMarks || []), markQuarter(m)];
   if (m.quarter >= 4) {
     m.finished = true;
     const d = m.score.home - m.score.away;

@@ -136,6 +136,8 @@ import {
   notebookOf, logEntry, NOTEBOOK_TEXT_MAX, NOTE_LINE_MAX,
 } from './notebook.js';
 import { quarterObservations } from './observations.js';
+import { barsFromOldRecap, matchBars } from './match-bars.js';
+import { MatchBars, MatchStars } from './MatchBars.jsx';
 import { placeInQuarter, lineupFromPlan } from './matchplan.js';
 import { assignFaces, faceOf } from './faces.js';
 import { assignLooks, lookOf, HEADBANDS } from './looks.js';
@@ -612,86 +614,12 @@ const COMMENTARY_COLOUR = {
 
 const pct = (a, b) => (b > 0 ? `${Math.round((100 * a) / b)}%` : '—');
 
-/* THE NUMBERS NETBALL PEOPLE FOLLOW, live. Shooting by shooter, centre pass
-   to goal, goals from turnovers, gains (intercepts and rebounds won),
-   turnovers and penalties conceded. */
+/* The match in bars, live: us against them, and who did it. */
 function MatchStats({ m, S }) {
-  const H = m.stats.home || {};
-  const A = m.stats.away || {};
-  const n = (v) => v || 0;
-  const rows = [
-    ['Goals / attempts', `${n(H.goals)}/${n(H.shots)}`, `${n(A.goals)}/${n(A.shots)}`,
-      'Shots that went in, out of all shots taken.'],
-    ['Shooting', pct(H.goals, H.shots), pct(A.goals, A.shots), null],
-    ['Centre pass to goal', `${pct(H.cpGoals, H.cp)}`, `${pct(A.cpGoals, A.cp)}`,
-      'Of the attacks that started from your own centre pass, how many ended in a goal.'],
-    ['Goals from turnovers', `${n(H.gainGoals)}`, `${n(A.gainGoals)}`,
-      'Goals scored after winning the ball back, not from a centre pass.'],
-    ['Gains', `${n(H.intercepts) + n(H.rebounds)}`, `${n(A.intercepts) + n(A.rebounds)}`,
-      'Times the defence won the ball: interceptions plus rebounds at their own end.'],
-    ['Intercepts', `${n(H.intercepts)}`, `${n(A.intercepts)}`, null],
-    ['Rebounds', `${n(H.rebounds)}`, `${n(A.rebounds)}`, null],
-    ['Turnovers', `${n(H.turnovers)}`, `${n(A.turnovers)}`, 'Times the ball was lost without a shot.'],
-    ['Penalties', `${n(H.penalties)}`, `${n(A.penalties)}`,
-      'Penalties given against the team: holding the ball too long, stepping, contact and offside.'],
-  ];
-
-  /* Everyone who has taken a shot, by side, best first. */
-  const shooters = (side) => {
-    const team = side === 'home' ? m.homeTeam : m.awayTeam;
-    const byId = new Map(team.players.map((p) => [p.id, p]));
-    return Object.values((m.participation && m.participation[side]) || {})
-      .filter((e) => e.stats && e.stats.shots > 0)
-      .map((e) => {
-        /* Only GS and GA may shoot, so label her by whichever of those she
-           played most, even if the AI rotated her through other bibs. */
-        const pos = Object.keys(e.positions).filter((p) => p === 'GS' || p === 'GA')
-          .sort((a, b) => e.positions[b] - e.positions[a])[0] || 'GS';
-        return { id: e.playerId, name: byId.get(e.playerId)?.name || '—', pos, g: e.stats.goals, s: e.stats.shots };
-      })
-      .sort((a, b) => b.g - a.g || b.s - a.s);
-  };
-
   return (
     <div style={S.panel}>
       <h2 style={S.h}>Match stats</h2>
-      <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
-        <thead>
-          <tr style={{ fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase') }}>
-            <th style={{ textAlign: 'left', color: fg('#7A6849'), fontWeight: 400 }} />
-            <th style={{ textAlign: 'right', color: ac(sideColour(m, 'home')), fontWeight: 700, width: wd(64) }}>Us</th>
-            <th style={{ textAlign: 'right', color: ac(sideColour(m, 'away')), fontWeight: 700, width: wd(64) }}>Them</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([label, h, a, tip]) => (
-            <tr key={label} style={{ borderBottom: `1px solid ${bd('#2A241C')}` }}>
-              <td style={{ padding: '3px 0', color: fg('#8A7758') }} title={tip || undefined}>{label}</td>
-              <td style={{ textAlign: 'right', color: fg('#E8DCC6') }}>{h}</td>
-              <td style={{ textAlign: 'right', color: fg('#E8DCC6') }}>{a}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table></div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 9 }}>
-        {['home', 'away'].map((side) => (
-          <div key={side}>
-            <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), textTransform: tt('uppercase'), color: ac(sideColour(m, side)), marginBottom: 3 }}>
-              {side === 'home' ? 'Our shooters' : 'Their shooters'}
-            </div>
-            {shooters(side).length === 0 ? (
-              <div style={{ fontSize: fs(10), color: fg('#6B5B42'), fontStyle: fst('italic') }}>No shots yet</div>
-            ) : shooters(side).map((x) => (
-              <div key={x.name} style={{ fontSize: fs(10.5), color: fg('#C4B49A'), display: 'flex', gap: 5 }}>
-                <span style={{ color: fg('#7A6849'), width: wd(18) }}>{x.pos}</span>
-                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}><Face p={x} />{x.name}</span>
-                <span style={{ color: fg('#E8DCC6') }}>{x.g}/{x.s}</span>
-                <span style={{ color: fg('#7A6849'), width: wd(30), textAlign: 'right' }}>{pct(x.g, x.s)}</span>
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
+      <MatchBars bars={matchBars(m)} kits={{ home: kitSide(m.kits, true).primary, away: kitSide(m.kits, false).primary }} />
     </div>
   );
 }
@@ -2020,42 +1948,6 @@ function ClubTable({ you, onOpen, S }) {
   );
 }
 
-/* "Everyone who played" in the week review, for dyslexia mode: the ten
-   columns in three groups, named in full. */
-function PlayedTable({ view, S }) {
-  const quiet = fg('#5C4E3A');
-  const num = (k, colour) => ({
-    cell: (c) => c.stats[k] || 0,
-    style: (c) => ({ color: c.stats[k] ? colour : quiet }),
-  });
-  const groups = [
-    { id: 'scoring', label: 'Scoring', cols: [
-      { key: 'q', label: 'Quarters', cell: (c) => c.quarters, style: () => ({ color: fg('#8A7758') }) },
-      { key: 'goals', label: 'Goals', ...num('goals', ac('#C9E08A')) },
-      { key: 'assists', label: 'Assists', ...num('assists', ac('#8FC7E8')) },
-    ] },
-    { id: 'defending', label: 'Defending', cols: [
-      { key: 'int', label: 'Intercepts', ...num('intercepts', ac('#E8C87A')) },
-      { key: 'reb', label: 'Rebounds', cell: (c) => c.stats.rebounds || 0, style: () => ({ color: fg('#8A7758') }) },
-      { key: 'won', label: 'Won', tip: 'Times she won the ball because the player she was marking threw it away, or held it too long.', ...num('forced', ac('#E8C87A')) },
-      { key: 'mkd', label: 'Marked', tip: MARKED_TIP, cell: (c) => markedCell(c.pos, c.stats), style: () => ({ color: ac('#A8C0D8') }) },
-    ] },
-    { id: 'mistakes', label: 'Mistakes', cols: [
-      { key: 'to', label: 'Turnovers', ...num('turnovers', fg('#C4B49A')) },
-      { key: 'pen', label: 'Penalties', ...num('penalties', ac('#E3C98A')) },
-    ] },
-  ];
-  return (
-    <GroupedTable S={S} groups={groups} rows={view.performances} rowKey={(c) => c.player.id}
-                  first={{ label: 'Player', cell: (c) => (
-                    <span style={{ whiteSpace: 'nowrap' }}>
-                      <Face p={c.player} />{c.player.name}{' '}
-                      <span style={{ color: ac(POSITIONS[c.pos].colour), fontWeight: 700 }}>{c.pos}</span>
-                    </span>
-                  ) }} />
-  );
-}
-
 // Two letters for a skill, where a chart has no room for its name.
 const BOARD_ABBR = { leading: 'Ld', holding: 'Ho', driving: 'Dr', accuracy: 'Ac', vision: 'Vi', decisions: 'De', feed: 'Fd',
                      marking: 'Mk', intercepting: 'In', rebounding: 'Rb', speed: 'Sp', stamina: 'St', shooting: 'Sh' };
@@ -2066,6 +1958,7 @@ const HEIGHT_TIP = 'How tall she is compared with other players: very short, sho
    rather than player objects (players leave), and the live match's Player of
    the Match and kit colour copied in, because the match itself is not kept.
    It is also the per-match history the Individual focus page reads. */
+const STAR_HOW = 'Further out means she did more. The edge of the star is the most by anyone on either team.';
 const RECAP_KEEP = 30;   // a little over two seasons
 
 function archiveRecap(recap, mm, league, playersPlayerId) {
@@ -2089,6 +1982,9 @@ function archiveRecap(recap, mm, league, playersPlayerId) {
     stats: recap.stats,
     teams: mm ? { us: team(mm.stats.home), them: team(mm.stats.away) } : null,
     quarterScores: (mm && mm.quarterScores) || [],
+    // Who did what for both teams, by quarter, and the colours they wore.
+    bars: mm ? matchBars(mm) : null,
+    kitColours: mm && mm.kits ? { home: kitSide(mm.kits, true).primary, away: kitSide(mm.kits, false).primary } : null,
     // How both sides set up, as the manager saw it on the day.
     oppPlan: mm && mm.awayTactics ? { attackStyle: mm.awayTactics.attackStyle, defenceStyle: mm.awayTactics.defenceStyle, gaRole: mm.awayTactics.gaRole } : null,
     ourPlan: mm && mm.tactics ? { attackStyle: mm.tactics.attackStyle, defenceStyle: mm.tactics.defenceStyle } : null,
@@ -2872,16 +2768,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
   const us = m.score.home, them = m.score.away;
   const col = { home: readable(kits.home.primary), away: readable(kits.away.primary) };
   const done = m.quarter - 1;
-
-  const teamRows = [
-    ['Goals / attempts', `${n(H.goals)}/${n(H.shots)}`, `${n(A.goals)}/${n(A.shots)}`, 'Shots that went in, out of all shots taken.'],
-    ['Shooting', pct(H.goals, H.shots), pct(A.goals, A.shots), 'The percentage of shots that went in.'],
-    ['Centre pass to goal', pct(H.cpGoals, H.cp), pct(A.cpGoals, A.cp), 'Of the attacks that started from a team’s own centre pass, how many ended in a goal.'],
-    ['Passes found a teammate', pct(H.passesComplete, H.passes), pct(A.passesComplete, A.passes), 'Of all the passes thrown, how many a teammate caught.'],
-    ['Gains', `${n(H.intercepts) + n(H.rebounds)}`, `${n(A.intercepts) + n(A.rebounds)}`, 'Times the defence won the ball: interceptions plus rebounds at their own end.'],
-    ['Turnovers', `${n(H.turnovers)}`, `${n(A.turnovers)}`, 'Times the ball was lost without a shot.'],
-    ['Penalties', `${n(H.penalties)}`, `${n(A.penalties)}`, 'Penalties given against the team: holding the ball too long, stepping, contact and offside.'],
-  ];
+  const bars = matchBars(m);
 
   /* Your players, in bib order for whoever is on the sheet, then the rest. */
   const byId = new Map(m.homeTeam.players.map((p) => [p.id, p]));
@@ -2893,14 +2780,6 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
   ])].filter((id) => byId.has(id));
   const bibs = (e) => (e ? Object.keys(e.positions).sort((a, b) => POS_ORDER.indexOf(a) - POS_ORDER.indexOf(b)).join(', ') : '');
   const pens = (id) => n(m.infringements && m.infringements.home && m.infringements.home[id]);
-
-  /* Their players who have stood out so far: anyone with a goal, an intercept
-     or a rebound, most involved first. */
-  const theirs = Object.values((m.participation && m.participation.away) || {})
-    .map((e) => ({ e, p: m.awayTeam.players.find((x) => x.id === e.playerId) }))
-    .filter(({ e, p }) => p && (e.stats.goals || e.stats.intercepts || e.stats.rebounds))
-    .sort((a, b) => (b.e.stats.goals + b.e.stats.intercepts + b.e.stats.rebounds) - (a.e.stats.goals + a.e.stats.intercepts + a.e.stats.rebounds))
-    .slice(0, 4);
 
   const th = { ...S.th(false), padding: '4px 4px', cursor: 'default' };
   const td = { padding: '4px 4px', textAlign: 'right', color: fg('#C4B49A') };
@@ -2957,50 +2836,8 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                 ))}
               </tbody>
             </table></div>
-            <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
-              <thead>
-                <tr>
-                  <th style={{ ...th, textAlign: 'left' }}>So far</th>
-                  <th style={{ ...th, color: ac(col.home) }}>Us</th>
-                  <th style={{ ...th, color: ac(col.away) }}>Them</th>
-                </tr>
-              </thead>
-              <tbody>
-                {teamRows.map(([label, h, a, tip]) => (
-                  <tr key={label} style={{ borderTop: `1px solid ${bd('#2C251C')}` }}>
-                    <td style={{ ...td, textAlign: 'left', color: fg('#8A7758') }}>
-                      <Info title={label} body={tip} width={230}>
-                        <span style={{ borderBottom: `1px dotted ${bd('#3E342A')}` }}>{label}</span>
-                      </Info>
-                    </td>
-                    <td style={{ ...td, color: fg('#E8DCC6') }}>{h}</td>
-                    <td style={td}>{a}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table></div>
+            <MatchBars key={m.quarter} bars={bars} kits={{ home: kits.home.primary, away: kits.away.primary }} />
           </>
-  );
-  const theirsPart = theirs.length > 0 && (
-              <div style={{ marginTop: 10 }}>
-                <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 4 }}>
-                  <Info title="Their players so far" width={230}
-                        body="Players on the other team who have scored, intercepted or caught a rebound in this match.">
-                    <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Their players so far</span>
-                  </Info>
-                </div>
-                {theirs.map(({ e, p }) => (
-                  <div key={p.id} style={{ display: 'flex', gap: 7, fontSize: fs(11), padding: '2px 0' }}>
-                    <span style={{ width: wd(52), color: ac(POSITIONS[p.pos]?.colour), fontWeight: 700, fontSize: fs(10) }}>{bibs(e)}</span>
-                    <span style={{ flex: 1, color: fg('#C4B49A') }}><Face p={p} />{p.name}</span>
-                    <span style={{ color: fg('#8A7758'), fontSize: fs(10) }}>
-                      {[e.stats.shots ? `${e.stats.goals}/${e.stats.shots} shooting` : null,
-                        e.stats.intercepts ? `${e.stats.intercepts} int` : null,
-                        e.stats.rebounds ? `${e.stats.rebounds} reb` : null].filter(Boolean).join(' · ')}
-                    </span>
-                  </div>
-                ))}
-              </div>
   );
   const yoursPart = (
           <div style={{ overflowX: 'auto', gridColumn: 'span 2' }}>
@@ -3144,7 +2981,6 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
           <Steps key={m.quarter} S={S} steps={[
             notesPart && { id: 'notes', title: 'From the sideline', body: notesPart },
             { id: 'score', title: 'Score so far', body: scorePart },
-            theirsPart && { id: 'theirs', title: 'Their players', body: theirsPart },
             { id: 'yours', title: 'Your players', body: dxYours },
           ]} />
         </div>
@@ -3154,7 +2990,6 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
           {/* Quarter by quarter, and the team numbers. */}
           <div>
             {scorePart}
-            {theirsPart}
           </div>
 
           {/* Your players, one row each. */}
@@ -7273,44 +7108,36 @@ export default function NetballManager() {
                   </div>
                 </div>
 );
+            /* Older weeks were kept without their quarters. */
+            const bars = view.bars || barsFromOldRecap(view);
+            const kitColours = view.kitColours || { home: kitDesignOf(you).primary || '#C08A3E', away: '#8A7758' };
+            const starsFor = (list, pick) => {
+              const cs = new Map(list.map((c) => [c.player.id, c]));
+              return (
+                <MatchStars bars={bars} kits={kitColours} order={list.map((c) => c.player.id)} {...pick}
+                            face={(id) => <Face p={cs.get(id).player} />}
+                            lines={(id) => {
+                              const c = cs.get(id);
+                              const where = Object.entries(c.positions || {}).filter(([, q]) => q > 0).sort((x, y) => y[1] - x[1])
+                                .map(([pos, q]) => `${q} at ${pos}`);
+                              const did = positionBits(c.pos, c.stats, c.quarters);
+                              return `${where.length > 1 ? `Quarters: ${andList(where)}. ` : ''}${did.length ? `${capFirst(andList(did))}.` : ''}`;
+                            }}
+                            badge={(id) => (view.oppChoice && view.oppChoice.player.id === id
+                              ? <span style={{ display: 'block', fontSize: fs(11), color: fg('#E3C98A'), marginTop: 4 }}>🏅 Chosen by {view.opponent}</span> : null)} />
+              );
+            };
             const votePart = view.live && (
                 <div style={S.panel}>
                   <h2 style={S.h}>Coach's Player of the Match</h2>
                   <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 9px', lineHeight: lh(1.5) }}>
-                    Your award, to the player you thought was best. Everyone who played is listed. Pick one. She will be pleased with herself for a week, which is worth
+                    Your award, to the player you thought was best. Tap one to choose her. She will be pleased with herself for a week, which is worth
                     more than it sounds.
                   </p>
-                  {recap.candidates.map((c) => {
-                    const chosen = playersPlayer === c.player.id;
-                    const theirPick = view.oppChoice && view.oppChoice.player.id === c.player.id;
-                    const where = Object.entries(c.positions || { [c.pos]: c.quarters }).filter(([, q]) => q > 0)
-                      .sort((x, y) => y[1] - x[1])
-                      .map(([pos, q], i) => `${i ? '' : 'Played '}${q} quarter${q === 1 ? '' : 's'} at ${POSITIONS[pos].name}`);
-                    const did = positionBits(c.pos, c.stats, c.quarters);
-                    return (
-                      <div key={c.player.id} onClick={() => setPlayersPlayer(c.player.id)}
-                           style={{
-                             display: 'flex', alignItems: 'center', gap: 9, padding: '8px 10px',
-                             marginBottom: 4, borderRadius: 5, cursor: 'pointer',
-                             background: chosen ? bg('#2E2519') : bg('#1E1811'),
-                             border: `1px solid ${chosen ? bd('#C08A3E') : bd('#2C251C')}`,
-                           }}>
-                        <span style={{ color: ac(POSITIONS[c.pos].colour), fontWeight: 700, width: wd(26), fontSize: fs(11) }}>
-                          {c.pos}
-                        </span>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ fontSize: fs(12.5), color: fg('#E8DCC6') }}>
-                            <Face p={c.player} />{c.player.name}
-                            {theirPick && <span style={{ fontSize: fs(10), color: fg('#E3C98A'), marginLeft: 8 }}>🏅 Chosen by {view.opponent}</span>}
-                          </div>
-                          <div style={{ fontSize: fs(10.5), color: fg('#A8977A'), lineHeight: lh(1.45) }}>
-                            {andList(where)}.{did.length ? ` ${capFirst(andList(did))}.` : ''}
-                          </div>
-                        </div>
-                        {chosen && <span style={{ fontSize: fs(10), color: fg('#E3C98A') }}>✓</span>}
-                      </div>
-                    );
-                  })}
+                  <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 9px', lineHeight: lh(1.5) }}>
+                    {STAR_HOW}
+                  </p>
+                  {starsFor(recap.candidates, { picked: playersPlayer, onPick: setPlayersPlayer })}
                   <button onClick={finishWeek}
                           style={{ ...S.btn(true), width: '100%', padding: '11px 14px', fontSize: fs(13), marginTop: 8 }}>
                     {playersPlayer ? up('FINISH WEEK →') : up('FINISH WEEK WITHOUT AWARDING →')}
@@ -7330,18 +7157,9 @@ export default function NetballManager() {
                     )}
                   </div>
                 );
-            const numbersPart = view.teams && (() => {
-                  const U = view.teams.us, T = view.teams.them;
+            const numbersPart = bars && (() => {
                   const qs = view.quarterScores || [];
                   const perQ = qs.map((q, i) => ({ us: q.home - (i ? qs[i - 1].home : 0), them: q.away - (i ? qs[i - 1].away : 0) }));
-                  const rows = [
-                    ['Goals / attempts', `${U.goals}/${U.shots}`, `${T.goals}/${T.shots}`, 'Shots that went in, out of all shots taken.'],
-                    ['Shooting', pct(U.goals, U.shots), pct(T.goals, T.shots), 'The percentage of shots that went in.'],
-                    ['Centre pass to goal', pct(U.cpGoals, U.cp), pct(T.cpGoals, T.cp), 'Of the attacks that started from a team’s own centre pass, how many ended in a goal.'],
-                    ['Gains', `${U.intercepts + U.rebounds}`, `${T.intercepts + T.rebounds}`, 'Times the defence won the ball: interceptions plus rebounds at their own end.'],
-                    ['Turnovers', `${U.turnovers}`, `${T.turnovers}`, 'Times the ball was lost without a shot.'],
-                    ['Penalties', `${U.penalties}`, `${T.penalties}`, 'Penalties given against the team: holding the ball too long, stepping, contact and offside.'],
-                  ];
                   const td = { padding: '4px 4px', textAlign: 'right', color: fg('#C4B49A') };
                   return (
                     <div style={S.panel}>
@@ -7366,75 +7184,18 @@ export default function NetballManager() {
                           </tbody>
                         </table></div>
                       )}
-                      <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
-                        <thead>
-                          <tr style={{ color: fg('#7A6849'), fontSize: fs(9), textTransform: tt('uppercase'), letterSpacing: ls('0.6px') }}>
-                            <th style={{ textAlign: 'left', padding: '3px 4px' }}> </th>
-                            <th style={{ textAlign: 'right', padding: '3px 4px' }}>Us</th>
-                            <th style={{ textAlign: 'right', padding: '3px 4px' }}>Them</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {rows.map(([label, a, b, tip]) => (
-                            <tr key={label} style={{ borderTop: `1px solid ${bd('#2C251C')}` }}>
-                              <td style={{ ...td, textAlign: 'left', color: fg('#8A7758') }}>
-                                <Info title={label} body={tip} width={230}>
-                                  <span style={{ borderBottom: `1px dotted ${bd('#3E342A')}` }}>{label}</span>
-                                </Info>
-                              </td>
-                              <td style={{ ...td, color: fg('#E8DCC6') }}>{a}</td>
-                              <td style={td}>{b}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table></div>
+                      <MatchBars bars={bars} kits={kitColours} />
                     </div>
                   );
                 })();
-            const playedPart = (
-<div style={{ ...S.panel, maxHeight: 340, overflowY: 'auto' }}>
-                  <h2 style={S.h}>Everyone who played</h2>
-                  <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
-                    <thead>
-                      <tr style={{ color: fg('#7A6849'), fontSize: fs(9), textTransform: tt('uppercase'), letterSpacing: ls('0.6px') }}>
-                        <th style={{ textAlign: 'left', padding: '4px 3px' }}>Player</th>
-                        <th style={{ textAlign: 'right', padding: '4px 3px' }}>Q</th>
-                        <th style={{ textAlign: 'right', padding: '4px 3px' }}>Gls</th>
-                        <th style={{ textAlign: 'right', padding: '4px 3px' }}>Ast</th>
-                        <th style={{ textAlign: 'right', padding: '4px 3px' }}>Int</th>
-                        <th style={{ textAlign: 'right', padding: '4px 3px' }}>Reb</th>
-                        <th style={{ textAlign: 'right', padding: '4px 3px' }}>
-                          <Info title="Won" body="Times she won the ball because the player she was marking threw it away, or held it too long." width={220}><span style={{ borderBottom: `1px dotted ${bd('#3E342A')}` }}>Won</span></Info>
-                        </th>
-                        <th style={{ textAlign: 'right', padding: '4px 3px' }}>
-                          <Info title="Marked" body={MARKED_TIP} width={240}><span style={{ borderBottom: `1px dotted ${bd('#3E342A')}` }}>Mkd</span></Info>
-                        </th>
-                        <th style={{ textAlign: 'right', padding: '4px 3px' }} title="Turnovers">TO</th>
-                        <th style={{ textAlign: 'right', padding: '4px 3px' }} title="Penalties against">Pen</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {view.performances.map((c) => (
-                        <tr key={c.player.id} style={{ borderTop: `1px solid ${bd('#2C251C')}` }}>
-                          <td style={{ padding: '5px 3px', color: fg('#E8DCC6'), whiteSpace: 'nowrap' }}>
-                            <Face p={c.player} />{c.player.name}{' '}
-                            <span style={{ color: ac(POSITIONS[c.pos].colour), fontSize: fs(9) }}>{c.pos}</span>
-                          </td>
-                          <td style={{ padding: '5px 3px', textAlign: 'right', color: fg('#8A7758') }}>{c.quarters}</td>
-                          <td style={{ padding: '5px 3px', textAlign: 'right', color: c.stats.goals ? fg('#C9E08A') : fg('#5C4E3A') }}>{c.stats.goals || 0}</td>
-                          <td style={{ padding: '5px 3px', textAlign: 'right', color: c.stats.assists ? fg('#8FC7E8') : fg('#5C4E3A') }}>{c.stats.assists || 0}</td>
-                          <td style={{ padding: '5px 3px', textAlign: 'right', color: c.stats.intercepts ? fg('#E8C87A') : fg('#5C4E3A') }}>{c.stats.intercepts || 0}</td>
-                          <td style={{ padding: '5px 3px', textAlign: 'right', color: fg('#8A7758') }}>{c.stats.rebounds || 0}</td>
-                          <td style={{ padding: '5px 3px', textAlign: 'right', color: c.stats.forced ? fg('#E8C87A') : fg('#5C4E3A') }}>{c.stats.forced || 0}</td>
-                          <td style={{ padding: '5px 3px', textAlign: 'right', color: fg('#A8C0D8') }}>{markedCell(c.pos, c.stats)}</td>
-                          <td style={{ padding: '5px 3px', textAlign: 'right', color: c.stats.turnovers ? fg('#C4B49A') : fg('#5C4E3A') }}>{c.stats.turnovers || 0}</td>
-                          <td style={{ padding: '5px 3px', textAlign: 'right', color: c.stats.penalties ? fg('#E3C98A') : fg('#5C4E3A') }}>{c.stats.penalties || 0}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table></div>
-                </div>
-);
+            /* A past week: the stars again, to look at rather than to pick from. */
+            const playedPart = !view.live && bars && (
+              <div style={S.panel}>
+                <h2 style={S.h}>Everyone who played</h2>
+                <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 9px', lineHeight: lh(1.5) }}>{STAR_HOW}</p>
+                {starsFor([...view.performances].sort((x, y) => POS_ORDER.indexOf(x.pos) - POS_ORDER.indexOf(y.pos)))}
+              </div>
+            );
             if (!dyslexic()) {
               return (
             <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(280px, 1fr) minmax(260px, 1fr)'), gap: 12 }}>
@@ -7474,12 +7235,6 @@ export default function NetballManager() {
                 <div style={card}>{view.parentLine}</div>
               </div>
             );
-            const dxPlayed = (
-              <div style={S.panel}>
-                <h2 style={S.h}>Everyone who played</h2>
-                <PlayedTable view={view} S={S} />
-              </div>
-            );
             return (
               <Steps key={`${view.seasonNo}:${view.week}:${view.live ? 'live' : ''}`} S={S} steps={[
                 { id: 'result', title: 'The result', body: resultPart },
@@ -7487,7 +7242,7 @@ export default function NetballManager() {
                 { id: 'room', title: 'Changing room', body: dxRoom },
                 { id: 'mood', title: 'Morale and supporters', body: dxMood },
                 numbersPart && { id: 'numbers', title: 'Match numbers', body: numbersPart },
-                { id: 'played', title: 'Everyone who played', body: dxPlayed },
+                playedPart && { id: 'played', title: 'Everyone who played', body: playedPart },
                 { id: 'vote', title: 'Coach’s Player of the Match', body: votePart || pastPart },
               ]} />
             );

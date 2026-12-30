@@ -367,10 +367,6 @@ try {
   await speed(p, 'Fast'); await p.waitForTimeout(9000);
   await button(p, 'PAUSE').click(); await p.waitForTimeout(300);
   await shot(gridOf(p, 'Commentary'), 'match');
-  // Dyslexia mode shows the commentary or the stats, one at a time.
-  if (DYSLEXIC) { await button(p, 'Match stats').click(); await p.waitForTimeout(200); }
-  await shot(panelOf(p, 'Match stats'), 'match-stats');
-  if (DYSLEXIC) { await button(p, 'Commentary').click(); await p.waitForTimeout(200); }
   await shot(panelOf(p, 'Commentary'), 'commentary');
   await button(p, 'PLAY').click();
   await speed(p, 'Fastest');
@@ -384,6 +380,8 @@ try {
     sideline = true;
   };
   await sidelineShot();
+  // Off the table, or the picture has a pop-up over it.
+  await p.mouse.move(2, 2); await p.waitForTimeout(250);
   await shot(p.locator('h2', { hasText: 'End of Q' }).first().locator('xpath=../..'), 'quarter-break-panel');
   await walkSteps(p, 'quarter-break');
   for (let q = 2; q <= 4; q++) {
@@ -406,12 +404,20 @@ try {
   }
   await p.waitForSelector('text=THE WEEK IN REVIEW', { timeout: 180000 });
   await shot(p.locator('text=Full time.').locator('xpath=ancestor::div[2]'), 'full-time');
+  // The stats at the end, when the bars have all four quarters in them.
+  // Dyslexia mode shows the commentary or the stats, one at a time.
+  if (DYSLEXIC) { await button(p, 'Match stats').click(); await p.waitForTimeout(200); }
+  await shot(panelOf(p, 'Match stats'), 'match-stats');
   await go(p, 'replays');
   await shot(gridOf(p, 'Key moments'), 'replays');
   await go(p, 'match');
   await p.click('text=THE WEEK IN REVIEW'); await p.waitForTimeout(400);
   await shot(gridOf(p, 'From the changing room'), 'recap');
   await walkSteps(p, 'recap', true);
+  // Tapping a star gives her the award.
+  await p.locator('[data-star-card]').nth(2).click(); await p.waitForTimeout(150);
+  if (await p.locator('[data-star-card][aria-pressed="true"]').count() !== 1) problems.push('recap: tapping a star did not choose her');
+  await check(p.locator('[data-match-stars]'), 'stars, one chosen');
   await p.click("button:has-text('FINISH WEEK')"); await p.waitForTimeout(600);
   // If the week made the papers, the paper spins in over the screen. Put it
   // down so the steps below can be clicked. (Whether a week makes the papers

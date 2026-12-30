@@ -61,8 +61,8 @@ is never the only difference.
 | **Line-up** | Playbook panel removed. Plan, GA role and match instructions as pictures. Priority with pictures. Contrast faults in the player picker fixed. | Nothing planned. |
 | **Match plan** | Contrast faults fixed. In classic mode the players' names were pale on white, and could not be read. | |
 | **Court** | Three speeds as arrows. Slowing in the circle is automatic, except at the fastest. | |
-| **Quarter break** | In dyslexia mode, Start quarter is under every step. | |
-| **Week review** | | Seven steps in dyslexia mode. Match numbers and Everyone who played could be one. |
+| **Quarter break** | In dyslexia mode, Start quarter is under every step. The numbers are bars, us against them, shaded by quarter. Their players are inside the bars, so one step fewer. | |
+| **Week review** | Match numbers are bars. Everyone who played is a star each, on the page where you choose your Player of the Match, so six steps, not seven. | Changing room and Morale could be one. |
 | **League, Cup, Season, Record** | One place, four pages. | Record has seven panels on one page. |
 | **Finances** | | Tables of words and sums. Coins or bars for money in and out. |
 | **Name and kit** | The second copy of the reading settings is gone. | |
