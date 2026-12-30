@@ -634,6 +634,34 @@ commentary now makes her ask what it is, with nowhere left to look it up.
 
 ---
 
+## V23. A list of names, and one of them open (30 December 2026)
+
+**Observation.** She asked where else the game could be easier for dyslexic
+readers without taking anything from play, and chose the first two
+suggestions: the Players page of Training, and the Squads page. Measured on a
+phone in dyslexia mode, Training had about 1,570 words, 23 menus and 12
+screens to scroll. Squads had 95 buttons.
+
+**Hypothesis.** Both pages said everything about everyone at once. A manager
+comes to them about one player, so the page should be a list to find her in.
+
+**Change.**
+- Each player is one row: position, face, name and one fact (her mood, or
+  her extra work). Tapping opens her, one player at a time.
+- Training says *Every player is choosing her own extra work* and stops
+  there. *Choose for a player* brings up the list. Players the manager has
+  chosen for stay in view. Skills have their full names, not two letters.
+- On Squads, the buttons for a player are in her open row, and so is
+  whatever she says back. It used to appear below the whole list.
+- A player who needs a word is still shown without opening anything.
+- Both modes. Now 203 words and 2.3 screens for Training, and 49 buttons for
+  Squads in the week of the open trials.
+
+**Outcome.** *To be reported.* Watch whether she finds *Stand down* and
+*Check in* now that they are one tap further in.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
@@ -666,3 +694,5 @@ commentary now makes her ask what it is, with nowhere left to look it up.
     (V20).
 18. **If a choice is rarely worth its reading, take the choice away** and
     let an existing one carry its effect (V22).
+19. **A page about many people is a list to find one in.** Show a name and
+    one fact, and open the rest for one person at a time (V23).

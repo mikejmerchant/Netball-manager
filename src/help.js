@@ -188,10 +188,10 @@ export const HELP_ENTRIES = [
     id: 'individual-focus', term: 'Individual focus', section: 'Training',
     image: 'individual-focus', caption: 'Individual focus, on the Players page of the Training tab.',
     text: [
-      'As well as the squad session, every player does some extra work of her own. So does every reserve, after the reserves’ own session. Individual focus is on the PLAYERS page of the Training tab, below the squad sessions: the first team, then the reserves.',
-      'Each row shows a player’s usual position and the positions you have played her in this season (in quarters). It shows all of her skills. The ones her usual position uses most are underlined. It also shows her last four matches: her numbers, her best match, and any awards.',
-      'The list at the end of her row is her extra work. If you leave it, it says "Her choice" and the session she will do: one for a skill her usual position needs, and not the same as the squad session if she can help it.',
-      'To choose for her, pick a session from the list. What you choose carries on each week until you change it, including when she moves between the first team and the reserves. If she leaves the club, it is cleared. You can also set it on her own page. CLEAR ALL puts every player back to her own choice.',
+      'As well as the squad session, every player does some extra work of her own. So does every reserve, after the reserves’ own session. Individual focus is on the PLAYERS page of the Training tab, below the squad sessions.',
+      'If you do nothing, every player chooses for herself: a session for a skill her usual position needs, and not the same as the squad session if she can help it.',
+      'To choose for someone, press CHOOSE FOR A PLAYER and tap her name. Pick a session from the list under Her extra work. Below it you can see all of her skills, with the ones her usual position uses most first, and how her last four matches went. Press DONE to close the list.',
+      'Players you have chosen for stay on the page. Your choice carries on each week until you change it, including when she moves between the first team and the reserves. If she leaves the club, it is cleared. You can also set it on her own page. CLEAR ALL puts every player back to her own choice.',
     ],
     see: ['training', 'training-areas'],
   },
@@ -608,7 +608,7 @@ export const HELP_ENTRIES = [
     text: [
       'Your club has two groups. The first team are the players registered for league matches. There are between 10 and 12 of them. The reserves train together every week and play their own matches away from the league.',
       'Only first-team players can be picked for a league match, unless someone is called up from the reserves.',
-      'Both groups are on the Squad tab, in the Squads panel.',
+      'Both groups are on the Squad tab, in the Squads panel. Each row shows a player’s usual position, her name and her mood. Tap her to see more, to open her page, to check in with her, or to move her.',
     ],
     see: ['registration-window', 'stand-down', 'register', 'playing-up', 'development-places'],
   },
@@ -623,10 +623,10 @@ export const HELP_ENTRIES = [
   },
   {
     id: 'stand-down', term: 'Stand down', section: 'Squads',
-    image: 'squads-after-moves', caption: 'Moving players between the groups. Her reaction appears underneath.',
+    image: 'squads-after-moves', caption: 'Moving players between the groups. Her reaction appears under her name.',
     text: [
-      'This moves a first-team player to the reserves. Press STAND DOWN next to her name during a registration window.',
-      'How she takes it is shown under the panel and in the news. She keeps training with the reserves. You can register her for the first team again in a later window.',
+      'This moves a first-team player to the reserves. During a registration window, tap her name in the Squads panel and press STAND DOWN.',
+      'How she takes it is shown under her name and in the news. She keeps training with the reserves. You can register her for the first team again in a later window.',
       'The first team must keep at least 10 players.',
     ],
     see: ['register', 'registration-window', 'mood'],
@@ -634,7 +634,7 @@ export const HELP_ENTRIES = [
   {
     id: 'register', term: 'Register', section: 'Squads',
     text: [
-      'This moves a reserve into the first team. Press REGISTER next to her name during a registration window, or in any week the first team has fewer than 12. The first team can have up to 12 players.',
+      'This moves a reserve into the first team. Tap her name in the Squads panel and press REGISTER. You can do this during a registration window, or in any week the first team has fewer than 12. The first team can have up to 12 players.',
     ],
     see: ['stand-down', 'registration-window'],
   },
@@ -691,7 +691,7 @@ export const HELP_ENTRIES = [
   {
     id: 'checking-in', term: 'Checking in', section: 'Squads',
     text: [
-      'Ask a player how she is getting on. Press 💬 next to her name in the Squads panel, or CHECK IN at the top of her details on the Squad tab. Her answer appears in a speech bubble.',
+      'Ask a player how she is getting on. Tap her name in the Squads panel and press CHECK IN, or press CHECK IN at the top of her own page. Her answer appears in a speech bubble.',
       'You can check in with each player once a week. If you ask again in the same week, you get the same answer.',
       'After she answers, you can answer her: REASSURE HER, CHALLENGE HER, HAVE A LAUGH, LEAVE IT THERE or BE STRAIGHT WITH HER. You can answer once each check-in. Her reaction appears under your answer.',
       'BE STRAIGHT WITH HER tells her honestly where she stands, even when it is not what she wants to hear.',

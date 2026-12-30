@@ -278,6 +278,13 @@ try {
   await go(p, 'squad', 'squads');
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
+  // The last of the first team: the row before the reserves begin.
+  {
+    const panel = panelOf(p, 'Squads').locator('xpath=..');
+    const first = Number((await panel.innerText()).match(/First team · (\d+)/i)[1]);
+    await panel.locator('[data-player-row] > button').nth(first - 1).click(); await p.waitForTimeout(150);
+    await check(panel, 'squads, one player open');
+  }
   await p.locator('button:has-text("STAND DOWN")').last().click(); await p.waitForTimeout(250);
   await shot(panelOf(p, 'Squads').locator('xpath=..'), 'squads-after-moves');
   // A word with her, straight after standing her down, answered.
@@ -417,9 +424,15 @@ try {
   // the rows have a match of form to show; then back to the week's page.
   await go(p, 'training');
   try {
-    await panelOf(p, 'Individual focus ·').scrollIntoViewIfNeeded();
-    const box = await panelOf(p, 'Individual focus ·').locator('xpath=..').boundingBox();
-    await save('individual-focus', await p.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: Math.min(box.height, 470) } }));
+    const focus = panelOf(p, 'Individual focus');
+    await p.getByRole('button', { name: /^choose for a player$/i }).click();
+    await focus.locator('[data-player-row] > button').first().click(); await p.waitForTimeout(200);
+    await check(focus, 'individual focus, one player open');
+    const sel = focus.locator('[data-player-row] select');
+    await sel.selectOption(await sel.locator('option').nth(2).getAttribute('value'));
+    await p.getByRole('button', { name: /^done$/i }).click();
+    await focus.locator('[data-player-row] > button').first().click(); await p.waitForTimeout(200);
+    await shot(focus, 'individual-focus');
   } catch (e) { failed.push('individual-focus'); console.log('FAIL individual-focus -', e.message.split('\n')[0]); }
   await go(p, 'league');
   await shot(gridOf(p, 'Recent results'), 'league');
