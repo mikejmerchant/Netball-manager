@@ -3484,7 +3484,7 @@ function WordWithHer({ word, player, onWord, onSkip, S }) {
    settled. Fatigue carries from match to match (a girl who played every
    quarter last week starts a little tired); the odd girl turns up worse than
    the week explains, and says why. */
-function MatchDayPanel({ you, S }) {
+function MatchDayPanel({ you, week, S }) {
   /* Who cannot play, and why, first: the reasons live here, beside who is
      arriving tired, rather than in the player lists, where they crowded the
      names (dyslexia log, V11). Then anyone called up to cover. */
@@ -3496,7 +3496,9 @@ function MatchDayPanel({ you, S }) {
     const av = you.avail && you.avail[p.id];
     if (!av || !isAvailable(av)) continue;
     const f = Math.round(startFatigue(av.condition) * 100);
-    if (av.arrival) tired.push({ p, av, f });
+    /* This week's only: careers saved before December 2026 can still carry
+       an old one. */
+    if (av.arrival && av.arrival.week === week) tired.push({ p, av, f });
     else if (f >= 5) carrying.push({ p, f });
   }
   if (!tired.length && !carrying.length && !missing.length && !up.length) return null;
@@ -3532,14 +3534,14 @@ function MatchDayPanel({ you, S }) {
       {tired.map(({ p, av, f }) => (
         <div key={p.id} style={{ padding: '5px 0', borderBottom: `1px solid ${bd('#2A241C')}`, fontSize: fs(11.5), lineHeight: lh(1.45), color: fg('#E3C98A') }}>
           <strong style={{ color: fg('#E8DCC6') }}>{p.name}</strong> {av.arrival.text}.
-          <span style={{ display: 'block', fontSize: fs(9.5), color: fg('#8A7B4B'), letterSpacing: ls('0.6px'), textTransform: tt('uppercase'), marginTop: 1 }}>
-            {ARRIVAL_LABEL[av.arrival.cat]} · will start with about {f}% already in her legs
+          <span style={{ display: 'block', fontSize: fs(10.5), color: fg('#8A7758'), marginTop: 1 }}>
+            {ARRIVAL_LABEL[av.arrival.cat]}. She will start the match with {100 - f}% energy.
           </span>
         </div>
       ))}
       {carrying.length > 0 && (
         <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), marginTop: tired.length ? 7 : 0, lineHeight: lh(1.5) }}>
-          Carrying fatigue in from the week: {carrying.map(({ p, f }) => `${p.name.split(' ')[0]} ${f}%`).join(', ')}. A player who has played a lot starts the match tired, and sitting on the bench does not fix all of it.
+          Still tired from last week. Energy at the start of the match: {carrying.map(({ p, f }) => `${p.name.split(' ')[0]} ${100 - f}%`).join(', ')}.
         </div>
       )}
     </div>
@@ -6433,7 +6435,7 @@ export default function NetballManager() {
           <QuarterBreakPanel m={m} kits={fixtureKits} lineup={lineup} avail={you.avail} S={S} />
         )}
 
-        {tab === 'lineup' && !m && !seasonOver && <MatchDayPanel you={you} S={S} />}
+        {tab === 'lineup' && !m && !seasonOver && <MatchDayPanel you={you} week={league.week} S={S} />}
         {tab === 'lineup' && !m && !seasonOver && (() => {
           /* Short of court time over her last three matches (noted after the
              last match, career.js noteCourtTime): a word with her. */

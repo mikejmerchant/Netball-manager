@@ -747,7 +747,7 @@ export const HELP_ENTRIES = [
   {
     id: 'match-day-fatigue', term: 'Tiredness on match day', section: 'Squads',
     text: [
-      'Tiredness carries over from one match to the next. A week’s rest gets back most of a player’s energy, but not all of it. So someone who played every quarter last week starts with some tiredness already in her legs. The Match day panel on the Line-up page shows how tired each player is. Sitting on the bench does not get rid of all of it either.',
+      'Tiredness carries over from one match to the next. A week’s rest gets back most of a player’s energy, but not all of it. So someone who played every quarter last week starts with some tiredness already in her legs. The Match day panel on the Line-up page shows how much energy each tired player will start with. 100% is fully fresh. Sitting on the bench does not get rid of all of it either.',
       'Now and then a player turns up more tired than the week explains: ill but determined to play, covering a late shift, at the office finishing a report, or out dancing. She tells you why, in the week’s news, in the Match day panel and in the commentary at the first whistle. She starts with more tiredness in her legs, so think about whether she should start.',
       'Dedicated players do this rarely. Distracted ones do it more often.',
     ],

@@ -1083,6 +1083,8 @@ test('tired arrivals: age-appropriate reasons, condition cost, rarity', () => {
       assert.ok(av.arrival && av.condition <= 90, 'arrival costs condition');
       assert.ok(e.text.startsWith(e.player.name));
     }
+    E.settleClubAvailability(club.team.players, club.avail);
+    assert.ok(club.team.players.every((p) => !club.avail[p.id].arrival), 'and is over once the match is played');
   }
   const perWeek = arrivals / weeks;
   assert.ok(perWeek > 0.15 && perWeek < 1.5, `about ${perWeek.toFixed(2)} a week`);

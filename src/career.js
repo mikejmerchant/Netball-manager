@@ -885,6 +885,9 @@ function settleClubAvailability(squad, avail) {
   const events = [];
   for (const p of squad) {
     const av = avail[p.id];
+    /* A late night is about the match just played. Left on her record it was
+       still being told before the next one, and after the summer too. */
+    if (av && av.arrival) av.arrival = null;
     if (!av || av.status === 'fit') continue;
     av.matchesOut = Math.max(0, (av.matchesOut || 0) - 1);
     if (av.matchesOut > 0) continue;
