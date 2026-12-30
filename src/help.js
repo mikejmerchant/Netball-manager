@@ -84,7 +84,7 @@ export const HELP_ENTRIES = [
       'Busy screens are split up. The week in review, the line-up, a quarter break, a player’s details and the end of a season are shown one step at a time. Press Next and Back, or tap the name of a step.',
       'Steps are read in order, so nothing gets missed. A step’s name only works once you have seen the steps before it. The button that ends the screen, such as FINISH WEEK or PLAY MATCH, and Show all on one page, appear once you reach the last step. Two screens let you jump to any step: a player’s details, and the line-up at a quarter break, where START QUARTER is always showing.',
       'When a player cannot play, the Match day box at the top of the Line-up page says why, such as Mia Price is away with family, out for 2 matches. The squad tables and her own page also write the reason out. In the player lists you only see one word, such as Away, so the names stay easy to scan.',
-      'Press Read it to me to hear the words read aloud, in a voice that comes with your device. The part being read is marked, so you can follow it. Press Stop reading to end it. The button is on the News page, newspaper stories, the session report, check-ins and every Help page. If you cannot see it, this device or browser has no voice.',
+      'Press Read it to me to hear the words read aloud, in a voice that comes with your device. A ring shows the part being read, and the sentence being read is coloured in, so you can follow it. Press Stop reading to end it. The button is on the News page, newspaper stories, the session report, check-ins, the notes from the sideline, the Player of the Match stars and every Help page. If you cannot see it, this device or browser has no voice.',
       'At the end of a season, each award has a step of its own.',
       'Wide tables, like the squad table, show one group of columns at a time. Press a group’s name, such as Attacking or Defending, to see its columns. Column headings are written in full, so Pts is Points and GF is Goals for.',
       'During a match you see the commentary or the match stats, one at a time. Press Commentary or Match stats to switch. The newest line of commentary is highlighted. Matches start at the slowest speed.',
@@ -120,7 +120,18 @@ export const HELP_ENTRIES = [
       '5. The week in review. Read how it went, choose your Coach’s Player of the Match and press FINISH WEEK.',
       'In some weeks you can also change the squads. See Registration window.',
     ],
-    see: ['news', 'training', 'team-sheet', 'playing-match', 'recap', 'registration-window'],
+    see: ['what-next', 'news', 'training', 'team-sheet', 'playing-match', 'recap', 'registration-window'],
+  },
+  {
+    id: 'what-next', term: 'What next?', section: 'The week',
+    image: 'what-next', caption: 'The What next? button, after training.',
+    text: [
+      'The button at the bottom of the screen says what the week needs next, such as Choose a training session or Pick your team. Press it to go there.',
+      'If you are already on that page, pressing it shows you where to look: a ring appears round it for a few seconds.',
+      'It never trains, plays a match or finishes the week by itself. You always press that button yourself. You can still go to any page in any order.',
+      'It is hidden on the Court page while a match is being played.',
+    ],
+    see: ['week'],
   },
   {
     id: 'news', term: 'News', section: 'The week',
@@ -179,7 +190,7 @@ export const HELP_ENTRIES = [
     image: 'training-session', caption: 'Choosing a squad session on the Players page.',
     text: [
       'Each week the whole squad has one session together. Choose it from one of the four pages. PLAYERS has sessions on skills, and the understanding and habits that go with them. THE TEAM has sessions on playing together. THE PLAN has practising a team plan. FITNESS has a fitness session. Choosing one session replaces any other.',
-      'Each session has a short summary. Choose one to read what the players do in it and which part of netball it helps. The tags at the bottom of each card say what it works on: skills, understanding or bad habits.',
+      'Each session has a picture and a short summary. In the pictures, orange dots are attackers and red dots with a cross are defenders. Choose one to read what the players do in it and which part of netball it helps. The tags at the bottom of each card say what it works on: skills, understanding or bad habits.',
       'Three sessions also teach the team moves for matches: Speed, footwork and leading; Court spacing; and Holding and circle craft. The players learn one move at a time, over several weeks. They use the moves they know by themselves, so there is nothing to choose. The news tells you when they learn one, and the commentary names a move when a team uses it.',
       'When you are ready, press RUN THIS WEEK’S TRAINING. Training happens once a week, before the match.',
     ],

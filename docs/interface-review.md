@@ -51,12 +51,12 @@ is never the only difference.
 | Screen | Built | Next |
 |---|---|---|
 | **All screens** | Six tabs, one row of pages under them. A tab with something waiting goes straight to it. | |
-| **News** | | The colour marks (▲ ◆ ●) could become pictures of the kind of story. |
+| **News** | The *What next?* button, on every page, replaced its hand-on button. | The colour marks (▲ ◆ ●) could become pictures of the kind of story. |
 | **Squad: Players** | Reserves included. One table in place of two. | In dyslexia mode, 13 column buttons (7 positions, 6 areas) is still a lot. Try positions as bibs in one row, and the areas behind a second tap. |
 | **Squad: Stars** | A page of its own. Every point named; a ring names the skill areas. | Compare has up to 14 buttons. |
 | **Squad: Squads** | A list of names. Tap one for her details and what you can do. 95 buttons became 49, in a week with open trials. | |
 | **Player's page** | The only place for a player's details. | The longest page in the game. Season, mood and roles could be steps of their own. |
-| **Training** | Intros moved behind the heading. Long descriptions only on the chosen session. The report opens by itself. | The line about the week's choices repeats what is chosen below it. Pictures for the sessions. |
+| **Training** | Intros moved behind the heading. Long descriptions only on the chosen session. The report opens by itself. A picture for each session. | The line about the week's choices repeats what is chosen below it. |
 | **Individual focus** | One line, until you want to choose for someone. Then a list of names, one open at a time, skills by their full names. | |
 | **Line-up** | Playbook panel removed. Plan, GA role and match instructions as pictures. Priority with pictures. Contrast faults in the player picker fixed. | Nothing planned. |
 | **Match plan** | Contrast faults fixed. In classic mode the players' names were pale on white, and could not be read. | |
@@ -64,7 +64,7 @@ is never the only difference.
 | **Quarter break** | In dyslexia mode, Start quarter is under every step. The numbers are bars, us against them, shaded by quarter. Their players are inside the bars, so one step fewer. | |
 | **Week review** | Match numbers are bars. Everyone who played is a star each, on the page where you choose your Player of the Match, so six steps, not seven. | Changing room and Morale could be one. |
 | **League, Cup, Season, Record** | One place, four pages. | Record has seven panels on one page. |
-| **Finances** | | Tables of words and sums. Coins or bars for money in and out. |
+| **Finances** | Bars for money in and out. | Contracts and signings are long lists. |
 | **Name and kit** | The second copy of the reading settings is gone. | |
 | **Settings** | Reading, match engine, Save and Quit in one panel. | Whether players need to choose a match engine at all. |
 

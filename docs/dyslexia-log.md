@@ -711,6 +711,28 @@ too many, and whether the stars make choosing quicker.
 
 ---
 
+## V26. What next?, a marked sentence, session pictures, money bars
+
+**Asked for (30 December 2026).** Four ideas from a list, in this order: one
+button for the next thing the week needs; read aloud in more places; a
+picture for each training session, always with its name; money as bars.
+
+**What changed.**
+- *What next?* is at the bottom of the screen in both modes. It names the
+  next job and goes there. On the right page already, it rings what to press.
+  It never does the job itself. It is hidden while the match is on screen.
+- Three buttons it repeats went: News to Training or Line-up, Line-up to
+  Training, and the Court page's Pick seven at a quarter break.
+- Read it to me is on the sideline notes and the Player of the Match stars.
+  The sentence being read now has a coloured ground, everywhere it is used.
+- Each squad session has a court picture beside its name.
+- Money in and out are bars to one scale, with every amount written.
+
+**Outcome.** *To be reported.* Ask whether the button is noticed, whether it
+gets in the way on a phone, and whether the pictures are understood.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
@@ -749,3 +771,5 @@ too many, and whether the stars make choosing quicker.
     them** (V24).
 21. **For a comparison, show lengths side by side and keep the number at
     the end.** Say in words when longer is worse (V25).
+22. **Say what comes next, in one fixed place.** The order of the week should
+    not have to be remembered (V26).

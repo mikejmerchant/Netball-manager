@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { SKILL_GROUPS } from '../src/career.js';
+import { SKILL_GROUPS, TRAINING } from '../src/career.js';
 import { INSTRUCTIONS } from '../src/content.js';
 
 const read = (f) => fs.readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
@@ -37,6 +37,12 @@ test('every match instruction has a picture, and every sign for how well she can
   const drawn = [...icons.slice(i, icons.indexOf('\n};', i)).matchAll(/^ {2}(\w+): \(pos\)/gm)].map((m) => m[1]);
   assert.deepEqual(drawn.sort(), ['none', ...Object.keys(INSTRUCTIONS)].sort());
   assert.deepEqual(['can', 'half', 'cannot', 'up', 'down'].filter((n) => !glyphs.has(n)), []);
+});
+
+test('every squad session has a picture', () => {
+  const i = icons.indexOf('const TRAINING_DRAWINGS = {');
+  const drawn = [...icons.slice(i, icons.indexOf('\n};', i)).matchAll(/^ {2}(\w+): </gm)].map((m) => m[1]);
+  assert.deepEqual(drawn.sort(), Object.keys(TRAINING).sort());
 });
 
 test('every skill has a picture and a short name, and every skill area a picture and a colour', () => {

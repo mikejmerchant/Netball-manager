@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { ac, bd, dyslexic, fg, fs, lh, palette } from './theme.js';
 import { isMobile } from './device.js';
+import ReadAloud, { Spoken } from './ReadAloud.jsx';
 import { readable } from './kits.js';
 import { POSITIONS } from './court.js';
 import { MEASURES, STAR_MEASURES, bestNumber, sum, teamBy, topOf, whoDid } from './match-bars.js';
@@ -187,12 +188,15 @@ function MatchStar({ bars, player, colour }) {
 
 /* Everyone who played, one card each. With `onPick`, tapping a card gives her
    the award. `lines(id)` is what she did, in words; `badge(id)` a note. */
-export function MatchStars({ bars, kits, order, lines, badge, picked, onPick, face }) {
+export function MatchStars({ bars, kits, order, lines, badge, picked, onPick, face, S }) {
   const colour = sideColours(kits).home;
   const byId = new Map(bars.players.home.map((p) => [p.id, p]));
+  const list = order.map((id) => byId.get(id)).filter(Boolean);
   return (
-    <div data-match-stars style={{ display: 'grid', gridTemplateColumns: isMobile() ? 'minmax(0, 1fr)' : `repeat(auto-fill, minmax(${dyslexic() ? 390 : 330}px, 1fr))`, gap: 8 }}>
-      {order.map((id) => byId.get(id)).filter(Boolean).map((p) => {
+    <>
+    <ReadAloud id="stars" texts={list.map((p) => `${p.name}, ${p.pos}. ${lines(p.id)}`)} style={{ ...S.btn(false), marginBottom: 10 }} />
+    <div data-match-stars data-next-target="award" style={{ display: 'grid', gridTemplateColumns: isMobile() ? 'minmax(0, 1fr)' : `repeat(auto-fill, minmax(${dyslexic() ? 390 : 330}px, 1fr))`, gap: 8 }}>
+      {list.map((p, i) => {
         const on = picked === p.id;
         const best = bestNumber(bars, p);
         const Tag = onPick ? 'button' : 'div';
@@ -215,10 +219,11 @@ export function MatchStars({ bars, kits, order, lines, badge, picked, onPick, fa
               {on && <span style={{ display: 'block', fontSize: fs(11), fontWeight: 700, color: ac('#E3C98A'), marginTop: 4 }}>✓ Your choice</span>}
             </span>
             {/* The words have the full width, so they are not a thin column. */}
-            <span style={{ gridColumn: '1 / -1', paddingLeft: 8, fontSize: fs(11), color: fg('#C4B49A'), lineHeight: lh(1.45) }}>{lines(p.id)}</span>
+            <span style={{ gridColumn: '1 / -1', paddingLeft: 8, fontSize: fs(11), color: fg('#C4B49A'), lineHeight: lh(1.45) }}><Spoken as="span" id="stars" index={i}>{lines(p.id)}</Spoken></span>
           </Tag>
         );
       })}
     </div>
+    </>
   );
 }

@@ -99,6 +99,9 @@ async function open(saveFile) {
     }
   }, [SAVE_KEY, save, process.env.HELP_SEED || '', READING]);
   await p.goto(URL);
+  /* The What next button floats over the foot of the page, so it is left out of
+     the pictures. It has its own. */
+  await p.addStyleTag({ content: '[data-next-bar] { visibility: hidden }' });
   await p.waitForTimeout(700);
   if (saveFile) {
     await p.click('text=LOAD');
@@ -332,8 +335,19 @@ try {
   // It opens the report by itself.
   await shot(panelOf(p, 'Session report'), 'session-report');
   // The week's news has its own tab, where every new week starts.
+  /* The What next? button says the right thing at each point in the week. */
+  const nextIs = async (want) => {
+    const got = await p.locator('[data-next-step]').getAttribute('data-next-step', { timeout: 5000 }).catch(() => null);
+    if (got !== want) problems.push(`What next? said ${got}, not ${want}`);
+  };
   await go(p, 'news');
   await shot(panelOf(p, 'News'), 'news');
+  // What next? takes you to the page, then shows what to press.
+  const seen = await p.addStyleTag({ content: '[data-next-bar] { visibility: visible !important }' });
+  await shot(p.locator('[data-next-step]'), 'what-next');
+  await p.locator('[data-next-step="team"]').click(); await p.waitForTimeout(250);
+  if (!(await p.locator('text=Empty — tap to fill').count())) problems.push('What next? did not open the team sheet');
+  await seen.evaluate((e) => e.remove());
 
   await go(p, 'lineup', 'overview');
   await p.click('text=Empty — tap to fill'); await p.waitForTimeout(250);
@@ -363,7 +377,9 @@ try {
   await go(p, 'lineup', 'overview');
   if (DYSLEXIC) await walkSteps(p, 'lineup again', true);
 
+  await nextIs('play');
   await p.click('button:has-text("PLAY MATCH")'); await p.waitForTimeout(300);
+  if (await p.locator('[data-next-step]').count()) problems.push('What next? is over the match');
   await speed(p, 'Fast'); await p.waitForTimeout(9000);
   await button(p, 'PAUSE').click(); await p.waitForTimeout(300);
   await shot(gridOf(p, 'Commentary'), 'match');
@@ -372,6 +388,7 @@ try {
   await speed(p, 'Fastest');
   await p.waitForSelector('button:has-text("START QUARTER 2")', { timeout: 120000 });
   await shot(panelOf(p, 'Pick your seven'), 'quarter-break');
+  if (!['seven', 'quarter'].includes(await p.locator('[data-next-step]').getAttribute('data-next-step'))) problems.push('What next? is wrong at the quarter break');
   // Not every break has notes from the sideline: take the first that does.
   let sideline = false;
   const sidelineShot = async () => {
@@ -411,14 +428,18 @@ try {
   await go(p, 'replays');
   await shot(gridOf(p, 'Key moments'), 'replays');
   await go(p, 'match');
+  await nextIs('review');
   await p.click('text=THE WEEK IN REVIEW'); await p.waitForTimeout(400);
+  await nextIs('award');
   await shot(gridOf(p, 'From the changing room'), 'recap');
   await walkSteps(p, 'recap', true);
   // Tapping a star gives her the award.
   await p.locator('[data-star-card]').nth(2).click(); await p.waitForTimeout(150);
   if (await p.locator('[data-star-card][aria-pressed="true"]').count() !== 1) problems.push('recap: tapping a star did not choose her');
   await check(p.locator('[data-match-stars]'), 'stars, one chosen');
+  await nextIs('finish');
   await p.click("button:has-text('FINISH WEEK')"); await p.waitForTimeout(600);
+  await nextIs('session');
   // If the week made the papers, the paper spins in over the screen. Put it
   // down so the steps below can be clicked. (Whether a week makes the papers
   // depends on the match, so it is not one of the Help pictures.)
@@ -485,9 +506,10 @@ try {
   await browser.close();
 }
 
-if (AUDIT) {
+{
   const uniq = [...new Set(problems)];
-  console.log(uniq.length ? `\nDyslexia-mode audit: ${uniq.length} problem(s)` : '\nDyslexia-mode audit: clean');
+  const what = AUDIT ? 'Dyslexia-mode audit' : 'Checks along the way';
+  console.log(uniq.length ? `\n${what}: ${uniq.length} problem(s)` : `\n${what}: clean`);
   for (const pr of uniq) console.log('  ' + pr);
   if (uniq.length) process.exitCode = 1;
 }

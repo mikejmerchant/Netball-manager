@@ -263,3 +263,44 @@ const INSTRUCTION_DRAWINGS = {
   none: (pos) => <Bib x={55} y={42} text={pos} />,
 };
 export const InstructionIcon = ({ instruction = 'none', pos, style }) => <GoalEnd style={style}>{INSTRUCTION_DRAWINGS[instruction](pos)}</GoalEnd>;
+
+/* The squad sessions: what the players do in each one. */
+const back = { ...run, stroke: INK.defend };
+const BackHead = (p) => <path d={`M0 0L${-p.size} ${-p.size * 0.52}V${p.size * 0.52}Z`} transform={`translate(${p.x} ${p.y}) rotate(${p.deg})`} fill={INK.defend} />;
+const Cone = ({ x, y }) => <path d={`M${x} ${y - 7}l6 12h-12z`} fill={INK.line} />;
+const TRAINING_DRAWINGS = {
+  // shots at the post, near and further out
+  shooting_drill: <><Attacker x={78} y={42} r={9} /><Attacker x={30} y={62} r={7} /><path d="M80 29C86 14 102 14 109 27" style={pass} /><Head x={113} y={37} deg={66} size={9} /><Ball x={95} y={16} /><path d="M39 58L56 50" fill="none" stroke={INK.line} strokeWidth="2.4" strokeDasharray="3 5" /></>,
+  // round the triangle, past the defender in the middle
+  passing_drill: <><path d="M27 58L42 30M60 27L74 53M66 65H40" style={pass} /><Head x={47} y={22} deg={-62} size={9} /><Head x={79} y={61} deg={62} size={9} /><Head x={31} y={65} deg={180} size={9} /><Attacker x={20} y={66} /><Attacker x={53} y={16} /><Attacker x={82} y={68} /><Defender x={52} y={48} r={7} /></>,
+  // in and out of the cones at speed
+  footwork_drill: <><Cone x={32} y={42} /><Cone x={56} y={42} /><Cone x={80} y={42} /><path d="M18 58C30 70 40 58 44 42S62 14 68 42s18 28 28 14" style={run} /><Head x={101} y={46} deg={-62} size={11} /><Attacker x={13} y={50} /></>,
+  // in front of her player, and first to the pass
+  defensive_drill: <><Attacker x={12} y={42} /><path d="M23 42h17" style={pass} /><Ball x={49} y={42} /><Defender x={63} y={42} r={9} /><path d="M56 32L49 20M56 52L49 64" fill="none" stroke={INK.defend} strokeWidth="3.4" strokeLinecap="round" /><Attacker x={85} y={42} r={8} /></>,
+  // between the attacker and the post, then up for the ball
+  rebound_drill: <><Attacker x={56} y={56} r={8} /><path d="M68 40v32" fill="none" stroke={INK.defend} strokeWidth="4" strokeLinecap="round" /><Defender x={82} y={56} r={9} /><path d="M85 43L92 27" style={back} /><BackHead x={95} y={18} deg={-66} size={10} /><Ball x={100} y={9} /></>,
+  // calm in the middle of it all
+  composure_work: <><circle cx="50" cy="42" r="27" fill="none" stroke={INK.attack} strokeWidth="1.6" strokeDasharray="3 5" /><circle cx="50" cy="42" r="18" fill="none" stroke={INK.attack} strokeWidth="1.8" /><Attacker x={50} y={42} r={10} /><Ball x={50} y={42} /><Defender x={12} y={18} /><Defender x={12} y={66} /><Defender x={92} y={42} /></>,
+  // spread out, away from each other
+  spacing_work: <><path d="M44 35L30 24M58 35L72 24M44 49L30 60M58 49L72 60" style={run} /><Head x={24} y={19} deg={218} size={9} /><Head x={78} y={19} deg={-38} size={9} /><Head x={24} y={65} deg={142} size={9} /><Head x={78} y={65} deg={38} size={9} /><Attacker x={13} y={11} /><Attacker x={90} y={11} /><Attacker x={13} y={73} /><Attacker x={90} y={73} /></>,
+  // holds the space by the post with a defender leaning on her
+  circle_work: <><path d="M36 34h9M34 42h9M36 50h9" fill="none" stroke={INK.defend} strokeWidth="2.6" strokeLinecap="round" /><Defender x={57} y={42} r={8} /><path d="M69 26v32" fill="none" stroke={INK.attack} strokeWidth="4" strokeLinecap="round" /><Attacker x={83} y={42} r={10} /><path d="M83 57C82 70 98 72 105 61" style={run} /><Head x={109} y={52} deg={-62} size={10} /></>,
+  // one is beaten, the next moves across
+  cover_work: <><Defender x={34} y={24} /><Attacker x={14} y={42} /><path d="M25 42h26" style={run} /><Head x={63} y={42} deg={0} size={11} /><Defender x={82} y={14} r={8.5} /><path d="M82 27v5" style={back} /><BackHead x={82} y={44} deg={90} size={11} /><circle cx="82" cy="54" r="8" fill="none" stroke={INK.defend} strokeWidth="1.8" strokeDasharray="3 3" /></>,
+  // the attackers cross; the defenders swap
+  switching_work: <><path d="M23 21L54 58M23 63L54 26" style={run} /><Head x={61} y={66} deg={50} size={10} /><Head x={61} y={18} deg={-50} size={10} /><Attacker x={16} y={14} /><Attacker x={16} y={70} /><Defender x={80} y={16} r={8} /><Defender x={80} y={68} r={8} /><path d="M80 35v14" style={back} /><BackHead x={80} y={28} deg={-90} size={9} /><BackHead x={80} y={56} deg={90} size={9} /></>,
+  // the ball changes hands: turn and go the other way
+  transition_work: <><path d="M88 22H40" style={back} /><BackHead x={29} y={22} deg={180} size={12} /><path d="M20 24C4 34 6 56 22 60" fill="none" stroke={INK.line} strokeWidth="2.6" strokeDasharray="4 4" /><Ball x={11} y={42} /><path d="M26 56.500h46v-8l24 12.500-24 12.500v-8H26z" fill={INK.attack} /></>,
+  // against the clock
+  conditioning: <><circle cx="50" cy="46" r="26" fill={INK.tile} stroke={INK.attack} strokeWidth="4" /><path d="M50 46V20A26 26 0 0 1 72 60z" fill={INK.zone} /><path d="M50 20v-9M43 9h14M70 25l5-5" fill="none" stroke={INK.attack} strokeWidth="4" strokeLinecap="round" /><path d="M50 46L63 54M50 46V30" fill="none" stroke={INK.attack} strokeWidth="3.4" strokeLinecap="round" /></>,
+};
+export const TrainingIcon = ({ session, style }) => <GoalEnd style={style}>{TRAINING_DRAWINGS[session]}</GoalEnd>;
+/* A visit is not on a court: the university's front door. */
+export const VisitIcon = ({ style }) => (
+  <svg viewBox="-3 -3 126 90" aria-hidden="true" focusable="false" style={{ display: 'block', width: '100%', height: 'auto', borderRadius: 6, background: INK.tile, ...style }}>
+    <path d="M14 34L60 10l46 24z" fill={INK.attack} />
+    <path d="M22 40v26M41 40v26M79 40v26M98 40v26" stroke={INK.attack} strokeWidth="7" />
+    <path d="M51 70V46h18v24z" fill={INK.line} />
+    <path d="M10 73h100" stroke={INK.attack} strokeWidth="6" strokeLinecap="round" />
+  </svg>
+);

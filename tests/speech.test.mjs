@@ -1,7 +1,7 @@
 /* "Read it to me": what the voice is given to say, and starting and stopping. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spoken, sentences, pickVoice, speak, speaking, stopSpeaking, canSpeak } from '../src/speech.js';
+import { spoken, sentences, written, pickVoice, speak, speaking, stopSpeaking, canSpeak } from '../src/speech.js';
 import { HELP_ENTRIES } from '../src/help.js';
 
 test('positions are said as letters, and pictures and marks are not said', () => {
@@ -15,6 +15,12 @@ test('text is read in sentences, with nothing lost', () => {
   for (const e of HELP_ENTRIES) for (const t of e.text) {
     assert.equal(sentences(t).join(' ').replace(/\s/g, ''), spoken(t).replace(/\s/g, ''), e.id);
   }
+});
+
+test('the text on the screen is split where the voice pauses, and is otherwise untouched', () => {
+  assert.deepEqual(written('One.  Two “fine.” Three'), ['One.', '  Two “fine.”', ' Three']);
+  assert.deepEqual(written('...odd'), ['...odd']);
+  for (const e of HELP_ENTRIES) for (const t of e.text) assert.equal(written(t).join(''), t, e.id);
 });
 
 test('only a voice on the device is chosen, British first', () => {
@@ -34,7 +40,9 @@ test('it reads in order, marks where it is, and stops', () => {
   speak('a', ['One. Two.', 'Three.']);
   assert.deepEqual(said.map((u) => u.text), ['One.', 'Two.', 'Three.']);
   said[2].onstart();
-  assert.deepEqual(speaking(), { key: 'a', index: 1 });
+  assert.deepEqual(speaking(), { key: 'a', index: 1, line: 0 });
+  said[1].onstart();
+  assert.deepEqual(speaking(), { key: 'a', index: 0, line: 1 });
   speak('b', ['Four.']);
   said[2].onend();                       // the old reading ending late changes nothing
   assert.equal(speaking().key, 'b');

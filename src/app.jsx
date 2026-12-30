@@ -125,7 +125,7 @@ import PaperPopup, { PressStrip } from './Newspaper.jsx';
 import KitScene from './KitScene.jsx';
 import AwardPicture from './AwardPicture.jsx';
 import EvidenceChart from './EvidenceChart.jsx';
-import { Icon, PlanIcon, PlanKey, GaRoleIcon, InstructionIcon } from './icons.jsx';
+import { TrainingIcon, VisitIcon, Icon, PlanIcon, PlanKey, GaRoleIcon, InstructionIcon } from './icons.jsx';
 import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
@@ -143,7 +143,10 @@ import { assignFaces, faceOf } from './faces.js';
 import { assignLooks, lookOf, HEADBANDS } from './looks.js';
 import { NetballAvatar } from './NetballAvatar.jsx';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, showAnimals, showPortraits, showSkillIcons, palette, TINTS, FONTS, PICTURES } from './theme.js';
-import ReadAloud, { Spoken } from './ReadAloud.jsx';
+import ReadAloud, { Spoken, SpokenText } from './ReadAloud.jsx';
+import NextBar, { NEXT_BAR_SPACE, pointTo } from './NextBar.jsx';
+import { nextStep } from './next-step.js';
+import { MoneyBars } from './MoneyBars.jsx';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
 
 /* ============================================================
@@ -1198,7 +1201,7 @@ function Steps({ steps, S, finish = null, ordered = true, finishAlways = false }
             )}
             <span style={{ flex: 1 }} />
             {cur < live.length - 1 ? (
-              <button onClick={() => go(cur + 1)} style={{ ...S.btn(true), padding: '10px 16px', fontSize: fs(12) }}>
+              <button data-steps-next onClick={() => go(cur + 1)} style={{ ...S.btn(true), padding: '10px 16px', fontSize: fs(12) }}>
                 Next: {live[cur + 1].title} →
               </button>
             ) : !finishAlways && finish}
@@ -2113,34 +2116,13 @@ const FOCUS_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', '
    club, with the assistant filling any bib left empty, and the power play
    quarter. After it: the day's results and what each of her players did. */
 /* ---- FINANCES: the board's offer, the budget, contracts and signings ---- */
-const MONEY_LABEL = {
-  board: 'From the board', sponsor: 'Sponsor', gate: 'Gate money', prize: 'Prize money',
-  wages: 'Wages', running: 'Running costs',
-};
-
-function MoneyRows({ rows, S, sign }) {
-  return (
-    <div>
-      {Object.entries(rows).filter(([, v]) => v).map(([k, v]) => (
-        <div key={k} style={{ display: 'flex', justifyContent: 'space-between', fontSize: fs(11.5), color: fg('#C4B49A'), padding: '3px 0',
-                              borderBottom: `1px solid ${bd('#2C251C')}` }}>
-          <span>{MONEY_LABEL[k] || k}</span><span>{sign}{money(v)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /* The year's accounts, in the season review. */
 function SeasonAccounts({ f, S }) {
   const note = { fontSize: fs(11), color: fg('#8A7758'), margin: '6px 0 0', lineHeight: lh(1.5) };
   return (
     <div style={{ ...S.panel, border: `1px solid ${f.dropped ? bd('#7A3B2E') : bd('#3E5A3A')}` }}>
       <h2 style={S.h}>The accounts</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: cols('1fr 1fr', { tablet: '1fr' }), gap: 12 }}>
-        <div><div style={{ fontSize: fs(10), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 3 }}>In</div><MoneyRows rows={f.income} S={S} sign="" /></div>
-        <div><div style={{ fontSize: fs(10), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 3 }}>Out</div><MoneyRows rows={f.costs} S={S} sign="" /></div>
-      </div>
+      <MoneyBars income={f.income} costs={f.costs} />
       <p style={{ fontSize: fs(13), color: fg('#E8DCC6'), margin: '10px 0 0' }}>
         The season {f.net >= 0 ? 'made' : 'lost'} {money(Math.abs(f.net))}. In the bank: <strong style={{ color: f.balance < 0 ? fg('#E08A6E') : fg('#A8D49A') }}>{money(f.balance)}</strong>.
       </p>
@@ -2177,10 +2159,7 @@ function FinanceTab({ league, you, S, onChange, onOpen }) {
     <div style={{ ...S.panel, marginTop: 12 }}>
       <h2 style={S.h}>{title}</h2>
       <p style={note}>At today&rsquo;s wages, with the usual crowds and a mid-table finish.</p>
-      <div style={{ display: 'grid', gridTemplateColumns: cols('1fr 1fr', { tablet: '1fr' }), gap: 12 }}>
-        <MoneyRows rows={{ sponsor: fc.sponsor, gate: fc.gate, prize: fc.prize }} S={S} sign="" />
-        <MoneyRows rows={{ wages: fc.wages, running: fc.running }} S={S} sign="" />
-      </div>
+      <MoneyBars income={{ sponsor: fc.sponsor, gate: fc.gate, prize: fc.prize }} costs={{ wages: fc.wages, running: fc.running }} />
       <p style={{ fontSize: fs(12.5), color: fc.net < 0 ? fg('#E08A6E') : fg('#A8D49A'), margin: '8px 0 0' }}>
         {fc.net < 0 ? `A loss of ${money(-fc.net)}` : `A profit of ${money(fc.net)}`} over the season.
       </p>
@@ -2244,10 +2223,7 @@ function FinanceTab({ league, you, S, onChange, onOpen }) {
           {replyLine}
           <p style={{ fontSize: fs(22), fontWeight: 700, color: f.balance < 0 ? fg('#E08A6E') : fg('#F5E9D4'), margin: '0 0 2px' }}>{money(f.balance)}</p>
           <p style={note}>In the bank.{f.debtSeasons ? ` The club ended last season in debt: ${DEBT_SEASONS_TO_DROP - f.debtSeasons} more season${DEBT_SEASONS_TO_DROP - f.debtSeasons === 1 ? '' : 's'} like it and the board takes it back to semi-professional.` : ''}</p>
-          <div style={{ display: 'grid', gridTemplateColumns: cols('1fr 1fr', { tablet: '1fr' }), gap: 12 }}>
-            <div><div style={{ fontSize: fs(10), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 3 }}>In so far</div><MoneyRows rows={season.income} S={S} sign="" /></div>
-            <div><div style={{ fontSize: fs(10), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 3 }}>Out so far</div><MoneyRows rows={season.costs} S={S} sign="" /></div>
-          </div>
+          <MoneyBars income={season.income} costs={season.costs} words={['In so far', 'Out so far']} />
           {f.lastCrowd ? <p style={{ ...note, margin: '8px 0 0' }}>Last home crowd: {f.lastCrowd.toLocaleString('en-GB')}, at {money((PRO_DIVISIONS[league.division] || PRO_DIVISIONS.D2).ticket)} a ticket.</p> : null}
         </div>
         {forecastPanel('The season ahead')}
@@ -2257,7 +2233,7 @@ function FinanceTab({ league, you, S, onChange, onOpen }) {
           {squad.map((p) => {
             const k = contractOf(league, p.id);
             return (
-              <div key={p.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(140px, 1.4fr) 80px 90px auto', gap: 8, alignItems: 'center', fontSize: fs(11.5),
+              <div key={p.id} style={{ display: 'grid', gridTemplateColumns: isMobile() ? '1fr 1fr' : 'minmax(140px, 1.4fr) 80px 90px auto', gap: 8, alignItems: 'center', fontSize: fs(11.5),
                                        padding: '5px 0', borderBottom: `1px solid ${bd('#2C251C')}`, color: fg('#C4B49A') }}>
                 <button onClick={() => onOpen && onOpen(p.id)} style={{ background: 'none', border: 'none', padding: 0, textAlign: 'left', color: fg('#E8DCC6'), cursor: 'pointer', font: 'inherit' }}>
                   {p.pos} · {p.name}
@@ -2287,7 +2263,7 @@ function FinanceTab({ league, you, S, onChange, onOpen }) {
           {shown.map((t) => {
             const asked = f.offers && f.offers[t.player.id] === `${league.seasonNo}:${league.week}`;
             return (
-              <div key={t.player.id} style={{ display: 'grid', gridTemplateColumns: 'minmax(150px, 1.5fr) minmax(110px, 1fr) 70px auto', gap: 8, alignItems: 'center',
+              <div key={t.player.id} style={{ display: 'grid', gridTemplateColumns: isMobile() ? '1fr 1fr' : 'minmax(150px, 1.5fr) minmax(110px, 1fr) 70px auto', gap: 8, alignItems: 'center',
                                               fontSize: fs(11.5), padding: '5px 0', borderBottom: `1px solid ${bd('#2C251C')}`, color: fg('#C4B49A') }}>
                 <span style={{ color: fg('#E8DCC6') }}>{t.player.pos} · {t.player.name} <span style={{ color: fg('#7A6849') }}>{t.player.age}</span></span>
                 <span style={{ color: fg('#8A7758') }}>{t.club.name} · {recordOf(t)}</span>
@@ -2637,6 +2613,19 @@ const PLAN_DRILL_ABOUT = 'Every player learns where she should be in attack and 
 const REST_ABOUT = 'Rest is part of training. Players recover between matches, and more so when they sit out a quarter or a match.';
 const SCHOOL_VISIT_ABOUT = 'No squad session this week. Instead, the coaches run a session at a university or college club. It is how new players find out about this one.';
 
+/* A session's picture beside its name. The picture shows what the players do;
+   the words say the same (icons.jsx). */
+const SessionHead = ({ picture, title, children }) => (
+  <span style={{ display: 'grid', gridTemplateColumns: `${dyslexic() ? 112 : 96}px minmax(0, 1fr)`, gap: 12, alignItems: 'start', marginBottom: 4 }}>
+    {picture}
+    <span style={{ display: 'block' }}>
+      <span style={{ display: 'block', fontWeight: 700, fontSize: fs(12.5), marginBottom: 3 }}>{title}</span>
+      {!isMobile() && children}
+    </span>
+    {isMobile() && children && <span style={{ gridColumn: '1 / -1' }}>{children}</span>}
+  </span>
+);
+
 /* One squad session to choose: what the girls do, and what it is for. */
 function SessionCard({ id, picked, locked, onPick, S }) {
   const t = TRAINING[id];
@@ -2645,8 +2634,9 @@ function SessionCard({ id, picked, locked, onPick, S }) {
             style={{ ...S.btn(picked), display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'stretch',
                      width: '100%', textAlign: 'left', padding: '10px 12px',
                      cursor: locked ? 'default' : 'pointer', opacity: locked && !picked && !dyslexic() ? 0.7 : 1 }}>
-      <div style={{ fontWeight: 700, fontSize: fs(12.5), marginBottom: 3 }}>{t.label}</div>
-      <div style={{ fontSize: fs(10.5), fontWeight: 600, lineHeight: lh(1.4), marginBottom: 6, opacity: 0.85 }}>{t.blurb}</div>
+      <SessionHead picture={<TrainingIcon session={id} />} title={t.label}>
+        <span style={{ display: 'block', fontSize: fs(10.5), fontWeight: 600, lineHeight: lh(1.4), marginBottom: 6, opacity: 0.85 }}>{t.blurb}</span>
+      </SessionHead>
       {/* The long description only on the chosen card, so the choice is
           between short summaries. */}
       {picked && (
@@ -2679,7 +2669,7 @@ function SchoolVisitCard({ picked, locked, onPick, S }) {
             style={{ ...S.btn(picked), display: 'flex', flexDirection: 'column', justifyContent: 'flex-start', alignItems: 'stretch',
                      width: '100%', textAlign: 'left', padding: '10px 12px',
                      cursor: locked ? 'default' : 'pointer', opacity: locked && !picked && !dyslexic() ? 0.7 : 1 }}>
-      <div style={{ fontWeight: 700, fontSize: fs(12.5), marginBottom: 3 }}>University visit</div>
+      <SessionHead picture={<VisitIcon />} title="University visit" />
       <div style={{ fontSize: fs(11), fontWeight: 400, lineHeight: lh(1.5), color: picked ? fg('#2A2114') : fg('#A8977A') }}>{SCHOOL_VISIT_ABOUT}</div>
     </button>
   );
@@ -2804,11 +2794,12 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
           <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>From the sideline</span>
         </Info>
       </div>
+      <ReadAloud id="sideline" texts={notes.map((o) => o.text)} style={{ ...S.btn(false), margin: '2px 0 8px' }} />
       {notes.map((o, i) => (
         <div key={i} style={{ display: 'flex', gap: 7, fontSize: fs(11.5), lineHeight: lh(1.45), padding: '3px 0',
                               color: fg('#D8CBB2') }}>
           <span style={{ color: ac(toneCol[o.tone]), fontWeight: 800 }}>{o.tone === 'good' ? '+' : o.tone === 'warn' ? '!' : '·'}</span>
-          <span>{o.text}</span>
+          <Spoken as="span" id="sideline" index={i}>{o.text}</Spoken>
         </div>
       ))}
     </div>
@@ -5168,7 +5159,7 @@ export default function NetballManager() {
     page: {
       minHeight: '100vh', background: bg('#191510'), color: fg('#F0E7D8'),
       fontFamily: ff('ui-sans-serif, system-ui, -apple-system, sans-serif'),
-      padding: pick({ desktop: '14px', mobile: '10px 8px' }), boxSizing: 'border-box',
+      padding: pick({ desktop: `14px 14px ${NEXT_BAR_SPACE}px`, mobile: `10px 8px ${NEXT_BAR_SPACE}px` }), boxSizing: 'border-box',
       ...pageType(),
     },
     panel: { background: bg('#221C15'), border: `1px solid ${bd('#372E23')}`, borderRadius: 8, padding: pick({ desktop: 14, mobile: 11 }) },
@@ -5200,6 +5191,17 @@ export default function NetballManager() {
     if (pg.tab === 'squad') setSquadLayout(pg.view);
     if (pg.tab === 'lineup') setLineupLayout(pg.view);
     setTab(pg.tab);
+  };
+  /* What next? (next-step.js). Already on its page, it shows what to press. */
+  const next = nextStep({ seasonReport, seasonOver, match: m, recap, awarded: !!playersPlayer, squadIssue, session: teamSession,
+                          trainingDone, lineupReady: lineupValid(lineup, you.avail) });
+  const goNext = (step) => {
+    setMenuOpen(false);
+    setProfileId(null);
+    if (step.open === 'recap') { openRecap(); window.scrollTo(0, 0); return; }
+    if (tab === step.tab && (!step.view || step.view === pageView)) { pointTo(step.target); return; }
+    goPage(step);
+    window.scrollTo(0, 0);
   };
   /* A place opens at whatever is waiting there; Match at the court once a
      match is on; otherwise at its first page (the Squad at the last one used). */
@@ -5924,6 +5926,9 @@ export default function NetballManager() {
           </div>
         )}
 
+        {/* Not while the match is on the screen: there is nothing to do but watch. */}
+        {!(tab === 'match' && ((next && next.id === 'watch') || (running && !m))) && <NextBar step={next} onGo={goNext} S={S} />}
+
         <NavBar tab={tab} view={pageView} isNew={isNew} onPlace={goPlace} onPage={goPage} S={S} />
 
         {/* ============ SQUAD DASHBOARD ============ */}
@@ -6024,7 +6029,7 @@ export default function NetballManager() {
                   </span>
                 </div>
               );
-            })() : n.text}
+            })() : <SpokenText id={`news:${pg}`} index={i}>{n.text}</SpokenText>}
             {n.kind === 'arrival' && n.cat && (
               <span style={{ display: 'block', fontSize: fs(9), letterSpacing: ls('0.8px'), textTransform: tt('uppercase'), color: fg('#8A7B4B'), marginTop: 2 }}>
                 {ARRIVAL_LABEL[n.cat]}
@@ -6053,17 +6058,6 @@ export default function NetballManager() {
       </div>
       );
       })()}
-            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
-              {trainingDone ? (
-                <button onClick={() => setTab('lineup')} style={{ ...S.btn(true), padding: '10px 14px', fontSize: fs(12) }}>
-                  {up('ON TO THE LINE-UP ▸')}
-                </button>
-              ) : (
-                <button onClick={() => setTab('training')} style={{ ...S.btn(true), padding: '10px 14px', fontSize: fs(12) }}>
-                  {up('ON TO TRAINING ▸')}
-                </button>
-              )}
-            </div>
           </div>
         )}
 
@@ -6089,7 +6083,7 @@ export default function NetballManager() {
           const view = trainingView === 'report' && !report ? 'players' : trainingView;
           const pick = (k) => { if (trainingDone) return; setTeamSession(k); };
           const cards = (ids) => (
-            <div style={{ display: 'grid', gridTemplateColumns: cols(`repeat(auto-fill, minmax(${wd(250)}px, 1fr))`), gap: 8, ...(dyslexic() ? { alignItems: 'start' } : {}) }}>
+            <div data-next-target="session" style={{ display: 'grid', gridTemplateColumns: cols(`repeat(auto-fill, minmax(${wd(290)}px, 1fr))`), gap: 8, ...(dyslexic() ? { alignItems: 'start' } : {}) }}>
               {ids.map((k) => (
                 <SessionCard key={k} id={k} picked={teamSession === k} locked={trainingDone} onPick={() => pick(k)} S={S} />
               ))}
@@ -6124,7 +6118,7 @@ export default function NetballManager() {
                 </div>
               </div>
               {trainingDone ? (
-                <span style={{ fontSize: fs(12), color: fg('#7FA98A') }}>This week's training is done. Pick your team and play the match.</span>
+                <span style={{ fontSize: fs(12), color: fg('#7FA98A') }}>This week's training is done.</span>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 5 }}>
                   {squadIssue && (
@@ -6133,7 +6127,7 @@ export default function NetballManager() {
                       <button onClick={() => goPage({ tab: 'squad', view: 'squads' })} style={{ ...S.btn(true), padding: '3px 8px', fontSize: fs(10) }}>{up("SQUADS")}</button>
                     </div>
                   )}
-                  <button onClick={runTraining} disabled={!teamSession || !!squadIssue}
+                  <button data-next-target="run" onClick={runTraining} disabled={!teamSession || !!squadIssue}
                           style={{ ...S.btn(!!teamSession && !squadIssue), padding: '11px 14px', fontSize: fs(13), opacity: teamSession && !squadIssue ? 1 : 0.4 }}>
                     {up("RUN THIS WEEK'S TRAINING")}
                   </button>
@@ -6181,14 +6175,15 @@ export default function NetballManager() {
               <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(260px, 1fr) minmax(280px, 1.2fr)'), gap: 12, alignItems: 'start' }}>
                 <div style={S.panel}>
                   {kindHead('A squad session')}
-                  <button onClick={() => pick('plan_drill')} disabled={trainingDone}
+                  <button data-next-target="session" onClick={() => pick('plan_drill')} disabled={trainingDone}
                           style={{ ...S.btn(teamSession === 'plan_drill'), display: 'flex', flexDirection: 'column', alignItems: 'stretch',
                                    width: '100%', textAlign: 'left', padding: '10px 12px', cursor: trainingDone ? 'default' : 'pointer',
                                    opacity: trainingDone && teamSession !== 'plan_drill' && !dyslexic() ? 0.7 : 1 }}>
-                    <div style={{ fontWeight: 700, fontSize: fs(12.5), marginBottom: 3 }}>Practise the team plan</div>
-                    <div style={{ fontSize: fs(10.5), fontWeight: 600, lineHeight: lh(1.4), marginBottom: 6, opacity: 0.85 }}>
-                      They walk through it first, then run it at full speed against the second team.
-                    </div>
+                    <SessionHead title="Practise the team plan" picture={<PlanIcon attack={drillPlan.attackStyle} defence={drillPlan.defenceStyle} />}>
+                      <span style={{ display: 'block', fontSize: fs(10.5), fontWeight: 600, lineHeight: lh(1.4), marginBottom: 6, opacity: 0.85 }}>
+                        They walk through it first, then run it at full speed against the second team.
+                      </span>
+                    </SessionHead>
                     <div style={{ fontSize: fs(11), fontWeight: 400, lineHeight: lh(1.5), color: teamSession === 'plan_drill' ? fg('#2A2114') : fg('#A8977A') }}>
                       {PLAN_DRILL_ABOUT}
                     </div>
@@ -6271,11 +6266,11 @@ export default function NetballManager() {
             const showEnergy = !!m || trainingDone;
             const playPart = lineupValid(lineup, you.avail) && (
                 m && m.awaitingLineup ? (
-                  <button onClick={confirmLineup} style={{ ...S.btn(true), padding: '11px 14px', fontSize: fs(13), marginTop: 8, width: '100%' }}>
+                  <button data-next-target="play" onClick={confirmLineup} style={{ ...S.btn(true), padding: '11px 14px', fontSize: fs(13), marginTop: 8, width: '100%' }}>
                     {up("START QUARTER")} {m.quarter}
                   </button>
                 ) : !m && !seasonOver ? (
-                  <button onClick={startMatch} disabled={!trainingDone}
+                  <button data-next-target="play" onClick={startMatch} disabled={!trainingDone}
                           style={{ ...S.btn(trainingDone), padding: '11px 14px', fontSize: fs(13), marginTop: 8, width: '100%', opacity: trainingDone ? 1 : 0.4 }}>
                     {trainingDone ? up('PLAY MATCH') : up('RUN TRAINING FIRST')}
                   </button>
@@ -6288,7 +6283,7 @@ export default function NetballManager() {
               );
             }
             const sheetPart = (
-            <div style={S.panel}>
+            <div data-next-target="sheet" style={S.panel}>
               <h2 style={S.h}>
                 {m && m.awaitingLineup ? `Pick your seven for Q${m.quarter}` : 'Team sheet'}
               </h2>
@@ -6333,10 +6328,6 @@ export default function NetballManager() {
                   fontSize: fs(11), color: fg('#A8C0D8'), lineHeight: lh(1.45),
                 }}>
                   Training for week {league.week} has not been run yet. You can pick your team now. But injuries and absences are decided at training, and anyone who cannot play will be taken off the team sheet.
-                  <button onClick={() => setTab('training')}
-                          style={{ ...S.btn(false), marginLeft: 8, padding: '4px 9px', fontSize: fs(10) }}>
-                    {up("GO TO TRAINING")}
-                  </button>
                 </div>
               )}
               {POS_ORDER.map((pos) => {
@@ -6800,9 +6791,6 @@ export default function NetballManager() {
                     {m.awaitingLineup && (
                       <div style={{ background: bg('#2E2416'), border: `1px solid ${bd('#6B5325')}`, borderRadius: 5, padding: '9px 11px', marginBottom: 9, fontSize: fs(11), color: fg('#E3C98A'), lineHeight: lh(1.45) }}>
                         Quarter break. Rotate your squad before Q{m.quarter}.
-                        <button onClick={() => setTab('lineup')} style={{ ...S.btn(true), marginLeft: 8, padding: '4px 9px', fontSize: fs(10) }}>
-                          {up("PICK SEVEN")}
-                        </button>
                       </div>
                     )}
 
@@ -6818,7 +6806,7 @@ export default function NetballManager() {
                             <span style={{ color: fg('#A8977A') }}>, chosen by {m.awards[side].ppom.chosenBy}{m.awards[side].ppom.line ? `. She ${m.awards[side].ppom.line}.` : ''}</span>
                           </div>
                         ))}
-                        <button onClick={openRecap} style={{ ...S.btn(true), padding: '9px 12px', fontSize: fs(12) }}>
+                        <button data-next-target="review" onClick={openRecap} style={{ ...S.btn(true), padding: '9px 12px', fontSize: fs(12) }}>
                           {up("THE WEEK IN REVIEW →")}
                         </button>
                       </div>
@@ -7114,7 +7102,7 @@ export default function NetballManager() {
             const starsFor = (list, pick) => {
               const cs = new Map(list.map((c) => [c.player.id, c]));
               return (
-                <MatchStars bars={bars} kits={kitColours} order={list.map((c) => c.player.id)} {...pick}
+                <MatchStars S={S} bars={bars} kits={kitColours} order={list.map((c) => c.player.id)} {...pick}
                             face={(id) => <Face p={cs.get(id).player} />}
                             lines={(id) => {
                               const c = cs.get(id);
@@ -7138,7 +7126,7 @@ export default function NetballManager() {
                     {STAR_HOW}
                   </p>
                   {starsFor(recap.candidates, { picked: playersPlayer, onPick: setPlayersPlayer })}
-                  <button onClick={finishWeek}
+                  <button data-next-target="finish" onClick={finishWeek}
                           style={{ ...S.btn(true), width: '100%', padding: '11px 14px', fontSize: fs(13), marginTop: 8 }}>
                     {playersPlayer ? up('FINISH WEEK →') : up('FINISH WEEK WITHOUT AWARDING →')}
                   </button>
@@ -7489,7 +7477,7 @@ export default function NetballManager() {
                       </div>
                     );
           const nextSeasonBtn = (
-                  <button onClick={continueToNextSeason}
+                  <button data-next-target="season" onClick={continueToNextSeason}
                           style={{ ...S.btn(true), width: '100%', padding: '11px 14px', fontSize: fs(13), marginTop: 8 }}>
                     {up("ON TO NEXT SEASON →")}
                   </button>

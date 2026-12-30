@@ -26,10 +26,16 @@ export function spoken(text) {
     .trim();
 }
 
-/* Sentence by sentence: some browsers cut a long reading off part way. */
-export function sentences(text) {
-  return (spoken(text).match(/[^.!?]+(?:[.!?]+(?=\s|$)|[.!?]+(?=\S)[^.!?]*)*[.!?]*/g) || []).map((s) => s.trim()).filter((s) => /[\p{L}\p{N}]/u.test(s));
+/* Sentence by sentence: some browsers cut a long reading off part way, and
+   the screen marks the sentence being read. `written` keeps the text exactly
+   as it is on the screen; joined together again, it is the same text. */
+export function written(text) {
+  const t = String(text || '');
+  const parts = t.match(/[^.!?]+(?:[.!?]+(?=[\s”’")\]]|$)[”’")\]]*|[.!?]+(?=\S)[^.!?]*)*[.!?]*/g) || [];
+  return parts.join('') === t ? parts : [t];
 }
+const sayable = (s) => /[\p{L}\p{N}]/u.test(s);
+export const sentences = (text) => written(text).map(spoken).filter(sayable);
 
 /** The voice to use: a British one on this device, else any English one on it. */
 export function pickVoice(voices) {
@@ -38,7 +44,8 @@ export function pickVoice(voices) {
   return here.find((v) => lang(v) === 'en-gb') || here.find((v) => lang(v).startsWith('en')) || null;
 }
 
-let now = { key: null, index: -1 };
+const QUIET = { key: null, index: -1, line: -1 };
+let now = QUIET;
 let run = 0;
 let queue = [];                       // kept, or some browsers drop them mid-word
 const listeners = new Set();
@@ -53,7 +60,7 @@ export function stopSpeaking(key) {
   if (now.key === null) return;
   const s = synth();
   if (s) s.cancel();
-  set({ key: null, index: -1 });
+  set(QUIET);
 }
 
 /** Read `texts` in order. `key` names what is being read. */
@@ -63,18 +70,18 @@ export function speak(key, texts) {
   stopSpeaking();
   const me = run;
   const voice = pickVoice(s.getVoices());
-  queue = texts.flatMap((t, index) => sentences(t).map((line) => {
-    const u = new window.SpeechSynthesisUtterance(line);
+  queue = texts.flatMap((t, index) => written(t).map((w, line) => ({ say: spoken(w), line })).filter((x) => sayable(x.say)).map(({ say, line }) => {
+    const u = new window.SpeechSynthesisUtterance(say);
     u.lang = voice ? voice.lang : 'en-GB';
     if (voice) u.voice = voice;
     u.rate = 0.95;
-    u.onstart = () => { if (me === run && now.index !== index) set({ key, index }); };
+    u.onstart = () => { if (me === run && (now.index !== index || now.line !== line)) set({ key, index, line }); };
     return u;
   }));
   if (!queue.length) return;
-  const done = () => { if (me === run) { queue = []; set({ key: null, index: -1 }); } };
+  const done = () => { if (me === run) { queue = []; set(QUIET); } };
   queue[queue.length - 1].onend = done;
   queue.forEach((u) => { u.onerror = done; });
-  set({ key, index: 0 });
+  set({ key, index: 0, line: 0 });
   queue.forEach((u) => s.speak(u));
 }
