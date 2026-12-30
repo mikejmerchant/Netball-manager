@@ -141,6 +141,7 @@ import { assignFaces, faceOf } from './faces.js';
 import { assignLooks, lookOf, HEADBANDS } from './looks.js';
 import { NetballAvatar } from './NetballAvatar.jsx';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, showAnimals, showPortraits, showSkillIcons, palette, TINTS, FONTS, PICTURES } from './theme.js';
+import ReadAloud, { Spoken } from './ReadAloud.jsx';
 import { useDevice, setDevice, cols, pick, isMobile, isCompact } from './device.js';
 
 /* ============================================================
@@ -955,8 +956,9 @@ function HelpTab({ S }) {
         <h2 style={{ ...S.h, fontSize: fs(16), color: fg('#F5E9D4'), letterSpacing: ls('0.5px'), textTransform: tt('none'), marginBottom: 12 }}>
           {entry.term}
         </h2>
+        <ReadAloud id={`help:${entry.id}`} texts={entry.text.map(prose)} style={{ ...S.btn(false), marginBottom: 14 }} />
         {entry.text.map((t, i) => (
-          <p key={i} style={{ fontSize: fs(12.5), color: fg('#D8CBB4'), lineHeight: lh(1.6), margin: '0 0 9px', maxWidth: dyslexic() ? '65ch' : 680 }}>{prose(t)}</p>
+          <Spoken key={i} as="p" id={`help:${entry.id}`} index={i} style={{ fontSize: fs(12.5), color: fg('#D8CBB4'), lineHeight: lh(1.6), margin: '0 0 9px', maxWidth: dyslexic() ? '65ch' : 680 }}>{prose(t)}</Spoken>
         ))}
         {entry.card === 'evidence' && <EvidenceChart />}
         {entry.image && (
@@ -2801,6 +2803,7 @@ const REPORT_TONE = {
 function SessionReport({ report, S }) {
   const session = report.lines.filter((l) => l.tone !== 'note');
   const squad = report.lines.filter((l) => l.tone === 'note');
+  const texts = [report.headline, ...session.map((l) => l.text), ...squad.map((l) => l.text)];
   return (
     <div style={{ ...S.panel, marginBottom: 12, borderColor: bd('#4A5A3A') }}>
       <h2 style={S.h}>
@@ -2809,13 +2812,14 @@ function SessionReport({ report, S }) {
           <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Session report</span>
         </Info>
       </h2>
-      <div style={{ fontSize: fs(13), color: fg('#E8DCC6'), marginBottom: 8, lineHeight: lh(1.45) }}>{report.headline}</div>
+      <ReadAloud id="report" texts={texts} style={{ ...S.btn(false), marginBottom: 14 }} />
+      <Spoken id="report" index={0} style={{ fontSize: fs(13), color: fg('#E8DCC6'), marginBottom: 8, lineHeight: lh(1.45) }}>{report.headline}</Spoken>
       <div style={{ display: 'grid', gridTemplateColumns: dyslexic() ? '1fr' : cols('repeat(auto-fit, minmax(280px, 1fr))'), gap: dyslexic() ? 12 : '4px 18px', ...(dyslexic() ? { maxWidth: '65ch' } : {}) }}>
         <div>
           {session.map((l, i) => (
             <div key={i} style={{ display: 'flex', gap: 7, fontSize: fs(11.5), lineHeight: lh(1.5), padding: '2px 0', color: fg('#C4B49A') }}>
               <span style={{ color: ac(REPORT_TONE[l.tone].c), fontSize: fs(9), paddingTop: 3 }}>{REPORT_TONE[l.tone].mark}</span>
-              <span>{l.text}</span>
+              <Spoken as="span" id="report" index={1 + i}>{l.text}</Spoken>
             </div>
           ))}
         </div>
@@ -2828,7 +2832,7 @@ function SessionReport({ report, S }) {
               </Info>
             </div>
             {squad.map((l, i) => (
-              <div key={i} style={{ fontSize: fs(11.5), lineHeight: lh(1.5), padding: '2px 0', color: fg('#A8C0D8') }}>{l.text}</div>
+              <Spoken key={i} id="report" index={1 + session.length + i} style={{ fontSize: fs(11.5), lineHeight: lh(1.5), padding: '2px 0', color: fg('#A8C0D8') }}>{l.text}</Spoken>
             ))}
           </div>
         )}
@@ -3242,6 +3246,7 @@ function ChatBubble({ chat, onReply, pinned = null, S }) {
         <div style={{ fontSize: fs(10.5), color: fg('#B39B78'), marginBottom: 4 }}>📌 {pinned}</div>
       )}
       💬 {chat.text}
+      <div><ReadAloud id={`chat:${chat.id}`} texts={[chat.text, reply && reply.text]} style={{ ...S.btn(false), marginTop: 8 }} /></div>
       {!reply && onReply && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
           <span style={{ fontSize: fs(10), color: fg('#8A7758') }}>Answer:</span>
@@ -3449,6 +3454,7 @@ function WordWithHer({ word, player, onWord, onSkip, S }) {
       fontSize: fs(12), lineHeight: lh(1.5), ...(dyslexic() ? { maxWidth: '65ch' } : {}),
     }}>
       <Face p={player} size={36} />🗨️ {WORD_INTRO[word.moment](first, word)}
+      <div><ReadAloud id={`word:${word.id}:${word.moment}`} texts={[WORD_INTRO[word.moment](first, word), reply && reply.text]} style={{ ...S.btn(false), marginTop: 8 }} /></div>
       {!reply && (
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
           {REPLIES.map((r) => (
@@ -6032,7 +6038,8 @@ export default function NetballManager() {
 
         {paper && (
           <PaperPopup cutting={paper} kit={pressKitsOf(paper).ours} opponentKit={pressKitsOf(paper).theirs} onClose={() => setPaper(null)}
-                      closeLabel={dyslexic() ? 'Read all about it! Close' : 'READ ALL ABOUT IT!'} />
+                      closeLabel={dyslexic() ? 'Close' : 'READ ALL ABOUT IT!'}
+                      button={dyslexic() ? { ...S.btn(false), padding: '9px 14px', fontSize: fs(12) } : undefined} />
         )}
 
         {confirmQuit && (
@@ -6144,14 +6151,19 @@ export default function NetballManager() {
       const pages = Math.max(1, Math.ceil(stories.length / 5));
       const pg = Math.min(newsPage, pages - 1);
       const shown = dyslexic() ? stories.slice(pg * 5, pg * 5 + 5) : stories;
+      const newsWords = (n) => {
+        const c = n.kind === 'press' && (league.press || []).find((x) => x.id === n.cuttingId);
+        return c ? `In the papers. ${c.outlet}: ${c.headline}` : n.text;
+      };
       return (
       <div style={dyslexic() ? { ...S.panel, minHeight: 160 } : { ...S.panel, minHeight: 160 }}>
         <h2 style={S.h}>News</h2>
         {stories.length === 0 && (
           <p style={{ fontSize: fs(11), color: fg('#8A7758') }}>Nothing to report yet.</p>
         )}
+        {shown.length > 0 && <ReadAloud id={`news:${pg}`} texts={shown.map(newsWords)} style={{ ...S.btn(false), marginBottom: 6 }} />}
         {shown.map((n, i) => (
-          <div key={i} style={{
+          <Spoken key={i} id={`news:${pg}`} index={i} style={{
             fontSize: fs(11), padding: dyslexic() ? '10px 0' : '5px 0', borderBottom: `1px solid ${bd('#2A241C')}`, lineHeight: lh(1.45),
             color: ac(n.kind === 'tier' ? fg('#7FD3A0') : n.kind === 'skill' ? fg('#C9E08A')
                  : n.kind === 'lapse' ? fg('#8FC7E8') : n.kind === 'out' ? fg('#E5A99B')
@@ -6192,7 +6204,7 @@ export default function NetballManager() {
                 {ABSENCE_CATEGORY_LABEL[n.cat]}
               </span>
             )}
-          </div>
+          </Spoken>
         ))}
         {dyslexic() && pages > 1 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>

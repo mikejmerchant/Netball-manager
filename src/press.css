@@ -57,6 +57,9 @@
 .paper-dx .paper-masthead { font-style: normal !important; font-variant: normal; }
 .paper-dx .paper-dateline, .paper-dx .paper-tagline { text-transform: none !important; letter-spacing: 0.03em; }
 
+.paper-dx:not(.small) .paper-dateline, .paper-dx:not(.small) .paper-tagline { font-size: 15px; flex-wrap: wrap; }
+.paper-dx:not(.small) .paper-standfirst { font-size: 17px; }
+
 /* Thumbnails in the cuttings strip */
 .press-strip { display: flex; gap: 14px; overflow-x: auto; padding: 4px 4px 10px; align-items: flex-start; }
 .press-thumb { all: unset; cursor: pointer; flex: none; display: block; }

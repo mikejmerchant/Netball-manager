@@ -662,6 +662,32 @@ comes to them about one player, so the page should be a list to find her in.
 
 ---
 
+## V24. Read it to me (30 December 2026)
+
+**Observation.** From the list of suggestions, *"Add the read it to me
+button."*
+
+**Hypothesis.** News, papers, check-ins and reports are where the game's
+character is, so cutting them costs something. A voice gives the same words
+to a reader who would skip them.
+
+**Change.**
+- One button, *Read it to me*, above the words on News, newspaper stories,
+  the session report, check-ins and Help. It becomes *Stop reading*.
+- The paragraph being read is marked, so she can follow along.
+- It uses the device's own voice, a British one if there is one. Positions
+  are said as letters: *W A*, not a word.
+- In dyslexia-friendly mode only, so classic mode gains no buttons. It has no
+  setting: it does nothing until pressed. Leaving the page stops it.
+- The newspaper had never been through the text-size check. Its small print
+  is larger now, and its closing button says *Close*: *Read all about it!*
+  beside *Read it to me* was two labels alike.
+
+**Outcome.** *To be reported.* Ask whether the voice is one she can listen
+to, whether the speed is right, and where else she looked for the button.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
@@ -696,3 +722,5 @@ comes to them about one player, so the page should be a list to find her in.
     let an existing one carry its effect (V22).
 19. **A page about many people is a list to find one in.** Show a name and
     one fact, and open the rest for one person at a time (V23).
+20. **Where the words are the fun, offer them aloud rather than cutting
+    them** (V24).

@@ -17,6 +17,7 @@ import { DressArt } from './KitDesigner.jsx';
 import KitScene from './KitScene.jsx';
 import AwardPicture from './AwardPicture.jsx';
 import { OUTLETS, photoOf } from './press.js';
+import ReadAloud from './ReadAloud.jsx';
 import { dyslexic, fontStack } from './theme.js';
 import './press.css';
 
@@ -88,6 +89,7 @@ export default function PaperPopup({ cutting, kit, opponentKit = null, onClose, 
     <div className="paper-overlay" onClick={onClose} role="dialog" aria-modal="true" aria-label="In the papers">
       <div className="paper-stack" onClick={(e) => e.stopPropagation()}>
         <Newspaper cutting={cutting} kit={kit} opponentKit={opponentKit} spin />
+        <ReadAloud id={`paper:${cutting.id}`} texts={[`${cutting.outlet}.`, `${cutting.headline}.`, cutting.standfirst]} style={button} />
         <button autoFocus onClick={onClose} style={button}>{closeLabel}</button>
       </div>
     </div>

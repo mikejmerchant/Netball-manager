@@ -19,7 +19,7 @@ test('every picture the game asks for by name is drawn', () => {
     ...[...block('const TRAINING_AREAS = [').matchAll(/icon: '(\w+)'/g)].map((m) => m[1]),
     ...[...app.matchAll(/<Icon name="(\w+)"/g)].map((m) => m[1]),
     // Chosen while the game runs.
-    'pause', 'play', 'speed1', 'speed2', 'speed3', 'balanced', 'attack', 'defence', 'commentary', 'stats', 'notebook', 'help', 'review',
+    'pause', 'play', 'speed1', 'speed2', 'speed3', 'balanced', 'attack', 'defence', 'commentary', 'stats', 'notebook', 'help', 'review', 'speak', 'stop',
   ];
   assert.ok(asked.length > 30);
   assert.deepEqual(asked.filter((n) => !glyphs.has(n)), []);

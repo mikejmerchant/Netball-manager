@@ -79,6 +79,9 @@ const GLYPHS = {
   attack: <><path d="M2.5 12H13M9 7.500l4.5 4.500L9 16.5" /><path d="M21.5 5a7 7 0 0 0 0 14" /></>,
   defence: <><path d="M12 3l7.5 2.500v6c0 4.5-3 7.5-7.5 9.5-4.5-2-7.5-5-7.5-9.500v-6z" /><path d="M8.5 9l7 7M15.5 9l-7 7" /></>,
   commentary: <><path d="M4 10v4h3l8 4.500v-13L7 10z" /><path d="M18.5 9a4 4 0 0 1 0 6M7.5 14.500l1.5 5h2.500l-1-4" /></>,
+  // read it to me, and stop
+  speak: <><path d="M4 9.500v5h3.5l5 4.500V5l-5 4.500z" fill="currentColor" /><path d="M16 9a4.500 4.500 0 0 1 0 6M18.5 6a8.500 8.500 0 0 1 0 12" /></>,
+  stop: <path d="M6 6h12v12H6z" fill="currentColor" />,
   stats: <path d="M5 20v-7M12 20V4M19 20v-11" strokeWidth="3.4" />,
   // how well she can do it: all of the time, some of it, not yet
   can: <circle cx="12" cy="12" r="8.5" fill="currentColor" />,

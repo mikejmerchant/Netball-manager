@@ -417,8 +417,9 @@ try {
   // down so the steps below can be clicked. (Whether a week makes the papers
   // depends on the match, so it is not one of the Help pictures.)
   if (await p.locator('.paper-overlay').count()) {
+    await check(p.locator('.paper-overlay'), 'newspaper');
     console.log('This week made the papers:', await p.locator('.paper-overlay .paper').getAttribute('aria-label'));
-    await p.locator('.paper-overlay button').click(); await p.waitForTimeout(300);
+    await p.locator('.paper-overlay button:not([data-read-aloud])').click(); await p.waitForTimeout(300);
   }
   // Individual focus is its own sub-tab. Pictured after the first match, so
   // the rows have a match of form to show; then back to the week's page.
