@@ -15,10 +15,8 @@ import {
 } from './content.js';
 
 import {
-  AWAY_POST, CIRCLE_R, COURT_L, COURT_W, HOME_POST, OPPOSITE, POSITIONS, TACTIC_KEYS,
-  TICK, dist, legalRange,
+  TACTIC_KEYS,
 } from './court.js';
-import { baseTarget, setPlayReceiver, setPlayTarget } from './set-plays.js';
 
 
 /* ---------- (c) Lapses: failures of attention and discipline ---------- */
@@ -912,8 +910,8 @@ function settleClubAvailability(squad, avail) {
 
 /* THE SESSIONS, by the area of the squad each one builds:
      area 'player'  — what each girl can do (skills and bad habits)
-     area 'team'    — what the team can run (understanding; the playbook is
-                      rehearsed through its own list)
+     area 'team'    — what the team can run (understanding, and the moves that
+                      rest on it: MOVES FROM TRAINING below)
      area 'fitness' — fitness
    `blurb` says what the girls do in the session; `about` explains the part
    of netball it is for, in plain words, for a coach still learning the game.
@@ -1253,8 +1251,6 @@ function sessionReport(league, club, o) {
       : 'The week went on the team plan.';
   } else if (o.schoolWeek) {
     headline = 'No squad session this week: the coaches were scouting at the university.';
-  } else if (!t && o.tacticDrill) {
-    headline = 'The week went on the playbook rather than on individual skills.';
   } else if (!t) {
     headline = 'No team session this week.';
   } else if (t.fixes && !t.skills && !t.understanding && !judged.length) {
@@ -1694,47 +1690,41 @@ function briefsForPosition(pos) {
 
 
 /* ============================================================
-   LEARNING THE PLAYBOOK
+   MOVES FROM TRAINING
 
-   A tactic is not selected, it is learned. Weeks of the squad's one session
-   go into it, the rate depends on hidden aptitude, and until it lands it does
-   nothing at all. That is the point: the manager sees a bar moving at a speed
-   she did not choose and cannot read off any screen, and has to decide whether
-   this is the girls' tactic or not.
+   The moves in TACTICS used to be a playbook the manager ran: a list to
+   practise one at a time in place of a squad session, and a panel on the
+   Line-up to choose from. It was a lot to read for something that came up
+   rarely, so nobody runs it now (December 2026; dyslexia log, V21).
 
-   Two bars, in sequence. `progress` fills to TACTIC_LEARN and the tactic
-   unlocks. After that the same session fills `sharpness`, which is how well
-   they run it — the equivalent of tactical familiarity, keyed by tactic id.
-   Sharpness fades slowly on anything not being drilled, floored so a learned
-   tactic never becomes useless. You cannot keep everything sharp.
+   Each move rests on one area of understanding, and the squad session that
+   teaches that area teaches the move: Court spacing, Holding and circle
+   craft, and Speed, footwork and leading. A session brings on the next move
+   they do not know, and keeps the ones they do know sharp. How fast depends
+   on the players who would run it. In a match they use every move they
+   know, as the AI sides always have.
    ============================================================ */
 
 const TACTIC_LEARN = 100;
 
-const TACTIC_LEARN_RATE = 15;    // points a week at aptitude 1.0, difficulty 1.0
+/* Points a session at aptitude 1.0, difficulty 1.0. It was 15 when a move took
+   the whole week. Now it is one part of a session, and the moves are spread
+   over three of them, so 15 would teach a normal mix of weeks nothing in three
+   seasons. At 40, a manager who gives those sessions half her weeks learns
+   one or two a season, about what the AI sides do (aiPlaybookWeek). */
+const TACTIC_LEARN_RATE = 40;
 
-const TACTIC_SHARP_RATE = 13;
+const TACTIC_SHARPEN = 5;        // sharpness a session on each move they know (the AI sides' weekly rate)
 
-const TACTIC_FADE = 1.6;         // weekly decay on a learned tactic left alone
+const TACTIC_START = 35;         // sharpness when first learned
 
 const TACTIC_FADE_FLOOR = 30;
 
-const TACTIC_UNDERSTANDING = 8;  // understanding points a session gives the girls involved
 
-
-function newPlaybook() {
-  return {};
-}
-
-
-function playbookEntry(club, id) {
-  if (!club.playbook) club.playbook = newPlaybook();
-  let e = club.playbook[id];
-  if (!e) {
-    e = { progress: 0, learned: false, sharpness: 0, weeks: 0 };
-    club.playbook[id] = e;
-  }
-  return e;
+function movesTaughtBy(sessionId) {
+  const t = TRAINING[sessionId];
+  if (!t || !t.understanding) return [];
+  return TACTIC_KEYS.filter((id) => TACTICS[id].teaches === t.understanding);
 }
 
 
@@ -1773,218 +1763,60 @@ function tacticAptitude(club, tactic, lineup) {
 }
 
 
-/* One week of the squad session spent on one tactic. Returns news events in
-   the same shape as trainPlayer's, so the training screen shows them alongside
-   everything else. */
-/* THE LEARNING ORDER.
-
-   Netball is taught in layers and the tactics divide the same way. Level 1 is a
-   movement primitive, something one girl does: a roll off, a front cut, a hold.
-   Level 2 is a cooperative primitive, a short interaction between two or three
-   of them: a give and go, a screen and free. Level 3 is a tactical pattern, an
-   organisation lasting several actions: a centre pass setup, a circle rotation.
-
-   You do not drill the pattern before the parts. A side that cannot change
-   direction cannot run a split line, because the split IS a change of
-   direction done by two girls at once. So a tactic names what it needs and the
-   training screen will not offer it until those are learned.
-
-   Returns the unmet prerequisites, in learning order, or an empty list. */
-function tacticBlockedBy(club, tacticId) {
-  const t = TACTICS[tacticId];
-  if (!t || !t.needs || !t.needs.length) return [];
-  return t.needs
-    .filter((id) => !(club.playbook && club.playbook[id] && club.playbook[id].learned))
-    .sort((a, b) => (TACTICS[a].level || 0) - (TACTICS[b].level || 0));
-}
-
-/* Everything she could put in front of the girls this week, easiest first.
-   Within a level, by difficulty, so the ladder inside a level is honest too. */
-function drillableTactics(club) {
-  return Object.values(TACTICS)
-    .filter((t) => !tacticBlockedBy(club, t.id).length)
-    .sort((a, b) => (a.level || 0) - (b.level || 0) || (a.difficulty || 0) - (b.difficulty || 0))
-    .map((t) => t.id);
-}
-
-function drillTacticSession(rng, club, tacticId, lineup) {
-  const tactic = TACTICS[tacticId];
-  if (!tactic) return [];
-
-  /* A locked tactic is not a slow tactic, it is a wasted week. Say so rather
-     than quietly making no progress, which is the failure a manager cannot
-     see. */
-  const blocked = tacticBlockedBy(club, tacticId);
-  if (blocked.length) {
-    return [{ kind: 'playbook',
-      text: `${tactic.name} went nowhere. They need ${blocked.map((id) => TACTICS[id].name).join(' and ')} first.` }];
-  }
-  const e = playbookEntry(club, tacticId);
-  const apt = tacticAptitude(club, tactic, lineup);
-  const jitter = 0.85 + rng() * 0.3;
-  const news = [];
-  e.weeks += 1;
-
-  if (!e.learned) {
-    const before = Math.round(e.progress);
-    e.progress = clamp(e.progress + (TACTIC_LEARN_RATE * apt / tactic.difficulty) * jitter, 0, TACTIC_LEARN);
-    if (e.progress >= TACTIC_LEARN) {
-      e.learned = true;
-      e.sharpness = 35;
-      news.push({ kind: 'playbook', text: `They have got it. ${tactic.name} is worth putting on the team sheet.` });
-    } else {
-      const after = Math.round(e.progress);
-      news.push({
-        kind: 'tactics',
-        text: after > before
-          ? `Worked on ${tactic.name.toLowerCase()} (${before}% → ${after}%).`
-          : `Worked on ${tactic.name.toLowerCase()}. Nothing much stuck this week.`,
-      });
-    }
-  } else {
-    const before = Math.round(e.sharpness);
-    e.sharpness = clamp(e.sharpness + (TACTIC_SHARP_RATE * apt) * jitter, 0, TACTIC_SHARP);
-    const after = Math.round(e.sharpness);
-    if (after > before) {
-      news.push({ kind: 'tactics', text: `Sharpened up ${tactic.name.toLowerCase()} (${before} → ${after}).` });
-    }
-  }
-
-  /* The fourth path into understanding progress, and like the other three it
-     goes through addUnderstandingProgress rather than doing its own tier-up.
-     Drilling a pattern teaches the idea underneath it, which is the honest
-     result and stops the playbook being a separate game. */
-  for (const pos of tactic.involves) {
-    const p = tacticBibHolder(club, pos, lineup);
-    if (!p) continue;
-    const dev = club.dev[p.id];
-    if (!dev) continue;
-    const res = addUnderstandingProgress(p, dev, tactic.teaches, TACTIC_UNDERSTANDING * apt);
-    if (res && res.tiered) {
-      news.push({
-        kind: 'tier',
-        text: `${p.name}: ${UNDERSTANDING[tactic.teaches].label} — ${UNDERSTANDING[tactic.teaches].tiers[p.understanding[tactic.teaches]]}`,
-      });
-    }
-  }
-
-  // Everything else they know slips a little. You cannot drill it all.
-  for (const [id, other] of Object.entries(club.playbook)) {
-    if (id === tacticId || !other.learned) continue;
-    other.sharpness = Math.max(TACTIC_FADE_FLOOR, other.sharpness - TACTIC_FADE);
-  }
-
-  return news;
-}
-
-
-/* Every learned tactic, optionally of one scope. */
-function learnedTactics(club, scope) {
-  if (!club || !club.playbook) return [];
-  return TACTIC_KEYS.filter((id) => {
+/* One squad session's worth of moves. Returns news only when they learn one.
+   Draws nothing from the random stream. */
+function practiseMoves(club, sessionId, lineup) {
+  const ids = movesTaughtBy(sessionId);
+  if (!ids.length) return [];
+  if (!club.playbook) club.playbook = {};
+  const known = ids.filter((id) => club.playbook[id] && club.playbook[id].learned);
+  for (const id of known) {
     const e = club.playbook[id];
-    if (!e || !e.learned) return false;
-    return !scope || TACTICS[id].scope === scope;
-  });
+    e.sharpness = clamp(e.sharpness + TACTIC_SHARPEN * tacticAptitude(club, TACTICS[id], lineup), 0, TACTIC_SHARP);
+  }
+  /* One already begun (in an older career) first, then the simplest. */
+  const progress = (id) => (club.playbook[id] ? club.playbook[id].progress || 0 : 0);
+  const next = ids.filter((id) => !known.includes(id))
+    .sort((a, b) => progress(b) - progress(a) || TACTICS[a].level - TACTICS[b].level || TACTICS[a].difficulty - TACTICS[b].difficulty)[0];
+  if (!next) return [];
+  const e = club.playbook[next] || (club.playbook[next] = { progress: 0, learned: false, sharpness: 0, weeks: 0 });
+  e.weeks += 1;
+  e.progress = clamp(e.progress + TACTIC_LEARN_RATE * tacticAptitude(club, TACTICS[next], lineup) / TACTICS[next].difficulty, 0, TACTIC_LEARN);
+  if (e.progress < TACTIC_LEARN) return [];
+  e.learned = true;
+  e.sharpness = TACTIC_START;
+  return [{ kind: 'tactics', text: `The team learned a new move in training: ${TACTICS[next].name.toLowerCase()}. They will use it in matches.` }];
 }
 
 
-/* What the training screen draws for one tactic. Deliberately returns no
-   aptitude figure: the bar moves at the rate it moves at, and working out
-   which girls make it move is the game. */
-function tacticProgress(club, id) {
-  const t = TACTICS[id];
-  const e = (club.playbook && club.playbook[id]) || { progress: 0, learned: false, sharpness: 0, weeks: 0 };
-  return {
-    id,
-    name: t.name,
-    scope: t.scope,
-    learned: !!e.learned,
-    weeks: e.weeks || 0,
-    percent: e.learned
-      ? Math.round(e.sharpness)
-      : Math.min(99, Math.round((e.progress / TACTIC_LEARN) * 100)),
-  };
-}
-
-
-/* The manager's selections, cleaned against what she has actually learned.
-   Called on the way into a match so a stale save or a tampered selection
-   cannot field a tactic the squad has never practised. */
-const MAX_SET_PLAYS = 3;
-
-
-function validatePlaybookSelection(club, sel) {
-  const s = sel || {};
-  const has = (id, scope) => {
-    const e = club.playbook && club.playbook[id];
-    return !!(e && e.learned && TACTICS[id] && TACTICS[id].scope === scope);
-  };
-  const team = (s.team || []).filter((id) => has(id, 'team'));
-  const plays = (s.plays || []).filter((id) => has(id, 'play')).slice(0, MAX_SET_PLAYS);
+/* What the match is given: every move the team knows, and for each bib the
+   sharpest habit it can carry. */
+function matchMoves(club) {
+  const pb = (club && club.playbook) || {};
+  const known = (scope) => TACTIC_KEYS.filter((id) => pb[id] && pb[id].learned && TACTICS[id].scope === scope);
   const player = {};
   for (const pos of POS_ORDER) {
-    const id = s.player ? s.player[pos] : null;
-    if (!id || !has(id, 'player')) continue;
-    if (!TACTICS[id].forPos.includes(pos)) continue;
-    player[pos] = id;
+    const best = known('player').filter((id) => TACTICS[id].forPos.includes(pos))
+      .sort((a, b) => pb[b].sharpness - pb[a].sharpness)[0];
+    if (best) player[pos] = best;
   }
-  const sharpness = {};
-  for (const id of [...team, ...plays, ...Object.values(player)]) {
-    sharpness[id] = (club.playbook[id] && club.playbook[id].sharpness) || 0;
-  }
+  const plays = known('play'), team = known('team');
+  const sharpness = Object.fromEntries([...plays, ...team, ...Object.values(player)].map((id) => [id, pb[id].sharpness || 0]));
   return { team, plays, player, sharpness };
 }
 
-const ROT_CROSS_NEAR = 2.6;      // how close the two shooters count as crossing
 
-const ROT_HEDGE = 1.00;
-
-
-/* ============================================================
-   THE REHEARSAL
-
-   The idealised version, for the training screen. It runs the set-play step
-   interpreter (set-plays.js), at quality 1.0, against a defence that marks
-   honestly but does not cheat. The design note said the data and the resolver
-   were ready and only the rendering was missing; this is the missing piece,
-   and it deliberately reuses `snapshot()` so the training animation and the
-   match replays are the same frames drawn by the same component.
-
-   It is a throwaway match object. Nothing here touches a career.
-   ============================================================ */
-
-const REHEARSAL_SEED = 20260726;
-
-const REHEARSAL_MAX_FRAMES = 150;
-
-const REHEARSAL_SPEED = 5.4;        // m/s, idealised
-
-const REHEARSAL_CHASE = 0.88;       // honest pace, not a sprint
-
-const REHEARSAL_LAG = 5;            // frames of reaction delay (0.5s)
-
-const REHEARSAL_MARK_GAP = 1.05;
-
-
-function rehearsalLineup(team) {
-  const lu = emptyLineup();
-  const used = new Set();
-  for (const pos of POS_ORDER) {
-    const best = team.players
-      .filter((p) => !used.has(p.id))
-      .sort((a, b) => positionRating(b, pos) - positionRating(a, pos))[0];
-    lu[pos] = best.id;
-    used.add(best.id);
+/* Over the summer they lose a little of it, as the AI sides do. */
+function movesSeasonEnd(club) {
+  for (const e of Object.values(club.playbook || {})) {
+    if (e.learned) e.sharpness = Math.max(TACTIC_FADE_FLOOR, e.sharpness * 0.85);
   }
-  return lu;
 }
 
 
 /* A quick team sheet: each bib in turn, shooters and keepers first, takes
    the best fit girl left, less a little for every quarter she has already
-   played. The rehearsal's opposition, and the tests' and dev tools' stand-in
-   for a manager's selection. (The live match picks AI sides with its own
+   played. The tests' and dev tools' stand-in for a manager's selection. (The live match picks AI sides with its own
    version in emulate-match.js.) */
 function aiLineup(team, avail, quartersPlayed) {
   const used = new Set();
@@ -1999,219 +1831,6 @@ function aiLineup(team, avail, quartersPlayed) {
     if (best) { lu[pos] = best.p.id; used.add(best.p.id); }
   }
   return lu;
-}
-
-
-/* The throwaway state the set-play interpreter reads: fourteen girls on
-   court, the ball and the play. No score, no clock that matters, no stats. */
-function rehearsalMatch(home, away) {
-  const agents = (team, isHome, lineup) => POS_ORDER.map((pos) => {
-    const b = baseTarget(pos, 'centre', isHome);
-    return {
-      player: team.players.find((p) => p.id === lineup[pos]),
-      isHome, pos, x: b.x, y: b.y, vx: 0, vy: 0, fatigue: 0,
-      instruction: null, participation: null,
-    };
-  });
-  return {
-    rng: mulberry32(REHEARSAL_SEED),
-    home: agents(home, true, rehearsalLineup(home)),
-    away: agents(away, false, aiLineup(away, null, null)),
-    quarter: 1,
-    clock: 0,
-    ball: { x: COURT_W / 2, y: COURT_L / 2 },
-    ballCarrier: null,
-    shotFlight: null,
-    possession: 'home',
-    phase: 'centre',
-    activePlay: null,
-  };
-}
-
-
-/* Move one cooperative defender.
-
-   She marks honestly — goal-side of her attacker at a fixed gap — but she
-   reacts to where the attacker WAS, not where she is. That reaction delay is
-   the whole reason the animation teaches anything. Chasing the live position
-   at 80% speed keeps a defender glued to within a metre no matter how sharp
-   the cut, so the first version of this showed eleven tactics all producing
-   the same 1.05m of nothing. Lagged, a straight run buys the attacker almost
-   nothing and a hard change of direction buys her three or four metres, which
-   is exactly the distinction every one of these tactics turns on.
-
-   It is not a contest and it is not the match model. It is an honest defender
-   who is half a second behind, which is what a good tactic makes of her. */
-function rehearsalDefend(m, d, history) {
-  const opp = m.home.find((a) => a.pos === OPPOSITE[d.pos]);
-  if (!opp) return;
-  const seen = history.get(opp.pos) || opp;
-  const gx = HOME_POST.x - seen.x, gy = HOME_POST.y - seen.y;
-  const gm = Math.hypot(gx, gy) || 1;
-  const tgt = { x: seen.x + (gx / gm) * REHEARSAL_MARK_GAP, y: seen.y + (gy / gm) * REHEARSAL_MARK_GAP };
-  rehearsalMove(d, tgt, REHEARSAL_SPEED * REHEARSAL_CHASE);
-}
-
-
-/* The court's hard limits on where a bib may stand: she may not
-   finish a step in a third or a circle it is barred from. Without the circle
-   half of this the rehearsal put wing defence inside the shooting circle while
-   following her attacker to the edge of it. */
-function rehearsalMove(a, tgt, speed) {
-  const [lo, hi] = legalRange(a.pos, a.isHome);
-  const tx = clamp(tgt.x, 0.5, COURT_W - 0.5);
-  const ty = clamp(tgt.y, lo + 0.4, hi - 0.4);
-  const dx = tx - a.x, dy = ty - a.y;
-  const d = Math.hypot(dx, dy);
-  if (d > 0.02) {
-    const step = Math.min(d, speed * TICK);
-    a.x += (dx / d) * step;
-    a.y += (dy / d) * step;
-  }
-  a.y = clamp(a.y, lo + 0.35, hi - 0.35);
-  a.x = clamp(a.x, 0.45, COURT_W - 0.45);
-  const atkPost = a.isHome ? HOME_POST : AWAY_POST;
-  const defPost = a.isHome ? AWAY_POST : HOME_POST;
-  for (const [post, allowed] of [[atkPost, POSITIONS[a.pos].attackCircle], [defPost, POSITIONS[a.pos].defCircle]]) {
-    if (allowed || dist(a, post) >= CIRCLE_R + 0.15) continue;
-    const ox = a.x - post.x, oy = a.y - post.y;
-    const om = Math.hypot(ox, oy) || 1;
-    a.x = clamp(post.x + (ox / om) * (CIRCLE_R + 0.2), 0.45, COURT_W - 0.45);
-    a.y = clamp(post.y + (oy / om) * (CIRCLE_R + 0.2), lo + 0.35, hi - 0.35);
-  }
-}
-
-
-/* Which annotation belongs to this frame: the one attached to the highest step
-   the key role has reached. */
-function rehearsalAnnotation(script, stepOfKeyRole) {
-  const notes = (script.teaches && script.teaches.annotations) || [];
-  let best = null;
-  for (const n of notes) if (n.atStep <= stepOfKeyRole) best = n;
-  return best ? best.text : (notes[0] ? notes[0].text : null);
-}
-
-
-function rehearseTactic(id) {
-  const t = TACTICS[id];
-  if (!t) return null;
-  const script = t.scope === 'play' ? t.play : t.demo;
-  if (!script) return null;
-
-  const home = makeTeam(REHEARSAL_SEED, 'Us', 11.2, '#E2483D');
-  const away = makeTeam(REHEARSAL_SEED + 7, 'Them', 11.2, '#2F6FA8');
-  const m = rehearsalMatch(home, away);
-
-  // Start everyone in attacking shape rather than at a centre pass, so the
-  // picture the manager sees is the one the tactic is actually about.
-  const opening = script.phase === 'centre' ? 'centre' : 'attack';
-  m.phase = opening === 'centre' ? 'centre' : 'open';
-  for (const a of m.home) {
-    const b = baseTarget(a.pos, opening, true);
-    a.x = b.x; a.y = b.y; a.fatigue = 0;
-  }
-  for (const d of m.away) {
-    const opp = m.home.find((a) => a.pos === OPPOSITE[d.pos]);
-    if (!opp) { const b = baseTarget(d.pos, opening === 'centre' ? 'centre' : 'defend', false); d.x = b.x; d.y = b.y; continue; }
-    const gx = HOME_POST.x - opp.x, gy = HOME_POST.y - opp.y;
-    const gm = Math.hypot(gx, gy) || 1;
-    d.x = clamp(opp.x + (gx / gm) * REHEARSAL_MARK_GAP, 0.5, COURT_W - 0.5);
-    const [lo, hi] = legalRange(d.pos, false);
-    d.y = clamp(opp.y + (gy / gm) * REHEARSAL_MARK_GAP, lo + 0.4, hi - 0.4);
-    d.fatigue = 0;
-  }
-
-  // Whoever starts with the ball: the first role with a feed step, else C.
-  const feeder = script.roles.find((r) => r.steps.some((s) => s.action === 'feed'));
-  let holder = m.home.find((a) => a.pos === (feeder ? feeder.pos : 'C')) || m.home[0];
-  m.ballCarrier = holder;
-  m.ball = { x: holder.x, y: holder.y };
-  m.possession = 'home';
-
-  m.demoPlays = { [script.id]: script };
-  const roleStates = {};
-  for (const role of script.roles) roleStates[role.pos] = { step: 0, stepTick: 0, quality: 1 };
-  m.activePlay = { playId: script.id, startedTick: 0, roleStates };
-
-  const keyRole = (script.teaches && script.teaches.keyMoment && script.teaches.keyMoment.role)
-    || script.orchestrator;
-  const frames = [];
-  const captions = [];
-  let flight = null;
-  let keyFrame = 0;
-  let bestGap = 0;
-
-  const trail = [];   // ring of past attacker positions, for the defence's lag
-
-  for (let i = 0; i < REHEARSAL_MAX_FRAMES; i++) {
-    trail.push(new Map(m.home.map((a) => [a.pos, { x: a.x, y: a.y }])));
-    if (trail.length > REHEARSAL_LAG + 1) trail.shift();
-    const seen = trail[0];
-
-    // 1. The interpreter, exactly as the match runs it.
-    for (const a of m.home) {
-      const tgt = setPlayTarget(m, a);
-      if (a === holder && !flight) continue;             // footwork: she may pivot only
-      if (tgt) rehearsalMove(a, tgt, REHEARSAL_SPEED);
-    }
-    for (const d of m.away) rehearsalDefend(m, d, seen);
-    m.clock += TICK;
-
-    // 2. The ball. A role entering a `feed` step throws to its target.
-    if (!flight) {
-      const wanted = setPlayReceiver(m, holder);
-      if (wanted && wanted !== holder) {
-        flight = { from: { x: holder.x, y: holder.y }, to: wanted, t: 0, dur: 0.45 };
-      } else {
-        m.ball = { x: holder.x, y: holder.y };
-      }
-    }
-    if (flight) {
-      flight.t += TICK;
-      const p = clamp(flight.t / flight.dur, 0, 1);
-      m.ball = {
-        x: flight.from.x + (flight.to.x - flight.from.x) * p,
-        y: flight.from.y + (flight.to.y - flight.from.y) * p,
-      };
-      m.ballCarrier = null;
-      if (p >= 1) { holder = flight.to; m.ballCarrier = holder; flight = null; }
-    }
-
-    // 3. Record.
-    const ks = m.activePlay.roleStates[keyRole];
-    const step = ks ? ks.step : 0;
-    if (script.teaches && script.teaches.keyMoment && step === script.teaches.keyMoment.step && !keyFrame) {
-      keyFrame = frames.length;
-    }
-    const target = m.home.find((a) => a.pos === (script.teaches && script.teaches.keyMoment ? script.teaches.keyMoment.role : keyRole));
-    if (target) {
-      const mk = m.away.find((d) => d.pos === OPPOSITE[target.pos]);
-      if (mk) bestGap = Math.max(bestGap, dist(target, mk));
-    }
-    frames.push(snapshot(m));
-    captions.push(rehearsalAnnotation(script, step));
-
-    const done = script.roles.every((role) => {
-      const rs = m.activePlay.roleStates[role.pos];
-      return !rs || rs.step >= role.steps.length;
-    });
-    if (done) break;
-  }
-
-  return {
-    id,
-    name: t.name,
-    scope: t.scope,
-    frames,
-    captions,
-    keyFrame,
-    bestGap,
-    explain: t.explain,
-    when: t.when,
-    involves: t.involves,
-    coordinator: t.coordinator,
-    teaches: t.teaches,
-  };
 }
 
 
@@ -6803,7 +6422,7 @@ function advanceSeason(league) {
      hear: who has more time this year, and who has less. */
   report.squadNews = [];
   for (const c of league.clubs) {
-    if (c.isPlayer) continue;
+    if (c.isPlayer) { movesSeasonEnd(c); continue; }
     aiPlanSeasonEnd(rng, league, c);
     aiPlaybookSeasonEnd(rng, league, c);
     aiCoachSeasonEnd(c);
@@ -7957,8 +7576,7 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
   const squadSession = schoolWeek || planWeek ? null : (options.teamSession || null);
   /* How many weeks running the squad has done this same session, for the
      girls who get bored of it and the ones who like routine. */
-  const runKey = schoolWeek ? 'school_visit' : planWeek ? 'plan_drill'
-    : options.tacticDrill ? `tactic:${options.tacticDrill}` : (options.teamSession || null);
+  const runKey = schoolWeek ? 'school_visit' : planWeek ? 'plan_drill' : (options.teamSession || null);
   const sessionRun = noteSessionRun(you, league, runKey);
   const sessionEntries = [];
   const missedSession = [];
@@ -8002,22 +7620,14 @@ function prepareWeeklyLifecycle(rng, league, options = {}) {
   const report = sessionReport(league, you, {
     teamSession: schoolWeek || planWeek ? null : (options.teamSession || null),
     planWeek, planDrill,
-    tacticDrill: options.tacticDrill || null,
     schoolWeek, entries: sessionEntries, missed: missedSession,
   });
   if (report) news.unshift(report);
 
 
-  /* 2b. The playbook. This is the same slot as the team session — a week spent
-     rehearsing the double drive is a week not spent on their fronting — so the
-     UI offers the two as one exclusive choice and only one of them arrives
-     here. It runs inside the lifecycle for the reason invariant 12 gives:
-     weekly progression has one order, and React does not get to add steps to
-     it. Who is drilling it is read off the named seven where she has picked
-     one, which is why the lineup comes in. */
-  if (options.tacticDrill && TACTICS[options.tacticDrill]) {
-    news.push(...drillTacticSession(rng, you, options.tacticDrill, options.lineup || null));
-  }
+  /* 2b. The moves that session teaches. Who is practising them is read off
+     the named seven where she has picked one, which is why the lineup comes in. */
+  news.push(...practiseMoves(you, squadSession, options.lineup || null));
 
   // 2c. The development group's own session, and how each girl feels about
   // being in it. Nothing runs, and no randomness is used, without one.
@@ -8415,6 +8025,7 @@ function fatigueOf(m, playerId, isHome) {
 
 /* --- Exports --- */
 export {
+  practiseMoves, matchMoves, movesTaughtBy, movesSeasonEnd,
   aiLineup,
   FIRST_TEAM_MIN, FIRST_TEAM_MAX, DEV_PLACES,
   developmentOf, registrationWindow, registerFinance, moveToFirstTeam, removeFromClub, standDown, promote, canPromote, developmentWeek,
@@ -8424,8 +8035,6 @@ export {
   registerMatchEngine,
   registerCup,
   processAIMatchEnd,
-  tacticBlockedBy,
-  drillableTactics,
   ABSENCE_CATEGORY_LABEL,
   ABSENCE_EXCUSES,
   ABSENCE_REASONS,
@@ -8450,7 +8059,6 @@ export {
   LAPSES,
   LAPSE_KEYS,
   LAST_NAMES,
-  MAX_SET_PLAYS,
   MONTH_LENGTH,
   MORALE_REASONS,
   MORALE_START,
@@ -8535,7 +8143,6 @@ export {
   drillTactic,
   planMatchGain,
   PLAN_MATCH_CAP,
-  drillTacticSession,
   emptyLineup,
   epiphanyOf,
   estimateAISeasonStats,
@@ -8548,7 +8155,6 @@ export {
   isGraduationSeason,
   keyRoll,
   leagueTable,
-  learnedTactics,
   learningRate,
   lineupComplete,
   lineupProblems,
@@ -8568,12 +8174,10 @@ export {
   newDevelopment,
   newFamiliarity,
   newMorale,
-  newPlaybook,
   newSeasonStats,
   participantFor,
   performanceScore,
   pickFrom,
-  playbookEntry,
   playerClub,
   playerClubId,
   playerFixture,
@@ -8586,7 +8190,6 @@ export {
   rebuildOpposition,
   recapScenario,
   recordResult,
-  rehearseTactic,
   reviveLeague,
   rollApplication,
   rollAvailability,
@@ -8607,7 +8210,6 @@ export {
   settleClubAvailability,
   simulateAI,
   tacticAptitude,
-  tacticProgress,
   tacticsLabel,
   tierStrengthBand,
   trainPlayer,
@@ -8623,6 +8225,5 @@ export {
   managedSquadWeek, patienceOf, surprise,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,
-  validatePlaybookSelection,
   writeSave,
 };

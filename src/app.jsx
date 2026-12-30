@@ -110,12 +110,7 @@ import {
   ARRIVAL_LABEL, startFatigue,
   writeSave,
   TACTICS,
-  TACTIC_KEYS,
-  MAX_SET_PLAYS,
-  tacticProgress,
-  learnedTactics,
-  validatePlaybookSelection,
-  rehearseTactic,
+  matchMoves,
   setMatchEngine,
   positionRating,
   CUP_NAME, FAST5_POS, cupWeek, cupThisSeason, cupPickOf, cupCandidates, setCupSlot, setCupPowerPlay,
@@ -441,87 +436,6 @@ function ReplayCourt({ frame, showMarking, focusIsHome, kits }) {
 /* Live court owns its animation updates. The parent match screen can refresh
    scorecards and logs at a much lower rate without making player movement
    stutter or reconciling the whole application tree on every frame. */
-/* ---------- The training animation ----------
-   The idealised version of a tactic, drawn by the same court component as a
-   match replay because they are the same frames. The manager watches how it
-   should look, then watches her own side approximate it in the replay tab; the
-   gap between the two is the lesson, which is why this deliberately has no
-   separate rendering path of its own. */
-function TacticStudy({ rehearsal, frame, setFrame, playing, setPlaying, onClose, kits }) {
-  if (!rehearsal) return null;
-  const i = Math.min(frame, rehearsal.frames.length - 1);
-  const caption = rehearsal.captions[i];
-  const panel = {
-    background: bg('#1C1712'), border: `1px solid ${bd('#3A3125')}`, borderRadius: 6, padding: 12,
-  };
-  return (
-    <div style={{ ...panel, marginTop: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-        <h2 style={{ margin: 0, fontSize: fs(13), color: fg('#E8DCC6'), letterSpacing: ls('0.5px') }}>
-          {rehearsal.name}
-        </h2>
-        <span style={{ fontSize: fs(9), color: fg('#7A6849'), textTransform: tt('uppercase'), letterSpacing: ls('1px') }}>
-          how it should look
-        </span>
-        <span style={{ flex: 1 }} />
-        <button onClick={onClose} style={{
-          background: 'transparent', border: `1px solid ${bd('#3E342A')}`, color: fg('#8A7758'),
-          borderRadius: 4, fontSize: fs(10), padding: '3px 9px', cursor: 'pointer',
-        }}>{up("CLOSE")}</button>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: cols('minmax(200px, 300px) minmax(240px, 1fr)'), gap: 12 }}>
-        <div>
-          <ReplayCourt frame={rehearsal.frames[i]} showMarking focusIsHome kits={kits} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: 7, marginTop: 8 }}>
-            <button onClick={() => { setFrame(0); setPlaying(true); }}
-                    style={{
-                      background: playing ? bg('#3A2E1C') : 'transparent', border: `1px solid ${bd('#4A3F30')}`,
-                      color: fg('#C4B49A'), borderRadius: 4, fontSize: fs(10), padding: '4px 10px', cursor: 'pointer',
-                    }}>{up("REPLAY")}</button>
-            <input type="range" min="0" max={rehearsal.frames.length - 1} value={i}
-                   onChange={(e) => { setPlaying(false); setFrame(Number(e.target.value)); }}
-                   style={{ flex: 1, accentColor: ac('#C08A3E') }} />
-          </div>
-          {caption && (
-            <div style={{
-              marginTop: 8, padding: '8px 10px', borderRadius: 5, minHeight: 46,
-              background: bg('#1E2530'), border: `1px solid ${bd('#3A5068')}`,
-              fontSize: fs(11), color: fg('#A8C0D8'), lineHeight: lh(1.45),
-            }}>
-              {caption}
-            </div>
-          )}
-        </div>
-
-        <div>
-          <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 4 }}>
-            When to use it
-          </div>
-          <p style={{ fontSize: fs(11.5), color: fg('#C4B49A'), lineHeight: lh(1.5), margin: '0 0 10px' }}>
-            {rehearsal.when}
-          </p>
-          <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 4 }}>
-            How it works
-          </div>
-          {rehearsal.explain.map((line, k) => (
-            <div key={k} style={{ display: 'flex', gap: 7, marginBottom: 7 }}>
-              <span style={{ color: fg('#C08A3E'), fontSize: fs(11) }}>→</span>
-              <span style={{ fontSize: fs(11.5), color: fg('#C4B49A'), lineHeight: lh(1.5) }}>{line}</span>
-            </div>
-          ))}
-          <div style={{ fontSize: fs(10), color: fg('#6B5B42'), marginTop: 8, lineHeight: lh(1.5) }}>
-            {rehearsal.involves.join(', ')} · called by {rehearsal.coordinator} · builds on{' '}
-            {UNDERSTANDING[rehearsal.teaches].label.toLowerCase()}
-          </div>
-          <div style={{ fontSize: fs(10), color: fg('#5C4E39'), marginTop: 6, lineHeight: lh(1.5) }}>
-            This is how it looks when it goes perfectly, against a defence that does not cheat. Your team will not look like this. How close they get is what you are coaching.
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
 
 function LiveCourt({ frameRef, subscribe, fallbackMatch, showGhosts, highlight, circleFocus }) {
   const [frame, setFrame] = useState(() => frameRef.current);
@@ -2817,7 +2731,7 @@ const TRAINING_AREAS = [
   { id: 'players', icon: 'player', tab: 'Players', title: 'What each player can do',
     intro: 'Her skills, and the bad habits she still has. Choose a squad session here. Each one works mainly on skills. Some also work on understanding and bad habits. The tags on each card name the skills it trains, the main ones first. Every player also does extra work of her own in Individual focus, below. You can choose it, or leave it to her. And every quarter she plays teaches her something about the position she plays.' },
   { id: 'team', icon: 'team', tab: 'The team', title: 'What the team can do',
-    intro: 'The moves the team practises together, and how well the players understand the game. For this week’s squad session, choose a session here, or practise a move from the playbook. Players also learn in matches: every quarter teaches the parts of the game her position lives with.' },
+    intro: 'How well the players understand the game and play it together. The team also picks up new moves from these sessions, and uses them in matches by itself. Players also learn in matches: every quarter teaches the parts of the game her position lives with.' },
   { id: 'plan', icon: 'court', tab: 'The plan', title: 'How well the team knows its plan',
     intro: 'Your team plan is how the team plays. It says how they attack: patient build-up, or a fast break. And how they defend: one on one, guarding areas (a zone), or protecting the edge of the circle. A team that knows its plan well plays it without thinking. Some plans work better against some opponents.' },
   { id: 'fitness', icon: 'fitness', tab: 'Fitness', title: 'Fitness',
@@ -4366,17 +4280,6 @@ export default function NetballManager() {
   const [instructingId, setInstructingId] = useState(null);
 
   const [teamSession, setTeamSession] = useState(null);
-  /* The playbook. `tacticDrill` shares the team-session slot — picking one
-     clears the other — because a week rehearsing a pattern is a week not spent
-     on anything else, and pretending otherwise would make the tactics free.
-     `playbook` is the manager's selection for the team sheet; it is filtered
-     against what she has actually learned on the way into a match. */
-  const [tacticDrill, setTacticDrill] = useState(null);
-  const [playbook, setPlaybook] = useState({ team: [], plays: [], player: {} });
-  const [studying, setStudying] = useState(null);      // tactic id being watched
-  const [rehearsal, setRehearsal] = useState(null);    // its frames
-  const [rehearsalFrame, setRehearsalFrame] = useState(0);
-  const [rehearsalPlaying, setRehearsalPlaying] = useState(true);
   const [tactics, setTactics] = useState(DEFAULT_TACTICS);
   /* Which team plan the week's plan session drills: null means the plan on
      the Line-up page, so preparing a different shape for next week does not
@@ -4518,7 +4421,6 @@ export default function NetballManager() {
       teamSession,
       individual,
       tactics: teamSession === 'plan_drill' ? (planToDrill || tactics) : tactics,
-      tacticDrill,
       lineup,
     });
     const news = [...prepared.news];
@@ -4555,7 +4457,7 @@ export default function NetballManager() {
     setTrainingDone(true);
     setTrainingView('report');
     force((n) => n + 1);
-  }, [squad, you, teamSession, individual, league, tactics, planToDrill, tacticDrill, lineup]);
+  }, [squad, you, teamSession, individual, league, tactics, planToDrill, lineup]);
 
   /* ---------- Playing the match ---------- */
   const startMatch = useCallback(() => {
@@ -4577,9 +4479,7 @@ export default function NetballManager() {
         opponentTactics: opponent.tactics || DEFAULT_TACTICS,
         // The set plays this opponent has learned, at its own sharpness.
         opponentPlaybook: clubPlaybook(opponent),
-        // Filtered against the club's actual playbook, so a stale save or a
-        // rotation away from an eligible bib cannot field an unlearned tactic.
-        playbook: validatePlaybookSelection(you, playbook),
+        playbook: matchMoves(you),
         // Who wears what, clash resolved, with the manager's side as `home`.
         kits: fixtureKits,
         // Each girl's trust in you, which she carries onto court (trust plan P5).
@@ -4648,7 +4548,7 @@ export default function NetballManager() {
     setTab('match');
     setRunning(true);
     force((n) => n + 1);
-  }, [lineup, instructions, opponent, you, tactics, atHome, league.week, league.seasonNo, speed, slowCircle, publishLiveFrame, playbook, fixtureKits, options.engine]);
+  }, [lineup, instructions, opponent, you, tactics, atHome, league.week, league.seasonNo, speed, slowCircle, publishLiveFrame, fixtureKits, options.engine]);
 
   const confirmLineup = useCallback(() => {
     if (!matchRef.current || !lineupValid(lineup, you.avail)) return;
@@ -5038,30 +4938,6 @@ export default function NetballManager() {
     setReplayIdx(i); setReplayFrame(0); setReplayPlaying(true);
   }, []);
 
-  /* ---------- The training animation ----------
-     Same frames, same court component as a match replay. The rehearsal is
-     computed once per tactic and cached in state; it is deterministic, so
-     watching it twice shows the same thing, which matters for a teaching aid. */
-  const study = useCallback((id) => {
-    if (studying === id) { setStudying(null); setRehearsal(null); return; }
-    const r = rehearseTactic(id);
-    setStudying(id);
-    setRehearsal(r);
-    setRehearsalFrame(0);
-    setRehearsalPlaying(true);
-  }, [studying]);
-
-  useEffect(() => {
-    if (!rehearsalPlaying || !rehearsal) return;
-    const id = setInterval(() => {
-      setRehearsalFrame((f) => {
-        if (f + 1 >= rehearsal.frames.length) return 0;   // the ideal loops
-        return f + 1;
-      });
-    }, 90);
-    return () => clearInterval(id);
-  }, [rehearsalPlaying, rehearsal]);
-
   /* ---------- New game, saving and loading ---------- */
 
   /* Everything on screen that belongs to one career. Both entry points into a
@@ -5082,11 +4958,6 @@ export default function NetballManager() {
     setTacticNews(null);
     setTrainingDone(false);
     setTeamSession(null);
-    setTacticDrill(null);
-    setPlaybook({ team: [], plays: [], player: {} });
-    setStudying(null);
-    setRehearsal(null);
-    setRehearsalFrame(0);
     setIndividual({});
     setLineup(emptyLineup());
     setQuarterPlan({});
@@ -5129,11 +5000,11 @@ export default function NetballManager() {
       manager,
       {
         rngState: rngRef.current.state ? rngRef.current.state() : null,
-        week: { trainingDone, teamSession, individual, lineup, quarterPlan, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook },
+        week: { trainingDone, teamSession, individual, lineup, quarterPlan, instructions, weekNews, tactics, planToDrill },
       }
     );
     return writeSave(saveSlot, payload);
-  }, [saveSlot, manager, league, you, trainingDone, teamSession, individual, lineup, quarterPlan, instructions, weekNews, tactics, planToDrill, tacticDrill, playbook]);
+  }, [saveSlot, manager, league, you, trainingDone, teamSession, individual, lineup, quarterPlan, instructions, weekNews, tactics, planToDrill]);
 
   const saveGame = useCallback(() => {
     const res = writeCurrent();
@@ -5426,9 +5297,6 @@ export default function NetballManager() {
     } : DEFAULT_TACTICS);
     // Saves from before plan drilling became a session carried a tickbox here.
     setPlanToDrill(w.planToDrill || null);
-    setTacticDrill(w.tacticDrill || null);
-    // Careers saved before the playbook existed simply have none.
-    setPlaybook(w.playbook || { team: [], plays: [], player: {} });
     setTab(pendingSeasonReport ? 'season' : (w.trainingDone ? 'lineup' : 'news'));
     setScreen('playing');
     force((n) => n + 1);
@@ -5452,7 +5320,7 @@ export default function NetballManager() {
           rngState: rngRef.current.state ? rngRef.current.state() : null,
           week: {
             trainingDone, teamSession, individual, lineup, quarterPlan, instructions,
-            weekNews, tactics, planToDrill, tacticDrill, playbook,
+            weekNews, tactics, planToDrill,
           },
         }
       );
@@ -5462,7 +5330,7 @@ export default function NetballManager() {
     }
   }, [
     league, saveSlot, manager, trainingDone, teamSession, individual, lineup, quarterPlan,
-    instructions, weekNews, tactics, planToDrill, refreshSaves, tacticDrill, playbook,
+    instructions, weekNews, tactics, planToDrill, refreshSaves,
   ]);
 
   /* QUIT asks first, so a stray tap does not end the session. The game is
@@ -6386,12 +6254,10 @@ export default function NetballManager() {
           const nIndiv = [...squad, ...developmentOf(you)].filter((p) => individual[p.id]).length;
           const area = (id) => TRAINING_AREAS.find((a) => a.id === id);
           const drillPlan = planToDrill || tactics;
-          const sessionLabel = tacticDrill ? `Practise ${TACTICS[tacticDrill].name}`
-            : teamSession === 'school_visit' ? 'University visit (no squad session)'
+          const sessionLabel = teamSession === 'school_visit' ? 'University visit (no squad session)'
               : teamSession === 'plan_drill' ? `Practise the team plan: ${tacticsLabel(drillPlan)}`
                 : teamSession ? TRAINING[teamSession].label : null;
-          const sessionArea = tacticDrill ? area('team')
-            : teamSession === 'plan_drill' ? area('plan')
+          const sessionArea = teamSession === 'plan_drill' ? area('plan')
               : teamSession && TRAINING[teamSession] ? area(AREA_OF[TRAINING[teamSession].area]) : null;
           /* The coach's report on this week's session. It travels in the week's
              news, so it is saved and restored with it, but is drawn here. Its
@@ -6399,7 +6265,7 @@ export default function NetballManager() {
           const rep = weekNews.find((n) => n.kind === 'report');
           const report = rep && rep.report;
           const view = trainingView === 'report' && !report ? 'players' : trainingView;
-          const pick = (k) => { if (trainingDone) return; setTeamSession(k); setTacticDrill(null); };
+          const pick = (k) => { if (trainingDone) return; setTeamSession(k); };
           const cards = (ids) => (
             <div style={{ display: 'grid', gridTemplateColumns: cols(`repeat(auto-fill, minmax(${wd(250)}px, 1fr))`), gap: 8, ...(dyslexic() ? { alignItems: 'start' } : {}) }}>
               {ids.map((k) => (
@@ -6445,8 +6311,8 @@ export default function NetballManager() {
                       <button onClick={() => goPage({ tab: 'squad', view: 'squads' })} style={{ ...S.btn(true), padding: '3px 8px', fontSize: fs(10) }}>{up("SQUADS")}</button>
                     </div>
                   )}
-                  <button onClick={runTraining} disabled={(!teamSession && !tacticDrill) || !!squadIssue}
-                          style={{ ...S.btn(!!(teamSession || tacticDrill) && !squadIssue), padding: '11px 14px', fontSize: fs(13), opacity: (teamSession || tacticDrill) && !squadIssue ? 1 : 0.4 }}>
+                  <button onClick={runTraining} disabled={!teamSession || !!squadIssue}
+                          style={{ ...S.btn(!!teamSession && !squadIssue), padding: '11px 14px', fontSize: fs(13), opacity: teamSession && !squadIssue ? 1 : 0.4 }}>
                     {up("RUN THIS WEEK'S TRAINING")}
                   </button>
                 </div>
@@ -6486,75 +6352,6 @@ export default function NetballManager() {
                 <h2 style={S.h}>Instead of training</h2>
                 <SchoolVisitCard picked={teamSession === 'school_visit'} locked={trainingDone} onPick={() => pick('school_visit')} S={S} />
               </div>
-            <div style={{ ...S.panel }}>
-              <h2 style={S.h}>The playbook</h2>
-              <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 8px', lineHeight: lh(1.5) }}>
-                Moves the team practises together until they can do them in a match. Practising one takes this week's squad session.
-                {trainingDone ? ' This week’s work is done; you can still watch any of these to see how it should look.' : ''}
-              </p>
-              <div style={{ marginBottom: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 7, marginBottom: 6 }}>
-                  <span style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'), textTransform: tt('uppercase') }}>
-                    Tactics
-                  </span>
-                  <Info title="Practising a move"
-                        width={290}
-                        body="A tactic is not something you can just switch on. It takes weeks of squad sessions before they can do it under pressure. The bar fills as fast as the players you picked can learn."
-                        note="Once they have learned it, the same session keeps it sharp. Anything you stop practising gets a little rusty, so you cannot keep every tactic at its best.">
-                    <span style={{ fontSize: fs(9), color: fg('#7A6849'), borderBottom: `1px dotted ${bd('#4A3F30')}` }}>
-                      how this works
-                    </span>
-                  </Info>
-                </div>
-                {['play', 'team', 'player'].map((scope) => (
-                  <div key={scope} style={{ marginBottom: 8 }}>
-                    <div style={{ fontSize: fs(9), color: fg('#5C4E39'), marginBottom: 4 }}>
-                      {scope === 'play' ? 'Set plays — a few seconds, two or three of them'
-                        : scope === 'team' ? 'Standing arrangements — the whole side, all match'
-                        : 'Individual moves — one player, all match'}
-                    </div>
-                    {TACTIC_KEYS.filter((id) => TACTICS[id].scope === scope).map((id) => {
-                      const pr = tacticProgress(you, id);
-                      const picked = tacticDrill === id;
-                      const col = pr.learned ? ac('#C08A3E') : ac('#7FA98A');
-                      return (
-                        <div key={id} style={{
-                          padding: '6px 8px', marginBottom: 3, borderRadius: 4,
-                          background: picked ? bg('#33291A') : bg('#221C15'),
-                          border: `1px solid ${picked ? bd('#C08A3E') : bd('#2C251C')}`,
-                        }}>
-                          <div style={{ display: 'flex', alignItems: 'baseline', gap: 7 }}>
-                            <span onClick={() => { if (trainingDone) return; setTacticDrill(picked ? null : id); if (!picked) setTeamSession(null); }}
-                                  style={{ fontSize: fs(11), color: fg('#E8DCC6'), flex: 1, cursor: 'pointer' }}>
-                              {TACTICS[id].name}
-                              {pr.learned && <span style={{ color: fg('#7FA98A'), fontSize: fs(9), marginLeft: 6 }}>learned</span>}
-                            </span>
-                            <span style={{ fontSize: fs(9), color: fg('#6B5B42') }}>
-                              {pr.learned ? `sharp ${pr.percent}` : `${pr.percent}%`}
-                            </span>
-                            <button onClick={() => study(id)}
-                                    style={{ ...S.btn(studying === id), padding: '2px 7px', fontSize: fs(9) }}>
-                              {studying === id ? up('HIDE') : up('WATCH')}
-                            </button>
-                          </div>
-                          <div style={{ height: 3, background: bg('#241D15'), borderRadius: 2, marginTop: 4 }}>
-                            <div style={{ width: `${pr.percent}%`, height: '100%', background: ac(col), borderRadius: 2 }} />
-                          </div>
-                          <div style={{ fontSize: fs(9.5), color: fg('#7A6849'), lineHeight: lh(1.35), marginTop: 3 }}>
-                            {TACTICS[id].blurb}
-                            {TACTICS[id].when && <span style={{ color: fg('#6B7A5B') }}> For: {TACTICS[id].when.charAt(0).toLowerCase() + TACTICS[id].when.slice(1)}</span>}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ))}
-              </div>
-              <TacticStudy rehearsal={rehearsal} frame={rehearsalFrame} setFrame={setRehearsalFrame}
-                           playing={rehearsalPlaying} setPlaying={setRehearsalPlaying}
-                           onClose={() => { setStudying(null); setRehearsal(null); }}
-                           kits={fixtureKits} />
-            </div>
             </>)}
 
             {view === 'plan' && (<>
@@ -6955,120 +6752,6 @@ export default function NetballManager() {
                   </div>
                 );
               })();
-            const playbookPart = (() => {
-                /* THE TEAM SHEET SIDE OF THE PLAYBOOK. Only what she has
-                   actually learned appears here; everything else lives on the
-                   training screen with a bar under it. Player tactics are
-                   assigned to a bib rather than to a girl, the same rule
-                   instructions follow, so a substitution hands the habit on. */
-                const teamIds = learnedTactics(you, 'team');
-                const playIds = learnedTactics(you, 'play');
-                const playerIds = learnedTactics(you, 'player');
-                if (!teamIds.length && !playIds.length && !playerIds.length) {
-                  return (
-                    <div style={S.panel}>
-                      <h2 style={S.h}>Playbook</h2>
-                      <p style={{ fontSize: fs(11), color: fg('#8A7758'), lineHeight: lh(1.5), margin: 0 }}>
-                        Nothing practised yet. Spend training sessions on a tactic, and it will appear here once they can do it.
-                        <button onClick={() => setTab('training')}
-                                style={{ ...S.btn(false), marginLeft: 8, padding: '4px 9px', fontSize: fs(10) }}>
-                          {up("GO TO TRAINING")}
-                        </button>
-                      </p>
-                    </div>
-                  );
-                }
-                const toggle = (kind, id) => setPlaybook((pb) => {
-                  const list = pb[kind] || [];
-                  if (list.includes(id)) return { ...pb, [kind]: list.filter((x) => x !== id) };
-                  if (kind === 'plays' && list.length >= MAX_SET_PLAYS) return pb;
-                  return { ...pb, [kind]: [...list, id] };
-                });
-                const chip = (id, on, onClick, disabled) => (
-                  <Info key={id} title={TACTICS[id].name} width={260}
-                        body={TACTICS[id].blurb}
-                        note={TACTICS[id].when}>
-                    <button onClick={onClick} disabled={disabled}
-                            style={{
-                              ...S.btn(on), padding: '6px 10px', fontSize: fs(11),
-                              opacity: disabled ? 0.4 : 1,
-                            }}>
-                      {TACTICS[id].name}
-                    </button>
-                  </Info>
-                );
-                return (
-                  <div style={S.panel}>
-                    <h2 style={S.h}>Playbook</h2>
-                    {teamIds.length > 0 && (
-                      <div style={{ marginBottom: 9 }}>
-                        <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 4 }}>
-                          Standing arrangements
-                        </div>
-                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                          {teamIds.map((id) => chip(id, playbook.team.includes(id), () => toggle('team', id), false))}
-                        </div>
-                      </div>
-                    )}
-                    {playIds.length > 0 && (
-                      <div style={{ marginBottom: 9 }}>
-                        <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 4 }}>
-                          <span style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase') }}>
-                            Set plays
-                          </span>
-                          <span style={{ fontSize: fs(9), color: fg('#6B5B42') }}>
-                            {playbook.plays.length} of {MAX_SET_PLAYS}
-                          </span>
-                        </div>
-                        <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-                          {playIds.map((id) => chip(
-                            id, playbook.plays.includes(id), () => toggle('plays', id),
-                            !playbook.plays.includes(id) && playbook.plays.length >= MAX_SET_PLAYS,
-                          ))}
-                        </div>
-                        <div style={{ fontSize: fs(9.5), color: fg('#5C4E39'), marginTop: 5, lineHeight: lh(1.4) }}>
-                          The players look for chances to use these on their own. If they know more than a few, they may use the first one they think of, not the one that fits.
-                        </div>
-                      </div>
-                    )}
-                    {playerIds.length > 0 && (
-                      <div>
-                        <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'), textTransform: tt('uppercase'), marginBottom: 4 }}>
-                          Individual moves
-                        </div>
-                        {POS_ORDER.filter((pos) => lineup[pos]
-                          && playerIds.some((id) => TACTICS[id].forPos.includes(pos))).map((pos) => {
-                          const p = playerById(lineup[pos]);
-                          const eligible = playerIds.filter((id) => TACTICS[id].forPos.includes(pos));
-                          return (
-                            <div key={pos} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 0' }}>
-                              <span style={{ fontSize: fs(10), color: ac(POSITIONS[pos].colour), fontWeight: 700, width: wd(24) }}>{pos}</span>
-                              <span style={{ fontSize: fs(11), flex: 1, color: fg('#C4B49A'), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                <Face p={p} />{p.name}
-                              </span>
-                              <select value={playbook.player[pos] || ''}
-                                      onChange={(e) => setPlaybook((pb) => {
-                                        const next = { ...pb.player };
-                                        if (e.target.value) next[pos] = e.target.value; else delete next[pos];
-                                        return { ...pb, player: next };
-                                      })}
-                                      style={{
-                                        fontSize: fs(10), background: bg('#2A2319'), color: fg('#C4B49A'),
-                                        border: `1px solid ${bd('#3E342A')}`, borderRadius: 4, padding: '3px 4px', maxWidth: 140,
-                                      }}>
-                                <option value="">—</option>
-                                {eligible.map((id) => (
-                                  <option key={id} value={id}>{TACTICS[id].name}</option>
-                                ))}
-                              </select>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })();
             const scoutPart = !m && opponent && (() => {
                 const sc = scoutReport(opponent, league);
                 return (
@@ -7200,7 +6883,6 @@ export default function NetballManager() {
                   { id: 'sheet', title: m && m.awaitingLineup ? `Pick your seven` : 'Pick the team',
                     body: <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{sheetPart}{benchPart}</div> },
                   planPart && { id: 'plan', title: 'Team plan', body: planPart },
-                  playbookPart && { id: 'playbook', title: 'Playbook', body: playbookPart },
                   { id: 'instr', title: 'Instructions', body: instrPart },
                   scoutPart && { id: 'scout', title: 'Scouting', body: scoutPart },
                 ]} />
@@ -7211,7 +6893,6 @@ export default function NetballManager() {
             {sheetPart}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {planPart}
-              {playbookPart}
               {scoutPart}
               {instrPart}
               {benchPart}

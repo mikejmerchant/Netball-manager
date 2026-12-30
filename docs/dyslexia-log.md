@@ -606,6 +606,34 @@ step back.
 
 ---
 
+## V22. The playbook goes (30 December 2026)
+
+**Observation.** *"The playbook section of squad training is a bit too
+complicated. It's not frequently used in game play, and requires a lot of
+reading. Let's remove this from the game, and assign that training to the
+other relevant sessions."*
+
+**Hypothesis.** Eleven moves, each with a description, a when-to-use, a bar
+and a diagram, then a second panel on the Line-up to pick from them, asked
+for a lot of reading for something that shows up a few times a match. The
+manager's real choice is what the squad works on this week.
+
+**Change.**
+- The playbook list and its diagrams are gone from Training, and the
+  Playbook panel and step are gone from the Line-up.
+- The squad session that teaches the idea behind a move now teaches the
+  move: Court spacing (three), Holding and circle craft (five), and Speed,
+  footwork and leading (three). One move at a time, simplest first.
+- In a match the team uses every move it knows by itself, as the
+  computer-run teams already did. One line in the news says when a move is
+  learned.
+- Moves already learned in an older career are kept.
+
+**Outcome.** *To be reported.* Watch whether a move named in the news or the
+commentary now makes her ask what it is, with nowhere left to look it up.
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
@@ -636,3 +664,5 @@ step back.
     something, check that the game offers a way at all (V16).
 17. **A picture never stands alone.** Write its word beside it, every time
     (V20).
+18. **If a choice is rarely worth its reading, take the choice away** and
+    let an existing one carry its effect (V22).

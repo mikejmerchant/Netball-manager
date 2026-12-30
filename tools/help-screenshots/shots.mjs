@@ -6,7 +6,7 @@
 export const SHOTS = [
   'tabs', 'new-game', 'reading-settings',
   'squads-preseason', 'squad-table', 'player-detail', 'check-in', 'club-roles', 'notebook', 'squads-after-moves', 'word-with-her', 'squad-layouts',
-  'training-week', 'training-session', 'training-plan', 'individual-focus', 'playbook-training', 'news', 'session-report',
+  'training-week', 'training-session', 'training-plan', 'individual-focus', 'news', 'session-report',
   'team-sheet-picker', 'lineup-layouts', 'team-plan', 'instructions', 'scouting',
   'match', 'match-stats', 'commentary', 'quarter-break', 'quarter-break-panel', 'sideline-notes', 'full-time',
   'replays', 'recap', 'league', 'season-review', 'record', 'club',

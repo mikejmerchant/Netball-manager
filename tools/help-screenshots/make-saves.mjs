@@ -62,7 +62,7 @@ async function playWeek(career, engine) {
   K.prepareWeeklyLifecycle(rng, league, {
     // A school visit now and then, the plan drilled every fourth week.
     teamSession: league.week % 6 === 5 ? 'school_visit' : league.week % 4 === 2 ? 'plan_drill' : 'shooting_drill',
-    individual: {}, tactics: C.DEFAULT_TACTICS, tacticDrill: null, lineup: K.emptyLineup(),
+    individual: {}, tactics: C.DEFAULT_TACTICS, lineup: K.emptyLineup(),
   });
   const opt = K.playUpOptions(league);
   for (const p of opt.eligible.slice(0, opt.slots)) K.callUp(league, p.id);

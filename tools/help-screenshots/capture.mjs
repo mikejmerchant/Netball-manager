@@ -316,7 +316,7 @@ try {
   await p.click('button:has-text("Shooting practice")'); await p.waitForTimeout(150);
   await shot(p.locator('text=Squad sessions').first().locator('xpath=..'), 'training-session');
   await training(p, 'team');
-  await shot(panelOf(p, 'The playbook'), 'playbook-training');
+  await check(p.locator('body'), 'training team');
   await training(p, 'plan');
   await shot(panelOf(p, 'Which plan to practise'), 'training-plan');
   await training(p, 'fitness'); await check(p.locator('body'), 'training fitness');

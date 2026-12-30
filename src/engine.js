@@ -81,7 +81,6 @@ export {
   LAPSES,
   LAPSE_KEYS,
   LAST_NAMES,
-  MAX_SET_PLAYS,
   MONTH_LENGTH,
   MORALE_REASONS,
   MORALE_START,
@@ -109,8 +108,6 @@ export {
   absenceExcuse,
   accumulateSeasonStats,
   acknowledgeSeasonEnd,
-  tacticBlockedBy,
-  drillableTactics,
   addUnderstandingProgress,
   advanceSeason,
   agePlayer,
@@ -164,7 +161,6 @@ export {
   divisionLeader,
   divisionName,
   drillTactic,
-  drillTacticSession,
   planMatchGain,
   PLAN_MATCH_CAP,
   emptyLineup,
@@ -179,7 +175,6 @@ export {
   isGraduationSeason,
   keyRoll,
   leagueTable,
-  learnedTactics,
   learningRate,
   lineupComplete,
   lineupProblems,
@@ -198,12 +193,11 @@ export {
   newDevelopment,
   newFamiliarity,
   newMorale,
-  newPlaybook,
+  practiseMoves, matchMoves, movesTaughtBy, movesSeasonEnd,
   newSeasonStats,
   participantFor,
   performanceScore,
   pickFrom,
-  playbookEntry,
   playerClub,
   playerClubId,
   playerFixture,
@@ -223,7 +217,6 @@ export {
   rebuildOpposition,
   recapScenario,
   recordResult,
-  rehearseTactic,
   aiLineup,
   reviveLeague,
   rollApplication,
@@ -245,7 +238,6 @@ export {
   settleClubAvailability,
   simulateAI,
   tacticAptitude,
-  tacticProgress,
   tacticsLabel,
   tierStrengthBand,
   trainPlayer,
@@ -261,7 +253,6 @@ export {
   managedSquadWeek, patienceOf, surprise,
   heightBand, heightWord,
   ARRIVAL_REASONS, ARRIVAL_LABEL, tiredArrival,
-  validatePlaybookSelection,
   writeSave,
 } from './career.js';
 
@@ -276,8 +267,7 @@ export {
    drilling signal was one global multiplier on ability.
 
    `emulate-match.js` resolves a match from the management state and replays
-   the highlights. The training-screen rehearsal runs set plays with the
-   interpreter kept from the simulation, in set-plays.js. */
+   the highlights. */
 export {
   snapshot, applyLineup, centrePass, changeTactics, createMatch, tick, circleMoment,
   playAIMatch, clubPlaybook, startFatigue,

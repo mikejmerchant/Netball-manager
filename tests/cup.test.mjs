@@ -15,7 +15,7 @@ function playWeek(league, you, rng) {
     for (const a of t.attendees.slice(0, 4)) K.inviteFromTaster(league, a.player.id);
   }
   const { news } = K.prepareWeeklyLifecycle(rng, league, {
-    teamSession: 'shooting_drill', individual: {}, tactics: C.DEFAULT_TACTICS, tacticDrill: null, lineup: K.emptyLineup(),
+    teamSession: 'shooting_drill', individual: {}, tactics: C.DEFAULT_TACTICS, lineup: K.emptyLineup(),
   });
   const fx = K.playerFixture(league);
   const opp = K.clubById(league, fx.home === you.id ? fx.away : fx.home);
@@ -31,7 +31,7 @@ function playWeek(league, you, rng) {
   };
   const m = E.createMatch(you.team, opp.team, C.DEFAULT_TACTICS, 1000 + league.week, pick(), {}, opp.avail, {
     managedVenue: fx.home === you.id ? 'home' : 'away', leagueWeek: league.week, leagueSeasonNo: league.seasonNo, managedAvail: you.avail,
-    opponentFamiliarity: opp.familiarity, opponentTactics: opp.tactics, opponentPlaybook: E.clubPlaybook(opp), playbook: { team: [], plays: [], player: {} },
+    opponentFamiliarity: opp.familiarity, opponentTactics: opp.tactics, opponentPlaybook: E.clubPlaybook(opp), playbook: K.matchMoves(you),
   });
   for (let i = 0; i < 60000 && !m.finished; i++) { E.tick(m); if (m.awaitingLineup) E.applyLineup(m, pick(m), {}); }
   const done = structuredClone({ ...m, rng: undefined });

@@ -165,23 +165,24 @@ export const HELP_ENTRIES = [
     text: [
       'Training builds four things in your squad. The Training tab has a page for each one:',
       'PLAYERS: what each player can do. This means her skills and her bad habits.',
-      'THE TEAM: what the team can do together. This means its understanding and its playbook.',
+      'THE TEAM: what the team can do together. This means how well the players understand the game, and the moves they know.',
       'THE PLAN: how well the team knows its team plan.',
       'FITNESS: how fresh the players are.',
       'Once the week’s training is done, there is also a Report page: the assistant coach’s session report.',
       'The bar along the top shows this week’s choices: the squad session, whether the team plan is being practised, and how many players’ extra work you have chosen. You can press RUN THIS WEEK’S TRAINING from any page.',
     ],
-    see: ['training', 'individual-focus', 'playbook', 'team-plan-drill', 'conditioning-rest'],
+    see: ['training', 'individual-focus', 'team-plan-drill', 'conditioning-rest'],
   },
   {
     id: 'training', term: 'Squad session', section: 'Training',
     image: 'training-session', caption: 'Choosing a squad session on the Players page.',
     text: [
-      'Each week the whole squad has one session together. Choose it from one of the four pages. PLAYERS has sessions on skills, and the understanding and habits that go with them. THE TEAM has sessions on playing together, or a move from the playbook. THE PLAN has practising a team plan. FITNESS has a fitness session. Choosing one session replaces any other.',
+      'Each week the whole squad has one session together. Choose it from one of the four pages. PLAYERS has sessions on skills, and the understanding and habits that go with them. THE TEAM has sessions on playing together. THE PLAN has practising a team plan. FITNESS has a fitness session. Choosing one session replaces any other.',
       'Each session has a short summary. Choose one to read what the players do in it and which part of netball it helps. The tags at the bottom of each card say what it works on: skills, understanding or bad habits.',
+      'Three sessions also teach the team moves for matches: Speed, footwork and leading; Court spacing; and Holding and circle craft. The players learn one move at a time, over several weeks. They use the moves they know by themselves, so there is nothing to choose. The news tells you when they learn one, and the commentary names a move when a team uses it.',
       'When you are ready, press RUN THIS WEEK’S TRAINING. Training happens once a week, before the match.',
     ],
-    see: ['training-areas', 'individual-focus', 'playbook', 'school-visit'],
+    see: ['training-areas', 'individual-focus', 'school-visit'],
   },
   {
     id: 'individual-focus', term: 'Individual focus', section: 'Training',
@@ -193,17 +194,6 @@ export const HELP_ENTRIES = [
       'To choose for her, pick a session from the list. What you choose carries on each week until you change it, including when she moves between the first team and the reserves. If she leaves the club, it is cleared. You can also set it on her own page. CLEAR ALL puts every player back to her own choice.',
     ],
     see: ['training', 'training-areas'],
-  },
-  {
-    id: 'playbook', term: 'Playbook', section: 'Training',
-    image: 'playbook-training', caption: 'The playbook, on The team page of the Training tab.',
-    text: [
-      'The playbook is a list of moves your team can learn. Some are set plays. Some are ways for the whole team to stand. Some are moves for one player. Each says what it is and when to use it.',
-      'It is on THE TEAM page of the Training tab. Practising a move is that week’s squad session. Press WATCH to see how it should look on court.',
-      'Once your team has learned a move, it appears in the Playbook panel on the Line-up page. There you choose which moves to use in the match.',
-      'Other coaches build their playbooks too, and learn more moves as the seasons go on. The commentary names a move when a team uses one.',
-    ],
-    see: ['training', 'team-plan', 'team-sheet'],
   },
   {
     id: 'team-plan-drill', term: 'Practising the team plan', section: 'Training',
@@ -422,7 +412,7 @@ export const HELP_ENTRIES = [
       'The bar and number under each plan show how well your team knows it.',
       'You only know another team’s plan once you have played them. The scouting report says what they played last time.',
     ],
-    see: ['team-plan-drill', 'ga-role', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'changing-plan', 'scouting', 'playbook'],
+    see: ['team-plan-drill', 'ga-role', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'changing-plan', 'scouting'],
   },
   {
     id: 'ga-role', term: 'Your GA’s role', section: 'Match day',
