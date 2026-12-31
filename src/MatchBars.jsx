@@ -7,7 +7,7 @@ import { isMobile } from './device.js';
 import ReadAloud, { Spoken } from './ReadAloud.jsx';
 import { readable } from './kits.js';
 import { POSITIONS } from './court.js';
-import { MEASURES, STAR_MEASURES, bestNumber, sum, teamBy, topOf, whoDid } from './match-bars.js';
+import { MEASURES, STAR_MEASURES, bestNumber, counted, sum, teamBy, topOf, whoDid } from './match-bars.js';
 
 /* Dyslexia mode: blue and orange, the pair that stays apart for colour-blind
    readers, whatever the kits. Classic: the kits. Side and words always say
@@ -76,11 +76,12 @@ function WhoDid({ bars, id, colours }) {
   const max = topOf(bars, id);
   const x = MEASURES.find((v) => v.id === id);
   const us = teamBy(bars, 'home', id), them = teamBy(bars, 'away', id);
+  const part = MEASURES.find((v) => v.partOf === id);
   /* Only GS and GA may shoot, so a goal is labelled with the one she played. */
   const at = (p) => ((id === 'goals' || id === 'shots') && p.shotAs) || p.pos;
   return (
     <div data-who-did={id} style={{ padding: '6px 0 10px' }}>
-      <div style={{ fontSize: fs(11), color: fg('#A8977A'), lineHeight: lh(1.5) }}>{x.tip}</div>
+      <div style={{ fontSize: fs(11), color: fg('#A8977A'), lineHeight: lh(1.5) }}>{x.tip}{part ? ` Into the circle: us ${sum(teamBy(bars, 'home', part.id))}, them ${sum(teamBy(bars, 'away', part.id))}.` : ''}</div>
       {us.length > 1 && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '2px 14px', fontSize: fs(11), color: fg('#C4B49A'), margin: '4px 0 8px' }}>
           {us.map((v, i) => <span key={i} style={{ whiteSpace: 'nowrap' }}>Quarter {i + 1}: <b>{v}–{them[i]}</b></span>)}
@@ -102,6 +103,7 @@ function WhoDid({ bars, id, colours }) {
                     <Bar by={p.by[id]} max={max} colour={colours[side]} height={13} />
                     <span style={{ fontSize: fs(11.5), fontWeight: 700, color: fg('#E8DCC6') }}>{sum(p.by[id])}</span>
                   </div>
+                  {part && sum(p.by[part.id]) > 0 && <div style={{ fontSize: fs(11), color: fg('#A8977A'), lineHeight: lh(1.35) }}>{sum(p.by[part.id])} into the circle</div>}
                 </div>
               ))}
             </div>
@@ -113,15 +115,15 @@ function WhoDid({ bars, id, colours }) {
 }
 
 /* kits: { home, away }, the main colour of each kit. */
-/* `brief`: the five that say most about a match, and a button for the rest. */
-const BRIEF = ['goals', 'shots', 'intercepts', 'rebounds', 'turnovers'];
+/* `brief`: the six that say most about a match, and a button for the rest. */
+const BRIEF = ['goals', 'shots', 'intercepts', 'denied', 'rebounds', 'turnovers'];
 export function MatchBars({ bars, kits, brief = false, S }) {
   const [open, setOpen] = useState(brief ? null : 'goals');
   const [every, setEvery] = useState(!brief);
   const colours = sideColours(kits);
   const row = (x) => {
     const us = teamBy(bars, 'home', x.id), them = teamBy(bars, 'away', x.id);
-    if (!us || !them) return null;
+    if (!us || !them || x.partOf || !counted(bars, x)) return null;
     const on = open === x.id;
     return (
       <div key={x.id} style={{ borderBottom: `1px solid ${bd('#2C251C')}` }}>
@@ -168,26 +170,29 @@ export function MatchBars({ bars, kits, brief = false, S }) {
 /* A star of what she did in this match. The edge is the most by anyone, on
    either team. Every point is named. */
 function MatchStar({ bars, player, colour }) {
-  const W = 244, H = 168, cx = 126, cy = 86, R = 50, n = STAR_MEASURES.length;
+  const points = STAR_MEASURES.filter((x) => counted(bars, x));
+  const W = 244, H = 168, cx = 126, cy = 86, R = 50, n = points.length;
   const at = (i, r) => { const a = -Math.PI / 2 + (i * 2 * Math.PI) / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
-  const vals = STAR_MEASURES.map((x) => sum(player.by[x.id]));
-  const poly = (f) => STAR_MEASURES.map((_, i) => at(i, f(i)).map((v) => v.toFixed(1)).join(',')).join(' ');
-  const rad = (i) => R * Math.max(0.05, vals[i] / topOf(bars, STAR_MEASURES[i].id));
+  const vals = points.map((x) => sum(player.by[x.id]));
+  const poly = (f) => points.map((_, i) => at(i, f(i)).map((v) => v.toFixed(1)).join(',')).join(' ');
+  const rad = (i) => R * Math.max(0.05, vals[i] / topOf(bars, points[i].id));
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: 'block', maxWidth: 230 }}
-         aria-label={`${player.name}: ${STAR_MEASURES.map((x, i) => `${x.label} ${vals[i]}`).join(', ')}`}>
+         aria-label={`${player.name}: ${points.map((x, i) => `${x.label} ${vals[i]}`).join(', ')}`}>
       {[1, 0.5].map((z) => <polygon key={z} points={poly(() => R * z)} fill="none" stroke={bd('#4A3F30')} />)}
-      {STAR_MEASURES.map((x, i) => { const [a, b] = at(i, R); return <line key={x.id} x1={cx} y1={cy} x2={a} y2={b} stroke={bd('#4A3F30')} />; })}
+      {points.map((x, i) => { const [a, b] = at(i, R); return <line key={x.id} x1={cx} y1={cy} x2={a} y2={b} stroke={bd('#4A3F30')} />; })}
       <polygon points={poly(rad)} fill={colour} fillOpacity="0.32" stroke={colour} strokeWidth="2.5" strokeLinejoin="round" />
-      {STAR_MEASURES.map((x, i) => {
+      {points.map((x, i) => {
         const [a, b] = at(i, R + 8);
         const anchor = Math.abs(a - cx) < 4 ? 'middle' : a > cx ? 'start' : 'end';
-        /* The two names level with the middle have the least room beside them. */
-        const lines = x.star === 'Won back' ? ['Won', 'back'] : [x.star];
-        const low = b > cy + 30;
+        /* Straight down goes under its point; with seven points the lowest
+           two do, a little to each side. */
+        const under = Math.abs(a - cx) < 4 && b > cy;
+        const low = under || (n === 7 && b > cy + 30);
+        const shift = under ? 0 : a > cx ? 14 : -20;
         return (
           <text key={x.id} aria-hidden="true" textAnchor={low ? 'middle' : anchor} style={{ fontSize: 15, letterSpacing: 0, wordSpacing: 0, fill: fg('#C4B49A'), color: fg('#C4B49A') }}>
-            {lines.map((t, k) => <tspan key={t} x={low ? a + (a > cx ? 14 : -20) : a} y={b + (low ? 12 : i === 0 ? 0 : 4) + (k - (lines.length - 1) / 2) * 15}>{t}</tspan>)}
+            <tspan x={low ? a + shift : a} y={b + (low ? 12 : i === 0 ? 0 : 4)}>{x.star}</tspan>
           </text>
         );
       })}

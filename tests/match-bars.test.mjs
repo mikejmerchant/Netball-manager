@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeLeague, playerClub, playAIMatch } from '../src/engine.js';
-import { MEASURES, barsFromOldRecap, bestNumber, matchBars, sum, teamBy, topOf, whoDid } from '../src/match-bars.js';
+import { MEASURES, barsFromOldRecap, bestNumber, counted, matchBars, sum, teamBy, topOf, whoDid } from '../src/match-bars.js';
+import { digest } from '../src/chain-live.js';
 
 const league = makeLeague(4242);
 const m = playAIMatch(playerClub(league), league.clubs.find((c) => !c.isPlayer), 77);
@@ -59,4 +60,36 @@ test('a week kept before the bars still shows what was kept', () => {
 
 test('whoever scored is labelled GS or GA, whatever else she played', () => {
   for (const side of ['home', 'away']) for (const p of whoDid(bars, side, 'shots')) assert.match(p.shotAs || p.pos, /^G[SA]$/);
+});
+
+test('passes denied are counted for the marker, the ones into the circle among them', () => {
+  const total = { denied: 0, deniedCircle: 0 };
+  for (const side of ['home', 'away']) for (const e of Object.values(m.participation[side])) {
+    assert.ok(e.stats.deniedCircle <= e.stats.denied);
+    for (const k of Object.keys(total)) total[k] += e.stats[k];
+  }
+  assert.ok(total.deniedCircle > 0);
+  assert.ok(total.denied > total.deniedCircle);
+  const x = MEASURES.find((v) => v.id === 'denied');
+  assert.equal(counted(bars, x), true);
+  // A week kept before this was counted has no row and no point on the star.
+  const before = { ...bars, players: { home: bars.players.home.map((p) => ({ ...p, by: { goals: p.by.goals } })), away: [] } };
+  assert.equal(counted(before, x), false);
+  assert.equal(counted(before, MEASURES[0]), true);
+});
+
+test('a pass is denied when the passer looks forward, sees her covered, and plays it back', () => {
+  const look = (decision, options, chosen) => ({ to: 'A_CHOOSE', ball: 3, carrier: 'WA', decision, chosen, options });
+  const gs = (sep, x = {}) => ({ kind: 'feed', bib: 'GS', band: 4, sep, ...x });
+  const back = { kind: 'pass', bib: 'C', band: 2, sep: 0.9 };
+  const denied = (...chain) => digest({ chain, outcome: 'goal' }).real.denied;
+  assert.deepEqual(denied(look('hold', [gs(0.1), back]), look('pass to C', [gs(0.1), back], 'C')), [{ by: 'GK', circle: true }]);
+  // She was free, or covered flat but not over the top: nobody denied it.
+  assert.equal(denied(look('pass to C', [gs(0.8), back], 'C')), undefined);
+  assert.equal(denied(look('pass to C', [gs(0.1), gs(0.8, { lobbed: true }), back], 'C')), undefined);
+  // It went forward anyway.
+  assert.equal(denied(look('feed to GS', [gs(0.1), back], 'GS')), undefined);
+  // Against a zone it is whoever is going with her, or nobody.
+  assert.deepEqual(denied(look('pass to C', [gs(0.1, { mk: 'GD' }), back], 'C')), [{ by: 'GD', circle: true }]);
+  assert.equal(denied(look('pass to C', [gs(0.1, { mk: null }), back], 'C')), undefined);
 });

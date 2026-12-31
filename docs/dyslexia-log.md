@@ -743,15 +743,35 @@ stars work very well: keep them.
 
 **What changed.**
 - Quarter break: two rows of steps became one page. Showing: the sideline
-  notes, five match numbers, the team sheet, who is not selected and START
+  notes, six match numbers, the team sheet, who is not selected and START
   QUARTER. Folded: score by quarter, your players, team plan, instructions.
-- Week in review: six steps became one page. Showing: the result, five match
+- Week in review: six steps became one page. Showing: the result, six match
   numbers, the stars and FINISH WEEK. Folded: awards, the changing room and
   supporters.
 - Each folded line also says its main fact, such as the plan being played.
 
 This revises V9 and V10 for these two screens: they come round every week, so
 their reader already knows what is there.
+
+**Outcome.** *To be reported.*
+
+---
+
+## V28. Names that say what happened: Forced a mistake, Denied a pass
+
+**Reported (31 December 2026).** The difference between *Won the ball back*
+and *Interceptions* was not clear. Asked for the stats to show when a player
+denies an opponent, such as stopping a pass into the circle.
+
+**What changed.**
+- *Won the ball back* is now *Forced a mistake*, everywhere (*Forced* on the
+  stars and in tables).
+- *Denied a pass* is new, in the bars, the stars and the tables. The passer
+  looked further up the court, that player was covered, and the ball went
+  sideways or back. The row says how many were into the circle.
+- It is read from what the match engine already plays out (`digest` in
+  chain-live.js) and changes no result. "Covered" is the engine's existing
+  figure for a player caught in a crowd.
 
 **Outcome.** *To be reported.*
 
@@ -799,3 +819,4 @@ their reader already knows what is there.
     page is something to turn on, not to turn off (V26).
 23. **Steps are for a page read once; folds are for a page seen every week.**
     A fold's line says its main fact, so it need not be opened (V27).
+24. **Name a number after what she did**, not after what the team got (V28).

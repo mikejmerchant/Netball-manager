@@ -7,7 +7,8 @@
    week's recap. */
 
 /* `few`: fewer is better. Every count is added up from the players, so a
-   team's bar always equals its players' bars. */
+   team's bar always equals its players' bars. `newer`: not counted in older
+   matches, so left out when nobody has any. `partOf`: said inside another row. */
 export const MEASURES = [
   { id: 'goals', label: 'Goals', star: 'Goals', best: ['goal', 'goals'], tip: 'Shots that went in.' },
   { id: 'shots', label: 'Shots', tip: 'Every shot taken, in or out.' },
@@ -15,12 +16,16 @@ export const MEASURES = [
   { id: 'feeds', label: 'Passes into the circle', star: 'Feeds', best: ['feed', 'feeds'], tip: 'Also called feeds. Passes to a shooter inside the shooting circle.' },
   { id: 'passes', label: 'Passes', star: 'Passes', best: ['pass', 'passes'], tip: 'Passes that a teammate caught.' },
   { id: 'intercepts', label: 'Interceptions', star: 'Intercepts', best: ['interception', 'interceptions'], tip: 'Passes from the other team that she caught or knocked away.' },
-  { id: 'forced', label: 'Won the ball back', star: 'Won back', best: ['ball won back', 'balls won back'], tip: 'The player she was marking threw the ball away, or held it too long.' },
+  { id: 'forced', label: 'Forced a mistake', star: 'Forced', best: ['mistake forced', 'mistakes forced'], tip: 'The player she was marking threw a bad pass, or held the ball too long.' },
+  { id: 'denied', label: 'Denied a pass', star: 'Denied', best: ['pass denied', 'passes denied'], newer: true, tip: 'The passer looked for the player she was marking, saw that she was covered, and passed sideways or back.' },
+  { id: 'deniedCircle', label: 'Denied a pass into the circle', partOf: 'denied', newer: true },
   { id: 'rebounds', label: 'Rebounds', star: 'Rebounds', best: ['rebound', 'rebounds'], tip: 'Missed shots that she caught.' },
   { id: 'turnovers', label: 'Lost the ball', few: true, tip: 'Times she lost the ball without a shot.' },
   { id: 'penalties', label: 'Penalties', few: true, tip: 'Penalties given against her: holding the ball too long, stepping, contact and offside.' },
 ];
 export const STAR_MEASURES = MEASURES.filter((x) => x.star);
+/* Was this counted in this match? */
+export const counted = (bars, x) => !x.newer || SIDES.some((s) => bars.players[s].some((p) => sum(p.by[x.id]) > 0));
 const SIDES = ['home', 'away'];
 
 export const sum = (a) => (a || []).reduce((t, v) => t + v, 0);

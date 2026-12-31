@@ -1995,6 +1995,7 @@ function archiveRecap(recap, mm, league, playersPlayerId) {
     rebounds: st.rebounds || 0, turnovers: st.turnovers || 0, penalties: st.penalties || 0, passes: st.passes || 0,
     feeds: st.feeds || 0, forced: st.forced || 0, shotsFaced: st.shotsFaced || 0,
     goalsAgainst: st.goalsAgainst || 0, feedsAgainst: st.feedsAgainst || 0,
+    denied: st.denied || 0, deniedCircle: st.deniedCircle || 0,
   });
   const pp = playersPlayerId ? recap.performances.find((c) => c.player.id === playersPlayerId) : null;
   return {
@@ -2055,7 +2056,7 @@ function recentForm(league, player) {
     for (const k of Object.keys(a)) a[k] += e.stats[k] || 0;
     return a;
   }, { goals: 0, shots: 0, assists: 0, intercepts: 0, rebounds: 0, turnovers: 0, penalties: 0, quarters: 0,
-       feeds: 0, passes: 0, forced: 0, shotsFaced: 0, goalsAgainst: 0, feedsAgainst: 0 });
+       feeds: 0, passes: 0, forced: 0, shotsFaced: 0, goalsAgainst: 0, feedsAgainst: 0, denied: 0, deniedCircle: 0 });
   tot.quarters = recent.reduce((a, { e }) => a + e.quarters, 0);
   const weight = (st) => (st.goals || 0) * 0.5 + (st.assists || 0) + (st.intercepts || 0) + (st.rebounds || 0) * 0.5;
   // Her best match: judged for the position she played, where the archive
@@ -2082,7 +2083,9 @@ function positionBits(pos, st = {}, quarters = 0) {
   const n = (v) => v || 0;
   const times = (v) => (v === 1 ? 'once' : v === 2 ? 'twice' : `${v} times`);
   const pl = (v, one, many) => `${v} ${v === 1 ? one : many}`;
-  const won = n(st.forced) ? `won the ball back ${times(st.forced)}` : null;
+  const won = n(st.forced) ? `forced ${pl(st.forced, 'mistake', 'mistakes')}` : null;
+  const inCircle = n(st.deniedCircle);
+  const denied = n(st.denied) ? `denied ${pl(st.denied, 'pass', 'passes')}${inCircle ? ` (${inCircle === st.denied ? (inCircle === 1 ? '' : 'all ') : `${inCircle} `}into the circle)` : ''}` : null;
   const marked = { GK: 'Goal Shooter', GD: 'Goal Attack', WD: 'Wing Attack' }[pos];
   switch (pos) {
     case 'GS': case 'GA':
@@ -2094,15 +2097,15 @@ function positionBits(pos, st = {}, quarters = 0) {
         n(st.assists) ? `set up ${pl(st.assists, 'goal', 'goals')}` : null,
         n(st.passes) ? `made ${pl(st.passes, 'pass', 'passes')}` : null].filter(Boolean);
     case 'C':
-      return [`made ${pl(n(st.passes), 'pass', 'passes')}`, won,
+      return [`made ${pl(n(st.passes), 'pass', 'passes')}`, won, denied,
         n(st.turnovers) ? `lost the ball ${times(st.turnovers)}` : (quarters >= 2 ? 'never lost the ball' : null)].filter(Boolean);
     case 'WD':
-      return [n(st.intercepts) ? `intercepted ${pl(st.intercepts, 'pass', 'passes')}` : null, won,
+      return [n(st.intercepts) ? `intercepted ${pl(st.intercepts, 'pass', 'passes')}` : null, won, denied,
         n(st.feedsAgainst) ? `the ${marked} she marked passed into the circle ${times(st.feedsAgainst)}`
           : `the ${marked} she marked never passed into the circle`].filter(Boolean);
     case 'GD': case 'GK':
       return [n(st.intercepts) ? `intercepted ${pl(st.intercepts, 'pass', 'passes')}` : null,
-        n(st.rebounds) ? `caught ${pl(st.rebounds, 'rebound', 'rebounds')}` : null, won,
+        n(st.rebounds) ? `caught ${pl(st.rebounds, 'rebound', 'rebounds')}` : null, won, denied,
         st.shotsFaced ? `the ${marked} she marked scored ${n(st.goalsAgainst)} of ${pl(st.shotsFaced, 'shot', 'shots')}` : null].filter(Boolean);
     default:
       return [];
@@ -2122,6 +2125,7 @@ function markedCell(pos, st = {}) {
   if (pos === 'WD') return `${st.feedsAgainst || 0}f`;
   return '';
 }
+const DENIED_TIP = 'Times a passer looked for the player she was marking, saw that she was covered, and passed sideways or back, in this match.';
 const MARKED_TIP = 'How the player she marked got on. For a GK or GD: the goals and shots of the shooter she marked. For a WD: how many times her Wing Attack passed into the circle.';
 
 const FOCUS_SKILLS = ['shooting', 'leading', 'holding', 'driving', 'accuracy', 'vision', 'decisions',
@@ -2863,7 +2867,8 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                   {tipHead('Ast', 'Assists', 'Passes that led straight to a goal, in this match.')}
                   {tipHead('Int', 'Intercepts', 'Passes from the other side that she caught or knocked away, in this match.')}
                   {tipHead('Reb', 'Rebounds', 'Missed shots she claimed, in this match.')}
-                  {tipHead('Won', 'Won', 'Times she won the ball in this match because the player she was marking threw it away, or held it too long.')}
+                  {tipHead('Forced', 'Forced a mistake', 'Times the player she was marking threw a bad pass, or held the ball too long, in this match.')}
+                  {tipHead('Denied', 'Denied a pass', DENIED_TIP)}
                   {tipHead('Mkd', 'Marked', MARKED_TIP)}
                   {tipHead('TO', 'Turnovers', 'Times she lost the ball, without a shot, in this match.')}
                   {tipHead('Pen', 'Penalties', 'Penalties given against her in this match.')}
@@ -2898,6 +2903,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                       <td style={quiet(st.intercepts)}>{n(st.intercepts)}</td>
                       <td style={quiet(st.rebounds)}>{n(st.rebounds)}</td>
                       <td style={quiet(st.forced)}>{n(st.forced)}</td>
+                      <td style={quiet(st.denied)}>{n(st.denied)}</td>
                       <td style={{ ...td, color: fg('#A8C0D8') }}>{(() => {
                         const main = e ? Object.keys(e.positions).sort((a, b) => e.positions[b] - e.positions[a])[0] : null;
                         return main ? markedCell(main, st) : '';
@@ -2936,7 +2942,8 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
     { id: 'defend', label: 'Defending', cols: [
       stat('int', 'Intercepts', 'Passes from the other side that she caught or knocked away, in this match.', (r) => n(r.st.intercepts)),
       stat('reb', 'Rebounds', 'Missed shots she claimed, in this match.', (r) => n(r.st.rebounds)),
-      stat('won', 'Won', 'Times she won the ball in this match because the player she was marking threw it away, or held it too long.', (r) => n(r.st.forced)),
+      stat('won', 'Forced a mistake', 'Times the player she was marking threw a bad pass, or held the ball too long, in this match.', (r) => n(r.st.forced)),
+      stat('denied', 'Denied a pass', DENIED_TIP, (r) => n(r.st.denied)),
       { key: 'mkd', label: 'Marked', tip: MARKED_TIP, cell: (r) => (mainPos(r.e) ? markedCell(mainPos(r.e), r.st) : ''), style: () => ({ color: ac('#A8C0D8') }) },
     ] },
     { id: 'mistakes', label: 'Mistakes', cols: [

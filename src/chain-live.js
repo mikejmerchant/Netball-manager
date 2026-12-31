@@ -291,6 +291,13 @@ export function digest(p) {
     tells.push([side, bib, tag]);
   };
   const involved = { atk: new Set(), def: new Set() };
+  /* DENIED: whoever has the ball looks for a team-mate further up the court,
+     sees her covered, and the ball goes square or back instead. The marker
+     going with that team-mate denied the pass. `looked` is everyone further
+     up she has looked for since she caught it. A held ball is not counted:
+     that is a mistake forced. Read from the trace, so it changes no draw. */
+  const denied = [];
+  let looked = {};
 
   for (const st of trace) {
     const s = st.to;
@@ -302,6 +309,20 @@ export function digest(p) {
     }
     if (s === 'READ') { moods = st.moods || null; continue; }
     if (CHOOSE_STATES.has(s)) {
+      const ahead = {};
+      for (const o of st.options || []) {
+        if (o.kind === 'shoot' || o.band <= st.ball) continue;
+        /* The same pass can be on two ways (flat or lobbed): the better one. */
+        if (!ahead[o.bib] || o.sep > ahead[o.bib].sep) ahead[o.bib] = { sep: o.sep, by: o.mk === undefined ? OPPOSITE[o.bib] : o.mk, circle: o.band === 4 };
+      }
+      Object.assign(looked, ahead);
+      if (st.decision !== 'hold') {
+        const to = (st.options || []).find((o) => o.kind !== 'shoot' && o.bib === st.chosen);
+        if (to && to.band <= st.ball) {
+          for (const x of Object.values(looked)) if (x.by && x.sep <= CROWD_SEP) denied.push({ by: x.by, circle: x.circle });
+        }
+        looked = {};
+      }
       if (st.decision === 'hold') holds[st.carrier] = (holds[st.carrier] || 0) + 1;
       if (st.chosen && Array.isArray(st.options) && st.options.length > 1) {
         const pick = st.options.find((o) => o.bib === st.chosen && o.kind !== 'shoot');
@@ -391,6 +412,7 @@ export function digest(p) {
     winner: p.outcome === 'turnover' ? winner : null,
     target: p.outcome === 'turnover' ? (target || (culprit ? culprit : null)) : null,
   };
+  if (denied.length) p.real.denied = denied;
   p.real.route = routeOf(trace);
   p.tells = tells;
   delete p.chain;

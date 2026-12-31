@@ -2670,6 +2670,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       kind: o.kind, bib: o.bib, band: o.band, sep: o.sep != null && o.kind !== 'shoot' ? +o.sep.toFixed(3) : null,
       pArrive: o.kind === 'shoot' ? +o.odds.pGoal.toFixed(3) : +o.odds.caught.toFixed(3),
       ev: +o.ev.toFixed(3), seen: +o.seenEv.toFixed(3), feedType: o.odds.feedType || null, ...(o.missed ? { missed: true } : {}),
+      /* Who is going with her: against a zone it is whoever has her. */
+      ...(geoOn(S) && o.kind !== 'shoot' && S.race?.[o.bib] ? { mk: S.race[o.bib].goes || null } : {}),
       ...(o.kind === 'shoot' ? {} : { risk: { tip: +o.odds.pTip.toFixed(3), wild: +o.odds.pWild.toFixed(3), lane: +o.odds.pLane.toFixed(3), contest: +o.odds.pContest.toFixed(3) } }),
     }));
     if (lapseNow) L.shown = true;

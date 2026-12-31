@@ -228,6 +228,9 @@ function newParticipant(playerId) {
     forced: 0, shotsFaced: 0, goalsAgainst: 0,
     // Feeds into the circle by the girl she marked (a WD's WA, say).
     feedsAgainst: 0,
+    /* Passes that were never thrown because she had her player covered, and
+       how many of them were into the circle (chain-live.js `digest`). */
+    denied: 0, deniedCircle: 0,
   }, instructions: {} };
 }
 
@@ -1217,6 +1220,10 @@ function creditPossession(m, p) {
     const bb = breakdownBibs(p) || {};
     const e = bb.winner ? partOf(other, them, bb.winner) : null;
     if (e) e.stats.forced++;
+  }
+  for (const d of (p.real && p.real.denied) || []) {
+    const e = partOf(other, them, d.by);
+    if (e) { e.stats.denied++; if (d.circle) e.stats.deniedCircle++; }
   }
   if (p.outcome === 'turnover' && p.turnoverKind === 'intercept') {
     so.intercepts++;
