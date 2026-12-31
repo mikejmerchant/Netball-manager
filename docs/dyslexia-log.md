@@ -728,8 +728,32 @@ picture for each training session, always with its name; money as bars.
 - Each squad session has a court picture beside its name.
 - Money in and out are bars to one scale, with every amount written.
 
-**Outcome.** *To be reported.* Ask whether the button is noticed, whether it
-gets in the way on a phone, and whether the pictures are understood.
+**Outcome (31 December 2026).** The button got in the way, mostly on a phone.
+It is now an option, off by default, and the three buttons it had replaced are
+there again while it is off. Still to ask: whether the pictures are understood.
+
+---
+
+## V27. One page at the quarter break and after the match
+
+**Reported (31 December 2026).** In dyslexia mode there was a lot to click
+through at match breaks and in the report after a match. Asked for as much as
+possible on one page, with more detail when clicked. The Player of the Match
+stars work very well: keep them.
+
+**What changed.**
+- Quarter break: two rows of steps became one page. Showing: the sideline
+  notes, five match numbers, the team sheet, who is not selected and START
+  QUARTER. Folded: score by quarter, your players, team plan, instructions.
+- Week in review: six steps became one page. Showing: the result, five match
+  numbers, the stars and FINISH WEEK. Folded: awards, the changing room and
+  supporters.
+- Each folded line also says its main fact, such as the plan being played.
+
+This revises V9 and V10 for these two screens: they come round every week, so
+their reader already knows what is there.
+
+**Outcome.** *To be reported.*
 
 ---
 
@@ -771,5 +795,7 @@ gets in the way on a phone, and whether the pictures are understood.
     them** (V24).
 21. **For a comparison, show lengths side by side and keep the number at
     the end.** Say in words when longer is worse (V25).
-22. **Say what comes next, in one fixed place.** The order of the week should
-    not have to be remembered (V26).
+22. **Don't float a control over what is being read.** Help that covers the
+    page is something to turn on, not to turn off (V26).
+23. **Steps are for a page read once; folds are for a page seen every week.**
+    A fold's line says its main fact, so it need not be opened (V27).

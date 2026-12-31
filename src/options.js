@@ -17,7 +17,9 @@ export const ENGINE_CHOICES = [
   },
 ];
 
-export const DEFAULT_OPTIONS = { engine: 'chain' };
+/* `nextButton`: the floating What next? button (NextBar.jsx). Off unless
+   asked for: on a phone it covers part of the page. */
+export const DEFAULT_OPTIONS = { engine: 'chain', nextButton: false };
 
 export function loadOptions() {
   try {
@@ -25,6 +27,7 @@ export function loadOptions() {
     if (!raw || typeof raw !== 'object') return { ...DEFAULT_OPTIONS };
     return {
       engine: ENGINE_CHOICES.some((e) => e.id === raw.engine) ? raw.engine : DEFAULT_OPTIONS.engine,
+      nextButton: raw.nextButton === true,
     };
   } catch {
     return { ...DEFAULT_OPTIONS };

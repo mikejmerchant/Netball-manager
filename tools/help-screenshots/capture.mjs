@@ -193,6 +193,24 @@ async function walkSteps(p, name, endOnLast = false) {
   await p.waitForTimeout(150);
 }
 
+/* Dyslexia mode: a page whose detail is folded. Every fold is opened, checked
+   and closed again, or left open. */
+async function walkFolds(p, name, leaveOpen = false) {
+  if (!DYSLEXIC) return;
+  const heads = p.locator('[data-fold] > button');
+  const n = await heads.count();
+  if (!n) { problems.push(`${name}: no folds found`); return; }
+  if (await p.locator('nav[aria-label="Steps"]').count()) problems.push(`${name}: still has steps`);
+  if (RAW) fs.writeFileSync(path.join(RAW, `${name}-page.png`), await p.screenshot({ fullPage: true }));
+  for (let k = 0; k < n; k++) await heads.nth(k).click();
+  for (const b of await p.locator('[data-every-number][aria-expanded="false"]').all()) await b.click();
+  await p.waitForTimeout(200);
+  if (AUDIT) for (const pr of await audit(p, p.locator('body'))) problems.push(`${name}, all open: ${pr}`);
+  if (RAW) fs.writeFileSync(path.join(RAW, `${name}-open.png`), await p.screenshot({ fullPage: true }));
+  if (!leaveOpen) for (let k = 0; k < n; k++) await heads.nth(k).click();
+  await p.waitForTimeout(150);
+}
+
 async function fillTeamSheet(p) {
   for (let k = 0; k < 7; k++) {
     if (!(await p.$('text=Empty — tap to fill'))) break;
@@ -342,7 +360,12 @@ try {
   };
   await go(p, 'news');
   await shot(panelOf(p, 'News'), 'news');
-  // What next? takes you to the page, then shows what to press.
+  // What next? is an option, off to begin with. On, it takes you to the page,
+  // then shows what to press. It is left on for the rest of the week.
+  if (await p.locator('[data-next-step]').count()) problems.push('What next? is on by default');
+  if (!(await button(p, 'ON TO THE LINE-UP ▸').count())) problems.push('news: no button to the Line-up');
+  await p.locator('[data-menu]').click(); await p.locator('[data-next-option="on"]').click();
+  await p.locator('[data-menu-panel]').getByRole('button', { name: 'Close' }).click(); await p.waitForTimeout(200);
   const seen = await p.addStyleTag({ content: '[data-next-bar] { visibility: visible !important }' });
   await shot(p.locator('[data-next-step]'), 'what-next');
   await p.locator('[data-next-step="team"]').click(); await p.waitForTimeout(250);
@@ -400,17 +423,23 @@ try {
   // Off the table, or the picture has a pop-up over it.
   await p.mouse.move(2, 2); await p.waitForTimeout(250);
   await shot(p.locator('h2', { hasText: 'End of Q' }).first().locator('xpath=../..'), 'quarter-break-panel');
-  await walkSteps(p, 'quarter-break');
+  await walkFolds(p, 'quarter-break');
+  // The list of players not selected shows the energy they have left, the
+  // same as the quarter-break table, and not the week's condition.
+  const benched = await p.locator('[data-bench-energy]').allInnerTexts();
+  if (!benched.length || benched.some((t) => !/^\d+%$/.test(t.trim()))) problems.push(`quarter break: energy of players not selected reads ${benched.join(', ') || 'nothing'}`);
   for (let q = 2; q <= 4; q++) {
     await p.waitForSelector(`button:has-text("START QUARTER ${q}")`, { timeout: 120000 });
     await sidelineShot();
     // The Priority row: choosing one should reach the match (it runs in a
     // worker) and come back in the line under the score.
+    if (q === 3 && DYSLEXIC) await p.locator('[data-fold="plan"] > button').click();
     if (q === 3 && await p.locator('[data-emphasis]').count()) {
       await p.locator('[data-emphasis]').getByRole('button', { name: 'Prioritise attack' }).click();
       // The rest of the match is played again first, which takes a second or two.
-      await p.locator('text=/prioritising attack/').first().waitFor({ timeout: 30000 }).catch(() => {});
-      const said = await p.locator('h2', { hasText: /End of Q|Half time/ }).first().locator('xpath=../..').innerText();
+      const breakPanel = p.locator('h2', { hasText: /End of Q|Half time/ }).first().locator('xpath=../..');
+      await breakPanel.locator('text=/prioritising attack/').first().waitFor({ timeout: 30000 }).catch(() => {});
+      const said = await breakPanel.innerText();
       if (!/prioritising attack/.test(said)) throw new Error('Choosing Prioritise attack did not reach the match.');
       console.log('priority: reached the match');
       await check(panelOf(p, 'Team plan'), 'team plan in a match');
@@ -432,7 +461,7 @@ try {
   await p.click('text=THE WEEK IN REVIEW'); await p.waitForTimeout(400);
   await nextIs('award');
   await shot(gridOf(p, 'From the changing room'), 'recap');
-  await walkSteps(p, 'recap', true);
+  await walkFolds(p, 'recap');
   // Tapping a star gives her the award.
   await p.locator('[data-star-card]').nth(2).click(); await p.waitForTimeout(150);
   if (await p.locator('[data-star-card][aria-pressed="true"]').count() !== 1) problems.push('recap: tapping a star did not choose her');

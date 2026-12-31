@@ -113,8 +113,11 @@ function WhoDid({ bars, id, colours }) {
 }
 
 /* kits: { home, away }, the main colour of each kit. */
-export function MatchBars({ bars, kits }) {
-  const [open, setOpen] = useState('goals');
+/* `brief`: the five that say most about a match, and a button for the rest. */
+const BRIEF = ['goals', 'shots', 'intercepts', 'rebounds', 'turnovers'];
+export function MatchBars({ bars, kits, brief = false, S }) {
+  const [open, setOpen] = useState(brief ? null : 'goals');
+  const [every, setEvery] = useState(!brief);
   const colours = sideColours(kits);
   const row = (x) => {
     const us = teamBy(bars, 'home', x.id), them = teamBy(bars, 'away', x.id);
@@ -143,15 +146,21 @@ export function MatchBars({ bars, kits }) {
       </p>
       <Key colours={colours} quarters={bars.quarters} />
       {head('More is better')}
-      {MEASURES.filter((x) => !x.few).map(row)}
-      {[['Shots that went in', 'goals', 'shots'], ['Own centre passes that became goals', 'cpGoals', 'cp']].map(([label, a, b]) => (
+      {MEASURES.filter((x) => !x.few && (every || BRIEF.includes(x.id))).map(row)}
+      {every && [['Shots that went in', 'goals', 'shots'], ['Own centre passes that became goals', 'cpGoals', 'cp']].map(([label, a, b]) => (
         <div key={a} style={{ padding: '6px 0 8px', borderBottom: `1px solid ${bd('#2C251C')}` }}>
           <div style={{ textAlign: 'center', fontSize: fs(11.5), color: fg('#C4B49A'), marginBottom: 2 }}>{label}</div>
           <Pair us={[rate('home', a, b)]} them={[rate('away', a, b)]} max={100} unit="%" colours={colours} />
         </div>
       ))}
       {head('Fewer is better')}
-      {MEASURES.filter((x) => x.few).map(row)}
+      {MEASURES.filter((x) => x.few && (every || BRIEF.includes(x.id))).map(row)}
+      {brief && (
+        <button type="button" data-every-number aria-expanded={every} onClick={() => setEvery((e) => !e)}
+                style={{ ...S.btn(false), marginTop: 10, padding: '9px 14px', fontSize: fs(12) }}>
+          {every ? 'Show fewer numbers' : 'Show all the numbers'}
+        </button>
+      )}
     </div>
   );
 }

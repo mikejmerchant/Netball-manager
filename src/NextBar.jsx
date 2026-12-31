@@ -1,5 +1,5 @@
-/* The "What next?" button: always at the bottom of the screen, in both modes
-   (next-step.js decides what it says). From another page it takes you there.
+/* The "What next?" button: an option, off by default (options.js). When on,
+   it is always at the bottom of the screen, in both modes (next-step.js decides what it says). From another page it takes you there.
    Once you are there it shows you what to press. */
 import { Icon } from './icons.jsx';
 import { bd, dyslexic, fg, fs, palette } from './theme.js';

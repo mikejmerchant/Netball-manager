@@ -1138,16 +1138,36 @@ const CLOSE_MATCH = 3;
    Both are used only in dyslexia-friendly mode; the classic screens keep
    their single pages.
    ============================================================ */
-function Steps({ steps, S, finish = null, ordered = true, finishAlways = false }) {
+/* FOLD: one line that says what it holds and the main fact, and opens to the
+   rest. A quarter break and the week in review were steps, which was a lot to
+   press through every week; now each is one page, with the detail folded
+   (dyslexia log, V27). `body` may have its own heading; the line is enough. */
+function Fold({ id, title, sum, body, S }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div data-fold={id}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+              style={{ ...S.btn(false), display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '11px 14px' }}>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', fontWeight: 700, fontSize: fs(12.5) }}>{title}</span>
+          {sum && <span style={{ display: 'block', fontWeight: 400, fontSize: fs(11.5), lineHeight: lh(1.4), marginTop: 2 }}>{sum}</span>}
+        </span>
+        <span aria-hidden="true" style={{ fontSize: fs(14) }}>{open ? '▾' : '▸'}</span>
+      </button>
+      {open && <div style={{ marginTop: 8 }}>{body}</div>}
+    </div>
+  );
+}
+const ONE_PAGE = { display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 860 };
+
+function Steps({ steps, S, finish = null, ordered = true }) {
   const live = steps.filter(Boolean);
   const [at, setAt] = useState(0);
   /* ordered: the steps are read in turn. A step can be reached once every
      step before it has been shown, and the long view and the finishing
      button (`finish`) come only after the last. A reader in a hurry
      otherwise skipped straight past whole sections (dyslexia log, V9).
-     Reference pages, such as a player's details, pass ordered={false}.
-     finishAlways: the finishing button is under every step. At a quarter
-     break the plan has been read once already, before the match. */
+     Reference pages, such as a player's details, pass ordered={false}. */
   const [seen, setSeen] = useState(0);
   const [all, setAll] = useState(false);
   const top = useRef(null);
@@ -1204,9 +1224,8 @@ function Steps({ steps, S, finish = null, ordered = true, finishAlways = false }
               <button data-steps-next onClick={() => go(cur + 1)} style={{ ...S.btn(true), padding: '10px 16px', fontSize: fs(12) }}>
                 Next: {live[cur + 1].title} →
               </button>
-            ) : !finishAlways && finish}
+            ) : finish}
           </div>
-          {finishAlways && finish}
         </>
       )}
     </div>
@@ -2805,8 +2824,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
     </div>
   );
 
-  const scorePart = (
-          <>
+  const quartersPart = (
             <div className="nm-scroll-x"><table style={{ borderCollapse: 'collapse', fontSize: fs(11.5), marginBottom: 10 }}>
               <thead>
                 <tr>
@@ -2827,9 +2845,9 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
                 ))}
               </tbody>
             </table></div>
-            <MatchBars key={m.quarter} bars={bars} kits={{ home: kits.home.primary, away: kits.away.primary }} />
-          </>
   );
+  const barsPart = <MatchBars key={m.quarter} bars={bars} kits={{ home: kits.home.primary, away: kits.away.primary }} brief={dyslexic()} S={S} />;
+  const scorePart = <>{quartersPart}{barsPart}</>;
   const yoursPart = (
           <div style={{ overflowX: 'auto', gridColumn: 'span 2' }}>
             <div className="nm-scroll-x"><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: fs(11) }}>
@@ -2956,9 +2974,12 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
         <span style={{ fontSize: fs(16), color: fg('#6B5B42') }}>–</span>
         <span style={{ fontSize: fs(20), fontWeight: 800, color: ac(col.away) }}>{them} {m.awayTeam.name}</span>
         <span style={{ flex: 1 }} />
+        {/* In dyslexia mode the details are folded below, each with its own button. */}
+        {!dyslexic() && (
         <button onClick={() => setOpen((o) => !o)} style={{ ...S.btn(false), padding: '4px 9px', fontSize: fs(10) }}>
           {open ? up('HIDE DETAILS') : up('SHOW DETAILS')}
         </button>
+        )}
       </div>
       {m.awayTactics && (
         <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 5 }}>
@@ -2969,11 +2990,13 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
       {open && !dyslexic() && notesPart}
       {open && dyslexic() && (
         <div style={{ marginTop: 12 }}>
-          <Steps key={m.quarter} S={S} steps={[
-            notesPart && { id: 'notes', title: 'From the sideline', body: notesPart },
-            { id: 'score', title: 'Score so far', body: scorePart },
-            { id: 'yours', title: 'Your players', body: dxYours },
-          ]} />
+          <div style={ONE_PAGE} key={m.quarter}>
+            {notesPart}
+            {barsPart}
+            <Fold id="quarters" S={S} title="Score in each quarter" body={quartersPart}
+                  sum={perQ.map((q, i) => `Quarter ${i + 1}: ${q.home}–${q.away}`).join(', ')} />
+            <Fold id="yours" S={S} title="Your players" sum="What each one has done" body={dxYours} />
+          </div>
         </div>
       )}
       {open && !dyslexic() && (
@@ -3994,6 +4017,18 @@ function OptionsPanel({ options, onChange, S, matchOn }) {
           {matchOn
             ? 'The match being played keeps its engine. The change applies from the next match, for every club.'
             : 'Applies from the next match, for every club in the league.'}
+        </p>
+      </div>
+      <div>
+        <div style={label}>What next? button</div>
+        <div role="group" aria-label="What next? button" style={{ display: 'flex', gap: 6 }}>
+          {[[false, 'OFF'], [true, 'ON']].map(([v, word]) => (
+            <button key={word} onClick={() => onChange({ nextButton: v })} aria-pressed={options.nextButton === v} data-next-option={word.toLowerCase()}
+                    style={{ ...S.btn(options.nextButton === v), flex: 1, padding: '8px 10px' }}>{up(word)}</button>
+          ))}
+        </div>
+        <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '8px 0 0', lineHeight: lh(1.5) }}>
+          A button at the bottom of the screen that names the next job of the week and takes you to it.
         </p>
       </div>
     </div>
@@ -5159,7 +5194,7 @@ export default function NetballManager() {
     page: {
       minHeight: '100vh', background: bg('#191510'), color: fg('#F0E7D8'),
       fontFamily: ff('ui-sans-serif, system-ui, -apple-system, sans-serif'),
-      padding: pick({ desktop: `14px 14px ${NEXT_BAR_SPACE}px`, mobile: `10px 8px ${NEXT_BAR_SPACE}px` }), boxSizing: 'border-box',
+      padding: pick({ desktop: `14px 14px ${options.nextButton ? NEXT_BAR_SPACE : 14}px`, mobile: `10px 8px ${options.nextButton ? NEXT_BAR_SPACE : 10}px` }), boxSizing: 'border-box',
       ...pageType(),
     },
     panel: { background: bg('#221C15'), border: `1px solid ${bd('#372E23')}`, borderRadius: 8, padding: pick({ desktop: 14, mobile: 11 }) },
@@ -5927,7 +5962,7 @@ export default function NetballManager() {
         )}
 
         {/* Not while the match is on the screen: there is nothing to do but watch. */}
-        {!(tab === 'match' && ((next && next.id === 'watch') || (running && !m))) && <NextBar step={next} onGo={goNext} S={S} />}
+        {options.nextButton && !(tab === 'match' && ((next && next.id === 'watch') || (running && !m))) && <NextBar step={next} onGo={goNext} S={S} />}
 
         <NavBar tab={tab} view={pageView} isNew={isNew} onPlace={goPlace} onPage={goPage} S={S} />
 
@@ -6058,6 +6093,15 @@ export default function NetballManager() {
       </div>
       );
       })()}
+            {/* The What next? button, when it is on, does the job of this one
+                and of the two like it on the Line-up and Court pages. */}
+            {!options.nextButton && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 10 }}>
+                <button onClick={() => setTab(trainingDone ? 'lineup' : 'training')} style={{ ...S.btn(true), padding: '10px 14px', fontSize: fs(12) }}>
+                  {up(trainingDone ? 'ON TO THE LINE-UP ▸' : 'ON TO TRAINING ▸')}
+                </button>
+              </div>
+            )}
           </div>
         )}
 
@@ -6118,7 +6162,7 @@ export default function NetballManager() {
                 </div>
               </div>
               {trainingDone ? (
-                <span style={{ fontSize: fs(12), color: fg('#7FA98A') }}>This week's training is done.</span>
+                <span style={{ fontSize: fs(12), color: fg('#7FA98A') }}>This week's training is done.{options.nextButton ? '' : ' Pick your team and play the match.'}</span>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 5 }}>
                   {squadIssue && (
@@ -6328,6 +6372,12 @@ export default function NetballManager() {
                   fontSize: fs(11), color: fg('#A8C0D8'), lineHeight: lh(1.45),
                 }}>
                   Training for week {league.week} has not been run yet. You can pick your team now. But injuries and absences are decided at training, and anyone who cannot play will be taken off the team sheet.
+                  {!options.nextButton && (
+                    <button onClick={() => setTab('training')}
+                            style={{ ...S.btn(false), marginLeft: 8, padding: '4px 9px', fontSize: fs(10) }}>
+                      {up("GO TO TRAINING")}
+                    </button>
+                  )}
                 </div>
               )}
               {POS_ORDER.map((pos) => {
@@ -6661,7 +6711,7 @@ export default function NetballManager() {
 <div style={S.panel}>
                 <h2 style={S.h}>
                   <Info title="Not selected" width={240}
-                        body="First-team players who are not on this week’s team sheet, with how fresh they are, or why they cannot play.">
+                        body="First-team players who are not on this week’s team sheet, with the energy each one has left, or why she cannot play. Before training it shows her condition instead.">
                     <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Not selected</span>
                   </Info>
                 </h2>
@@ -6679,6 +6729,10 @@ export default function NetballManager() {
                         <span title={absenceWhy(av)} style={{ fontSize: fs(10), color: ac(ABSENCE_REASONS[av.reason]?.colour) }}>
                           {absenceLabel(av)}
                         </span>
+                      ) : showEnergy ? (
+                        /* What she has left now, as on the team sheet: her condition
+                           is the week's, and does not move during a match. */
+                        <span data-bench-energy={p.id}><EnergyPip fatigue={lineupFatigue(m, you.avail, p.id)} /></span>
                       ) : (
                         <span style={{ fontSize: fs(10), color: av.condition > 70 ? fg('#7FA98A') : fg('#C9A34E') }}>
                           cond {Math.round(av.condition)}
@@ -6689,11 +6743,26 @@ export default function NetballManager() {
                 })}
               </div>
 );
+            /* A quarter break is one page: the seven, then what might change. */
+            if (dyslexic() && lineupLayout === 'overview' && m && m.awaitingLineup) {
+              const told = POS_ORDER.filter((pos) => lineup[pos] && instructions[pos]).length;
+              return (
+                <div style={ONE_PAGE} key={`q${m.quarter}`}>
+                  {sheetPart}
+                  {benchPart}
+                  {planPart && <Fold id="plan" S={S} title="Team plan" body={planPart}
+                                     sum={`${tacticsLabel(tactics)}${EMPHASIS_LABEL[tactics.emphasis] ? `, ${EMPHASIS_LABEL[tactics.emphasis]}` : ''}`} />}
+                  <Fold id="instr" S={S} title="Instructions" body={instrPart}
+                        sum={told ? `${told} player${told === 1 ? ' has' : 's have'} one` : 'None given'} />
+                  {playPart}
+                </div>
+              );
+            }
             if (dyslexic() && lineupLayout === 'overview') {
               return (
-                <Steps key={m && m.awaitingLineup ? `q${m.quarter}` : `w${league.week}`} S={S} finish={playPart}
-                       ordered={!m} finishAlways={!!m} steps={[
-                  { id: 'sheet', title: m && m.awaitingLineup ? `Pick your seven` : 'Pick the team',
+                <Steps key={m ? `q${m.quarter}` : `w${league.week}`} S={S} finish={playPart}
+                       ordered={!m} steps={[
+                  { id: 'sheet', title: 'Pick the team',
                     body: <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{sheetPart}{benchPart}</div> },
                   planPart && { id: 'plan', title: 'Team plan', body: planPart },
                   { id: 'instr', title: 'Instructions', body: instrPart },
@@ -6791,6 +6860,11 @@ export default function NetballManager() {
                     {m.awaitingLineup && (
                       <div style={{ background: bg('#2E2416'), border: `1px solid ${bd('#6B5325')}`, borderRadius: 5, padding: '9px 11px', marginBottom: 9, fontSize: fs(11), color: fg('#E3C98A'), lineHeight: lh(1.45) }}>
                         Quarter break. Rotate your squad before Q{m.quarter}.
+                        {!options.nextButton && (
+                          <button onClick={() => setTab('lineup')} style={{ ...S.btn(true), marginLeft: 8, padding: '4px 9px', fontSize: fs(10) }}>
+                            {up("PICK SEVEN")}
+                          </button>
+                        )}
                       </div>
                     )}
 
@@ -7172,7 +7246,7 @@ export default function NetballManager() {
                           </tbody>
                         </table></div>
                       )}
-                      <MatchBars bars={bars} kits={kitColours} />
+                      <MatchBars bars={bars} kits={kitColours} brief={dyslexic()} S={S} />
                     </div>
                   );
                 })();
@@ -7202,7 +7276,7 @@ export default function NetballManager() {
             </div>
               );
             }
-            /* Dyslexia mode: one section at a time. Each changing-room line
+            /* Dyslexia mode: one page, with the detail folded. Each changing-room line
                gets a card of its own so every punchline lands by itself; the
                vote comes last, beside the button that ends the week. */
             const card = {
@@ -7223,16 +7297,23 @@ export default function NetballManager() {
                 <div style={card}>{view.parentLine}</div>
               </div>
             );
+            const theirs = [ta && ta.ppom, ta && ta.cpom].filter(Boolean).map((x) => x.name);
+            const lines = view.quotes.length;
             return (
-              <Steps key={`${view.seasonNo}:${view.week}:${view.live ? 'live' : ''}`} S={S} steps={[
-                { id: 'result', title: 'The result', body: resultPart },
-                (oppPart || theirPart) && { id: 'awards', title: 'Awards', body: <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{oppPart}{theirPart}</div> },
-                { id: 'room', title: 'Changing room', body: dxRoom },
-                { id: 'mood', title: 'Morale and supporters', body: dxMood },
-                numbersPart && { id: 'numbers', title: 'Match numbers', body: numbersPart },
-                playedPart && { id: 'played', title: 'Everyone who played', body: playedPart },
-                { id: 'vote', title: 'Coach’s Player of the Match', body: votePart || pastPart },
-              ]} />
+              <div style={ONE_PAGE} key={`${view.seasonNo}:${view.week}:${view.live ? 'live' : ''}`}>
+                {resultPart}
+                {numbersPart}
+                {(oppPart || theirPart) && (
+                  <Fold id="awards" S={S} title="Awards"
+                        sum={[view.oppChoice && `${view.opponent} chose ${view.oppChoice.player.name}`,
+                              theirs.length && `For ${view.opponent}: ${andList([...new Set(theirs)])}`].filter(Boolean).join('. ')}
+                        body={<div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{oppPart}{theirPart}</div>} />
+                )}
+                <Fold id="room" S={S} title="Changing room and supporters"
+                      sum={lines ? `${lines} player${lines === 1 ? '' : 's'} had something to say` : 'Morale and the crowd'} body={<div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>{dxRoom}{dxMood}</div>} />
+                {playedPart && <Fold id="played" S={S} title="Everyone who played" sum="A star for each player" body={playedPart} />}
+                {votePart || pastPart}
+              </div>
             );
           })() : (
             <div style={S.panel}>
