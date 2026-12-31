@@ -66,7 +66,7 @@ is never the only difference.
 | **League, Cup, Season, Record** | One place, four pages. | Record has seven panels on one page. |
 | **Finances** | Bars for money in and out. | Contracts and signings are long lists. |
 | **Name and kit** | The second copy of the reading settings is gone. | |
-| **Settings** | Reading, match engine, Save and Quit in one panel. | Whether players need to choose a match engine at all. |
+| **Settings** | Reading, Save and Quit in one panel. The match engine choice is gone (28 Dec 2026): there is one engine. | |
 
 ## What was taken out
 

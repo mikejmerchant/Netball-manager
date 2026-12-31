@@ -138,54 +138,12 @@ const fingerprint = () => {
     wary10: playManaged(a, b, 10, Object.fromEntries(a.team.players.map((p) => [p.id, 0]))).m.score,
   };
 };
-/* Under each engine the manager can choose (the options panel). */
-const withEngine = (engine, fn) => {
-  const was = E.matchEngine();
-  E.setMatchEngine(engine);
-  try { return fn(); } finally { E.setMatchEngine(was); }
-};
 test('engine fingerprint', () => {
-  assert.deepEqual(withEngine('emulate', fingerprint), FINGERPRINT);
-  assert.deepEqual(withEngine('chain', fingerprint), CHAIN_FINGERPRINT);
+  assert.deepEqual(fingerprint(), CHAIN_FINGERPRINT);
 });
 
-/* Updated for development plan phase 2 (3 Dec 2026): new aptitude rolls,
-   experience in a bib, positional fit in the live match, BASE_SHOT 0.555.
-   Updated for phase 5: temperament in the live match.
-   Updated 5 Dec 2026 for attitude to other bibs: a girl who is not in her
-   preferred bib brings less of herself to it if she is a specialist.
-   Updated 6 Dec 2026: fatigue depends on the bib (POSITION_WORKLOAD): the C
-   tires fastest, GS and GK slowest. Goals per AI match 40.6 -> 41.1.
-   Updated 8 Dec 2026: the all-rounder (about 1 girl in 40), who suits every
-   bib nearly as well as her best and gives full effort in all of them. One
-   of these clubs has one, and the AI coach now plays her where she is
-   needed.
-   Updated 9 Dec 2026 for trust plan phase 5: trust on court. ab42, bc7 and
-   managed7 do not move, because AI sides carry no trust and a managed side
-   with no trust map plays exactly as before (0.5 is neutral). wary10 is new:
-   a managed match (seed 10) with a squad that does not trust the coach at all,
-   so a change to how trust plays shows here.
-   Updated 9 Dec 2026 for sister bibs (WD-C, C-WA, GA-GS, GD-GK): a girl in a
-   sister of her own bib keeps most of her fit and minds it less. Goals per
-   AI match 40.2 -> 40.7.
-   Updated 12 Dec 2026: players are generated with a seeded Fisher-Yates
-   shuffle (career.js `shuffled`) instead of sort(() => rng() - 0.5), whose
-   number of draws depended on the JavaScript engine. Every generated player
-   after the first lapse shuffle differs, so league 123's squads, and these
-   scores, are new. The match engine is unchanged.
-   Updated 14 Dec 2026 for the adult game: every player is 18 to 30, made
-   straight at her age (makeAdult) with her skills as rolled, so the emulate
-   scores are back to what they were for the same players as juniors. The
-   chain engine's change is height: it is now read on the adult scale
-   (chain.js heightOf). Goals per AI match at the bottom level 43.1. */
-const FINGERPRINT = {
-  ab42: { home: 20, away: 15 },
-  bc7: { home: 27, away: 11 },
-  managed7: { home: 19, away: 14 },
-  wary10: { home: 14, away: 17 },
-};
-/* The same four matches under the pass-chain engine (chain.js through
-   chain-live.js), the default since 12 Dec 2026.
+/* The pass-chain engine (chain.js through chain-live.js), the default since
+   12 Dec 2026 and the only one since 28 Dec 2026.
    Updated 12 Dec 2026 for handedness in the pass chain. At U13 its terms are
    a few hundredths of a logit, but any that tips one draw changes the rest of
    the match: wary10 moves most. League scoring is unchanged (measured over
@@ -316,12 +274,15 @@ const FINGERPRINT = {
    in 1.0 ± 0.5 fewer goals than one on one (docs/pressure-the-feed.md).
    Updated 26 Dec 2026: each computer's coach chooses a role for its GA
    (content.js coachGaRole). The engine is unchanged: with every GA a second
-   shooter, ab42 and bc7 are still 43-46 and 46-42. */
+   shooter, ab42 and bc7 are still 43-46 and 46-42.
+   Updated 28 Dec 2026: a rebound is a contest between the two shooters and the
+   two circle defenders (chain.js reboundOdds: closeness to the post,
+   rebounding, height), and whoever wins it starts the next attack. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 34, away: 27 },   // 26 Dec 2026: the home club is Trafford Thunder now (it was Trafford Juniors); the name seeds the match. Nothing else moved.
-  bc7: { home: 21, away: 47 },
-  managed7: { home: 43, away: 32 },
-  wary10: { home: 35, away: 39 },
+  ab42: { home: 38, away: 33 },
+  bc7: { home: 28, away: 50 },
+  managed7: { home: 37, away: 40 },
+  wary10: { home: 30, away: 40 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

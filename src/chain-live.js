@@ -1,17 +1,16 @@
 /* THE PASS-CHAIN ENGINE, LIVE.
 
    `chain.js` is the state machine: one possession at a time, pass by pass.
-   This file puts it behind the same door as `emulate.js`'s `playMatch`, so the
-   adapter (`emulate-match.js`) can play a match with either engine:
+   This file plays a whole match with it, for the adapter (`emulate-match.js`):
 
-   - the same config and the same return shape ({ score, stats, possessions,
+   - the config in, and out comes ({ score, stats, possessions,
      seed }), each possession numbered and given its notability;
    - muddle (a change of plan mid-match, a side playing away from the plan it
      knows best) and the coach's trust settling it, as emulate.js has them,
      here taken off the side's cohesion;
    - the quarter-end hook.
 
-   And one thing emulate.js cannot give: what actually happened. The chain's
+   And what actually happened. The chain's
    trace is digested, possession by possession, into
    - `real`: who passed to whom, which pass was lost, who fed the shooter, who
      lost it and who won it, so the stats, the commentary and the picture all
@@ -124,7 +123,7 @@ export function liveSeconds(p) {
   return t;
 }
 
-/* emulate.js's playMatch, played by the chain. */
+/* A whole match, played by the chain. */
 export function playChainLive(cfg) {
   const {
     seed, home, away, homeRepertoire = [], awayRepertoire = [],

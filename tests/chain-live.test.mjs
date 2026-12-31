@@ -8,12 +8,6 @@ import { playChainLive, CLOCK, QUARTER_SECONDS } from '../src/chain-live.js';
 import { buildPicture, breakdownBibs, passPlan } from '../src/picture.js';
 import { quarterObservations, OUR_TELLS, THEIR_TELLS } from '../src/observations.js';
 
-const withEngine = (engine, fn) => {
-  const was = E.matchEngine();
-  E.setMatchEngine(engine);
-  try { return fn(); } finally { E.setMatchEngine(was); }
-};
-
 function managed(seed, opts = {}) {
   const L = E.makeLeague(200 + seed);
   const [home, away] = L.clubs;
@@ -33,20 +27,40 @@ function managed(seed, opts = {}) {
   return { m, notes };
 }
 
-test('the state machine is the default engine, and the old one can be chosen', () => {
-  assert.equal(E.matchEngine(), 'chain');
-  assert.deepEqual(E.MATCH_ENGINES, ['chain', 'emulate']);
-  assert.equal(E.setMatchEngine('nonsense'), 'chain');
+test('there is one engine, and the old one cannot be asked for', () => {
+  assert.equal(E.setMatchEngine, undefined);
+  assert.equal(E.MATCH_ENGINES, undefined);
   const L = E.makeLeague(5);
   const [a, b] = L.clubs;
-  assert.equal(E.playAIMatch(a, b, 3).engine, 'chain');
-  assert.equal(withEngine('emulate', () => E.playAIMatch(a, b, 3)).engine, 'emulate');
-  // A match passed an engine keeps it, whatever the default.
   const lu = E.aiLineup(a.team, a.avail, null);
-  assert.equal(E.createMatch(a.team, b.team, a.tactics, 1, lu, {}, b.avail, { engine: 'emulate' }).engine, 'emulate');
-  // Only chain possessions carry what really happened.
-  assert.ok(E.playAIMatch(a, b, 3).possessions.every((p) => p.real && Array.isArray(p.tells) && !p.chain));
-  assert.ok(withEngine('emulate', () => E.playAIMatch(a, b, 3)).possessions.every((p) => !p.real));
+  assert.equal(E.createMatch(a.team, b.team, a.tactics, 1, lu, {}, b.avail, { engine: 'emulate' }).engine, 'chain');
+  const m = E.playAIMatch(a, b, 3);
+  assert.equal(m.engine, 'chain');
+  // Every possession carries what really happened.
+  assert.ok(m.possessions.every((p) => p.real && Array.isArray(p.tells) && !p.chain));
+});
+
+test('a rebound belongs to whoever caught it: the record, the picture and the next attack agree', () => {
+  const L = E.makeLeague(9);
+  let taken = 0, back = 0;
+  const by = new Set();
+  for (let s = 1; s <= 6; s++) {
+    const m = E.playAIMatch(L.clubs[0], L.clubs[1], s);
+    let recorded = 0;
+    for (const p of m.possessions) {
+      const seen = p.real.route.filter((r) => r.k === 'rebound').map((r) => r.by);
+      assert.deepEqual(seen, p.reboundBy ? [p.reboundBy] : []);
+      assert.equal(!!p.reboundBy, p.outcome === 'miss');
+      assert.equal(p.putback, p.wonBack.length > 0);
+      recorded += p.wonBack.length + (p.reboundBy ? 1 : 0);
+      if (p.reboundBy) { taken++; by.add(p.reboundBy); assert.ok(['GK', 'GD'].includes(p.reboundBy)); }
+      for (const w of p.wonBack) { back++; assert.ok(['GS', 'GA'].includes(w.by) && ['GS', 'GA'].includes(w.from)); }
+    }
+    const stats = ['home', 'away'].flatMap((k) => Object.values(m.participation[k])).reduce((t, e) => t + e.stats.rebounds, 0);
+    assert.equal(stats, recorded, 'every rebound is in one player\'s record');
+  }
+  assert.ok(taken > back && back > 0, `defence ${taken}, attack ${back}`);
+  assert.equal(by.size, 2, 'both circle defenders take some');
 });
 
 test('real passes: each starts where the last one ended, and the feeder threw the last ball to the shooter', () => {

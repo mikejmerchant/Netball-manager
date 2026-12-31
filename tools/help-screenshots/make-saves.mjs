@@ -12,9 +12,7 @@
    helpers by season 4), change the seed or club below until it does.
 
    A match on the court engine takes two or three seconds, and a season is 56 of
-   them. So the matches of a round are played side by side (tools/match-pool.mjs), and
-   seasons that no picture shows anything of are played on the older, quick
-   engine. */
+   them. So the matches of a round are played side by side (tools/match-pool.mjs). */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,7 +54,7 @@ function windowMoves({ league, you }) {
   K.askForHelper(league);
 }
 
-async function playWeek(career, engine) {
+async function playWeek(career) {
   const { league, you, rng } = career;
   windowMoves(career);
   K.prepareWeeklyLifecycle(rng, league, {
@@ -74,9 +72,9 @@ async function playWeek(career, engine) {
   const ahead = K.makeSeededRng(rng.state());
   const others = league.fixtures.find((r) => r.week === league.week).pairs
     .filter((x) => x.home !== you.id && x.away !== you.id)
-    .map((x) => ({ home: K.clubById(league, x.home), away: K.clubById(league, x.away), seed: Math.floor(ahead() * 4294967296), engine }));
+    .map((x) => ({ home: K.clubById(league, x.home), away: K.clubById(league, x.away), seed: Math.floor(ahead() * 4294967296) }));
   const [done, ...rest] = await Promise.all([
-    play({ you, opp, seed: 1000 + league.week + league.seasonNo * 100, venue: fx.home === you.id ? 'home' : 'away', week: league.week, seasonNo: league.seasonNo, engine }),
+    play({ you, opp, seed: 1000 + league.week + league.seasonNo * 100, venue: fx.home === you.id ? 'home' : 'away', week: league.week, seasonNo: league.seasonNo }),
     ...others.map(play),
   ]);
   K.registerMatchEngine({
@@ -110,17 +108,15 @@ const write = (name, league) => {
   fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify(save));
 };
 
-const playSeason = async (c, engine) => {
-  while (c.league.week <= c.league.fixtures.length) await playWeek(c, engine);
+const playSeason = async (c) => {
+  while (c.league.week <= c.league.fixtures.length) await playWeek(c);
 };
 
 /* The end of season 1: every match played, the season closed the way the game
-   closes it (awards, departures, birthdays), and the review not yet read. The
-   review shows the season's goals, assists and interceptions, so it is played
-   on the engine the game uses. */
+   closes it (awards, departures, birthdays), and the review not yet read. */
 async function seasonEnd() {
   const c = makeCareer(31, 7);
-  await playSeason(c, 'chain');
+  await playSeason(c);
   const awards = K.seasonAwards(c.league);
   const turnover = K.processDepartures(c.rng, c.you, c.league.seasonNo, c.usedEx, { squads: true });
   const report = K.advanceSeason(c.league);
@@ -133,15 +129,13 @@ async function seasonEnd() {
 
 /* Season 4 pre-season open trials. The screenshot needs new trialists AND
    one from another club at the same session, so careers are tried in a
-   fixed order until one shows both. A player from another club brings last
-   season's record with her, so the third season is played on the engine the
-   game uses; nothing of the first two is shown. */
+   fixed order until one shows both. */
 async function seasonFour() {
   for (const seed of [31, 41, 51, 61, 71]) {
     for (const club of [2, 5, 0, 7, 3]) {
       const c = makeCareer(seed, club);
       while (c.league.seasonNo < 4) {
-        await playSeason(c, c.league.seasonNo < 3 ? 'emulate' : 'chain');
+        await playSeason(c);
         endSeason(c);
       }
       const t = K.tasterSession(c.league);

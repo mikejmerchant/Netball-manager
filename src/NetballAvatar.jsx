@@ -116,10 +116,8 @@ export const NetballAvatar = React.memo(function NetballAvatar({
         <path d="M7 24h1v8H7zM24 24h1v8h-1z" fill={s.hi} />
         {/* Dress body */}
         <path d="M9 22h3v1h8v-1h3v10H9z" fill={dressColor} />
-        {/* Accent trim along straps and neckline */}
-        <path d="M9 22h1v10H9zM22 22h1v10h-1zM12 23h8v1h-8z" fill={trimColor} />
-        {/* Bib patch & position letters */}
-        <rect x="10" y="24" width="12" height="8" fill={OL} />
+        {/* Bib & position letters. Its edge is the only trim: more, and the trim looks like the dress */}
+        <rect x="10" y="24" width="12" height="8" fill={trimColor} />
         <rect x="11" y="25" width="10" height="7" fill={bibColor} />
         {view === 'full' && <BibText text={position} color={bibTextColor} />}
       </g>

@@ -1,12 +1,12 @@
-/* The pass-chain prototype (src/chain.js): the rules of netball hold, the
-   trace only walks declared edges, it is deterministic, and its record has
-   the shape emulate.js's resolvePossession returns. */
+/* The pass-chain engine (src/chain.js): the rules of netball hold, the
+   trace only walks declared edges, it is deterministic, and it returns
+   the record the adapter reads. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mulberry32 } from '../src/content.js';
 import {
   resolveChain, playChainMatch, STATES, EDGES, LEGAL, THIRD_OF_BAND, OPPOSITE, ZONE_OF_BAND, K, K_INFO,
-  insPull, shotOdds, placeOf, channelOf,
+  insPull, shotOdds, placeOf, channelOf, reboundOdds,
 } from '../src/chain.js';
 import { INSTRUCTIONS } from '../src/content.js';
 import { squad, cfgFor, drillOpts, PLAYS } from '../src/chain-fixtures.js';
@@ -93,7 +93,7 @@ test('deterministic for a seed', () => {
   assert.deepEqual(a, b);
 });
 
-test('returns the record emulate.js returns, and where the next possession starts', () => {
+test('returns the record the adapter reads, and where the next possession starts', () => {
   const keys = ['outcome', 'turnoverKind', 'moment', 'lapse', 'tactic', 'suited', 'execution', 'breakAt', 'shooter', 'made', 'rushed', 'putback'];
   for (const p of many(400, 11)) {
     for (const k of keys) assert.ok(k in p, k);
@@ -459,4 +459,40 @@ test('forcing wide is a habit of the skilled marker, and "force her onto her wea
     assert.equal(duelOf(rng, { ...S, defIns: { WD: 'force_her_weak_side' } }, 'WA', 3).channel, null);
   }
   assert.equal(chans, 100);
+});
+
+/* The contest for a missed shot, on its own: identical players in the circle,
+   the same distance from the post, unless a case says otherwise. */
+const upFor = (over = {}, cells = {}) => {
+  const pl = (bib) => {
+    const { heightCm = 178, rebounding = 11 } = over[bib] || {};
+    const a = squad(3, 11).onCourt[bib];
+    return { ...a, fatigue: 0, player: { ...a.player, heightCm, attr: { ...a.player.attr, rebounding }, hidden: { ...a.player.hidden, temperament: 'steady' }, aptitude: undefined, naturalPos: bib } };
+  };
+  const at = (b) => cells[b] || [10, 2];
+  return {
+    attack: { GS: pl('GS'), GA: pl('GA') }, defence: { GK: pl('GK'), GD: pl('GD') },
+    situation: { margin: 0, gap: 0, quarter: 1 },
+    grid: { atk: { GS: at('GS'), GA: at('GA') }, def: { GK: at('GK'), GD: at('GD') } },
+  };
+};
+test('a rebound is a contest: height, rebounding and closeness to the post each help whoever has them', (t) => {
+  K.GEO = 1;   // where they stand is read from the court
+  t.after(() => { K.GEO = 0; });
+  const even = reboundOdds(upFor()).pBack;
+  assert.ok(Math.abs(even - K.PUTBACK_BASE) < 0.01, `between equals, the base rate: ${even}`);
+  for (const b of ['GS', 'GA']) {
+    assert.ok(reboundOdds(upFor({ [b]: { heightCm: 190 } })).pBack > even + 0.01, `a taller ${b}`);
+    assert.ok(reboundOdds(upFor({ [b]: { rebounding: 17 } })).pBack > even + 0.01, `a ${b} who rebounds better`);
+    assert.ok(reboundOdds(upFor({}, { [b]: [9, 0] })).pBack < even - 0.01, `a ${b} far from the post`);
+  }
+  for (const b of ['GK', 'GD']) {
+    assert.ok(reboundOdds(upFor({ [b]: { heightCm: 190 } })).pBack < even - 0.01, `a taller ${b}`);
+    assert.ok(reboundOdds(upFor({ [b]: { rebounding: 17 } })).pBack < even - 0.01, `a ${b} who rebounds better`);
+    assert.ok(reboundOdds(upFor({}, { [b]: [9, 0] })).pBack > even + 0.01, `a ${b} far from the post`);
+  }
+  assert.ok(reboundOdds(upFor(), 0.9).pBack < even, 'boxing out keeps the attack off it');
+  // Whoever is nearer has the bigger claim of the pair.
+  const { atk } = reboundOdds(upFor({}, { GA: [9, 0] }));
+  assert.ok(atk[0][1] > atk[1][1]);
 });

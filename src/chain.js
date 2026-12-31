@@ -1,15 +1,13 @@
-/* THE PASS-CHAIN MODEL — a prototype, not wired into the game.
+/* THE PASS-CHAIN MODEL — the game's match engine.
 
    Spec: docs/pass-chain-engine.md. Visualiser: chain.html.
 
-   WHERE IT SITS. The live match engine is `emulate.js`: a possession is one
-   probability draw, decided from the management state, and the picture is
-   invented afterwards (`picture.js` makes up the passes). This module resolves
-   the SAME possession as a chain of passes. It takes the same context object as
-   `resolvePossession` (plus per-bib instructions) and returns the same record,
-   with a `chain` trace of every state it visited and why. So it can be swapped
-   in behind `playMatch` without the adapter, the UI or the safety property
-   noticing, and the picture could later draw the passes that really happened.
+   WHERE IT SITS. It resolves one possession as a chain of passes and returns
+   what came of it, with a `chain` trace of every state it visited and why.
+   `chain-live.js` plays a whole match with it, `emulate-match.js` is the
+   adapter the UI drives, and `picture.js` draws the passes that really
+   happened. The engine the game launched with, where a possession was a single
+   draw, was taken out on 28 Dec 2026 (`emulate.js` keeps what this reads).
 
    WHAT IT KEEPS FROM THE EMULATION BRANCH, on purpose:
      - the moment (the defence's picture) and the tactic call, drawn the same
@@ -39,7 +37,7 @@
 
    Pure and seeded: every draw comes from the rng passed in. No DOM. */
 
-import { newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, isSpare, zoneOn, edgeOn, zoneRelease, zoneCatch, markerOf, onBall, pressureOf } from './court-grid.js';
+import { GRID, newCourt, advanceCourt, courtFrame, raceFor, raceWhy, markSpot, handOver, breakEarly, flightGuess, tipRace, turnToPost, shotDistance, swingOf, outfox, centre, groundOf, bandOfCell, cellDist, RACE, isSpare, zoneOn, edgeOn, zoneRelease, zoneCatch, markerOf, onBall, pressureOf } from './court-grid.js';
 import { classify } from './zone.js';
 import { TACTICS, INSTRUCTIONS, POS_KEY_ATTRS, HAND_LEFT_RATE, clamp, handOf, instructionOutcome } from './content.js';
 import { fitFactor, temperamentOnCourt, trustConfidence, MOMENTS } from './emulate.js';
@@ -830,7 +828,7 @@ export const K_INFO = {
   SHOT_CLOSE: info('Added for a close shot, under the post.', ['CIRCLE', 'SHOOT']),
   SHOT_LONG: info('Taken off for a long shot from the edge of the circle.', ['CIRCLE', 'SHOOT']),
   CLOSE_BIAS: info('Logit of a close shot rather than a mid-range one; holding, separation and the GS bib move it.', ['CIRCLE', 'FEED']),
-  PUTBACK_BASE: info('Chance the attack wins its own missed shot back.', ['MISS']),
+  PUTBACK_BASE: info('Chance the attack wins its own missed shot back when its claims to the ball equal the defence\'s (reboundOdds: closeness to the post, rebounding, height).', ['MISS']),
   PUTBACK_BOX: info('Taken off it per unit of the defence\'s boxing-out above average.', ['MISS']),
   RUSH_RATE: info('A shooter with the rush_shot habit rushes this share of her shots...', ['SHOOT']),
   RUSH_HIT: info('...and loses this much off the chance of scoring.', ['SHOOT']),
@@ -999,7 +997,7 @@ export function temperamentRule(player, sit) {
   return { trait, raw, f: moodOf(player, sit), why };
 }
 
-/* A side's strength on paper, as emulate.js's playMatch measures it for
+/* A side's strength on paper, as the first engine measured it for
    "who is the underdog": its attacking and defending units' key attributes,
    with fatigue, bib fit and trust, and no temperament. */
 const ATK_UNIT = ['GS', 'GA', 'WA', 'C'], DEF_UNIT = ['GK', 'GD', 'WD', 'C'];
@@ -1336,7 +1334,7 @@ export const STATES = {
   CIRCLE: { label: 'Circle: shoot/pass', lane: 'CIRCLE', col: 3, row: 6, kind: 'step', what: 'The shooter has it. Where she caught it (close, mid, long) comes from her separation, her holding and her bib. Shoot, pass across to the other shooter for a closer shot, or recycle it to the edge. Shooters are told to shoot (SHOOT_BIAS).', reads: R(['shooting', 'accuracy', 'holding', 'keeper: marking, intercepting, height'], ['circleWork'], [], ['circle briefs'], ['separation at the catch', 'fatigue', 'temperament', 'trust', 'rush_shot']) },
   CIRCLE_HOLD: { label: 'Hold (circle)', lane: 'CIRCLE', col: 2, row: 7, kind: 'step', what: 'She looks for better; the other shooter works.', reads: HOLD_READS },
   SHOOT: { label: 'Shoot', lane: 'CIRCLE', col: 4, row: 6, kind: 'step', what: 'pGoal from her shooting and accuracy, the range, how free she caught it, the named keeper\'s pressure, fatigue, and rushing it.', reads: R(['shooting', 'accuracy', 'keeper: marking, intercepting, height'], [], [], [], ['range', 'rush_shot habit']) },
-  MISS: { label: 'Missed', lane: 'CIRCLE', col: 5, row: 6, kind: 'step', what: 'Off the ring. The attack wins its own rebound unless the defence boxes out.', reads: R(['GS rebounding'], ['defence: reboundBox']) },
+  MISS: { label: 'Missed', lane: 'CIRCLE', col: 5, row: 6, kind: 'step', what: 'Off the ring. The two shooters and the two circle defenders go up for it: how close each is to the post, her rebounding and her height. The defence is inside, more so if it boxes out.', reads: R(['GS, GA, GK, GD: rebounding, height'], ['defence: reboundBox']) },
   PUTBACK: { label: 'Offensive rebound', lane: 'CIRCLE', col: 4, row: 7, kind: 'step', what: 'The attack has it back, in the circle, under pressure.', reads: R() },
   GOAL: { label: 'GOAL', lane: 'CIRCLE', col: 5, row: 7, kind: 'goal', what: 'Centre pass to the other side.', reads: R() },
   DEF_REBOUND: { label: 'Defence rebounds', lane: 'CIRCLE', col: 6, row: 6, kind: 'turnover', what: 'Possession ends; the other side starts in its defensive third.', reads: R() },
@@ -1384,7 +1382,7 @@ export function constantsOf(state) {
 /* ---- THE TEAM PLAN AND EMPHASIS ----------------------------------------- */
 
 /* How much of a plan a side can pull off: nothing below 30 familiarity, all
-   of it from 90 (emulate.js's `pullOff`), on a floor of 0.3 so a plan always
+   of it from 90 (as in the first engine), on a floor of 0.3 so a plan always
    changes something about how a side plays, drilled or not. */
 const pullOf = (fam) => 0.3 + 0.7 * clamp((fam - 0.3) / 0.6, 0, 1);
 
@@ -1840,6 +1838,35 @@ function shotDistOf(S, bib, sep, cell = null) {
   const st = du?.stance;
   const side = st === 'goal' || st === 'deep' || st === 'deny' ? 1 : st === 'front' ? 0 : 0.5;
   return shotDistance(at, side * (1 - clamp(sep, 0, 1)));
+}
+
+/* THE REBOUND: the two shooters and the two circle defenders go up for a ball
+   off the ring. Each one's claim to it is
+     - how close she is: one share at the post, half as much a court row away,
+       from where the court has her standing;
+     - how well she goes up for it: her rebounding and her height, weighed as
+       for any other high ball (LOB_HEIGHT), at the contest's usual slope.
+   The defence is inside, between its players and the post, so between even
+   claims the attack wins PUTBACK_BASE of them, less when the defence knows how
+   to box out (PUTBACK_BOX). Whoever wins it is drawn from the same claims.
+   Returns { pBack, atk: [[bib, claim]], def: [[bib, claim]] }. */
+export function reboundOdds(S, box = 0.55) {
+  const claims = (side, team, sit) => (side === 'atk' ? ['GS', 'GA'] : ['GK', 'GD']).filter((b) => team[b]).map((b) => {
+    const up = (1 - K.LOB_HEIGHT) * eff(team[b], 'rebounding', b, sit) + K.LOB_HEIGHT * heightOf(team[b]);
+    const near = geoOn(S) && S.grid[side][b] ? 1 / (1 + shotDistance(S.grid[side][b]) / GRID.ROW_L) : 1;
+    return [b, near * Math.exp(K.CONTEST_SLOPE * up)];
+  });
+  const atk = claims('atk', S.attack, S.situation), def = claims('def', S.defence, mirror(S.situation));
+  const sum = (list) => list.reduce((t, [, c]) => t + c, 0);
+  const even = clamp(K.PUTBACK_BASE - K.PUTBACK_BOX * (box - 0.55), 0.03, 0.4);
+  const a = even * sum(atk), d = (1 - even) * sum(def);
+  return { pBack: a + d > 0 ? a / (a + d) : even, atk, def };
+}
+/* One of [[bib, claim]], by claim; `u` is a draw from 0 to 1. */
+function byClaim(list, u) {
+  let at = u * list.reduce((t, [, c]) => t + c, 0);
+  for (const [b, c] of list) { at -= c; if (at < 0) return b; }
+  return list[list.length - 1][0];
 }
 
 function rangeOf(S, bib, sep) {
@@ -2354,6 +2381,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
 
   let result = null;
   let shooter = null, made = false, rushed = false, putback = false;
+  const wonBack = [];
   let turnoverKind = null, endBand = null, endCarrier = null, breakAt = 1, endDead = false;
 
   const turnover = (kind, stateName, band, winnerBib, detail = {}) => {
@@ -2722,20 +2750,20 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
         playBonus: +(so.play || 0).toFixed(3), venue: !!S.atVenue, setup: +setup.toFixed(2), turn: +turn.toFixed(2),
       });
       if (rng() < pGoal) { go('GOAL', { shooter }); made = true; result = 'goal'; break; }
-      const gs = eff(attack.GS, 'rebounding', 'GS', situation) * 20;
-      const box = defU.reboundBox ?? 0.55;
-      let pBack = K.PUTBACK_BASE - K.PUTBACK_BOX * (box - 0.55) + 0.012 * (gs - 10);
-      pBack = clamp(pBack, 0.03, 0.4);
-      go('MISS', { pBack: +pBack.toFixed(3) });
-      if (rng() < pBack) {
+      const reb = reboundOdds(S, defU.reboundBox ?? 0.55);
+      go('MISS', { pBack: +reb.pBack.toFixed(3) });
+      if (rng() < reb.pBack) {
         putback = true;
+        const by = byClaim(reb.atk, rng());
+        wonBack.push({ by, from: shooter });
         go('PUTBACK', {});
         S.sepAtCatch = 0.3; S.held = 0; S.catchDuel = null;
-        if (rng() < 0.6) S.carrier = 'GS'; else S.carrier = attack.GA ? 'GA' : 'GS';
+        S.carrier = by;
         continue;   /* back to CIRCLE */
       }
-      go('DEF_REBOUND', { winner: 'GK' });
-      result = 'miss'; endBand = 4; endCarrier = rng() < 0.6 ? 'GK' : 'GD';
+      endCarrier = byClaim(reb.def, rng());
+      go('DEF_REBOUND', { winner: endCarrier });
+      result = 'miss'; endBand = 4;
       break;
     }
 
@@ -2922,6 +2950,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     tactic: S.sel.tactic, suited: S.sel.suited, execution: S.execution,
     breakAt: result === 'turnover' ? breakAt : 1,
     shooter, made, rushed, putback,
+    /* Rebounds: every one the attack won (who, off whose miss), and who took the last for the defence. */
+    wonBack, reboundBy: result === 'miss' ? endCarrier : null,
     /* New. */
     passes: S.passes, seconds: +S.clock.toFixed(1), gaLeadAt: S.gaLeadAt ?? null, lostBy: result === 'turnover' ? S.carrier : null,
     chain: trace,
@@ -2935,7 +2965,7 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
 
 /* ---- A MATCH ------------------------------------------------------------ */
 
-/* The same shape as emulate.js's playMatch, for the parts the prototype
+/* The same shape as chain-live.js's match, for the parts the prototype
    needs. Possessions alternate exactly as there (14 a quarter each), so the
    two are comparable possession for possession; the difference is that a
    turnover now starts the next possession where it happened, with the girl

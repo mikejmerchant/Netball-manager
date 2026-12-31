@@ -7,8 +7,8 @@ test('the What next? button is off until it is turned on, and the choice is kept
   globalThis.localStorage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; } };
   assert.equal(loadOptions().nextButton, false);
   kept[OPTIONS_KEY] = '{"engine":"emulate"}';     // kept before there was such an option
-  assert.deepEqual(loadOptions(), { engine: 'emulate', nextButton: false });
+  assert.deepEqual(loadOptions(), { nextButton: false });
   storeOptions({ ...DEFAULT_OPTIONS, nextButton: true });
-  assert.deepEqual(loadOptions(), { engine: 'chain', nextButton: true });
+  assert.deepEqual(loadOptions(), { nextButton: true });
   delete globalThis.localStorage;
 });

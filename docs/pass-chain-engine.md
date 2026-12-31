@@ -7,8 +7,10 @@ Status: **prototype on branch `claude/jolly-fermi-kklqvp`, not wired into the ga
 | Engine | `src/chain.js` |
 | Visualiser | `chain.html` + `src/chain-viz.js` (`npm run dev`, then open `/chain.html`). Click a state to see the inputs it considers and light up the constants it reads; hover a constant for what it does. |
 | Squads for tools | `src/chain-fixtures.js` |
-| Calibration against the live engine | `node tools/chain-compare.mjs [matches] [seed]` |
+| Match figures and the drilling ladder | `node tools/chain-compare.mjs [matches] [seed]` |
 | Tests | `tests/chain.test.mjs` |
+
+The first engine (`emulate.js`, a possession as a single draw) was taken out on 28 Dec 2026. Comparisons with it below are a record of how this one was built.
 
 ---
 
@@ -290,7 +292,7 @@ Removed after re-measuring (20 Dec 2026): Wait for the better ball, Throw it ear
 Removed (19 Dec 2026): Turn and go back, Organise the cover, Turn and find the ball, Box out at the ring, Take it at the top, Take the call, Call the switch, Trade early and clean, Clear early, Time your lead, Double-lead, Hold the front, Read the feeder. What they did is either done by every player as well as she understands it, or is a team play:
 
 - **Switching** is the marker's own understanding now: a set play's bonus for its receiver is multiplied by `1 − SWITCH_READ·(switching − 0.5)` (her grasp, 0 to 1). A defence with full understanding instead of none saves about 1.4 goals per 100 possessions (1.55 against a well-drilled attack). A new team session, Switching marks, teaches it.
-- **Boxing out** is the defence's `reboundBox` understanding, as it already was (`PUTBACK_BOX`).
+- **Boxing out** is the defence's `reboundBox` understanding, as it already was (`PUTBACK_BOX`), and it lowers the attack's even share of a rebound (see SHOOT, MISS, PUTBACK).
 - **Timing a lead and reading the feeder** are her `leadTiming` and `circleWork`: her disguise, with the share of a sighted or blind contest it decides now a fixed `TIMING_W` (0.3).
 - **The double-lead** is the team play Overload / double drive.
 
@@ -575,6 +577,34 @@ This uses `emulate.js`'s formula (`0.65 + 0.07·(acc − 10) − pressure − ti
 - a free catch adds `SHOT_SEP·(separation − 0.5)`.
 
 The GA shoots slightly further out on average.
+
+**The rebound** (28 Dec 2026, `reboundOdds`). The two shooters and the two circle defenders go up for a missed shot. Each one's claim to it is `near · exp(CONTEST_SLOPE · up)`:
+
+- `near` is how close the court has her to the post: 1 at the post, half as much one court row away;
+- `up` is her rebounding and her height, weighed as in the contest for a lob (`LOB_HEIGHT`, 0.55 height).
+
+Between even claims the attack wins `PUTBACK_BASE` (16%) of them, less when the defence knows how to box out (`PUTBACK_BOX`), because the defence is inside. Who wins it on either side is drawn from the same claims, and the record, the commentary, the picture and the next possession all name her. Before, only the GS's rebounding and the defence's boxing out counted, so the attack's share rose with the level of play even between equal sides; the GK was always shown with the ball, and the shooter's marker got the credit.
+
+No new constant was fitted. Measured with `resolveChain`, about 100 misses a case, the average chance the attack wins its own miss back:
+
+| | Before | Now |
+|---|---|---|
+| Equal sides, strength 11 | 15.3% | 15.6% |
+| Equal sides, strength 16 | 21.3% | 15.7% |
+| Equal sides, strength 18 | 23.5% | 15.3% |
+| Strength 11, GS 10 cm taller | – | 18.3% |
+| Strength 11, GK and GD 10 cm taller | – | 11.5% |
+
+Whole matches (100 AI matches each, before and now, 95% ranges):
+
+| | Strength 11, before | Now | Strength 17, before | Now |
+|---|---|---|---|---|
+| Goals a match | 97.9 ± 2.4 | 97.6 ± 2.6 | 125.1 ± 2.4 | 124.6 ± 2.1 |
+| Possessions lost | 41.3% ± 1.3 | 41.2% ± 1.4 | 25.2% ± 1.2 | 24.9% ± 1.0 |
+| Shooting | 85.9% ± 1.1 | 85.9% ± 1.1 | 88.5% ± 0.9 | 88.3% ± 0.9 |
+| Rebounds a match, GK / GD | 4.7 / 2.0 | 3.4 / 3.6 | 4.9 / 1.7 | 3.3 / 4.0 |
+
+The GD's rebounds rose because the credit used to follow whoever marked the shooter, usually the GK.
 
 ---
 

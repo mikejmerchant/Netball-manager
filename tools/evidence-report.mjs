@@ -18,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { makeLeague, playAIMatch, setMatchEngine } from '../src/engine.js';
+import { makeLeague, playAIMatch } from '../src/engine.js';
 import { makeTeam, newAvailability } from '../src/career.js';
 import { matchPool } from './match-pool.mjs';
 
@@ -52,7 +52,7 @@ export function fixture(i, strength, gaRole = null) {
     c.avail = Object.fromEntries(c.team.players.map((p) => [p.id, newAvailability()]));
     if (gaRole) c.tactics = { ...c.tactics, gaRole };
   });
-  return { home: pair[0], away: pair[1], seed: 31000 + i, engine: 'chain' };
+  return { home: pair[0], away: pair[1], seed: 31000 + i };
 }
 
 /* Shots and goals of whoever wore each bib. */
@@ -150,7 +150,6 @@ async function main() {
 
 /* The first match again, in this process: for the test. */
 export function probe() {
-  setMatchEngine('chain');
   const f = fixture(0, ALL[0]);
   const { score } = playAIMatch(f.home, f.away, f.seed);
   return [score.home, score.away];

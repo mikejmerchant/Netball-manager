@@ -111,14 +111,13 @@ import {
   writeSave,
   TACTICS,
   matchMoves,
-  setMatchEngine,
   positionRating,
   CUP_NAME, FAST5_POS, cupWeek, cupThisSeason, cupPickOf, cupCandidates, setCupSlot, setCupPowerPlay,
   clearCupPick, cupLineupFor,
   START_FUND, PRO_DIVISIONS, CONTRACT_SEASONS, DEBT_SEASONS_TO_DROP, money, isPro, proOffer, goPro,
   wageBill, contractOf, forecast, signingTargets, canSign, offerContract, releasePlayer,
 } from './engine.js';
-import { loadOptions, storeOptions, ENGINE_CHOICES } from './options.js';
+import { loadOptions, storeOptions } from './options.js';
 import { recordMatch, seasonHonours, seasonTopScorer, leaders } from './records.js';
 import KitDesigner from './KitDesigner.jsx';
 import PaperPopup, { PressStrip } from './Newspaper.jsx';
@@ -145,7 +144,7 @@ import { barsFromOldRecap, matchBars } from './match-bars.js';
 import { MatchBars, MatchStars } from './MatchBars.jsx';
 import { placeInQuarter, lineupFromPlan } from './matchplan.js';
 import { assignFaces, faceOf } from './faces.js';
-import { assignLooks, lookOf, HEADBANDS } from './looks.js';
+import { assignLooks, lookOf, bandColour } from './looks.js';
 import { NetballAvatar } from './NetballAvatar.jsx';
 import { fg, bg, bd, ac, wd, fs, ft, ff, ls, tt, fst, lh, up, prose, ensureGlobalStyles, setReading, loadReading, storeReading, pageType, ensureFont, dyslexic, showAnimals, showPortraits, showSkillIcons, palette, TINTS, FONTS, PICTURES } from './theme.js';
 import ReadAloud, { Spoken, SpokenText } from './ReadAloud.jsx';
@@ -746,8 +745,9 @@ function Face({ you, p, size = LIST_FACE, gap = 6 }) {
   return f ? <span aria-hidden="true" style={{ fontSize: size > LIST_FACE ? Math.round(size * 0.8) : '1.3em', marginRight: gap, lineHeight: 1 }}>{f}</span> : null;
 }
 
-/* Her portrait in the club's kit. The full view has a bib, in the colour her
-   position has everywhere else in the game. Only drawn when portraits are on. */
+/* Her portrait in the club's kit. Everything she wears is the strip: the
+   bib is the main colour edged in the trim, like her circle on court, and a
+   headband is one or the other. Only drawn when portraits are on. */
 function Portrait({ you, p, size, view = 'full', style }) {
   const look = showPortraits() ? lookOf(you, p) : null;
   if (!look) return null;
@@ -755,8 +755,8 @@ function Portrait({ you, p, size, view = 'full', style }) {
   const pos = view === 'full' ? preferredPos(p) : '';
   return (
     <NetballAvatar size={size} view={view} skin={look.skin} hairColor={look.hair} hairStyle={look.style} eyeColor={look.eyes}
-                   headbandColor={HEADBANDS[look.band] || null} position={pos} dressColor={kit.primary} trimColor={kit.secondary}
-                   bibColor={pos ? POSITIONS[pos].colour : kit.primary} bibTextColor="#191510" style={style} />
+                   headbandColor={bandColour(look, kit)} position={pos} dressColor={kit.primary} trimColor={kit.secondary}
+                   bibColor={kit.primary} bibTextColor={textOn(kit.primary)} style={style} />
   );
 }
 
@@ -4218,7 +4218,7 @@ function ReadingSettings({ reading, onChange, S, compact = false }) {
               <button key={x.id} onClick={() => onChange({ pictures: x.id })} aria-pressed={picked} data-pictures={x.id}
                       style={{ ...S.btn(picked), padding: '8px 4px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
                 <span aria-hidden="true" style={{ height: 32, display: 'grid', placeItems: 'center', fontSize: 24, lineHeight: 1 }}>
-                  {x.id === 'portraits' ? <NetballAvatar size={32} view="head" hairStyle="puffs" headbandColor={HEADBANDS.blue} />
+                  {x.id === 'portraits' ? <NetballAvatar size={32} view="head" hairStyle="puffs" headbandColor="#2F7DE0" />
                     : x.id === 'animals' ? '🦊' : '–'}
                 </span>
                 {x.label}
@@ -4240,29 +4240,11 @@ function ReadingSettings({ reading, onChange, S, compact = false }) {
    for a plan met before clubs chose a role. */
 const withTheirGa = (plan) => (plan && GA_ROLE_CHOICES[plan.gaRole] ? `, with their GA as ${GA_ROLE_CHOICES[plan.gaRole].as}` : '');
 
-/* GAME OPTIONS: which engine plays the matches. */
-function OptionsPanel({ options, onChange, S, matchOn }) {
+/* GAME OPTIONS: the What next? button. */
+function OptionsPanel({ options, onChange, S }) {
   const label = { fontSize: fs(10), letterSpacing: ls('1.2px'), textTransform: tt('uppercase'), color: fg('#8A7758'), margin: '0 0 6px' };
   return (
     <div style={{ display: 'grid', gap: 10 }}>
-      <div>
-        <div style={label}>Match engine</div>
-        <div role="group" aria-label="Match engine" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 6 }}>
-          {ENGINE_CHOICES.map((e) => (
-            <button key={e.id} onClick={() => onChange({ engine: e.id })} aria-pressed={options.engine === e.id}
-                    data-engine={e.id}
-                    style={{ ...S.btn(options.engine === e.id), padding: '10px', textAlign: 'left' }}>
-              <div>{options.engine === e.id ? '✓ ' : ''}{e.label}{e.id === 'chain' ? ' (default)' : ''}</div>
-              <div style={{ fontWeight: 400, fontSize: fs(10.5), marginTop: 3, lineHeight: lh(1.4) }}>{e.note}</div>
-            </button>
-          ))}
-        </div>
-        <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '8px 0 0', lineHeight: lh(1.5) }}>
-          {matchOn
-            ? 'The match being played keeps its engine. The change applies from the next match, for every club.'
-            : 'Applies from the next match, for every club in the league.'}
-        </p>
-      </div>
       <div>
         <div style={label}>What next? button</div>
         <div role="group" aria-label="What next? button" style={{ display: 'flex', gap: 6 }}>
@@ -4288,11 +4270,9 @@ export default function NetballManager() {
      through cols() and pick() while everything below renders. */
   const deviceKind = useDevice();
   setDevice(deviceKind);
-  const [menuOpen, setMenuOpen] = useState(false);   // reading settings, match engine, save, quit
-  /* Game options, kept in this browser. The engine choice is handed to the
-     match adapter on every render, so the other clubs' fixtures use it too. */
+  const [menuOpen, setMenuOpen] = useState(false);   // reading settings, options, save, quit
+  /* Game options, kept in this browser. */
   const [options, setOptionsState] = useState(loadOptions);
-  setMatchEngine(options.engine);
   const changeOptions = useCallback((patch) => {
     setOptionsState((o) => {
       const next = { ...o, ...patch };
@@ -4569,9 +4549,6 @@ export default function NetballManager() {
         kits: fixtureKits,
         // Each girl's trust in you, which she carries onto court (trust plan P5).
         trust: trustOnCourt(you),
-        // The engine chosen in Options (the worker has its own copy of the
-        // adapter, so it is passed, not read from the page's setting).
-        engine: options.engine,
       },
     ];
     setMatchError(null);
@@ -4633,7 +4610,7 @@ export default function NetballManager() {
     setTab('match');
     setRunning(true);
     force((n) => n + 1);
-  }, [lineup, instructions, opponent, you, tactics, atHome, league.week, league.seasonNo, speed, slowCircle, publishLiveFrame, fixtureKits, options.engine]);
+  }, [lineup, instructions, opponent, you, tactics, atHome, league.week, league.seasonNo, speed, slowCircle, publishLiveFrame, fixtureKits]);
 
   const confirmLineup = useCallback(() => {
     if (!matchRef.current || !lineupValid(lineup, you.avail)) return;
@@ -6214,7 +6191,7 @@ export default function NetballManager() {
             <h2 style={S.h}>Reading settings</h2>
             <ReadingSettings reading={reading} onChange={changeReading} S={S} compact />
             <h2 style={{ ...S.h, marginTop: 18 }}>Options</h2>
-            <OptionsPanel options={options} onChange={changeOptions} S={S} matchOn={!!(m && !m.finished)} />
+            <OptionsPanel options={options} onChange={changeOptions} S={S} />
           </div>
         )}
 
@@ -6805,31 +6782,29 @@ export default function NetballManager() {
                     </h2>
                     <PlanPicker value={tactics} familiarity={you.familiarity} onPick={pick} />
 
-                    {(inMatch ? m.engine : options.engine) !== 'emulate' && (
-                      <div style={{ marginBottom: 9 }} data-ga-role>
-                        <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'),
-                                      textTransform: tt('uppercase'), marginBottom: 4 }}>
-                          <Info title="Your GA" width={260}
-                                body="How your team uses its GA. It does not need practising, and you can change it at any time. Whoever wears the bib takes the role.">
-                            <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Your GA</span>
-                          </Info>
-                        </div>
-                        <div style={{ display: 'grid', gap: 6, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-                          {Object.entries(GA_ROLE_CHOICES).map(([key, role]) => {
-                            const on = gaRoleOf(tactics) === key;
-                            return (
-                              <button key={key} onClick={() => pick('gaRole', key)} aria-pressed={on} title={`${role.text} ${role.suits}`} style={tile(on)}>
-                                <GaRoleIcon role={key} />
-                                <span style={{ fontSize: fs(11), fontWeight: 700, lineHeight: lh(1.3) }}>{on && '✓ '}{role.label}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                        <div style={{ fontSize: fs(11), color: fg('#A8977A'), marginTop: 6, lineHeight: lh(1.5), maxWidth: '65ch' }}>
-                          {GA_ROLE_CHOICES[gaRoleOf(tactics)].text} {GA_ROLE_CHOICES[gaRoleOf(tactics)].suits}
-                        </div>
+                    <div style={{ marginBottom: 9 }} data-ga-role>
+                      <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'),
+                                    textTransform: tt('uppercase'), marginBottom: 4 }}>
+                        <Info title="Your GA" width={260}
+                              body="How your team uses its GA. It does not need practising, and you can change it at any time. Whoever wears the bib takes the role.">
+                          <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Your GA</span>
+                        </Info>
                       </div>
-                    )}
+                      <div style={{ display: 'grid', gap: 6, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+                        {Object.entries(GA_ROLE_CHOICES).map(([key, role]) => {
+                          const on = gaRoleOf(tactics) === key;
+                          return (
+                            <button key={key} onClick={() => pick('gaRole', key)} aria-pressed={on} title={`${role.text} ${role.suits}`} style={tile(on)}>
+                              <GaRoleIcon role={key} />
+                              <span style={{ fontSize: fs(11), fontWeight: 700, lineHeight: lh(1.3) }}>{on && '✓ '}{role.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div style={{ fontSize: fs(11), color: fg('#A8977A'), marginTop: 6, lineHeight: lh(1.5), maxWidth: '65ch' }}>
+                        {GA_ROLE_CHOICES[gaRoleOf(tactics)].text} {GA_ROLE_CHOICES[gaRoleOf(tactics)].suits}
+                      </div>
+                    </div>
 
                     {!(m && m.finished) && (
                       <div style={{ marginBottom: 9 }}>

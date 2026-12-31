@@ -87,8 +87,7 @@ If `make-saves.mjs` says no career gave the screen it needs, widen the seeds
 or clubs it tries.
 
 A match takes two or three seconds, so what `make-saves.mjs` costs is how many
-it plays on the game's own engine (`'chain'`). Use the quick one (`'emulate'`)
-for a season only if nothing from it can be seen in a screenshot.
+it plays. Keep the careers it has to try few.
 
 ## What the help may say
 

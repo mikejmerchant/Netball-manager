@@ -1,7 +1,6 @@
 # Netball Manager — deployable build
 
-The **emulation engine** ships here. The simulation is still in the tree and
-still passes its own tests, but it no longer runs the matches you play.
+The **pass-chain engine** ships here, and is the only match engine.
 
 Verified (in the original project): `npm run build` succeeds, every asset serves 200 from `dist/`, the
 component renders 5/5 clean headlessly, and the full test suite passes.
@@ -56,10 +55,10 @@ the engine beside the artifact, and leaving it out failed the build with
 
 | file | what |
 |---|---|
-| `src/emulate.js` | the possession model — management state in, outcomes out (the older engine, still selectable in Options) |
+| `src/emulate.js` | what is left of the first engine (taken out 28 Dec 2026): bib fit, temperament, trust and notability, which the pass chain reads |
 | `src/picture.js` | choreography — a possession in, a watchable picture out (the real passes, for the pass chain) |
-| `src/emulate-match.js` | the adapter: runs either engine behind the interface the UI and worker drive |
-| `src/chain.js`, `src/chain-live.js` | the pass-chain engine (the default): every pass of a possession, decided and explained |
+| `src/emulate-match.js` | the adapter: runs the engine behind the interface the UI and worker drive |
+| `src/chain.js`, `src/chain-live.js` | the match engine, the pass chain: every pass of a possession, decided and explained |
 | `src/court.js` | the court's measurements and position rules |
 | `src/engine.js` | the façade. Re-exports the match functions from the adapter |
 

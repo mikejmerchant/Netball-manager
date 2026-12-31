@@ -50,7 +50,7 @@ export const HELP_ENTRIES = [
       'There are six tabs, each with a picture: News, Squad, Training, Match, League and Club. Squad, Match, League and Club have more than one page. Their pages are in the row underneath. You can open them in any order. Some things only open at the right point in the week.',
       'Match has everything about match day, in order: Line-up, Match plan, Court, Week review and Replays. League has the Table, the Fast5 Cup, the Season and the Record. Club has Name and kit, and Finances.',
       'A tab with something waiting for you is marked. Tap it to go straight there.',
-      'Three buttons are at the top of every screen: the Notebook, this Help, and settings. Settings has the reading settings, the match engine, the What next? button, SAVE and QUIT.',
+      'Three buttons are at the top of every screen: the Notebook, this Help, and settings. Settings has the reading settings, the What next? button, SAVE and QUIT.',
     ],
     see: ['week', 'new-game', 'saving'],
   },
@@ -103,7 +103,7 @@ export const HELP_ENTRIES = [
     text: [
       'A picture beside each player’s name helps you find her without reading. She keeps the same picture for as long as she is at your club.',
       'Choose what you see under Player pictures in settings, or on the title screen. Portraits are drawings of your players. Animals gives each player her own animal face. None shows names only.',
-      'In lists you see a portrait’s head and hair. On her own page you see her in your club’s kit, with a bib showing the position she usually plays. If you change the kit, the portraits change too.',
+      'In lists you see a portrait’s head and hair. On her own page you see her in your club’s kit, with a bib showing the position she usually plays. Bibs and headbands are in your kit’s colours. If you change the kit, the portraits change too.',
       'Only players at your club have a picture, in the first team and the reserves. You can change the setting at any time.',
     ],
     see: ['reading', 'player-detail', 'club'],

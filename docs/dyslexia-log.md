@@ -598,7 +598,13 @@ risk is the one in V3: human faces look alike at list size.
 - The bib's W is five pixels wide. At three, WD read as HD.
 - Nothing on the match court (V4).
 
-**Outcome.** *To be reported.* Things to try: ask her to find a player in the
+**Changed after first use (28 December 2026).** *"This is working great.
+However the players' headbands and bib colours don't match the team strip."*
+The bib had the colour of her position and headbands came in five colours.
+Both now use the kit's two colours. Headbands therefore tell players apart
+less than they did, so hair and skin do more of that work.
+
+**Outcome.** Portraits kept. *Reading: to be reported.* Things to try: ask her to find a player in the
 squad table with Portraits, then with Animals, and time both. After a few
 matches, cover the names on the line-up and ask who is who. Watch for two
 players she mixes up, and whether losing an animal she already knew is a
