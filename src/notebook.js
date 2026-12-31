@@ -11,10 +11,11 @@
                                                lines about no one player
        pages: { [playerId]: { text, log: [entry] } },
 
-   The manager sees one notebook (the Notebook tab): every page's entries in
-   one list, newest first, each marked with the girl it is about. Pages are
-   only how the entries are filed, so a girl's own lines can still be found
-   (the check-in shows her latest pinned line).
+   The manager sees a card for each girl, with a few short facts read from
+   her lines (note-facts.js) and every line in full folded under them, and
+   two pages of plans (notebook-plan.js: `ideas` and `draft`, kept here too).
+   The check-in shows her latest pinned line. Lines the manager writes are
+   pinned; other lines could be, until V29 of the dyslexia log.
        next,                                   the next entry id
      }
      entry = { n, seasonNo, week, kind, her?, you?, reaction?, outcome?,
@@ -130,14 +131,6 @@ function clubNote(league, club, text) {
 function logOf(club, playerId) {
   if (!club.notebook) return null;
   return playerId ? club.notebook.pages[playerId] : notebookOf(club).club;
-}
-
-export function togglePin(club, playerId, n) {
-  const page = logOf(club, playerId);
-  const e = page && page.log.find((x) => x.n === n);
-  if (!e) return false;
-  if (e.pinned) delete e.pinned; else e.pinned = true;
-  return !!e.pinned;
 }
 
 export function removeNote(club, playerId, n) {

@@ -287,15 +287,22 @@ try {
     await p.getByRole('button', { name: /^ask$/i }).click(); await p.waitForTimeout(300);
   }
   await shot(p.getByRole('button', { name: /^stop being captain$/i }).locator('xpath=../..'), 'club-roles');
-  // The notebook, opened from her page at what was said with her, with a pinned line.
+  // The notebook, opened from her page: her card comes first, open. Then its
+  // other pages, checked: Team from where they see themselves, Match filled.
   await p.getByRole('button', { name: /^📓 notebook$/i }).first().click(); await p.waitForTimeout(250);
-  await p.locator('input[aria-label="A line to pin"]').fill('Told her she will start at GS next week');
-  await p.getByRole('button', { name: /^pin a note$/i }).click(); await p.waitForTimeout(250);
-  await shot(panelOf(p, 'Notebook'), 'notebook');
-  // The whole notebook, everyone together: checked, not pictured.
-  await p.locator('select[aria-label="Show entries about"]').selectOption('');
-  await p.waitForTimeout(200);
-  await check(panelOf(p, 'Notebook'), 'club-notebook');
+  {
+    const card = p.locator('[data-note-card]').first();
+    await card.locator('input').fill('Told her she will start at GS next week');
+    await card.getByRole('button', { name: /^add$/i }).click(); await p.waitForTimeout(250);
+    await shot(card, 'notebook');
+    await check(p.locator('[data-notebook]'), 'notebook players');
+    await p.click('[data-note-page="team"]'); await p.waitForTimeout(150);
+    await p.click('[data-start-team]'); await p.waitForTimeout(150);
+    await check(p.locator('[data-notebook]'), 'notebook team');
+    await p.click('[data-note-page="match"]'); await p.waitForTimeout(150);
+    await p.click('[data-fill-team]'); await p.waitForTimeout(250);
+    await shot(p.locator('[data-notebook]'), 'notebook-match');
+  }
   await go(p, 'squad', 'squads');
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);
   await p.locator('button:has-text("INVITE")').nth(0).click(); await p.waitForTimeout(150);

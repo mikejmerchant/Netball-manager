@@ -22,3 +22,7 @@ html[data-device="tablet"] .nm-nav button { min-height: 40px; }
 /* Text inputs at 16px on phones, so iOS does not zoom in when one is tapped. */
 html[data-device="mobile"] input[type="text"], html[data-device="mobile"] input:not([type]),
 html[data-device="mobile"] select, html[data-device="mobile"] textarea { font-size: 16px !important; }
+
+/* A name that opens a drop-down laid invisibly over it (the notebook): the
+   focus ring goes on the name. */
+.nm-pick:focus-within { outline: 3px solid #C08A3E; outline-offset: 1px; }

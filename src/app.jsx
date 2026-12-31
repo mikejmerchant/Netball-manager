@@ -132,9 +132,14 @@ import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './k
 import { HELP_ENTRIES, HELP_SECTIONS } from './help.js';
 import { checkIn, replyToCheckIn, REPLIES, roleReaction, wordWithHer } from './checkin.js';
 import {
-  allEntries, pinnedLine, setPageText, setClubText, addNote, togglePin, removeNote,
+  allEntries, pageEntries, pinnedLine, setPageText, setClubText, addNote, removeNote,
   notebookOf, logEntry, NOTEBOOK_TEXT_MAX, NOTE_LINE_MAX,
 } from './notebook.js';
+import { factsAbout } from './note-facts.js';
+import {
+  QUARTERS, ideasOf, ideasFor, toggleIdea, setChoice, startIdeas, toDecide,
+  draftOf, draftEmpty, setDraft, setDraftCell, quartersOf, fillFromIdeas,
+} from './notebook-plan.js';
 import { quarterObservations } from './observations.js';
 import { barsFromOldRecap, matchBars } from './match-bars.js';
 import { MatchBars, MatchStars } from './MatchBars.jsx';
@@ -1690,7 +1695,7 @@ function StarOverview({ you, onOpen, S }) {
    change it before pressing Start quarter. A last row counts each girl's
    quarters, so nobody is left on the bench all match by accident.
    ============================================================ */
-function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, playPart, S }) {
+function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, onFill, noted, playPart, S }) {
   const squad = you.team.players;
   const names = squad.map((q) => q.name);
   const byId = new Map(squad.map((p) => [p.id, p]));
@@ -1711,6 +1716,11 @@ function MatchPlanSheet({ you, plan, currentQ, onSet, onCopy, playPart, S }) {
       <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '0 0 10px', lineHeight: lh(1.5), maxWidth: '65ch' }}>
         Plan who plays where in every quarter. Quarter 1 is your team sheet. At each quarter break, the team sheet is filled in from this plan. You can still change it before the quarter starts.
       </p>
+      {currentQ !== null && (
+        <button data-fill-notebook onClick={onFill} style={{ ...S.btn(false), display: 'inline-flex', alignItems: 'center', gap: 7, padding: '8px 14px', marginBottom: 10 }}>
+          <Icon name="notebook" />{noted ? 'Fill from notebook' : 'Plan the match in the notebook'}
+        </button>
+      )}
       <div className="nm-scroll-x">
         <table style={{ borderCollapse: 'collapse', width: '100%' }}>
           <thead>
@@ -3132,7 +3142,6 @@ function ChatBubble({ chat, onReply, pinned = null, S }) {
    and when, gathered from what the screen already showed, plus the
    manager's own notes. It never shows anything the game keeps hidden. */
 const NOTE_KIND = { checkin: 'Check-in', word: 'A word with her', talk: 'Position talk', role: 'Role', squad: 'Squad', note: 'Your note' };
-const NOTE_SHOW = 25;
 
 /* Free text, kept locally while typing and saved when you leave the box. */
 function NotebookText({ value, onSave, label }) {
@@ -3154,21 +3163,15 @@ function NotebookText({ value, onSave, label }) {
   );
 }
 
-function NotebookEntry({ e, who, onPin, onRemove, S }) {
+function NotebookEntry({ e, onRemove, S }) {
   const tone = e.outcome === 'good' ? ac('#9FD8A8') : e.outcome === 'bad' ? ac('#E5A99B') : fg('#C4B49A');
   return (
     <div style={{ padding: '7px 0', borderBottom: `1px solid ${bd('#2A241C')}`, fontSize: fs(11.5), lineHeight: lh(1.5) }}>
       <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
-        {who && <strong style={{ color: fg('#E8DCC6'), fontSize: fs(12) }}>{who}</strong>}
         <span style={{ flex: 1, fontSize: fs(9.5), color: fg('#8A7758'), letterSpacing: ls('0.6px'), textTransform: tt('uppercase') }}>
-          {e.pinned ? '📌 ' : ''}{NOTE_KIND[e.kind]} · season {e.seasonNo}, week {e.week}
+          {NOTE_KIND[e.kind]} · season {e.seasonNo}, week {e.week}
         </span>
-        <button onClick={() => onPin(e.n)} title={e.pinned ? 'Unpin it' : 'Pin it to the top of the notebook'}
-                style={{ ...S.btn(false), padding: '2px 7px', fontSize: fs(9.5) }}>{up(e.pinned ? 'UNPIN' : 'PIN')}</button>
-        {e.kind === 'note' && (
-          <button onClick={() => onRemove(e.n)} title="Delete your note"
-                  style={{ ...S.btn(false), padding: '2px 7px', fontSize: fs(9.5) }}>{up('DELETE')}</button>
-        )}
+        {e.kind === 'note' && <RubOut onClick={() => onRemove(e.n)} S={S} />}
       </div>
       {e.her && <div style={{ color: fg('#EDE2CC') }}>💬 {e.her}</div>}
       {e.text && <div style={{ color: fg('#E8DCC6') }}>{e.text}</div>}
@@ -3183,85 +3186,319 @@ function NotebookEntry({ e, who, onPin, onRemove, S }) {
   );
 }
 
-/* The one notebook, on its own tab: everything that was said and done with
-   every girl, and the manager's own lines, in one list. Each entry is marked
-   with the girl it is about. Show can narrow it to one girl (a player's
-   NOTEBOOK button opens it that way). */
-function NotebookTab({ league, you, only, setOnly, onChange, S }) {
+/* THE NOTEBOOK (dyslexia log, V29). Three pages that look and work alike:
+   Players (what do I know about her?), Team (who could play where?) and
+   Match (who plays in each quarter?). A position is pencilled in once and
+   all three use it. The note box is in the same place on every page. */
+const NOTE_PAGES = [['players', 'squad', 'Players'], ['team', 'lineup', 'Team'], ['match', 'quarters', 'Match']];
+const RubOut = ({ onClick, S }) => (
+  <button onClick={onClick} title="Delete your note" style={{ ...S.btn(false), padding: '2px 7px', fontSize: fs(9.5) }}>{up('DELETE')}</button>
+);
+const noteField = () => ({
+  padding: '8px 10px', borderRadius: 6, background: bg('#17130E'), color: fg('#EDE2CC'), minWidth: 0,
+  border: `1px solid ${bd('#4A3D2A')}`, fontFamily: 'inherit', fontSize: fs(12),
+});
+function NoteBox({ label, onAdd, S }) {
   const [line, setLine] = useState('');
-  const [about, setAbout] = useState('');
-  const [more, setMore] = useState(false);
-  useEffect(() => { setMore(false); setAbout(only && only !== 'club' ? only : ''); }, [only]);
-  const nb = notebookOf(you);
-  const people = [...you.team.players, ...(you.development || [])];
-  const byId = new Map(people.map((p) => [p.id, p]));
-  const { pinned, log: all, pageTexts } = allEntries(you, only);
-  const log = more ? all : all.slice(0, NOTE_SHOW);
-  const who = (id) => {
-    if (!id) return <span>🏠 The club</span>;
-    const p = byId.get(id);
-    return p ? <span><Face you={you} p={p} />{p.name}</span> : <span>A former player</span>;
-  };
-  const pin = (id) => (n) => { togglePin(you, id, n); onChange(); };
-  const remove = (id) => (n) => { removeNote(you, id, n); onChange(); };
-  const add = () => { if (addNote(league, you, about || null, line)) { setLine(''); onChange(); } };
-  const field = {
-    padding: '5px 8px', borderRadius: 5, background: bg('#17130E'), color: fg('#EDE2CC'),
-    border: `1px solid ${bd('#4A3D2A')}`, fontFamily: 'inherit', fontSize: fs(11.5),
-  };
-  const row = ({ e, playerId }) => (
-    <NotebookEntry key={e.n} e={e} who={only && only !== 'club' ? null : who(playerId)} onPin={pin(playerId)} onRemove={remove(playerId)} S={S} />
-  );
-  const shownTexts = pageTexts.filter((t) => byId.has(t.playerId));
+  const add = () => { if (onAdd(line)) setLine(''); };
   return (
-    <div style={{ ...S.panel, marginBottom: 12, maxWidth: 820 }}>
-      <h2 style={S.h}>📓 Notebook</h2>
-      <div style={{ fontSize: fs(11), color: fg('#8A7758'), marginBottom: 8, lineHeight: lh(1.5) }}>
-        What was said, and when, with every player, and your own notes. Players remember what you tell them.
+    <div style={{ display: 'flex', gap: 6 }}>
+      <input value={line} maxLength={NOTE_LINE_MAX} onChange={(e) => setLine(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
+             placeholder={label} aria-label={label} style={{ ...noteField(), flex: 1 }} />
+      <button onClick={add} disabled={!line.trim()} style={{ ...S.btn(!!line.trim()), padding: '6px 14px' }}>{up('ADD')}</button>
+    </div>
+  );
+}
+const Bib = ({ pos, w = 34 }) => (
+  <span style={{ display: 'inline-grid', placeItems: 'center', width: w, height: 26, borderRadius: 4, flex: 'none', background: bg(POSITIONS[pos].colour), color: fg('#191510'), fontWeight: 800, fontSize: fs(11) }}>{pos}</span>
+);
+const Fact = ({ icon, name, children }) => (
+  <div style={{ display: 'flex', gap: 8, marginTop: 3, fontSize: fs(12), lineHeight: lh(1.45) }}>
+    <span aria-hidden="true" style={{ width: '1.4em', flex: 'none', textAlign: 'center' }}>{icon}</span>
+    <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>{name && <strong style={{ color: fg('#E8DCC6') }}>{name} </strong>}{children}</span>
+  </div>
+);
+
+function NotebookCard({ league, you, p, ideas, onChange, startOpen, S }) {
+  const [open, setOpen] = useState(!!startOpen);
+  const [picking, setPicking] = useState(false);
+  const { pinned, log, text } = pageEntries(you, p.id);
+  const entries = [...pinned, ...log].sort((a, b) => b.n - a.n);
+  const notes = entries.filter((e) => e.kind === 'note');
+  const f = factsAbout(entries, { seasonNo: league.seasonNo, pref: preferredPos(p), inFirstTeam: you.team.players.includes(p) });
+  const mine = ideasFor(ideas, p.id);
+  const mentee = menteeOf(you, p);
+  const act = (fn) => { fn(); onChange(); };
+  const wk = (x) => <span style={{ color: fg('#8A7758') }}> (week {x.week})</span>;
+  return (
+    <div data-note-card={p.id} style={{ ...S.panel, padding: '11px 13px', minWidth: 0 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 10px', alignItems: 'baseline', marginBottom: 4 }}>
+        <strong style={{ flex: '1 1 auto', fontSize: fs(13.5), color: fg('#EDE2CC') }}><Face you={you} p={p} />{p.name}{you.captainId === p.id ? ' (captain)' : ''}</strong>
+        <span style={{ fontSize: fs(11), color: fg('#8A7758') }}>{isAllRounder(p) ? 'Plays anywhere' : `Sees herself as ${POSITIONS[preferredPos(p)].name}`}</span>
       </div>
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-        <input value={line} maxLength={NOTE_LINE_MAX} onChange={(e) => setLine(e.target.value)}
-               onKeyDown={(e) => { if (e.key === 'Enter') add(); }}
-               placeholder="A line to remember, e.g. told Mia she'd start next week" aria-label="A line to pin"
-               style={{ ...field, flex: '1 1 260px' }} />
-        <select value={about} onChange={(e) => setAbout(e.target.value)} aria-label="Who the line is about" style={field}>
-          <option value="">About: the club</option>
-          {people.map((p) => <option key={p.id} value={p.id}>About: {p.name}</option>)}
-        </select>
-        <button onClick={add} style={{ ...S.btn(true), padding: '4px 10px', fontSize: fs(10) }}>{up('PIN A NOTE')}</button>
+      {f.wants.map((w) => <Fact key={w.id} icon="🙋" name="Wants">{w.text}{wk(w)}</Fact>)}
+      {f.lately && <Fact icon="💬" name="Lately">{f.lately.text}{wk(f.lately)}</Fact>}
+      {f.said && <Fact icon="🗣️" name="You">{f.said.text}{wk(f.said)}</Fact>}
+      {f.talk && <Fact icon="💡" name="You suggested">{f.talk.text}{wk(f.talk)}</Fact>}
+      {mentee && <Fact icon="🤝" name="Looks after">{mentee.name}</Fact>}
+      {notes.length > 0 && <Fact icon="✏️" name="Your note">{notes[0].text}</Fact>}
+      {!f.spoken && <Fact icon="💬"><span style={{ color: fg('#8A7758') }}>You have not spoken this season</span></Fact>}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', marginTop: 9 }}>
+        <span style={{ fontSize: fs(11.5), color: fg('#8A7758') }}>Your idea</span>
+        {picking ? POS_ORDER.map((pos) => {
+          const on = mine.includes(pos);
+          return (
+            <button key={pos} aria-pressed={on} aria-label={`${POSITIONS[pos].name}${on ? ', pencilled in' : ''}`} onClick={() => act(() => toggleIdea(you, pos, p.id))}
+                    style={{ ...S.btn(false), padding: 3, lineHeight: 1, minWidth: 42, border: `2px ${on ? 'solid' : 'dashed'} ${bd(on ? '#C08A3E' : '#4A3F30')}` }}>
+              <span style={{ opacity: on ? 1 : 0.75 }}><Bib pos={pos} /></span>
+              <span aria-hidden="true" style={{ display: 'block', fontSize: fs(9.5), height: '1.1em', marginTop: 2 }}>{on ? '✓' : ''}</span>
+            </button>
+          );
+        }) : mine.map((pos) => <Bib key={pos} pos={pos} />)}
+        <button data-pick-bib onClick={() => setPicking((x) => !x)} aria-expanded={picking} style={{ ...S.btn(picking), padding: '4px 10px', fontSize: fs(11) }}>
+          {picking ? 'Done' : mine.length ? 'Change' : '+ Position'}
+        </button>
       </div>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 10 }}>
-        <span style={{ fontSize: fs(10.5), color: fg('#8A7758') }}>Show:</span>
-        <select value={only || ''} onChange={(e) => setOnly(e.target.value || null)} aria-label="Show entries about" style={field}>
-          <option value="">Everyone</option>
-          <option value="club">The club only</option>
-          {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </div>
-      {pinned.map(row)}
-      {!only && (
-        <NotebookText label="Plans, things to try, notes on the opposition" value={nb.club.text} S={S}
-                      onSave={(t) => { setClubText(you, t); onChange(); }} />
-      )}
-      {shownTexts.length > 0 && (!only || only !== 'club') && (
-        <div style={{ marginTop: 6 }}>
-          {shownTexts.map(({ playerId, text }) => (
-            <NotebookText key={playerId} label={<>Longer notes on {who(playerId)}</>} value={text} S={S}
-                          onSave={(t) => { setPageText(you, playerId, t); onChange(); }} />
-          ))}
+      <button data-note-more aria-expanded={open} onClick={() => setOpen((o) => !o)}
+              style={{ display: 'block', width: '100%', textAlign: 'left', marginTop: 9, padding: '8px 0 0', background: 'none', border: 0, borderTop: `1px solid ${bd('#2A241C')}`,
+                       color: fg('#A8977A'), fontFamily: 'inherit', fontSize: fs(11.5), cursor: 'pointer' }}>
+        Notes and what was said{entries.length ? ` (${entries.length})` : ''} <span aria-hidden="true">{open ? '▾' : '▸'}</span>
+      </button>
+      {open && (
+        <div style={{ marginTop: 8 }}>
+          <NoteBox label={`A note about ${p.name.split(' ')[0]}`} onAdd={(t) => { const e = addNote(league, you, p.id, t); if (e) onChange(); return e; }} S={S} />
+          {text && <NotebookText label="Your longer note" value={text} onSave={(t) => act(() => setPageText(you, p.id, t))} />}
+          {entries.map((e) => <NotebookEntry key={e.n} e={e} onRemove={(n) => act(() => removeNote(you, p.id, n))} S={S} />)}
         </div>
       )}
-      <div style={{ marginTop: 10 }}>
-        {log.length === 0 && pinned.length === 0 && (
-          <div style={{ fontSize: fs(11), color: fg('#8A7758') }}>Nothing yet. Check-ins, talks and squad moves are written here as they happen.</div>
-        )}
-        {log.map(row)}
-        {!more && all.length > NOTE_SHOW && (
-          <button onClick={() => setMore(true)} style={{ ...S.btn(false), padding: '3px 9px', fontSize: fs(10), marginTop: 6 }}>
-            {up(`SHOW ALL ${all.length}`)}
+    </div>
+  );
+}
+
+function NotebookPlayers({ league, you, only, onChange, S }) {
+  const ideas = ideasOf(you);
+  const byPos = (list) => [...list].sort((a, b) => (b.id === only) - (a.id === only)
+    || POS_ORDER.indexOf(preferredPos(a)) - POS_ORDER.indexOf(preferredPos(b)) || a.name.localeCompare(b.name));
+  const grid = (list) => (
+    <div style={{ display: 'grid', gap: 10, alignItems: 'start', gridTemplateColumns: isMobile() ? 'minmax(0, 1fr)' : `repeat(auto-fill, minmax(${dyslexic() ? 380 : 300}px, 1fr))` }}>
+      {list.map((p) => <NotebookCard key={p.id} league={league} you={you} p={p} ideas={ideas} onChange={onChange} startOpen={p.id === only} S={S} />)}
+    </div>
+  );
+  const dev = you.development || [];
+  /* Opened from her page: she comes first, wherever she plays. */
+  const devFirst = dev.find((p) => p.id === only);
+  return (
+    <>
+      {grid(byPos(devFirst ? [devFirst, ...you.team.players] : you.team.players))}
+      {dev.length > (devFirst ? 1 : 0) && <Fold id="note-reserves" title="Reserves" sum={`${dev.length} players`} body={grid(byPos(dev.filter((p) => p !== devFirst)))} S={S} />}
+    </>
+  );
+}
+
+/* A drop-down of the whole club, with anyone pencilled in there first. */
+function PlayerOptions({ you, list, firstIds, allow = () => true }) {
+  const names = list.map((p) => p.name);
+  const opt = (p) => <option key={p.id} value={p.id} disabled={!allow(p)}>{showAnimals() ? `${faceOf(you, p)} ` : ''}{shortName(p.name, names)} · {prefLabel(p)}{allow(p) ? '' : ' (out)'}</option>;
+  const first = firstIds.map((id) => list.find((p) => p.id === id)).filter(Boolean);
+  const rest = list.filter((p) => !firstIds.includes(p.id));
+  return first.length ? <><optgroup label="Your ideas">{first.map(opt)}</optgroup><optgroup label="Everyone else">{rest.map(opt)}</optgroup></> : rest.map(opt);
+}
+const firstName = (p, among) => {
+  const [f, ...rest] = p.name.split(' ');
+  return rest.length && among.some((o) => o !== p && o.name.split(' ')[0] === f) ? `${f} ${rest[rest.length - 1][0]}` : f;
+};
+const listOf = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+
+/* A name you tap to change it: the drop-down lies over the words, so a name
+   is never cut short by the arrow. */
+const PICK_EDGE = {
+  plain: () => `2px solid ${bd('#2C251C')}`, add: () => `2px dashed ${bd('#4A3F30')}`,
+  gap: () => `2px dashed ${ac('#B44A3E')}`, change: () => `2px solid ${bd('#C08A3E')}`,
+};
+const gapStyle = () => ({ border: PICK_EDGE.gap(), color: ac('#E5A99B') });
+function PickName({ label, value, onPick, style, children, options }) {
+  return (
+    <span className="nm-pick" style={{ position: 'relative', display: 'grid', alignItems: 'center', minHeight: 38, padding: '4px 6px', borderRadius: 6, boxSizing: 'border-box',
+                                       fontSize: fs(12), lineHeight: 1.25, background: dyslexic() ? palette().page : '#17130E', color: fg('#E8DCC6'), border: PICK_EDGE.plain(), ...style }}>
+      <span aria-hidden="true">{children}</span>
+      <select aria-label={label} value={value || ''} onChange={(e) => onPick(e.target.value)}
+              style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', opacity: 0, cursor: 'pointer' }}>
+        <option value="">Nobody</option>
+        {options}
+      </select>
+    </span>
+  );
+}
+
+function NotebookTeam({ you, onChange, S }) {
+  const ideas = ideasOf(you);
+  const all = [...you.team.players, ...(you.development || [])];
+  const byId = new Map(all.map((p) => [p.id, p]));
+  const name = (id) => firstName(byId.get(id), all);
+  const left = toDecide(you);
+  const act = (fn) => { fn(); onChange(); };
+  const nothing = left.empty.length === POS_ORDER.length;
+  const small = { fontSize: fs(10.5), color: fg('#8A7758') };
+  return (
+    <>
+      <div style={S.panel}>
+        <h2 style={S.h}>Who could play where</h2>
+        {nothing && (
+          <button data-start-team onClick={() => act(() => startIdeas(you, preferredPos, posKeyAvg))} style={{ ...S.btn(true), width: '100%', padding: '10px 12px', marginBottom: 10 }}>
+            Start with the position each player sees as hers
           </button>
         )}
+        <div style={{ display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) minmax(0, 1fr)', gap: 6, alignItems: 'center' }}>
+          <span /><span style={small}>First choice</span><span style={small}>Second choice</span>
+          {POS_ORDER.map((pos) => (
+            <React.Fragment key={pos}>
+              <Bib pos={pos} />
+              {[0, 1].map((slot) => {
+                const p = byId.get(ideas[pos][slot]);
+                return (
+                  <PickName key={slot} label={`${POSITIONS[pos].name}, ${slot ? 'second' : 'first'} choice`} value={p && p.id} onPick={(id) => act(() => setChoice(you, pos, slot, id))}
+                            style={p ? null : slot ? { border: PICK_EDGE.add(), color: fg('#8A7758') } : gapStyle()}
+                            options={<PlayerOptions you={you} list={all} firstIds={[]} />}>
+                    {p ? <><Face you={you} p={p} gap={5} />{firstName(p, all)}</> : slot ? '+ Add' : 'Nobody yet'}
+                  </PickName>
+                );
+              })}
+              {ideas[pos].length > 2 && <span style={{ ...small, gridColumn: '2 / -1' }}>Also: {listOf(ideas[pos].slice(2).map(name))}</span>}
+            </React.Fragment>
+          ))}
+        </div>
       </div>
+      {!nothing && (
+        <div data-to-decide style={S.panel}>
+          <h2 style={S.h}>Still to decide</h2>
+          {left.empty.length > 0 && <Fact icon="⚠️" name="Nobody yet:">{listOf(left.empty)}</Fact>}
+          {left.twice.map((x) => <Fact key={x.id} icon="⚠️" name={`${name(x.id)}:`}>first choice at {listOf(x.at)}</Fact>)}
+          {left.noSecond.length > 0 && <Fact icon="👥" name="No second choice:">{listOf(left.noSecond)}</Fact>}
+          {left.noIdea.length > 0 && <Fact icon="👤" name="No position yet:">{listOf(left.noIdea.map(name))}</Fact>}
+          {!left.empty.length && !left.twice.length && !left.noSecond.length && !left.noIdea.length && <Fact icon="✓">Everyone has a place.</Fact>}
+        </div>
+      )}
+    </>
+  );
+}
+
+function NotebookMatch({ league, you, opponent, atHome, onChange, onTeam, S }) {
+  const [undo, setUndo] = useState(null);
+  const squad = you.team.players;
+  const ok = (p) => you.avail[p.id] && isAvailable(you.avail[p.id]);
+  const draft = draftOf(you);
+  const ideas = ideasOf(you);
+  const noIdeas = POS_ORDER.every((pos) => !ideas[pos].length);
+  const act = (fn) => { fn(); onChange(); };
+  const cell = (q, pos) => squad.find((p) => draft[q] && draft[q][pos] === p.id);
+  const counts = squad.map((p) => ({ p, n: quartersOf(draft, p.id) })).sort((a, b) => b.n - a.n || a.p.name.localeCompare(b.p.name));
+  /* What each of them asked for, against this plan. */
+  const asked = squad.flatMap((p) => {
+    const { pinned, log } = pageEntries(you, p.id);
+    return factsAbout([...pinned, ...log], { seasonNo: league.seasonNo, pref: preferredPos(p) }).wants
+      .filter((w) => w.id === 'bib' || w.id === 'minutes').map((w) => ({ p, w, n: quartersOf(draft, p.id, w.id === 'bib' ? preferredPos(p) : null) }));
+  });
+  const q4 = (n) => (n ? `${n} ${n === 1 ? 'quarter' : 'quarters'}` : 'none yet');
+  const some = !draftEmpty(draft);
+  /* Bigger letters on a phone leave no room for four names in a row: a half
+     at a time, rather than a sheet that runs off the side. */
+  const halves = dyslexic() && isMobile() ? [[1, 2], [3, 4]] : [QUARTERS];
+  return (
+    <>
+      <div style={S.panel}>
+        <h2 style={S.h}>{opponent ? `Week ${league.week}: ${opponent.team.name}, ${atHome ? 'home' : 'away'}` : 'The next match'}</h2>
+        <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+          <button data-fill-team onClick={noIdeas ? onTeam : () => { setUndo(some ? draft : {}); act(() => setDraft(you, fillFromIdeas(ideas, squad, you.avail))); }}
+                  style={{ ...S.btn(true), flex: 1, padding: '10px 12px' }}>
+            {noIdeas ? 'Choose who could play where first' : 'Fill from your team'}
+          </button>
+          {undo && <button onClick={() => { act(() => setDraft(you, undo)); setUndo(null); }} style={{ ...S.btn(false), padding: '10px 12px' }}>Undo</button>}
+        </div>
+        {halves.map((qs) => <div key={qs[0]} className="nm-scroll-x" style={{ marginBottom: 6 }}>
+          <table style={{ borderCollapse: 'separate', borderSpacing: 3, width: '100%' }}>
+            <thead><tr><th />{qs.map((q) => <th key={q} style={{ fontSize: fs(11), color: fg('#8A7758'), padding: '2px 0 4px' }}>{qs.length < 4 ? `Quarter ${q}` : `Q${q}`}</th>)}</tr></thead>
+            <tbody>
+              {POS_ORDER.map((pos) => (
+                <tr key={pos}>
+                  <td style={{ width: 36, padding: 0 }}><Bib pos={pos} /></td>
+                  {qs.map((q) => {
+                    const p = cell(q, pos), before = q > 1 && cell(q - 1, pos);
+                    const out = p && !ok(p);
+                    return (
+                      <td key={q} style={{ padding: 0, width: `${Math.floor(94 / qs.length)}%` }}>
+                        <PickName label={`Quarter ${q}, ${POSITIONS[pos].name}`} value={p && p.id} onPick={(id) => { setUndo(null); act(() => setDraftCell(you, q, pos, id)); }}
+                                  style={{ textAlign: 'center', padding: '4px 3px', ...(!p || out ? gapStyle() : before && before !== p ? { border: PICK_EDGE.change() } : {}) }}
+                                  options={<PlayerOptions you={you} list={squad} firstIds={ideas[pos]} allow={ok} />}>
+                          {p ? <>{(!isMobile() || qs.length < 4) && <Face you={you} p={p} gap={5} />}{firstName(p, squad)}{out ? ' (out)' : dyslexic() && before && before !== p ? ' ⇄' : ''}</> : '?'}
+                        </PickName>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>)}
+        <p style={{ fontSize: fs(11), color: fg('#8A7758'), margin: '8px 0 0', lineHeight: lh(1.5) }}>
+          Tap a name to change it. {dyslexic() ? 'The ⇄ sign marks' : 'A gold edge is'} a change from the quarter before. When you are ready, press Fill from notebook on the Match plan page.
+        </p>
+      </div>
+      {some && (
+        <div style={S.panel}>
+          <h2 style={S.h}>Quarters each</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: isMobile() ? 'minmax(0, 1fr)' : 'repeat(auto-fill, minmax(240px, 1fr))', gap: '4px 18px' }}>
+            {counts.map(({ p, n }) => (
+              <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: fs(12) }}>
+                <span style={{ flex: 1, color: fg('#E8DCC6') }}><Face you={you} p={p} />{firstName(p, squad)}</span>
+                <span aria-hidden="true" style={{ display: 'inline-flex', gap: 3 }}>
+                  {QUARTERS.map((q) => <span key={q} style={{ width: 13, height: 13, borderRadius: 3, background: q <= n ? bd('#C08A3E') : 'transparent', border: `1px solid ${bd('#4A3F30')}` }} />)}
+                </span>
+                <strong style={{ minWidth: 22, textAlign: 'right' }}>{ok(p) || n ? n : 'out'}</strong>
+              </div>
+            ))}
+          </div>
+          {asked.length > 0 && <h2 style={{ ...S.h, margin: '14px 0 4px' }}>What they asked for</h2>}
+          {asked.map(({ p, w, n }) => <Fact key={p.id + w.id} icon={n ? '✓' : '🙋'} name={`${firstName(p, squad)}:`}>{w.text}. In this plan: {q4(n)}</Fact>)}
+        </div>
+      )}
+    </>
+  );
+}
+
+let lastNotePage = 'players';
+function NotebookTab({ league, you, only, opponent, atHome, onChange, S }) {
+  const [page, setPage] = useState(only ? 'players' : lastNotePage);
+  const go = (id) => { lastNotePage = id; setPage(id); };
+  const [allNotes, setAllNotes] = useState(false);
+  const nb = notebookOf(you);
+  const club = allEntries(you, 'club');
+  const notes = [...club.pinned, ...club.log].map((r) => r.e).sort((a, b) => b.n - a.n);
+  return (
+    <div data-notebook style={{ ...ONE_PAGE, maxWidth: page === 'players' ? 1180 : 820, marginBottom: 12 }}>
+      <nav aria-label="Notebook pages" className="nm-nav" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 6 }}>
+        {NOTE_PAGES.map(([id, icon, label]) => (
+          <button key={id} data-note-page={id} onClick={() => go(id)} aria-current={page === id ? 'page' : undefined}
+                  style={{ ...S.btn(page === id), padding: '9px 4px', display: 'inline-flex', justifyContent: 'center', alignItems: 'center', gap: 6 }}>
+            <Icon name={icon} />{label}
+          </button>
+        ))}
+      </nav>
+      <div>
+        <NoteBox label="Write a note" onAdd={(t) => { const e = addNote(league, you, null, t); if (e) onChange(); return e; }} S={S} />
+        {(allNotes ? notes : notes.slice(0, 2)).map((e) => (
+          <div key={e.n} style={{ display: 'flex', gap: 8, alignItems: 'baseline', marginTop: 6 }}>
+            <div style={{ flex: 1, minWidth: 0 }}><Fact icon="✏️">{e.text}</Fact></div>
+            <RubOut onClick={() => { removeNote(you, null, e.n); onChange(); }} S={S} />
+          </div>
+        ))}
+        {notes.length > 2 && (
+          <button onClick={() => setAllNotes((x) => !x)} style={{ ...S.btn(false), padding: '4px 10px', fontSize: fs(11), marginTop: 6 }}>{allNotes ? 'Show fewer notes' : `Show all ${notes.length} notes`}</button>
+        )}
+        {nb.club.text && <NotebookText label="Your longer note" value={nb.club.text} onSave={(t) => { setClubText(you, t); onChange(); }} />}
+      </div>
+      {page === 'players' && <NotebookPlayers league={league} you={you} only={only} onChange={onChange} S={S} />}
+      {page === 'team' && <NotebookTeam you={you} onChange={onChange} S={S} />}
+      {page === 'match' && <NotebookMatch league={league} you={you} opponent={opponent} atHome={atHome} onChange={onChange} onTeam={() => go('team')} S={S} />}
     </div>
   );
 }
@@ -4712,6 +4949,19 @@ export default function NetballManager() {
     if (q === planQRef.current) setLineup({ ...emptyLineup(), ...from });
     else setQuarterPlan((pl) => ({ ...pl, [q]: { ...emptyLineup(), ...from } }));
   }, []);
+  /* The match pencilled in the notebook, copied into the quarters still to
+     come. Where it has nobody, or somebody who cannot play, the sheet keeps
+     who it had. With nothing pencilled in yet, it opens the notebook there. */
+  const fillFromNotebook = () => {
+    const draft = draftOf(you);
+    if (draftEmpty(draft)) { lastNotePage = 'match'; setNotebookOnly(null); setTab('notebook'); return; }
+    const from = planQRef.current;
+    if (!from) return;
+    for (const q of QUARTERS.filter((x) => x >= from)) {
+      const next = lineupFromPlan(draft[q], q === from ? lineup : quarterPlanRef.current[q], you.avail);
+      if (q === from) setLineup(next); else setQuarterPlan((pl) => ({ ...pl, [q]: next }));
+    }
+  };
 
   useEffect(() => {
     if (!running || workerModeRef.current) return;
@@ -5985,7 +6235,7 @@ export default function NetballManager() {
                       locked={!!(m && !m.finished)} onSave={saveClub} onKit={saveKit} S={S} />
         )}
         {tab === 'notebook' && (
-          <NotebookTab league={league} you={you} only={notebookOnly} setOnly={setNotebookOnly} onChange={onNotebookChange} S={S} />
+          <NotebookTab key={notebookOnly || 'all'} league={league} you={you} only={notebookOnly} opponent={opponent} atHome={atHome} onChange={onNotebookChange} S={S} />
         )}
 
         {tab === 'squad' && squadLayout === 'squads' && (
@@ -6330,7 +6580,7 @@ export default function NetballManager() {
             if (lineupLayout === 'match') {
               return (
                 <MatchPlanSheet you={you} plan={{ ...quarterPlan, ...(planQ ? { [planQ]: lineup } : {}) }} currentQ={planQ}
-                                onSet={setPlanCell} onCopy={copyPlanQuarter} playPart={playPart} S={S} />
+                                onSet={setPlanCell} onCopy={copyPlanQuarter} noted={!draftEmpty(draftOf(you))} onFill={fillFromNotebook} playPart={playPart} S={S} />
               );
             }
             const sheetPart = (

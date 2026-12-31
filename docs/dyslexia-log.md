@@ -777,6 +777,36 @@ denies an opponent, such as stopping a pass into the circle.
 
 ---
 
+## V29. The notebook helps you decide (31 December 2026)
+
+**Asked for.** A notebook that is streamlined, easy to read and organise in
+both modes, with one consistent interface. It should sum up what players have
+said rather than repeat it, and be a place to think: starting a new team, and
+choosing who plays where in each quarter.
+
+**Cause.** V14 made it one list, newest first. A list in time order is a
+record. To use it, she had to read every line, hold them in her head, and do
+the sorting herself.
+
+**Change.** Three pages that look and work alike.
+- **Players:** a card each. What she wants, how she has been lately, what you
+  said, your newest note. Her words in full are folded underneath.
+- **Team:** first and second choice for each position, and what is still to
+  decide.
+- **Match:** four quarters, filled from the Team page with court time shared
+  out, checked against what players asked for. Match plan stays as it was,
+  with a *Fill from notebook* button.
+- A position is pencilled in once and all three pages use it.
+- The *About* and *Show* menus and the pin buttons are gone.
+- A summary never explains a hint: a line that points at something hidden
+  has no short version (`FACTS` in note-facts.js).
+- In dyslexia mode on a phone the match is shown a half at a time, so no name
+  runs off the side.
+
+**Outcome.** *To be reported.*
+
+---
+
 ## Principles so far
 
 1. **Help readers find before you help them read.** Most trouble was
@@ -820,3 +850,5 @@ denies an opponent, such as stopping a pass into the circle.
 23. **Steps are for a page read once; folds are for a page seen every week.**
     A fold's line says its main fact, so it need not be opened (V27).
 24. **Name a number after what she did**, not after what the team got (V28).
+25. **Sort it by the question, not by the date.** A record in time order leaves the
+    remembering to the reader (V29).

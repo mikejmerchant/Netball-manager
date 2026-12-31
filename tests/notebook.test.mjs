@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import * as E from '../src/engine.js';
 import { checkIn, replyToCheckIn, wordWithHer } from '../src/checkin.js';
 import {
-  pageEntries, allEntries, pinnedLine, addNote, togglePin, removeNote, setPageText, setClubText, logEntry, notebookOf,
+  pageEntries, allEntries, pinnedLine, addNote, removeNote, setPageText, setClubText, logEntry, notebookOf,
   NOTEBOOK_TEXT_MAX, NOTE_LINE_MAX,
 } from '../src/notebook.js';
 
@@ -93,7 +93,7 @@ test('the automatic log keeps three seasons; notes and pins are kept for good', 
   const p = you.team.players[0];
   logEntry(L, you, p.id, { kind: 'squad', text: 'old news' });
   const pinned = logEntry(L, you, p.id, { kind: 'squad', text: 'pinned news' });
-  togglePin(you, p.id, pinned.n);
+  pinned.pinned = true;   // from a career when lines could be pinned
   addNote(L, you, p.id, 'a note', false);
   L.seasonNo += 3;
   logEntry(L, you, p.id, { kind: 'squad', text: 'new news' });
@@ -144,7 +144,6 @@ test('the one notebook: every girl\'s entries and the club\'s own lines in one l
   assert.ok([...onlyA.pinned, ...onlyA.log].every((r) => r.playerId === a.id), 'Show can narrow it to one girl');
   const onlyClub = allEntries(you, 'club');
   assert.deepEqual([...onlyClub.pinned, ...onlyClub.log].map((r) => r.e.text), ['Book the sports hall for half term']);
-  assert.equal(togglePin(you, null, club.n), false, 'a club line can be unpinned');
   removeNote(you, null, club.n);
-  assert.equal(allEntries(you, 'club').log.length, 0, 'and deleted');
+  assert.equal(allEntries(you, 'club').pinned.length, 0, 'and deleted');
 });
