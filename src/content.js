@@ -663,7 +663,8 @@ const DEFAULT_TACTICS = {
 };
 
 
-/* THE GA'S ROLE: the third part of a team plan, how the team uses its GA
+/* THE GA'S ROLE, on screen "Your shooters": the third part of a team plan,
+   how the team uses its GA, and so what is left for its GS
    (the designer's six ways; what each does on court is GA_ROLES in chain.js,
    by the same names). `as` finishes "with their GA as ...".
 
@@ -672,33 +673,33 @@ const DEFAULT_TACTICS = {
    one plays her as the second shooter. */
 const GA_ROLE_CHOICES = {
   secondary: {
-    label: 'Second shooter', as: 'the second shooter',
-    text: 'The GS is the main shooter. Your GA goes into the circle early and shoots when the chance is hers.',
+    label: 'GS first, GA second', as: 'the second shooter',
+    text: 'Your GS has the place under the post and is the main shooter. Your GA goes into the circle early and shoots when the chance is hers.',
     suits: 'Suits a team whose GS is the better shooter and holds better.',
   },
   dual: {
     label: 'Two shooters', as: 'one of two main shooters',
-    text: 'GS and GA share the place under the post. Each time, it goes to whichever of them can win it: shooting, holding and speed all count.',
+    text: 'Your GS and GA share the place under the post. Each time, it goes to whichever of them can win it: shooting, holding and speed all count.',
     suits: 'Suits two shooters who are each better at something: one shoots better, the other holds better.',
   },
   scorer: {
-    label: 'Main shooter', as: 'the main shooter',
-    text: 'Your GA takes the place under the post. The GS holds at the top of the circle, ready for the rebound.',
+    label: 'GA first, GS second', as: 'the main shooter',
+    text: 'Your GA takes the place under the post. Your GS holds at the top of the circle, ready for the rebound.',
     suits: 'Suits a GA who shoots and holds better than your GS.',
   },
   playmaker: {
-    label: 'Playmaker', as: 'a playmaker',
-    text: 'Your GA stays on the circle edge and feeds. She goes in only when a shooter already has the ball there.',
+    label: 'GA as playmaker', as: 'a playmaker',
+    text: 'Your GS has the place under the post. Your GA stays on the circle edge and feeds. She goes in only when your GS already has the ball there.',
     suits: 'Suits a GA who feeds better than your WA.',
   },
   link: {
-    label: 'Attacking link', as: 'an attacking link',
-    text: 'Your GA starts close to the centre pass and helps bring the ball up the court. She goes into the circle later.',
+    label: 'GA as link', as: 'an attacking link',
+    text: 'Your GS has the place under the post. Your GA starts close to the centre pass and helps bring the ball up the court. She goes into the circle later.',
     suits: 'Suits a GA who gets free better than your WA.',
   },
   decoy: {
-    label: 'Decoy', as: 'a decoy',
-    text: 'Away from the circle, your GA runs away from the ball to take her GD with her. Do not expect to pass to her there.',
+    label: 'GA as decoy', as: 'a decoy',
+    text: 'Your GS has the place under the post. Away from the circle, your GA runs away from the ball to take her GD with her. Do not expect to pass to her there.',
     suits: 'Suits a GA who is better at leading than at shooting. A GD who reads the run will not follow.',
   },
 };

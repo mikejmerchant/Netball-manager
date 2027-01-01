@@ -4246,10 +4246,11 @@ const withTheirRoles = (plan) => {
   return said.length ? `, with ${said.join(' and ')}` : '';
 };
 
-/* The roles in a team plan: whose, where the plan keeps it, and its choices. */
+/* The roles in a team plan: whose, where the plan keeps it, and its choices.
+   The GA's is for the shooters as a pair: it settles the GS's place too. */
 const ROLE_PICKERS = [
-  { bib: 'GA', dim: 'gaRole', choices: GA_ROLE_CHOICES, of: gaRoleOf, Picture: GaRoleIcon },
-  { bib: 'C', dim: 'cRole', choices: C_ROLE_CHOICES, of: cRoleOf, Picture: CRoleIcon },
+  { bib: 'GA', title: 'Your shooters', body: 'How your GS and GA share the work.', dim: 'gaRole', choices: GA_ROLE_CHOICES, of: gaRoleOf, Picture: GaRoleIcon },
+  { bib: 'C', title: 'Your C', body: 'How your team uses its C.', dim: 'cRole', choices: C_ROLE_CHOICES, of: cRoleOf, Picture: CRoleIcon },
 ];
 
 /* GAME OPTIONS: the What next? button. */
@@ -6796,13 +6797,13 @@ export default function NetballManager() {
                     </h2>
                     <PlanPicker value={tactics} familiarity={you.familiarity} onPick={pick} />
 
-                    {ROLE_PICKERS.map(({ bib, dim, choices, of, Picture }) => (
+                    {ROLE_PICKERS.map(({ bib, title, body, dim, choices, of, Picture }) => (
                       <div key={bib} style={{ marginBottom: 9 }} data-role={bib}>
                         <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'),
                                       textTransform: tt('uppercase'), marginBottom: 4 }}>
-                          <Info title={`Your ${bib}`} width={260}
-                                body={`How your team uses its ${bib}. It does not need practising, and you can change it at any time. Whoever wears the bib takes the role.`}>
-                            <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Your {bib}</span>
+                          <Info title={title} width={260}
+                                body={`${body} It does not need practising, and you can change it at any time. Whoever wears the bib takes the role.`}>
+                            <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>{title}</span>
                           </Info>
                         </div>
                         <div style={{ display: 'grid', gap: 6, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>

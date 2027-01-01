@@ -3121,3 +3121,36 @@ attacking third. It cost about 7 goals a match with either kind of C: she was
 too far away to be the pass back, and the WD covers there already.
 
 **Evidence report:** team goals 62.9 (62.7 before), nothing beyond the noise.
+
+## The shooters as a pair; the midcourt as a block (1 Jan 2027)
+
+The designer asked whether the GS needs options of her own, and whether the C,
+WA and WD should be one choice.
+
+**The shooters.** No options for the GS: the GA's role already settles who has
+the post and where the GS is, and she reads her own moves in the circle. On
+screen the choice is now "Your shooters", and each option says what both do.
+The plan still keeps it as `gaRole`, and the engine is unchanged.
+
+**The midcourt: built, measured and taken out.** Four shapes, replacing the C's
+role. Home side against a balanced midcourt, 48 matches for each of four kinds
+of midcourt (all even; the C, the WA or the WD 4 points better at what the
+shape asks of her), strengths 12 and 16, the same fixtures. Margin against
+balanced:
+
+| Shape | What it did | All 192 | With the player it suits |
+|---|---|---|---|
+| Two feeders | the C attacking (as `cRole` has it) | +1.7 ± 1.7 | +1.9 ± 3.5 (C) |
+| WA leads | the WA on the centre's stronger side, the WD not breaking for the centre pass, the C holding | -3.5 ± 1.5 | -4.5 ± 3.0 (WA) |
+| WD steps up | the WA not breaking, the WD level with the ball, the C holding | -3.4 ± 1.6 | -0.8 ± 3.0 (WD) |
+
+- **WA leads is what balanced does already.** The WA takes 45% / 51% / 42% of
+  first centre passes at strength 18 / 16 / 12 (evidence 47%), from the
+  stronger side for a right-handed C. Holding the others back only took passes
+  away.
+- **WD steps up** moved the centre passes (the WA 8%, from 51%, at strength 16)
+  and cost goals, except with a strong WD, where it came out about level.
+
+Two feeders is the C's attacking role. So the C's role stays as it is. Not
+tuned. The reason is likely the one noted for the C: markers go with their
+players, so a shape moves both sides and opens little space.
