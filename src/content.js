@@ -678,7 +678,7 @@ const GA_ROLE_CHOICES = {
   },
   dual: {
     label: 'Two shooters', as: 'one of two main shooters',
-    text: 'GS and GA share the place under the post. Each time, it goes to whichever of them can win it.',
+    text: 'GS and GA share the place under the post. Each time, it goes to whichever of them can win it: shooting, holding and speed all count.',
     suits: 'Suits two shooters who are each better at something: one shoots better, the other holds better.',
   },
   scorer: {

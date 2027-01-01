@@ -2,7 +2,7 @@
    K.GEO 0 the band engine runs and the court is only recorded. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveChain, OPPOSITE, K, STATES, EDGES, LEGAL, THIRD_OF_BAND } from '../src/chain.js';
+import { resolveChain, postOdds, OPPOSITE, K, STATES, EDGES, LEGAL, THIRD_OF_BAND } from '../src/chain.js';
 import { mulberry32 } from '../src/content.js';
 import { squad, PLAYS } from '../src/chain-fixtures.js';
 import { cellOf, groundOf, GRID } from '../src/court-grid.js';
@@ -255,4 +255,22 @@ test('the GA\'s role (GEO): secondary is the engine without a role; a scoring GA
     assert.ok(playmaker.ga / playmaker.shots <= none.ga / none.shots, 'a playmaker shoots no more');
     assert.ok(playmaker.gaFeeds / playmaker.feeds > none.gaFeeds / none.feeds, 'a playmaker feeds more');
   } finally { K.GEO = was; }
+});
+
+test('two shooters: shooting counts as much as holding for the post, and a better keeper on her costs her it', () => {
+  const odds = (ga = {}, gs = {}, gd = {}) => {
+    const c = ctx(0, false), even = { holding: 10, speed: 10, shooting: 10, marking: 10 };
+    const as = (cell, attr) => ({ ...cell, player: { ...cell.player, attr: { ...cell.player.attr, ...even, ...attr } } });
+    /* Only the skills given here differ from even. */
+    return postOdds({
+      situation: null,
+      attack: { ...c.attack, GS: as(c.attack.GS, gs), GA: as(c.attack.GA, ga) },
+      defence: { ...c.defence, GK: as(c.defence.GK, {}), GD: as(c.defence.GD, gd) },
+    });
+  };
+  const even = odds(), near = (a, b) => assert.ok(Math.abs(a - b) < 0.02, `${a} v ${b}`);
+  assert.ok(odds({ shooting: 15 }) > even + 0.03, 'a better shot wins it more often');
+  near(odds({ shooting: 15 }), odds({ holding: 15 }));
+  near(odds({ shooting: 15 }, { holding: 15 }), even);
+  assert.ok(odds({}, {}, { marking: 15 }) < even - 0.1, 'a better marker on her wins it less often');
 });

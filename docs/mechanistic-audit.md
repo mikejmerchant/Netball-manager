@@ -2147,7 +2147,7 @@ The designer: a GA's share of shots is never fitted; it depends on how a team us
 
 | Lever | low | mid | high |
 |---|---|---|---|
-| Scoring: who works the post | the GS; the GA at the top of the circle | they rotate: each time the ball comes into the attacking third, the post goes to whichever shooter wins it against her keeper (outfox) | the GA, in the post's cell; the GS holds at the top |
+| Scoring: who works the post | the GS; the GA at the top of the circle | they rotate: each time the ball comes into the attacking third, the post goes to whichever shooter wins it against her keeper (outfox; holding, speed and shooting since 1 Jan 2027, `postOdds`) | the GA, in the post's cell; the GS holds at the top |
 | Creative: where she waits once the ball is in the attacking third | in the circle at once | on the edge for the ball's first pass in the third, then in | on the edge, a feeder; in only once a shooter has it in the circle |
 | Transition: the centre pass and first two passes | not a breaker for the first pass; waits in the attacking third | one of the four breakers | starts on the centre's stronger side and stays out of the circle, a link, for the first two passes |
 
@@ -3054,3 +3054,29 @@ of 2.4 ± 1.2; possessions and margins are the same within the error.
 
 The GA's share moved toward the evidence without being aimed at it. What is
 left is not to be closed by changing the coach's rule.
+
+## Two shooters: shooting counts for the post (1 Jan 2027)
+
+The designer saw a GA score very few goals with the role set to two shooters
+(`dual`). The role reached the match and the average share was not small, but
+the contest for the post read only holding and speed against the keeper's
+marking. So the pair the game says it suits (one shoots better, the other
+holds better) was not two shooters: the better shot lost the post.
+
+**The change** (agreed by the designer): `postOdds` in chain.js reads holding,
+speed and shooting, equally, against the keeper's marking. Nothing else moves,
+and no share of shots is aimed at.
+
+Managed club against its first-league opponents, 20 matches, same seeds:
+
+| Pair | GA wins the post, before / after | GA share of goals, before / after |
+|---|---|---|
+| GA shoots 14, holds 7; GS shoots 7, holds 14 | 34% / 50% | 40% / 49% |
+| The squads as they come | 45% / 43% | 39% / 39% |
+
+A GS who is better at all three, or a strong GD on the GA, still keeps the GA's
+share low. That follows from the players.
+
+**Seen, not changed:** when the GA wins the post the GS still takes about a
+third of the shots; the other way round the GA takes about a tenth. Settling
+the contest earlier in the attack did not clearly change it (39% to 37%).

@@ -2216,6 +2216,17 @@ function reofferValue(S, grid) {
   return best;
 }
 
+/* THE POST, FOR TWO SHOOTERS: the chance that the GA wins it from the GS. Each
+   one's holding, speed and shooting against her keeper's marking (outfox):
+   even shooters share it. Her shooting counts as much as the other two: the
+   place is for the one who can get free there and score. */
+export function postOdds(S) {
+  const sit = S.situation, dSit = mirror(sit);
+  const q = (b) => avg(['holding', 'speed', 'shooting'].map((k) => clamp(eff(S.attack[b], k, b, sit), 0, 1)))
+    - (S.defence[OPPOSITE[b]] ? clamp(eff(S.defence[OPPOSITE[b]], 'marking', OPPOSITE[b], dSit), 0, 1) : 0.5);
+  return outfox(0.5, q('GA'), q('GS'));
+}
+
 export function resolveChain(rng, ctx, start = { type: 'centre' }) {
   const {
     attack, defence, repertoire = [], familiarity = 0.5, understanding = {}, sharpness = {},
@@ -2435,15 +2446,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
       && !(S.playAct && (S.playAct.bibs.includes('GA') || S.playAct.decoy === 'GA')));
     if (S.gaDecoy) gaDecoyRun(rng, S, grid);
     /* Dual shooters (the GA's role, scoring mid): each time the ball comes
-       into the attacking third the post goes to whichever shooter wins it,
-       her holding and speed against her keeper's marking (outfox): even
-       shooters share it. */
-    if (S.ga?.scoring === 'mid' && S.ball >= 3 && S.postGA === undefined && attack.GA && attack.GS) {
-      const sit = situation, dSit = mirror(sit);
-      const q = (b, db) => avg([clamp(eff(attack[b], 'holding', b, sit), 0, 1), clamp(eff(attack[b], 'speed', b, sit), 0, 1)])
-        - (defence[db] ? clamp(eff(defence[db], 'marking', db, dSit), 0, 1) : 0.5);
-      S.postGA = rng() < outfox(0.5, q('GA', 'GD'), q('GS', 'GK'));
-    }
+       into the attacking third they contest the post afresh (postOdds). */
+    if (S.ga?.scoring === 'mid' && S.ball >= 3 && S.postGA === undefined && attack.GA && attack.GS) S.postGA = rng() < postOdds(S);
     /* The play's receivers lead first: their team-mates keep their space. */
     const scanOrder = S.playAct ? [...S.playAct.bibs, ...ATTACK_BIBS.filter((b) => !S.playAct.bibs.includes(b))] : ATTACK_BIBS;
     for (const bib of scanOrder) {

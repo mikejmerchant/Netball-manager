@@ -277,10 +277,13 @@ test('engine fingerprint', () => {
    shooter, ab42 and bc7 are still 43-46 and 46-42.
    Updated 28 Dec 2026: a rebound is a contest between the two shooters and the
    two circle defenders (chain.js reboundOdds: closeness to the post,
-   rebounding, height), and whoever wins it starts the next attack. */
+   rebounding, height), and whoever wins it starts the next attack.
+   Updated 1 Jan 2027: two shooters contest the post with their shooting as
+   well as their holding and speed (chain.js postOdds). Matches where neither
+   side plays two shooters are unchanged. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 38, away: 33 },
-  bc7: { home: 28, away: 50 },
+  ab42: { home: 37, away: 47 },
+  bc7: { home: 29, away: 50 },
   managed7: { home: 37, away: 40 },
   wary10: { home: 30, away: 40 },
 };

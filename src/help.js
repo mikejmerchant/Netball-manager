@@ -433,7 +433,7 @@ export const HELP_ENTRIES = [
     text: [
       'Team plan on the Line-up page has a set of pictures called Your GA. It sets how your team uses its GA. The GA is the filled bib. There are six ways:',
       'Second shooter: the GS is the main shooter. Your GA goes into the circle early and shoots when the chance is hers.',
-      'Two shooters: GS and GA share the place under the post. It goes to whichever of them can win it.',
+      'Two shooters: GS and GA share the place under the post. It goes to whichever of them can win it: shooting, holding and speed all count.',
       'Main shooter: your GA takes the place under the post. The GS holds at the top of the circle.',
       'Playmaker: your GA stays on the circle edge and feeds.',
       'Attacking link: your GA helps with the centre pass and brings the ball up the court.',
