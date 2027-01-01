@@ -7,6 +7,7 @@
                one drawing for each way of attacking and of defending, laid
                over the same court, so all six plans come from five parts.
    GaRoleIcon  where the GA works, drawn at the goal circle.
+   CRoleIcon   where the C supports the ball from, drawn at the same end.
    InstructionIcon  one match instruction, drawn at the goal circle. The
                player who is asked wears her own bib letters.
 
@@ -213,6 +214,7 @@ export function PlanIcon({ attack, defence, style }) {
   );
 }
 
+const Ball = ({ x, y }) => <circle cx={x} cy={y} r="4.5" fill="#F3E7CF" stroke={INK.tile} strokeWidth="1.5" />;
 /* A player in a lettered bib, for the GA pictures. */
 const Bib = ({ x, y, text, strong, ink = INK.attack }) => (
   <g>
@@ -244,9 +246,17 @@ const GoalEnd = ({ children, style }) => (
 );
 export const GaRoleIcon = ({ role, style }) => <GoalEnd style={style}>{GA_DRAWINGS[role]}</GoalEnd>;
 
+/* The C is the filled bib; the plain dot with the ball is the team-mate who has
+   it. In front of her, level with her, or behind her. */
+const C_DRAWINGS = {
+  attacking: <><Attacker x={12} y={60} /><Ball x={22} y={53} /><path d="M26 24H38" style={run} /><Head x={49} y={24} deg={0} size={9} /><Bib x={63} y={24} text="C" strong /></>,
+  balanced: <><Attacker x={38} y={60} /><Ball x={48} y={53} /><Bib x={44} y={24} text="C" strong /></>,
+  holding: <><Attacker x={62} y={28} /><Ball x={56} y={38} /><path d="M48 44L36 52" style={pass} /><Head x={29} y={57} deg={146} size={8} /><Bib x={13} y={66} text="C" strong /></>,
+};
+export const CRoleIcon = ({ role, style }) => <GoalEnd style={style}>{C_DRAWINGS[role]}</GoalEnd>;
+
 /* The match instructions. She is the lettered bib: amber when the job is an
    attacking one, coral when it is a defending one. */
-const Ball = ({ x, y }) => <circle cx={x} cy={y} r="4.5" fill="#F3E7CF" stroke={INK.tile} strokeWidth="1.5" />;
 const INSTRUCTION_DRAWINGS = {
   // she stands between the attacker and the post
   stay_goalside: (pos) => <><Attacker x={24} y={42} /><path d="M36 42h11" style={run} /><Head x={59} y={42} deg={0} size={10} /><Bib x={76} y={42} text={pos} ink={INK.defend} strong /><path d="M90 42h17" fill="none" stroke={INK.defend} strokeWidth="2.6" strokeDasharray="4 4" /></>,

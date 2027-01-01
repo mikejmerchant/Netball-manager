@@ -280,12 +280,14 @@ test('engine fingerprint', () => {
    rebounding, height), and whoever wins it starts the next attack.
    Updated 1 Jan 2027: two shooters contest the post with their shooting as
    well as their holding and speed (chain.js postOdds). Matches where neither
-   side plays two shooters are unchanged. */
+   side plays two shooters are unchanged.
+   Updated 1 Jan 2027: each computer's coach chooses a role for its C as well
+   (content.js coachCRole). With every C balanced the engine is unchanged. */
 const CHAIN_FINGERPRINT = {
-  ab42: { home: 37, away: 47 },
-  bc7: { home: 29, away: 50 },
-  managed7: { home: 37, away: 40 },
-  wary10: { home: 30, away: 40 },
+  ab42: { home: 38, away: 30 },
+  bc7: { home: 23, away: 42 },
+  managed7: { home: 35, away: 31 },
+  wary10: { home: 30, away: 41 },
 };
 
 test('centre court tires fastest, and stamina matters most there', () => {

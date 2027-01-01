@@ -274,3 +274,20 @@ test('two shooters: shooting counts as much as holding for the post, and a bette
   near(odds({ shooting: 15 }, { holding: 15 }), even);
   assert.ok(odds({}, {}, { marking: 15 }) < even - 0.1, 'a better marker on her wins it less often');
 });
+
+test('the C\'s role: balanced is the engine without a role; attacking she is further up when the ball is lost, holding further back', async () => {
+  const { C_ROLES } = await import('../src/chain.js');
+  const run = (role) => {
+    const rng = mulberry32(23); let rows = 0, lost = 0; const traces = [];
+    for (let i = 0; i < 240; i++) {
+      const p = resolveChain(rng, { ...ctx(i % 4, true), atkPlan: role ? { cRole: role } : null }, STARTS[i % 2]);
+      traces.push(strip(p));
+      if (p.outcome === 'turnover') { rows += p.chain.at(-1).court.cells.atk.C[0]; lost++; }
+    }
+    return { row: rows / lost, traces };
+  };
+  assert.deepEqual(Object.keys(C_ROLES).sort(), ['attacking', 'balanced', 'holding']);
+  const none = run(null), balanced = run('balanced'), attacking = run('attacking'), holding = run('holding');
+  assert.deepEqual(balanced.traces, none.traces, 'balanced plays exactly as no role');
+  assert.ok(attacking.row > balanced.row && balanced.row > holding.row, `rows ${attacking.row}, ${balanced.row}, ${holding.row}`);
+});

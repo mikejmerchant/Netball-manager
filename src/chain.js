@@ -122,6 +122,22 @@ export const GA_ROLES = {
   secondary: { scoring: 'low', creative: 'low', transition: 'mid' },
   decoy: { scoring: 'low', creative: 'low', transition: 'low', decoy: true },
 };
+/* THE C'S ROLE (a team tactic, on the court). Where she supports the ball
+   from when a team-mate has it:
+     ahead   bands ahead of the ball, as far as the C may go;
+     row     rows ahead of it, inside that band (court-grid.js
+             attackTarget). Under 0, she is behind it.
+   Attacking, she is a pass ahead all the way, to the circle edge. Holding,
+   she comes up with the ball but stays behind it, the pass back. Nothing is
+   added to anyone's odds: where she stands when the ball is lost is where
+   the next possession starts from (handOver), and her marker went with her.
+   Balanced is the engine without a role. Their names on screen, and how a
+   computer's coach picks one: content.js, C_ROLE_CHOICES. */
+export const C_ROLES = {
+  attacking: { ahead: 1, row: 2 },
+  balanced: { ahead: 0, row: 2 },
+  holding: { ahead: 0, row: -2 },
+};
 /* The first and second phases of an attack: its first two passes. */
 const LINK_PASSES = 2;
 export function placeOf(S, bib) {
@@ -129,6 +145,8 @@ export function placeOf(S, bib) {
   /* Her brief without the ball: go, on the break. */
   const shift = !K.GEO && offA(S, bib, 'go_at_once') && onBreak(S) ? 1 : 0;
   let b = bandOf(bib, S.ball, (INTENT_AHEAD[intent]?.[bib] ?? AHEAD[bib]) + shift);
+  /* The C's role (on the court): ahead of the ball, or behind it. */
+  if (bib === 'C' && S.c) b = bandOf(bib, S.ball, S.c.ahead);
   /* The GA's role (on the court): where she waits. */
   if (bib === 'GA' && S.ga) {
     const early = (S.passes || 0) < LINK_PASSES;
@@ -2258,6 +2276,8 @@ export function resolveChain(rng, ctx, start = { type: 'centre' }) {
     atkPlan, defPlan, atkEmphasis, defEmphasis,
     /* The GA's role (on the court only): its levers, or null. */
     ga: K.GEO ? GA_ROLES[atkPlan?.gaRole] || null : null,
+    /* And the C's. */
+    c: K.GEO ? C_ROLES[atkPlan?.cRole] || null : null,
     atkPull: pullOf(familiarity), defPull: pullOf(defFamiliarity),
     /* A side muddled by a change of plan (or playing away from the plan it
        knows best) plays as a less familiar one until it settles. */

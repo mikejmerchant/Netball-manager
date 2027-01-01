@@ -86,7 +86,7 @@ test('trust reaches the girls on court, and AI sides carry none', () => {
   assert.ok(m.away.every((a) => a.trust == null));
   // An AI match does not read trust at all: the same as before trust existed.
   const L3 = E.makeLeague(123);
-  assert.deepEqual(E.playAIMatch(L3.clubs[0], L3.clubs[1], 42).score, { home: 37, away: 47 });   // CHAIN_FINGERPRINT.ab42
+  assert.deepEqual(E.playAIMatch(L3.clubs[0], L3.clubs[1], 42).score, { home: 38, away: 30 });   // CHAIN_FINGERPRINT.ab42
 });
 
 test('the quarter-break note about trust tells what she does, never a number', () => {

@@ -32,7 +32,7 @@ import {
   POS_ORDER, TACTICS, INSTRUCTIONS, clamp, mulberry32, positionRating,
   DEFAULT_TACTICS, tacticsKey, UNDERSTANDING_KEYS, tierFactor, isAvailable,
   familiarityOf, planHabit, instructionOutcome, traitHash, coachQuality, workloadOf, briefSuits, coachJudgement,
-  playersPlayerScore, coachGaRole,
+  playersPlayerScore, coachGaRole, coachCRole,
 } from './content.js';
 
 /* `OPPOSITE` lives in `match.js` and `emptyLineup` in `career.js`, and this
@@ -696,12 +696,18 @@ function paintFrame(m, seg) {
 
 /* ---- THE PUBLIC INTERFACE ----------------------------------------------- */
 
-/* A computer's side sets out with its GA in the role that suits the seven it
-   starts with, for the whole match, unless its plan already names one. */
-function withGaRole(plan, team, lineup) {
-  if (plan.gaRole) return plan;
+/* A computer's side sets out with its GA and its C in the roles that suit the
+   seven it starts with, for the whole match, unless its plan already names
+   them. */
+function withRoles(plan, team, lineup) {
+  if (plan.gaRole && plan.cRole) return plan;
   const wears = (bib) => team.players.find((p) => p.id === lineup[bib]);
-  return { ...plan, gaRole: coachGaRole({ GS: wears('GS'), GA: wears('GA'), WA: wears('WA') }) };
+  const WA = wears('WA');
+  return {
+    ...plan,
+    gaRole: plan.gaRole || coachGaRole({ GS: wears('GS'), GA: wears('GA'), WA }),
+    cRole: plan.cRole || coachCRole({ C: wears('C'), WA, WD: wears('WD') }),
+  };
 }
 
 export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLineup,
@@ -709,8 +715,8 @@ export function createMatch(managedTeam, opponentTeam, tactics, seed, managedLin
   const o = opts || {};
   const pb = o.playbook || {};
   const awayLu = aiLineup(opponentTeam, opponentAvail, null);
-  const plan = o.homeIsAI ? withGaRole(tactics || DEFAULT_TACTICS, managedTeam, managedLineup) : tactics || DEFAULT_TACTICS;
-  const awayPlan = withGaRole(o.opponentTactics || o.awayTactics || DEFAULT_TACTICS, opponentTeam, awayLu);
+  const plan = o.homeIsAI ? withRoles(tactics || DEFAULT_TACTICS, managedTeam, managedLineup) : tactics || DEFAULT_TACTICS;
+  const awayPlan = withRoles(o.opponentTactics || o.awayTactics || DEFAULT_TACTICS, opponentTeam, awayLu);
 
   const m = {
     /* Which engine played it: the awards (content.js playersPlayerScore) read

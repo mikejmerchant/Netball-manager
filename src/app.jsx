@@ -21,6 +21,8 @@ import {
   DEFENCE_STYLES,
   GA_ROLE_CHOICES,
   gaRoleOf,
+  C_ROLE_CHOICES,
+  cRoleOf,
   HOME_POST,
   INSTRUCTIONS,
   INSTRUCTION_KEYS,
@@ -124,7 +126,7 @@ import PaperPopup, { PressStrip } from './Newspaper.jsx';
 import KitScene from './KitScene.jsx';
 import AwardPicture from './AwardPicture.jsx';
 import EvidenceChart from './EvidenceChart.jsx';
-import { TrainingIcon, VisitIcon, Icon, PlanIcon, PlanKey, GaRoleIcon, InstructionIcon } from './icons.jsx';
+import { TrainingIcon, VisitIcon, Icon, PlanIcon, PlanKey, GaRoleIcon, CRoleIcon, InstructionIcon } from './icons.jsx';
 import { weeklyPress, HAUL_GOALS } from './press.js';
 import { cleanDesign } from './kitdesign.js';
 import { kitOf, matchKits, readable, textOn, baseClubName, kitsClash } from './kits.js';
@@ -2019,7 +2021,7 @@ function archiveRecap(recap, mm, league, playersPlayerId) {
     bars: mm ? matchBars(mm) : null,
     kitColours: mm && mm.kits ? { home: kitSide(mm.kits, true).primary, away: kitSide(mm.kits, false).primary } : null,
     // How both sides set up, as the manager saw it on the day.
-    oppPlan: mm && mm.awayTactics ? { attackStyle: mm.awayTactics.attackStyle, defenceStyle: mm.awayTactics.defenceStyle, gaRole: mm.awayTactics.gaRole } : null,
+    oppPlan: mm && mm.awayTactics ? { attackStyle: mm.awayTactics.attackStyle, defenceStyle: mm.awayTactics.defenceStyle, gaRole: mm.awayTactics.gaRole, cRole: mm.awayTactics.cRole } : null,
     ourPlan: mm && mm.tactics ? { attackStyle: mm.tactics.attackStyle, defenceStyle: mm.tactics.defenceStyle } : null,
     // The other team's awards. (Weeks from before carry `pom`, the old overall
     // Player of the Match, which is no longer shown.)
@@ -3000,7 +3002,7 @@ function QuarterBreakPanel({ m, kits, lineup, avail, S }) {
       </div>
       {m.awayTactics && (
         <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 5 }}>
-          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}{withTheirGa(m.awayTactics)}; you are playing {tacticsLabel(m.tactics).toLowerCase()}{EMPHASIS_LABEL[m.tactics.emphasis] ? `, ${EMPHASIS_LABEL[m.tactics.emphasis]}` : ''}.
+          {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}{withTheirRoles(m.awayTactics)}; you are playing {tacticsLabel(m.tactics).toLowerCase()}{EMPHASIS_LABEL[m.tactics.emphasis] ? `, ${EMPHASIS_LABEL[m.tactics.emphasis]}` : ''}.
         </div>
       )}
 
@@ -4236,9 +4238,19 @@ function ReadingSettings({ reading, onChange, S, compact = false }) {
   );
 }
 
-/* What an opponent's plan says of its GA, to follow the plan's name. Nothing
-   for a plan met before clubs chose a role. */
-const withTheirGa = (plan) => (plan && GA_ROLE_CHOICES[plan.gaRole] ? `, with their GA as ${GA_ROLE_CHOICES[plan.gaRole].as}` : '');
+/* What an opponent's plan says of its GA and its C, to follow the plan's name.
+   Nothing for a plan met before clubs chose roles. */
+const withTheirRoles = (plan) => {
+  const ga = GA_ROLE_CHOICES[plan?.gaRole], c = C_ROLE_CHOICES[plan?.cRole];
+  const said = [ga && `their GA as ${ga.as}`, c?.as].filter(Boolean);
+  return said.length ? `, with ${said.join(' and ')}` : '';
+};
+
+/* The roles in a team plan: whose, where the plan keeps it, and its choices. */
+const ROLE_PICKERS = [
+  { bib: 'GA', dim: 'gaRole', choices: GA_ROLE_CHOICES, of: gaRoleOf, Picture: GaRoleIcon },
+  { bib: 'C', dim: 'cRole', choices: C_ROLE_CHOICES, of: cRoleOf, Picture: CRoleIcon },
+];
 
 /* GAME OPTIONS: the What next? button. */
 function OptionsPanel({ options, onChange, S }) {
@@ -5367,6 +5379,8 @@ export default function NetballManager() {
       attackStyle: w.tactics.attackStyle, defenceStyle: w.tactics.defenceStyle,
       // Saves from before a plan had a role for the GA have none: the second shooter.
       ...(GA_ROLE_CHOICES[w.tactics.gaRole] ? { gaRole: w.tactics.gaRole } : {}),
+      // And for the C: balanced.
+      ...(C_ROLE_CHOICES[w.tactics.cRole] ? { cRole: w.tactics.cRole } : {}),
       // A priority chosen before this week's match, saved with the week.
       ...(w.tactics.emphasis === 'attack' || w.tactics.emphasis === 'defence' ? { emphasis: w.tactics.emphasis } : {}),
     } : DEFAULT_TACTICS);
@@ -6782,29 +6796,36 @@ export default function NetballManager() {
                     </h2>
                     <PlanPicker value={tactics} familiarity={you.familiarity} onPick={pick} />
 
-                    <div style={{ marginBottom: 9 }} data-ga-role>
-                      <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'),
-                                    textTransform: tt('uppercase'), marginBottom: 4 }}>
-                        <Info title="Your GA" width={260}
-                              body="How your team uses its GA. It does not need practising, and you can change it at any time. Whoever wears the bib takes the role.">
-                          <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Your GA</span>
-                        </Info>
+                    {ROLE_PICKERS.map(({ bib, dim, choices, of, Picture }) => (
+                      <div key={bib} style={{ marginBottom: 9 }} data-role={bib}>
+                        <div style={{ fontSize: fs(9), letterSpacing: ls('1px'), color: fg('#7A6849'),
+                                      textTransform: tt('uppercase'), marginBottom: 4 }}>
+                          <Info title={`Your ${bib}`} width={260}
+                                body={`How your team uses its ${bib}. It does not need practising, and you can change it at any time. Whoever wears the bib takes the role.`}>
+                            <span style={{ borderBottom: `1px dotted ${bd('#4A3F30')}` }}>Your {bib}</span>
+                          </Info>
+                        </div>
+                        <div style={{ display: 'grid', gap: 6, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
+                          {Object.entries(choices).map(([key, role]) => {
+                            const on = of(tactics) === key;
+                            return (
+                              <button key={key} onClick={() => pick(dim, key)} aria-pressed={on} title={`${role.text} ${role.suits}`} style={tile(on)}>
+                                <Picture role={key} />
+                                <span style={{ fontSize: fs(11), fontWeight: 700, lineHeight: lh(1.3) }}>{on && '✓ '}{role.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div style={{ fontSize: fs(11), color: fg('#A8977A'), marginTop: 6, lineHeight: lh(1.5), maxWidth: '65ch' }}>
+                          {choices[of(tactics)].text} {choices[of(tactics)].suits}
+                        </div>
                       </div>
-                      <div style={{ display: 'grid', gap: 6, gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-                        {Object.entries(GA_ROLE_CHOICES).map(([key, role]) => {
-                          const on = gaRoleOf(tactics) === key;
-                          return (
-                            <button key={key} onClick={() => pick('gaRole', key)} aria-pressed={on} title={`${role.text} ${role.suits}`} style={tile(on)}>
-                              <GaRoleIcon role={key} />
-                              <span style={{ fontSize: fs(11), fontWeight: 700, lineHeight: lh(1.3) }}>{on && '✓ '}{role.label}</span>
-                            </button>
-                          );
-                        })}
+                    ))}
+                    {cRoleOf(tactics) === 'attacking' && tactics.emphasis === 'attack' && (
+                      <div data-role-clash style={{ fontSize: fs(11), color: fg('#E3C98A'), marginBottom: 9, lineHeight: lh(1.5), maxWidth: '65ch' }}>
+                        Your priority is attack, so your WD and GD step up too. With your C ahead of the ball, few players are left behind it.
                       </div>
-                      <div style={{ fontSize: fs(11), color: fg('#A8977A'), marginTop: 6, lineHeight: lh(1.5), maxWidth: '65ch' }}>
-                        {GA_ROLE_CHOICES[gaRoleOf(tactics)].text} {GA_ROLE_CHOICES[gaRoleOf(tactics)].suits}
-                      </div>
-                    </div>
+                    )}
 
                     {!(m && m.finished) && (
                       <div style={{ marginBottom: 9 }}>
@@ -6832,7 +6853,7 @@ export default function NetballManager() {
 
                     {inMatch && m.awayTactics && (
                       <div style={{ fontSize: fs(11), color: fg('#A8C0D8'), marginTop: 6, lineHeight: lh(1.45) }}>
-                        On court today, {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}{withTheirGa(m.awayTactics)}.
+                        On court today, {m.awayTeam.name} are playing {tacticsLabel(m.awayTactics).toLowerCase()}{withTheirRoles(m.awayTactics)}.
                       </div>
                     )}
                     {!inMatch && (
@@ -6872,7 +6893,7 @@ export default function NetballManager() {
                       </div>
                       {sc.tactics ? (
                         <>
-                          <div style={{ fontSize: fs(12), color: fg('#E8DCC6') }}>{tacticsLabel(sc.tactics)}{withTheirGa(sc.tactics)}</div>
+                          <div style={{ fontSize: fs(12), color: fg('#E8DCC6') }}>{tacticsLabel(sc.tactics)}{withTheirRoles(sc.tactics)}</div>
                           <div style={{ fontSize: fs(10.5), color: fg('#8A7758'), lineHeight: lh(1.45), marginTop: 3 }}>
                             The last time you played them, {sc.seen}. They may have changed since.
                           </div>
@@ -7303,7 +7324,7 @@ export default function NetballManager() {
                   <div style={{ fontSize: fs(9), letterSpacing: ls('1.2px'), color: fg('#7A6849'),
                                 textTransform: tt('uppercase'), marginBottom: 4 }}>
                     {view.atHome ? 'Home' : 'Away'} to {view.opponent}
-                    {view.oppPlan && <span style={{ textTransform: tt('none'), letterSpacing: ls('normal') }}> · they played {tacticsLabel(view.oppPlan).toLowerCase()}{withTheirGa(view.oppPlan)}</span>}
+                    {view.oppPlan && <span style={{ textTransform: tt('none'), letterSpacing: ls('normal') }}> · they played {tacticsLabel(view.oppPlan).toLowerCase()}{withTheirRoles(view.oppPlan)}</span>}
                   </div>
                   <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
                     <span style={{

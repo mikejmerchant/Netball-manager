@@ -722,6 +722,40 @@ function coachGaRole({ GS, GA, WA }) {
   return GA.attr.leading > GA.attr.shooting ? 'decoy' : 'secondary';
 }
 
+/* THE C'S ROLE: where she supports the ball from (what each does on court is
+   C_ROLES in chain.js, by the same names). Like the GA's role it is not
+   drilled, and a plan without one plays her balanced. `as` finishes "with ...";
+   balanced has none, as there is nothing to tell. */
+const C_ROLE_CHOICES = {
+  attacking: {
+    label: 'Attacking', as: 'their C going forward',
+    text: 'Your C goes ahead of the ball, up to the circle edge, to feed the shooters.',
+    suits: 'Suits a C who feeds better than your WA. She is further up the court when you lose the ball.',
+  },
+  balanced: {
+    label: 'Balanced', as: null,
+    text: 'Your C moves up the court with the ball.',
+    suits: 'Suits a C who does a bit of everything.',
+  },
+  holding: {
+    label: 'Holding', as: 'their C holding back',
+    text: 'Your C stays just behind the ball, ready for a pass back.',
+    suits: 'Suits a C who defends better than your WD. She is further back when you lose the ball, but you have one fewer player ahead of it.',
+  },
+};
+const cRoleOf = (t) => (t && C_ROLE_CHOICES[t.cRole] ? t.cRole : 'balanced');
+
+/* Which one a computer's coach picks, from the C, WA and WD she is starting
+   with. As with the GA: only "is she better than", and if she is better than
+   both, the bigger difference. No weights, and none may be fitted. */
+function coachCRole({ C, WA, WD }) {
+  if (!C || !WA || !WD) return 'balanced';
+  const by = (b, ...skills) => skills.reduce((t, k) => t + C.attr[k] - b.attr[k], 0);
+  const feeds = by(WA, 'feed', 'vision'), defends = by(WD, 'marking', 'intercepting');
+  if (feeds > 0 && feeds >= defends) return 'attacking';
+  return defends > 0 ? 'holding' : 'balanced';
+}
+
 
 /* A stable key for one plan, used to track how well drilled it is.
 
@@ -946,6 +980,9 @@ export {
   GA_ROLE_CHOICES,
   coachGaRole,
   gaRoleOf,
+  C_ROLE_CHOICES,
+  coachCRole,
+  cRoleOf,
   HAND_LEFT_RATE,
   INSTRUCTIONS,
   briefSuits,

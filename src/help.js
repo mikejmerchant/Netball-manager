@@ -426,7 +426,7 @@ export const HELP_ENTRIES = [
       'The bar and number under each plan show how well your team knows it.',
       'You only know another team’s plan once you have played them. The scouting report says what they played last time.',
     ],
-    see: ['team-plan-drill', 'ga-role', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'changing-plan', 'scouting'],
+    see: ['team-plan-drill', 'ga-role', 'c-role', 'coach-one-on-one', 'coach-zone', 'coach-circle-edge', 'changing-plan', 'scouting'],
   },
   {
     id: 'ga-role', term: 'Your GA’s role', section: 'Match day',
@@ -442,7 +442,20 @@ export const HELP_ENTRIES = [
       'The role belongs to the position, not the player. It does not need practising. You can change it at any time, before or during a match, and it stays until you change it.',
       'Other clubs choose a role for their GA too. You see it once a match starts, and the scouting report remembers it.',
     ],
-    see: ['team-plan', 'positions', 'skills', 'scouting'],
+    see: ['team-plan', 'c-role', 'positions', 'skills', 'scouting'],
+  },
+  {
+    id: 'c-role', term: 'Your C’s role', section: 'Match day',
+    text: [
+      'Under Your GA there are three pictures called Your C. They set where your C goes when a team-mate has the ball. The C is the filled bib.',
+      'Attacking: your C goes ahead of the ball, up to the circle edge, to feed the shooters.',
+      'Balanced: your C moves up the court with the ball.',
+      'Holding: your C stays just behind the ball, ready for a pass back.',
+      'Look at who you have. Compare your C with your WA for feeding, and with your WD for marking and intercepting.',
+      'Where your C is when you lose the ball is where she starts to defend. The other team’s C will be close to her.',
+      'It works like your GA’s role. It does not need practising, you can change it at any time, and other clubs choose one too.',
+    ],
+    see: ['team-plan', 'ga-role', 'positions', 'skills', 'scouting'],
   },
   {
     id: 'changing-plan', term: 'Changing the plan in a match', section: 'Match day',

@@ -173,7 +173,8 @@ export const SUPPORT = { AHEAD: 2, FRONT: 2 };
 function attackTarget(S, bib, court = null) {
   const band = S.duel?.[bib]?.band ?? S.bands?.[bib] ?? LEGAL[bib][0];
   const ballRow = court?.ball ? court.ball[0] : 6;
-  const ahead = bib === 'WA' || bib === 'GA' ? SUPPORT.FRONT : SUPPORT.AHEAD;
+  /* The C supports from where her role puts her (S.c, chain.js C_ROLES). */
+  const ahead = bib === 'C' && S.c ? S.c.row : bib === 'WA' || bib === 'GA' ? SUPPORT.FRONT : SUPPORT.AHEAD;
   /* The GA's role (S.ga, scoring): who works the post in the circle; the
      other shooter holds at the top of it. */
   if (S.ga && band === 4 && (bib === 'GS' || bib === 'GA') && postHolder(S) === 'GA') {

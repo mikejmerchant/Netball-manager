@@ -3080,3 +3080,44 @@ share low. That follows from the players.
 **Seen, not changed:** when the GA wins the post the GS still takes about a
 third of the shots; the other way round the GA takes about a tenth. Settling
 the contest earlier in the attack did not clearly change it (39% to 37%).
+
+## The C's role (1 Jan 2027)
+
+The designer agreed to three ways to use the C (`cRole` in the team plan,
+`C_ROLES` in chain.js, on the court only). Each is where she supports the ball
+from when a team-mate has it:
+
+| Role | Where | A computer's coach picks it when |
+|---|---|---|
+| attacking | a band ahead of the ball, to the circle edge | she feeds better than the WA (feed, vision) |
+| balanced | level with the ball (the engine without a role; traces identical) | neither |
+| holding | in the ball's band, two rows behind it: the pass back | she defends better than the WD (marking, intercepting) |
+
+Better than both: the bigger difference (`coachCRole`, no weights). Clubs pick
+balanced 48%, attacking 28%, holding 24% (400 first leagues). Like the GA's
+role it is not drilled, and a plan without one plays her balanced.
+
+Nothing is added to anyone's odds. Home side with the role against a balanced
+C, 48 matches each, strengths 12 and 16, same seeds; her own skills moved 3
+points up or down to make a feeder or a defender:
+
+| C | Role | For | Against | Turnovers | Margin |
+|---|---|---|---|---|---|
+| feeder | attacking | 64.5 | 58.2 | 28.4% | +6.3 ± 2.1 |
+| feeder | balanced | 62.8 | 56.4 | 27.8% | +6.4 ± 2.1 |
+| feeder | holding | 62.3 | 56.7 | 28.6% | +5.6 ± 2.2 |
+| defender | attacking | 59.5 | 54.6 | 33.7% | +4.9 ± 1.8 |
+| defender | balanced | 58.2 | 54.1 | 33.2% | +4.0 ± 2.3 |
+| defender | holding | 55.3 | 55.0 | 35.9% | +0.3 ± 1.9 |
+
+No difference between roles is clear of the noise. The expected price of a
+forward C (more goals let in) and the expected gain of a holding one (fewer)
+do not show. She is about 2 m further up, or 4 m further back, when the ball is
+lost, but her marker went with her, so the two Cs start the next possession
+as close as ever. Not tuned.
+
+A first version of holding kept her a third behind the ball once it was in the
+attacking third. It cost about 7 goals a match with either kind of C: she was
+too far away to be the pass back, and the WD covers there already.
+
+**Evidence report:** team goals 62.9 (62.7 before), nothing beyond the noise.
